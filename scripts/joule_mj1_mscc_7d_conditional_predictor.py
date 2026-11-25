@@ -778,15 +778,16 @@ def _select_retention_alpha(
 def _select_retention_obs_model(
     rows: Sequence[Mapping[str, Any]],
     *,
-    shrinkage_weight: float,
+    shrinkage_weight: float | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
-    """Whole-cell nested LOO comparison of the strict-cutoff retention model.
+    """Whole-cell strictly nested LOO comparison of the strict-cutoff retention model.
 
-    The outer LOO holds out every cell once. Inside each outer fold the Ridge
-    ``alpha`` is picked by an inner cell LOO on non-rollover (``< 66 mAh``)
-    training rows, and every held-out cell is scored on ALL finite intervals
-    (including ``>= 66 mAh`` rollover rows) against the pure-RPT median baseline
-    fitted on the exact same fold so LOO denominators match ``_select_obs_model``.
+    The outer LOO holds out every cell once. Inside each outer fold, BOTH the
+    RPT median baseline ``shrinkage_weight`` (when ``shrinkage_weight is None``)
+    and the Ridge ``alpha`` are selected by inner cell-LOO using ONLY the
+    remaining cells (fitting on non-rollover ``< 66 mAh`` rows without pre-fold
+    imputation), and the held-out cell is scored on ALL finite intervals
+    (including ``>= 66 mAh`` rollover rows).
     """
     finite_rows = [row for row in rows if math.isfinite(float(row["delta_q_obs_mah"]))]
     eligible = [row for row in finite_rows if float(row["delta_q_obs_mah"]) < 66.0]
@@ -799,14 +800,22 @@ def _select_retention_obs_model(
     nonroll_base_errors: list[float] = []
     roll_ret_errors: list[float] = []
     roll_base_errors: list[float] = []
+    outer_fold_weights: list[float] = []
+    nested_weight = shrinkage_weight is None
     for cell in cells:
         train_all = [row for row in finite_rows if int(row["cell_id"]) != cell]
         train_fit = [row for row in train_all if float(row["delta_q_obs_mah"]) < 66.0]
         held = [row for row in finite_rows if int(row["cell_id"]) == cell]
         if not train_fit or not held:
             continue
-        _, alpha = _select_retention_alpha(train_all, shrinkage_weight=shrinkage_weight)
-        baseline_model = _fit_obs_model(train_fit, shrinkage_weight=shrinkage_weight)
+        if nested_weight:
+            baseline_model, _ = _select_obs_model(train_all)
+            fold_weight = float(baseline_model["shrinkage_weight"])
+        else:
+            fold_weight = float(shrinkage_weight)
+            baseline_model = _fit_obs_model(train_fit, shrinkage_weight=fold_weight)
+        outer_fold_weights.append(fold_weight)
+        _, alpha = _select_retention_alpha(train_all, shrinkage_weight=fold_weight)
         retention_model = _fit_retention_obs_model(train_fit, baseline_model=baseline_model, alpha=alpha)
         for row in held:
             obs_value = float(row["delta_q_obs_mah"])
@@ -822,8 +831,13 @@ def _select_retention_obs_model(
                 nonroll_ret_errors.append(ret_err)
     retention_mae = float(np.mean(retention_errors)) if retention_errors else float("inf")
     baseline_mae = float(np.mean(baseline_errors)) if baseline_errors else float("inf")
-    selected_cv, selected_alpha = _select_retention_alpha(finite_rows, shrinkage_weight=shrinkage_weight)
-    baseline_model = _fit_obs_model(eligible, shrinkage_weight=shrinkage_weight)
+    if nested_weight:
+        baseline_model, _ = _select_obs_model(finite_rows)
+        final_weight = float(baseline_model["shrinkage_weight"])
+    else:
+        final_weight = float(shrinkage_weight)
+        baseline_model = _fit_obs_model(eligible, shrinkage_weight=final_weight)
+    selected_cv, selected_alpha = _select_retention_alpha(finite_rows, shrinkage_weight=final_weight)
     model = _fit_retention_obs_model(eligible, baseline_model=baseline_model, alpha=selected_alpha)
     selected = retention_mae < baseline_mae
     info = {
@@ -843,7 +857,9 @@ def _select_retention_obs_model(
         "loo_cv_trimmed_mae_mah": _trimmed_mae(retention_errors),
         "loo_cv_lt5_hit_rate": float(np.mean(np.asarray(retention_errors) < 5.0)) if retention_errors else 0.0,
         "retention_model_selected": bool(selected),
-        "shrinkage_weight": float(shrinkage_weight),
+        "nested_shrinkage_weight_selection": bool(nested_weight),
+        "outer_fold_shrinkage_weights": sorted(set(outer_fold_weights)),
+        "shrinkage_weight": final_weight,
         "training_interval_count": len(eligible),
         "evaluation_interval_count": len(retention_errors),
         "retention_cutoff_rule": "cycle <= start_rpt_cycle",
@@ -1259,19 +1275,8 @@ def _observed_training_rows(
                 ),
             }
         )
-    # Missing RPT100 capacity uses the development median for the same preceding protocol stage.
-    fallback: dict[tuple[str, int], list[float]] = {}
-    for row in rows:
-        if math.isfinite(float(row["delta_q_prev_mah"])):
-            fallback.setdefault((str(row["previous_protocol_code"]), int(row["start_rpt_cycle"]) - 100), []).append(
-                float(row["delta_q_prev_mah"])
-            )
-    medians = {key: float(np.median(values)) for key, values in fallback.items()}
-    overall = float(np.median([row["delta_q_obs_mah"] for row in rows])) if rows else 0.0
-    for row in rows:
-        if not math.isfinite(float(row["delta_q_prev_mah"])):
-            key = (str(row["previous_protocol_code"]), int(row["start_rpt_cycle"]) - 100)
-            row["delta_q_prev_mah"] = medians.get(key, overall)
+    # Leave missing RPT100 preceding deltas as NaN so _fit_obs_model and _predict_obs
+    # handle missing history fold-locally without any pre-fold cross-cell imputation.
     return rows
 
 
@@ -1579,7 +1584,7 @@ def _fit_development_bundle(
     if retention_available:
         retention_model, retention_info = _select_retention_obs_model(
             fit_obs_rows,
-            shrinkage_weight=float(obs_model["shrinkage_weight"]),
+            shrinkage_weight=None,
         )
         obs_info = {
             **obs_info,

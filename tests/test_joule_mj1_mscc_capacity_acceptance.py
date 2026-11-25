@@ -1002,22 +1002,29 @@ def _synthetic_endpoint_roster(*, checkpointed_cells: set[int] | None = None) ->
     return rows
 
 
-def _write_endpoint_results(root: Path, roster: list[dict], *, cells: set[int]) -> None:
+def _write_endpoint_results(
+    root: Path,
+    roster: list[dict],
+    *,
+    cells: set[int],
+    model_dir: Path | None = None,
+) -> None:
     for entry in roster:
         if int(entry["cell_id"]) not in cells:
             continue
         target = root / str(entry["slug"])
         target.mkdir(parents=True, exist_ok=True)
+        payload: dict[str, object] = {
+            "cell_id": int(entry["cell_id"]),
+            "rpt_cycle": int(entry["rpt_cycle"]),
+            "status": "completed",
+            "accepted": True,
+            "reload_capacity_error_ah": 0.0,
+        }
+        if model_dir is not None:
+            payload["model_dir"] = str(model_dir)
         (target / "endpoint_reload_result.json").write_text(
-            json.dumps(
-                {
-                    "cell_id": int(entry["cell_id"]),
-                    "rpt_cycle": int(entry["rpt_cycle"]),
-                    "status": "completed",
-                    "accepted": True,
-                    "reload_capacity_error_ah": 0.0,
-                }
-            ),
+            json.dumps(payload),
             encoding="utf-8",
         )
 
@@ -1055,7 +1062,13 @@ def _synthetic_interval_roster(tmp_path: Path) -> list[dict]:
     return rows
 
 
-def _write_interval_results(root: Path, roster: list[dict], *, cells: set[int]) -> None:
+def _write_interval_results(
+    root: Path,
+    roster: list[dict],
+    *,
+    cells: set[int],
+    model_dir: Path | None = None,
+) -> None:
     for entry in roster:
         if int(entry["cell_id"]) not in cells:
             continue
@@ -1063,7 +1076,19 @@ def _write_interval_results(root: Path, roster: list[dict], *, cells: set[int]) 
         end = int(entry["end_rpt_cycle"])
         q_start = _SYNTHETIC_RPT_CAPACITY_AH[start]
         q_end = _SYNTHETIC_RPT_CAPACITY_AH[end]
-        _write_result(root / str(entry["slug"]), q_start=q_start, q_end=q_end, reload_q=q_start, q100=q_end)
+        target = root / str(entry["slug"])
+        _write_result(target, q_start=q_start, q_end=q_end, reload_q=q_start, q100=q_end)
+        if model_dir is not None:
+            (target / "inputs.json").write_text(
+                json.dumps(
+                    {
+                        "cell_id": int(entry["cell_id"]),
+                        "start_rpt_cycle": start,
+                        "draw_start_11d": {"model_dir": str(model_dir)},
+                    }
+                ),
+                encoding="utf-8",
+            )
 
 
 def test_endpoint_reload_uses_canonical_cell_split_and_rejects_conflicts(tmp_path: Path) -> None:
@@ -1274,7 +1299,7 @@ def test_projected_60_and_48_summaries_pass_and_fail_the_release_gate(tmp_path: 
     results = tmp_path / "results"
 
     endpoint_roster = _synthetic_endpoint_roster(checkpointed_cells=validation_cells)
-    _write_endpoint_results(results, endpoint_roster, cells=validation_cells)
+    _write_endpoint_results(results, endpoint_roster, cells=validation_cells, model_dir=model)
     reload_summary = aggregate_endpoint_acceptance(
         roster=endpoint_roster,
         results_root=results,
@@ -1286,6 +1311,7 @@ def test_projected_60_and_48_summaries_pass_and_fail_the_release_gate(tmp_path: 
     assert reload_summary["expected_key_count"] == 60
     assert reload_summary["accepted"] == 60
     assert reload_summary["release_ready"] is True
+    assert reload_summary["model_attribution_verified"] is True
     assert reload_summary["status"] == "complete"
     assert reload_summary["diagnostic"] is False
     assert reload_summary["stratified_metrics"]["rpt100_chain_origin_count"] == 12
@@ -1293,7 +1319,7 @@ def test_projected_60_and_48_summaries_pass_and_fail_the_release_gate(tmp_path: 
     assert reload_summary["stratified_metrics"]["rpt200_500_accepted"] == 48
 
     interval_roster = _synthetic_interval_roster(tmp_path)
-    _write_interval_results(results, interval_roster, cells=validation_cells)
+    _write_interval_results(results, interval_roster, cells=validation_cells, model_dir=model)
     forward_summary = aggregate_acceptance(
         roster=interval_roster,
         results_root=results,
@@ -1474,17 +1500,20 @@ def test_aggregate_acceptance_reads_checkpoint_provenance_from_inputs_json_fallb
             "start_rpt_cycle": 200,
             "end_rpt_cycle": 300,
             "protocol_source": "joule_mj1_real_rpt",
-            "checkpoint_path": None,
+            "checkpoint_path": "/abs/results/MSCC/endpoint_shared_native/cell_5/endpoint_checkpoint.json",
             "start_observation_qv_path": str(tmp_path / "missing_start.npy"),
             "end_observation_qv_path": str(tmp_path / "missing_end.npy"),
         }
     ]
     run_dir = tmp_path / "runs" / "joule_mj1_cell_5_rpt_200_300"
     run_dir.mkdir(parents=True)
+    # Matching inputs.json takes precedence over roster checkpoint_path.
     (run_dir / "inputs.json").write_text(
         json.dumps(
             {
-                "checkpoint_path": "/abs/results/MSCC/joule_mj1_phase2_mscc_chains/cell_5/rpt200/endpoint_checkpoint.json"
+                "cell_id": 5,
+                "start_rpt_cycle": 200,
+                "checkpoint_path": "/abs/results/MSCC/joule_mj1_phase2_mscc_chains/cell_5/rpt200/endpoint_checkpoint.json",
             }
         ),
         encoding="utf-8",
@@ -1497,3 +1526,132 @@ def test_aggregate_acceptance_reads_checkpoint_provenance_from_inputs_json_fallb
     )
     assert summary["by_checkpoint_provenance"] == {"phase2_mscc_chain": 1}
     assert summary["rows"][0]["checkpoint_provenance_class"] == "phase2_mscc_chain"
+
+    # Stale inputs.json for another cell is ignored and falls back to roster checkpoint_path.
+    (run_dir / "inputs.json").write_text(
+        json.dumps(
+            {
+                "cell_id": 12,
+                "start_rpt_cycle": 200,
+                "checkpoint_path": "/abs/results/MSCC/joule_mj1_phase2_mscc_chains/cell_12/rpt200/endpoint_checkpoint.json",
+            }
+        ),
+        encoding="utf-8",
+    )
+    summary_stale = aggregate_acceptance(
+        roster=roster,
+        results_root=tmp_path / "runs",
+        resolution_ah=0.0,
+        diagnostic=True,
+    )
+    assert summary_stale["by_checkpoint_provenance"] == {"mdh_rpt200_legacy": 1}
+    assert summary_stale["rows"][0]["checkpoint_provenance_class"] == "mdh_rpt200_legacy"
+
+
+def test_aggregate_model_attribution_blocks_mismatched_release_ready(
+    tmp_path: Path,
+) -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import (
+        aggregate_acceptance,
+        aggregate_endpoint_acceptance,
+    )
+
+    old_model = tmp_path / "old_model"
+    new_model = tmp_path / "new_model"
+    old_model.mkdir()
+    new_model.mkdir()
+
+    obs_start = tmp_path / "start.npy"
+    obs_end = tmp_path / "end.npy"
+    qv_start = np.zeros((100, 2), dtype=np.float32)
+    qv_start[:, 0] = np.linspace(0.0, 3.100 / 3.5, 100, dtype=np.float32)
+    qv_end = np.zeros((100, 2), dtype=np.float32)
+    qv_end[:, 0] = np.linspace(0.0, 3.060 / 3.5, 100, dtype=np.float32)
+    np.save(obs_start, qv_start)
+    np.save(obs_end, qv_end)
+
+    slug = "joule_mj1_cell_5_rpt_200_300"
+    run_dir = tmp_path / "runs" / slug
+    _write_result(run_dir, q_start=3.100, q_end=3.060, reload_q=3.100, q100=3.060)
+    (run_dir / "inputs.json").write_text(
+        json.dumps(
+            {
+                "cell_id": 5,
+                "start_rpt_cycle": 200,
+                "draw_start_11d": {"model_dir": str(old_model)},
+            }
+        ),
+        encoding="utf-8",
+    )
+    roster = [
+        {
+            "slug": slug,
+            "split": "validation",
+            "cell_id": 5,
+            "cell_split": "validation",
+            "start_rpt_cycle": 200,
+            "end_rpt_cycle": 300,
+            "protocol_source": "joule_mj1_real_rpt",
+            "start_observation_qv_path": str(obs_start),
+            "end_observation_qv_path": str(obs_end),
+        }
+    ]
+    matched = aggregate_acceptance(
+        roster=roster, results_root=tmp_path / "runs", resolution_ah=0.0, model_dir=old_model
+    )
+    assert matched["accepted"] == 1
+    assert matched["model_attribution_verified"] is True
+    assert matched["release_ready"] is True
+
+    mismatched = aggregate_acceptance(
+        roster=roster, results_root=tmp_path / "runs", resolution_ah=0.0, model_dir=new_model
+    )
+    assert mismatched["accepted"] == 1
+    assert mismatched["model_attribution_verified"] is False
+    assert mismatched["mismatched_model_rows"] == 1
+    assert mismatched["release_ready"] is False
+
+    # Endpoint projection check: 60 validation endpoints recorded under old_model cannot be release_ready under new_model.
+    split_doc = json.loads((ROOT / "configs/internal/sbi_0p1c_real_split.json").read_text(encoding="utf-8"))
+    val_cells = [int(c) for c in split_doc["cell_ids"]["validation"]]
+    ep_root = tmp_path / "ep_runs"
+    ep_roster = []
+    for cell_id in val_cells:
+        for rpt in (100, 200, 300, 400, 500):
+            ep_slug = f"joule_mj1_cell_{cell_id}_rpt_{rpt}"
+            ep_roster.append(
+                {
+                    "slug": ep_slug,
+                    "split": "all",
+                    "cell_id": cell_id,
+                    "cell_split": "validation",
+                    "rpt_cycle": rpt,
+                    "observation_status": "ready",
+                    "checkpoint_status": "available",
+                    "checkpoint_path": "/abs/results/MSCC/endpoint_shared_native/cell_5/endpoint_checkpoint.json",
+                }
+            )
+            d = ep_root / ep_slug
+            d.mkdir(parents=True)
+            (d / "endpoint_reload_result.json").write_text(
+                json.dumps(
+                    {
+                        "status": "completed",
+                        "accepted": True,
+                        "reload_capacity_error_ah": 0.001,
+                        "model_dir": str(old_model),
+                    }
+                ),
+                encoding="utf-8",
+            )
+    ep_matched = aggregate_endpoint_acceptance(
+        roster=ep_roster, results_root=ep_root, split="validation", model_dir=old_model
+    )
+    assert ep_matched["release_ready"] is True
+    assert ep_matched["model_attribution_verified"] is True
+    ep_mismatched = aggregate_endpoint_acceptance(
+        roster=ep_roster, results_root=ep_root, split="validation", model_dir=new_model
+    )
+    assert ep_mismatched["model_attribution_verified"] is False
+    assert ep_mismatched["mismatched_model_rows"] == 60
+    assert ep_mismatched["release_ready"] is False

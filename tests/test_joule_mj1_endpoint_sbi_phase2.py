@@ -108,12 +108,58 @@ def test_phase2_reload_gate_is_strict_and_aggregate_recomputes_old_flags(tmp_pat
     assert {row["slug"] for row in missing_rows} == {"b", "c"}
     assert all("q_reload_ah" not in row and "q_obs_ah" not in row for row in missing_rows)
 
-    from scripts.joule_mj1_phase2_replay_eval import _validate_holdout_validation_summary
+    from scripts.joule_mj1_phase2_replay_eval import (
+        _enforce_holdout_replay_gate,
+        _validate_holdout_validation_summary,
+    )
 
     model_dir = tmp_path / "official_model"
     model_dir.mkdir()
+    split_doc = json.loads((ROOT / "configs/internal/sbi_0p1c_real_split.json").read_text(encoding="utf-8"))
+    val_cells = [int(c) for c in split_doc["cell_ids"]["validation"]]
+    test_cell = int(split_doc["cell_ids"]["test"][0])
+
+    def _valid_33_rows(m_dir: Path) -> list[dict[str, object]]:
+        rows: list[dict[str, object]] = []
+        for idx in range(33):
+            cell_id = val_cells[idx % len(val_cells)]
+            rpt = 200 + 100 * ((idx // len(val_cells)) % 4)
+            proto = "mdh" if idx < 9 else "mscc"
+            rows.append(
+                {
+                    "slug": f"{proto}_cell_{cell_id}_rpt_{rpt}",
+                    "cell_id": cell_id,
+                    "group": "validation",
+                    "protocol_source": proto,
+                    "target_rpt_cycle": rpt,
+                    "status": "completed",
+                    "q_obs_ah": 3.100,
+                    "q_reload_ah": 3.101,
+                    "abs_capacity_err_ah": 0.001,
+                    "pass_5mah": True,
+                    "model_dir": str(m_dir),
+                }
+            )
+        return rows
+
     validation_summary_path = tmp_path / "validation_summary.json"
     validation_summary_path.write_text(
+        json.dumps(
+            {
+                "status": "complete",
+                "missing_endpoints": [],
+                "capacity_acceptance_rule": "abs_capacity_err_ah < 0.005",
+                "overall": {"total": 33, "completed": 33, "passed_5mah": 33},
+                "endpoints": _valid_33_rows(model_dir),
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert _validate_holdout_validation_summary(validation_summary_path, model_dir=model_dir)["status"] == "complete"
+
+    # Stub rows with only model_dir (missing keys/residuals) must be rejected.
+    stub_summary_path = tmp_path / "stub_summary.json"
+    stub_summary_path.write_text(
         json.dumps(
             {
                 "status": "complete",
@@ -125,7 +171,51 @@ def test_phase2_reload_gate_is_strict_and_aggregate_recomputes_old_flags(tmp_pat
         ),
         encoding="utf-8",
     )
-    assert _validate_holdout_validation_summary(validation_summary_path, model_dir=model_dir)["status"] == "complete"
+    with pytest.raises(ValueError, match="incomplete|lacks"):
+        _validate_holdout_validation_summary(stub_summary_path, model_dir=model_dir)
+
+    # Row failing <5 mAh must be rejected even if overall claims 33/33.
+    failing_rows = _valid_33_rows(model_dir)
+    failing_rows[0]["q_reload_ah"] = 3.106
+    failing_rows[0]["abs_capacity_err_ah"] = 0.006
+    failing_summary_path = tmp_path / "failing_summary.json"
+    failing_summary_path.write_text(
+        json.dumps(
+            {
+                "status": "complete",
+                "missing_endpoints": [],
+                "capacity_acceptance_rule": "abs_capacity_err_ah < 0.005",
+                "overall": {"total": 33, "completed": 33, "passed_5mah": 33},
+                "endpoints": failing_rows,
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="<5 mAh"):
+        _validate_holdout_validation_summary(failing_summary_path, model_dir=model_dir)
+
+    # Mislabeled or unlabeled registered test cells cannot bypass the test gate.
+    with pytest.raises(ValueError, match="mislabeled test cell"):
+        _enforce_holdout_replay_gate(
+            [{"slug": f"mscc_cell_{test_cell}_rpt_200", "cell_id": test_cell, "group": "validation"}],
+            validation_summary_path=None,
+            model_dir=model_dir,
+        )
+    with pytest.raises(ValueError, match="requires --validation-summary"):
+        _enforce_holdout_replay_gate(
+            [{"slug": f"mscc_cell_{test_cell}_rpt_200", "cell_id": test_cell}],
+            validation_summary_path=None,
+            model_dir=model_dir,
+        )
+    assert (
+        _enforce_holdout_replay_gate(
+            [{"slug": f"mscc_cell_{val_cells[0]}_rpt_200", "cell_id": val_cells[0], "group": "validation"}],
+            validation_summary_path=None,
+            model_dir=model_dir,
+        )
+        is None
+    )
+
     validation_summary_path.write_text(
         validation_summary_path.read_text(encoding="utf-8").replace("official_model", "other_model"),
         encoding="utf-8",

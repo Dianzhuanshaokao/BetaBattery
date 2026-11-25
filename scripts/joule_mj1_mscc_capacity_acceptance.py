@@ -1124,6 +1124,56 @@ def _interval_stratified_metrics(rows: Sequence[Mapping[str, Any]]) -> dict[str,
     }
 
 
+def _validated_run_inputs(
+    result_dir: str | Path,
+    *,
+    cell_id: int,
+    start_rpt_cycle: int,
+) -> Mapping[str, Any] | None:
+    """Return ``result_dir/inputs.json`` only if its cell and start-RPT match."""
+    inputs_path = Path(result_dir) / "inputs.json"
+    if not inputs_path.is_file():
+        return None
+    try:
+        payload = _load_json(inputs_path)
+    except (OSError, ValueError):
+        return None
+    try:
+        if (
+            int(payload["cell_id"]) != int(cell_id)
+            or int(payload["start_rpt_cycle"]) != int(start_rpt_cycle)
+        ):
+            return None
+    except (KeyError, TypeError, ValueError):
+        return None
+    return payload
+
+
+def _recorded_model_path(value: Any) -> Path | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    return Path(text).expanduser().resolve()
+
+
+def _aggregate_interval_model_dir(
+    scored: Mapping[str, Any],
+    validated_inputs: Mapping[str, Any] | None,
+) -> str | None:
+    recorded = scored.get("selected_model_dir") or scored.get("model_dir")
+    if recorded:
+        return str(recorded)
+    if validated_inputs is not None:
+        draw_11d = validated_inputs.get("draw_start_11d")
+        if isinstance(draw_11d, Mapping) and draw_11d.get("model_dir"):
+            return str(draw_11d["model_dir"])
+        if validated_inputs.get("model_dir"):
+            return str(validated_inputs["model_dir"])
+    return None
+
+
 def aggregate_acceptance(
     *,
     roster: Sequence[Mapping[str, Any]],
@@ -1192,23 +1242,36 @@ def aggregate_acceptance(
             resolution_ah=resolution_ah,
             diagnostic=diagnostic,
         )
-        checkpoint_ref = entry.get("checkpoint_path")
-        if not checkpoint_ref:
-            inputs_path = Path(result_dir) / "inputs.json"
-            if inputs_path.is_file():
-                try:
-                    checkpoint_ref = _load_json(inputs_path).get("checkpoint_path")
-                except (OSError, ValueError):
-                    checkpoint_ref = None
+        validated_inputs = _validated_run_inputs(
+            result_dir,
+            cell_id=int(entry["cell_id"]),
+            start_rpt_cycle=int(entry["start_rpt_cycle"]),
+        )
+        checkpoint_ref = (
+            validated_inputs.get("checkpoint_path")
+            if validated_inputs is not None and validated_inputs.get("checkpoint_path")
+            else entry.get("checkpoint_path")
+        )
         scored["checkpoint_provenance_class"] = _classify_checkpoint_provenance(
             checkpoint_ref
         )
+        scored["selected_model_dir"] = _aggregate_interval_model_dir(scored, validated_inputs)
         rows.append(scored)
     accepted = [row for row in rows if row.get("accepted") is True]
     accepted_keys = {
         (int(row["cell_id"]), int(row["start_rpt_cycle"]), int(row["end_rpt_cycle"]))
         for row in accepted
     }
+    resolved_requested_model = None if model_dir is None else _rooted(model_dir)
+    mismatched_model_rows = 0
+    if resolved_requested_model is not None:
+        for row in accepted:
+            recorded_path = _recorded_model_path(row.get("selected_model_dir"))
+            if recorded_path is None or recorded_path != resolved_requested_model:
+                mismatched_model_rows += 1
+        model_attribution_verified = mismatched_model_rows == 0
+    else:
+        model_attribution_verified = True
     by_source = {
         source: {
             "total": sum(row["protocol_source"] == source for row in rows),
@@ -1218,7 +1281,11 @@ def aggregate_acceptance(
     }
     by_provenance = Counter(str(row["checkpoint_provenance_class"]) for row in rows)
     key_coverage_complete = interval_keys == expected_keys
-    release_ready = key_coverage_complete and accepted_keys == expected_keys
+    release_ready = (
+        key_coverage_complete
+        and accepted_keys == expected_keys
+        and model_attribution_verified
+    )
     return {
         "schema_version": 1,
         "status": "complete" if all(row.get("status") == "completed" for row in rows) else "incomplete",
@@ -1229,9 +1296,11 @@ def aggregate_acceptance(
         "key_coverage_status": "complete" if key_coverage_complete else "incomplete",
         "accepted": len(accepted),
         "release_ready": bool(release_ready),
+        "model_attribution_verified": bool(model_attribution_verified),
+        "mismatched_model_rows": int(mismatched_model_rows),
         "capacity_tolerance_ah": CAPACITY_TOLERANCE_AH,
         "resolution_ah": float(resolution_ah),
-        "selected_model_dir": None if model_dir is None else str(_rooted(model_dir)),
+        "selected_model_dir": None if resolved_requested_model is None else str(resolved_requested_model),
         "by_protocol_source": by_source,
         "by_checkpoint_provenance": dict(sorted(by_provenance.items())),
         "stratified_metrics": _interval_stratified_metrics(rows),
@@ -1349,11 +1418,19 @@ def _require_test_release_artifacts(
         raise RuntimeError(f"test run model artifact is incomplete: {resolved_model}")
     expected_model = str(resolved_model)
     for name, payload in artifact_payloads.items():
+        if payload.get("model_attribution_verified") is False:
+            raise RuntimeError(f"{name} artifact failed per-row model attribution verification")
         recorded_model = payload.get("model_dir") or payload.get("selected_model_dir")
         if recorded_model is None:
             raise RuntimeError(f"{name} artifact lacks selected model identity")
         if Path(str(recorded_model)).resolve() != resolved_model:
             raise RuntimeError(f"{name} artifact selected model does not match {expected_model}")
+        for row in _rows(payload, label=name):
+            row_model = row.get("model_dir") or row.get("selected_model_dir")
+            if row_model is not None and Path(str(row_model)).resolve() != resolved_model:
+                raise RuntimeError(
+                    f"{name} artifact row model {row_model!r} does not match {expected_model}"
+                )
 
 
 def _load_interval_seven_d_posterior(
@@ -2393,6 +2470,11 @@ def aggregate_endpoint_acceptance(
             result = _load_json(result_path)
             row_status = str(result.get("status", "invalid_result"))
         error = _number(None if result is None else result.get("reload_capacity_error_ah"))
+        row_model_dir = (
+            None
+            if result is None
+            else (result.get("model_dir") or result.get("selected_model_dir"))
+        )
         accepted = bool(
             result is not None
             and result.get("accepted") is True
@@ -2408,6 +2490,7 @@ def aggregate_endpoint_acceptance(
                 "result_path": str(result_path) if result is not None else None,
                 "diagnostic_result_paths": list(entry.get("diagnostic_result_paths", ())),
                 "checkpoint_provenance_class": _classify_checkpoint_provenance(checkpoint_path),
+                "model_dir": None if row_model_dir is None else str(row_model_dir),
                 "reload_capacity_error_ah": error,
                 "accepted": accepted,
                 "parameter_truth_available": False,
@@ -2429,7 +2512,18 @@ def aggregate_endpoint_acceptance(
             "validation endpoint projection key set differs from the registered 12×5 scope"
         )
     counts = Counter(str(row["status"]) for row in rows)
-    accepted_count = sum(row["accepted"] for row in rows)
+    accepted_rows = [row for row in rows if row["accepted"]]
+    accepted_count = len(accepted_rows)
+    resolved_requested_model = None if model_dir is None else _rooted(model_dir)
+    mismatched_model_rows = 0
+    if resolved_requested_model is not None:
+        for row in accepted_rows:
+            recorded_path = _recorded_model_path(row.get("model_dir"))
+            if recorded_path is None or recorded_path != resolved_requested_model:
+                mismatched_model_rows += 1
+        model_attribution_verified = mismatched_model_rows == 0
+    else:
+        model_attribution_verified = True
     all_attempted = all(
         row["status"] not in {"not_attempted", "unavailable_checkpoint", "unavailable_observation"}
         for row in rows
@@ -2456,9 +2550,11 @@ def aggregate_endpoint_acceptance(
         "total": len(rows),
         "expected_key_count": len(expected_keys),
         "accepted": accepted_count,
-        "release_ready": accepted_count == len(expected_keys),
+        "release_ready": accepted_count == len(expected_keys) and model_attribution_verified,
+        "model_attribution_verified": bool(model_attribution_verified),
+        "mismatched_model_rows": int(mismatched_model_rows),
         "capacity_tolerance_ah": CAPACITY_TOLERANCE_AH,
-        "selected_model_dir": None if model_dir is None else str(_rooted(model_dir)),
+        "selected_model_dir": None if resolved_requested_model is None else str(resolved_requested_model),
         "by_status": dict(sorted(counts.items())),
         "by_checkpoint_provenance": dict(sorted(by_provenance.items())),
         "stratified_metrics": {

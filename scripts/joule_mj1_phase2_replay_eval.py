@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
+import re
 import time
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 import numpy as np
 
@@ -75,6 +77,69 @@ def _row_reload_pass(row: Mapping[str, Any]) -> bool:
     return _passes_reload_capacity_tolerance(row.get("abs_capacity_err_ah"))
 
 
+@lru_cache(maxsize=1)
+def _canonical_cell_splits() -> dict[int, str]:
+    payload = _load_json(PROJECT_ROOT / "configs/internal/sbi_0p1c_real_split.json")
+    splits: dict[int, str] = {}
+    for split_name, cell_ids in payload["cell_ids"].items():
+        for raw_cell_id in cell_ids:
+            cell_id = int(raw_cell_id)
+            if cell_id in splits:
+                raise ValueError(f"cell {cell_id} appears in multiple registered splits")
+            splits[cell_id] = str(split_name)
+    return splits
+
+
+def _entry_cell_id(entry: Mapping[str, Any]) -> int | None:
+    if entry.get("cell_id") is not None:
+        return int(entry["cell_id"])
+    slug = str(entry.get("slug") or "")
+    match = re.search(r"cell[_-]?(\d+)", slug)
+    return int(match.group(1)) if match else None
+
+
+def _entry_canonical_split(entry: Mapping[str, Any]) -> str | None:
+    cell_id = _entry_cell_id(entry)
+    if cell_id is None:
+        return None
+    splits = _canonical_cell_splits()
+    if cell_id not in splits:
+        raise ValueError(f"cell {cell_id} is absent from the registered whole-cell split")
+    return splits[cell_id]
+
+
+def _enforce_holdout_replay_gate(
+    endpoints: Sequence[Mapping[str, Any]],
+    *,
+    validation_summary_path: Path | None,
+    model_dir: Path,
+) -> dict[str, Any] | None:
+    """Enforce the official test replay gate by canonical registered cell identity."""
+    requires_gate = False
+    for row in endpoints:
+        explicit_group = row.get("group")
+        canonical = _entry_canonical_split(row)
+        if canonical == "test":
+            if explicit_group is not None and str(explicit_group) != "test":
+                raise ValueError(
+                    f"mislabeled test cell {row.get('cell_id') or row.get('slug')!r}: "
+                    f"manifest group={explicit_group!r} conflicts with registered split 'test'"
+                )
+            requires_gate = True
+        elif str(explicit_group) == "test":
+            requires_gate = True
+    if not requires_gate:
+        return None
+    if validation_summary_path is None:
+        raise ValueError(
+            "official test replay requires --validation-summary for the same estimator"
+        )
+    return _validate_holdout_validation_summary(
+        validation_summary_path,
+        model_dir=model_dir,
+    )
+
+
 def _validate_holdout_validation_summary(
     validation_summary_path: Path,
     *,
@@ -100,11 +165,42 @@ def _validate_holdout_validation_summary(
     if not isinstance(endpoint_rows, list) or len(endpoint_rows) != 33:
         raise ValueError("validation summary must contain all 33 endpoint rows")
     expected_model = model_dir.expanduser().resolve()
-    model_paths = {
-        Path(str(row["model_dir"])).expanduser().resolve()
-        for row in endpoint_rows
-        if isinstance(row, Mapping) and row.get("model_dir")
-    }
+    canonical_splits = _canonical_cell_splits()
+    seen_keys: set[tuple[str, int, int]] = set()
+    model_paths: set[Path] = set()
+    for row in endpoint_rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("validation summary contains a non-mapping endpoint row")
+        if row.get("status") != "completed":
+            raise ValueError("validation summary contains an incomplete endpoint row")
+        raw_model = row.get("model_dir")
+        if not raw_model:
+            raise ValueError("validation summary row lacks model_dir")
+        model_paths.add(Path(str(raw_model)).expanduser().resolve())
+        cell_id = _entry_cell_id(row)
+        raw_rpt = row.get("target_rpt_cycle", row.get("rpt_cycle"))
+        if cell_id is None or raw_rpt is None:
+            raise ValueError("validation summary row lacks (cell_id, target_rpt_cycle) key")
+        rpt_cycle = int(raw_rpt)
+        if canonical_splits.get(cell_id) != "validation":
+            raise ValueError(
+                f"validation summary row cell_{cell_id} is not in registered validation split"
+            )
+        if row.get("group") is not None and str(row.get("group")) != "validation":
+            raise ValueError("validation summary row has non-validation group label")
+        protocol_source = str(row.get("protocol_source") or row.get("slug") or "").strip()
+        if not protocol_source:
+            raise ValueError("validation summary row lacks protocol_source or slug")
+        key = (protocol_source, cell_id, rpt_cycle)
+        if key in seen_keys:
+            raise ValueError(f"validation summary repeats endpoint key {key}")
+        seen_keys.add(key)
+        if not _row_reload_pass(row):
+            raise ValueError(
+                f"validation summary row {row.get('slug') or key} fails strict <5 mAh reload gate"
+            )
+    if len(seen_keys) != 33:
+        raise ValueError("validation summary must contain 33 unique validation endpoint keys")
     if model_paths != {expected_model}:
         raise ValueError(
             "validation summary estimator paths do not match the official holdout model"
@@ -433,15 +529,11 @@ def main() -> None:
     if args.cmd == "run-one":
         entry = manifest["endpoints"][int(args.index)]
         model_dir = _rooted(args.model_dir)
-        if any(str(row.get("group")) == "test" for row in manifest["endpoints"]):
-            if args.validation_summary is None:
-                raise ValueError(
-                    "official test replay requires --validation-summary for the same estimator"
-                )
-            _validate_holdout_validation_summary(
-                _rooted(args.validation_summary),
-                model_dir=model_dir,
-            )
+        _enforce_holdout_replay_gate(
+            manifest["endpoints"],
+            validation_summary_path=None if args.validation_summary is None else _rooted(args.validation_summary),
+            model_dir=model_dir,
+        )
         res = evaluate_pure_draw0_endpoint(
             model_dir=model_dir,
             entry=entry,

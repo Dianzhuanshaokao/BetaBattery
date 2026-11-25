@@ -1404,9 +1404,10 @@ def test_retention_strict_cutoff_features_and_model_selection() -> None:
     with pytest.raises(ValueError):
         predictor._retention_features(history, cell_id=1, cutoff_cycle=-1)
 
-    model, info = predictor._select_retention_obs_model(rows, shrinkage_weight=0.15)
+    model, info = predictor._select_retention_obs_model(rows, shrinkage_weight=None)
     assert model is not None
     assert info["retention_model_selected"] is True
+    assert info["nested_shrinkage_weight_selection"] is True
     assert info["feature_mode"] == predictor.RETENTION_FEATURE_MODE
     assert info["retention_future_cycles_excluded"] is True
     assert info["retention_cutoff_rule"] == "cycle <= start_rpt_cycle"
@@ -1415,10 +1416,13 @@ def test_retention_strict_cutoff_features_and_model_selection() -> None:
     assert info["training_interval_count"] == sum(float(r["delta_q_obs_mah"]) < 66.0 for r in rows)
     assert info["non_rollover_lt66_loo_cv_mae_mah"] is not None
     assert info["rollover_ge66_loo_cv_mae_mah"] is not None
-    # Verify outer LOO baseline denominator matches _select_obs_model (includes >=66 mAh rollover rows).
+    # Verify outer LOO baseline denominator matches _select_obs_model when shrinkage weight is fixed.
+    _, fixed_info = predictor._select_retention_obs_model(rows, shrinkage_weight=0.15)
     base_model, base_info = predictor._select_obs_model(rows)
     if base_model["shrinkage_weight"] == 0.15:
-        assert info["baseline_loo_cv_mae_mah"] == pytest.approx(base_info["loo_cv_mae_mah"], rel=1e-12, abs=1e-12)
+        assert fixed_info["baseline_loo_cv_mae_mah"] == pytest.approx(
+            base_info["loo_cv_mae_mah"], rel=1e-12, abs=1e-12
+        )
     errors = [
         abs(predictor._predict_obs(model, row) - float(row["delta_q_obs_mah"]))
         for row in rows
