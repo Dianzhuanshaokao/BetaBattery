@@ -885,7 +885,13 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         if any(abs(v) > self.amount_tolerance_mol for v in [*differences.values(), liquid_error]):
             raise ValueError("mapped solid or liquid Li differs from the accepted domain boundary")
         if abs(volume_error) > self.volume_tolerance_m3:
-            raise ValueError("mapped accessible pore volume differs from the accepted boundary")
+            raise ValueError(
+                "mapped accessible pore volume differs from the accepted boundary: "
+                f"model={audit['accessible_pore_volume_m3']:.12g} m3, "
+                f"accepted={h.target_pore_volume_m3:.12g} m3, "
+                f"delta={volume_error:.12g} m3, "
+                f"tolerance={self.volume_tolerance_m3:.12g} m3"
+            )
         self._simulations.clear()
         self._steps.clear()
         execution = dict(kwargs)

@@ -110,6 +110,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Use 0.1C full-charge + discharge diagnostic only instead of full two-mode nominal RPT",
     )
     parser.add_argument(
+        "--per-cycle-capacity-measurement",
+        action="store_true",
+        help="Fork each prepared state and record a 0.1C nominal capacity series before the final full RPT",
+    )
+    parser.add_argument(
+        "--capacity-measurement-repeats",
+        type=int,
+        default=1,
+        help="Independent same-state fork repeats for each per-cycle capacity measurement",
+    )
+    parser.add_argument(
+        "--require-reload-capacity-within-5mah",
+        action="store_true",
+        help="Stop before preparation when the 0.1C hot-load capacity error is at least 5 mAh",
+    )
+    parser.add_argument(
         "--export-terminal-rpt-checkpoint",
         action=argparse.BooleanOptionalAction,
         default=True,
@@ -214,6 +230,9 @@ def main(argv: list[str] | None = None) -> int:
         run_terminal_0p1c_diagnostic=run_terminal_0p1c,
         run_terminal_nominal_rpt=run_terminal_rpt,
         export_terminal_rpt_checkpoint=export_ckpt,
+        run_per_cycle_capacity_measurement=args.per_cycle_capacity_measurement,
+        capacity_measurement_repeats=args.capacity_measurement_repeats,
+        require_reload_capacity_within_5mah=args.require_reload_capacity_within_5mah,
         terminal_checkpoint_dir=args.terminal_checkpoint_dir,
         data_dir=args.data_root,
         results_dir=args.results_root,

@@ -246,6 +246,45 @@ def test_run_rpt_batch_records_named_batch_without_releasing_m():
     assert calls[1]["completion_provenance"]["next_m_cycle"] is None
 
 
+def test_nominal_rpt_plan_can_select_only_the_01c_measurement_mode():
+    from mscc_simulation.rpt_protocol import nominal_rpt_batch_plan
+
+    plan = nominal_rpt_batch_plan(200, _fresh_reference(), mode_c_rates=(0.1,))
+
+    assert plan["selected_mode_rates"] == [0.1]
+    assert {batch["mode_c_rate"] for batch in plan["batches"]} == {0.1}
+    assert any(batch["kind"] == "pulse_point" for batch in plan["batches"])
+    assert any(batch["kind"] == "full_charge" for batch in plan["batches"])
+    assert any(batch["kind"] == "full_discharge" for batch in plan["batches"])
+
+    with pytest.raises(ValueError, match="must not repeat"):
+        nominal_rpt_batch_plan(200, _fresh_reference(), mode_c_rates=(0.1, 0.1))
+
+
+def test_prepared_endpoint_provenance_is_allowed_only_for_partial_01c_measurement():
+    from mscc_simulation.ageing_forward import _rpt_batch_start_provenance
+    from mscc_simulation.rpt_protocol import nominal_rpt_batch_plan
+
+    prepared = {
+        "cell_id": 1,
+        "completed_cycle": 0,
+        "completed_event": "mscc_prepared_at_10pct_soc",
+        "protocol_code": "MSCC",
+        "state_kind": "pybamm_solution",
+        "source": "prepared endpoint branch",
+    }
+    measurement_batch = dict(
+        nominal_rpt_batch_plan(300, _fresh_reference(), mode_c_rates=(0.1,))["batches"][0]
+    )
+    measurement_batch["upstream_protocol_mode"] = "mscc_interval"
+    assert _rpt_batch_start_provenance(prepared, measurement_batch) == prepared
+
+    full_batch = dict(nominal_rpt_batch_plan(300, _fresh_reference())["batches"][0])
+    full_batch["upstream_protocol_mode"] = "mscc_interval"
+    with pytest.raises(ValueError, match="completed MSCC"):
+        _rpt_batch_start_provenance(prepared, full_batch)
+
+
 def test_run_rpt_batch_requires_native_solution_and_sequential_provenance():
     from mscc_simulation.rpt_protocol import nominal_rpt_batch_plan
 

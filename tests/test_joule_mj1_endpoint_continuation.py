@@ -109,6 +109,64 @@ class _FakeEngine:
         )
 
 
+class _CapacityFakeEngine(_FakeEngine):
+    def __init__(self, *, cycle_number: int = 0, fork_counter: list[int] | None = None):
+        super().__init__()
+        self.cycle_number = cycle_number
+        self.fork_counter = fork_counter if fork_counter is not None else []
+        self.measurement_protocols: list[str] = []
+
+    def fork(self):
+        self.fork_counter.append(self.cycle_number)
+        return _CapacityFakeEngine(
+            cycle_number=self.cycle_number,
+            fork_counter=self.fork_counter,
+        )
+
+    def run_cycle(self, action):
+        result = super().run_cycle(action)
+        if result.status == "completed":
+            self.cycle_number += 1
+        return result
+
+    def run_0p1c_capacity_qv_diagnostic(
+        self, *, observation_qv=None, anchor_discharge_capacity_ah=None
+    ):
+        self.measurement_protocols.append("diagnostic_0p1c_cc_cv")
+        return {
+            "status": "completed",
+            "discharge_capacity_ah": 3.2 - 0.01 * self.cycle_number,
+            "qv_summary": {"status": "completed", "model_capacity_ah": 3.2 - 0.01 * self.cycle_number},
+            "full_rpt_protocol_complete": False,
+            "checkpoint_exported": False,
+        }
+
+    def run_0p1c_nominal_rpt_capacity_measurement(
+        self, *, rpt_cycle, reference, method_contract=None, observation_qv=None, anchor_discharge_capacity_ah=None
+    ):
+        self.measurement_protocols.append("nominal_rpt_0p1c_mode")
+        return {
+            "status": "completed",
+            "discharge_capacity_ah": 3.2 - 0.01 * self.cycle_number,
+            "qv_summary": {"status": "completed", "model_capacity_ah": 3.2 - 0.01 * self.cycle_number},
+            "full_rpt_protocol_complete": False,
+            "checkpoint_exported": False,
+        }
+
+    def run_nominal_rpt_and_export_checkpoint(
+        self, *, rpt_cycle, reference, method_contract=None, checkpoint_dir=None,
+        observation_qv=None, anchor_discharge_capacity_ah=None
+    ):
+        self.measurement_protocols.append("nominal_rpt_two_mode")
+        return {
+            "status": "completed",
+            "discharge_capacity_ah": 3.2 - 0.01 * self.cycle_number,
+            "qv_summary": {"status": "completed", "model_capacity_ah": 3.2 - 0.01 * self.cycle_number},
+            "full_rpt_protocol_complete": True,
+            "checkpoint_exported": False,
+        }
+
+
 class _FakeCheckpoint:
     pass
 
@@ -442,6 +500,106 @@ def test_run_continuation_runs_tail_preparation_and_each_action(tmp_path):
     ]
 
 
+def test_run_continuation_opt_in_capacity_series_uses_same_state_forks(tmp_path):
+    module = _module()
+    engine = _CapacityFakeEngine()
+    summary = module.run_continuation_from_context(
+        _FakeCheckpoint(),
+        _fake_context(),
+        target=_fake_target(),
+        action_schedule=(
+            (1.5, 1.0, 0.75, 0.5),
+            (1.0, 1.0, 1.0, 1.0),
+        ),
+        output_dir=tmp_path,
+        chain_runner=_fake_chain(engine),
+        run_per_cycle_capacity_measurement=True,
+        capacity_measurement_repeats=2,
+    )
+
+    assert summary["status"] == "completed"
+    assert summary["capacity_measurement_status"] == "completed"
+    assert summary["capacity_measurement_expected_points"] == 3
+    assert summary["capacity_measurement_completed_points"] == 3
+    assert [row["cycle_number"] for row in summary["capacity_measurement_series"]] == [0, 1, 2]
+    assert [row["repeat_count"] for row in summary["capacity_measurement_series"]] == [2, 1, 2]
+    assert engine.actions == [(1.5, 1.0, 0.75, 0.5), (1.0, 1.0, 1.0, 1.0)]
+    assert engine.fork_counter == [0, 0, 1, 2, 2]
+    assert (tmp_path / "capacity_measurement_000.json").is_file()
+    assert (tmp_path / "capacity_measurement_001.json").is_file()
+    assert (tmp_path / "capacity_measurement_002.json").is_file()
+    assert _read(tmp_path / module.CAPACITY_MEASUREMENT_SUMMARY_FILENAME)["completed_points"] == 3
+
+
+def test_run_continuation_capacity_series_marks_final_full_nominal_rpt(tmp_path):
+    module = _module()
+    engine = _CapacityFakeEngine()
+    summary = module.run_continuation_from_context(
+        _FakeCheckpoint(),
+        _fake_context(),
+        target=_fake_target(),
+        action_schedule=((1.5, 1.0, 0.75, 0.5),),
+        output_dir=tmp_path,
+        chain_runner=_fake_chain(engine),
+        run_per_cycle_capacity_measurement=True,
+        capacity_measurement_reference={"cell_id": 1, "protocol_code": "MSCC"},
+        capacity_measurement_rpt_cycle=300,
+    )
+
+    series = summary["capacity_measurement_series"]
+    assert [row["measurement_protocol"] for row in series] == [
+        "nominal_rpt_0p1c_mode",
+        "nominal_rpt_two_mode",
+    ]
+    assert series[0]["full_nominal_rpt_complete"] is False
+    assert series[1]["full_nominal_rpt_complete"] is True
+    assert engine.fork_counter == [0, 1]
+
+
+def test_run_continuation_start_only_capacity_series_reuses_terminal_rpt(tmp_path):
+    module = _module()
+    engine = _CapacityFakeEngine()
+    summary = module.run_continuation_from_context(
+        _FakeCheckpoint(),
+        _fake_context(),
+        target=_fake_target(),
+        action_schedule=(
+            (1.5, 1.0, 0.75, 0.5),
+            (1.5, 1.0, 0.75, 0.5),
+            (1.0, 1.0, 1.0, 1.0),
+        ),
+        output_dir=tmp_path,
+        chain_runner=_fake_chain(engine),
+        run_terminal_nominal_rpt=True,
+        terminal_rpt_cycle=300,
+        terminal_rpt_reference={"cell_id": 1, "protocol_code": "MSCC"},
+        terminal_rpt_method_contract={"reference_rule": "test"},
+        run_start_only_capacity_measurement=True,
+        capacity_measurement_reference={"cell_id": 1, "protocol_code": "MSCC"},
+        capacity_measurement_rpt_cycle=300,
+        capacity_measurement_method_contract={"reference_rule": "test"},
+    )
+
+    assert summary["status"] == "completed"
+    assert summary["capacity_measurement_status"] == "completed"
+    assert summary["capacity_measurement_expected_points"] == 2
+    assert [row["cycle_number"] for row in summary["capacity_measurement_series"]] == [0, 3]
+    assert [row["measurement_protocol"] for row in summary["capacity_measurement_series"]] == [
+        "nominal_rpt_0p1c_mode",
+        "nominal_rpt_two_mode",
+    ]
+    assert engine.actions == [
+        (1.5, 1.0, 0.75, 0.5),
+        (1.5, 1.0, 0.75, 0.5),
+        (1.0, 1.0, 1.0, 1.0),
+    ]
+    assert engine.fork_counter == [0]
+    assert (tmp_path / "capacity_measurement_000.json").is_file()
+    assert (tmp_path / "capacity_measurement_003.json").is_file()
+    assert not (tmp_path / "capacity_measurement_001.json").exists()
+    assert not (tmp_path / "capacity_measurement_002.json").exists()
+
+
 def test_run_continuation_stops_after_rpt_failure_without_preparing(tmp_path):
     module = _module()
     engine = _FakeEngine()
@@ -465,6 +623,33 @@ def test_run_continuation_stops_after_rpt_failure_without_preparing(tmp_path):
         record = _read(tmp_path / f"mscc_cycle_{cycle_number:03d}.json")
         assert record["status"] == "not_attempted"
         assert record["reason"] == "rpt_tail_failed"
+
+
+def test_run_continuation_reload_gate_stops_before_preparation(tmp_path):
+    import numpy as np
+
+    module = _module()
+    engine = _FakeEngine()
+    target = _fake_target()
+    target.request.observation_qv = np.column_stack(
+        (np.linspace(0.0, 3.01 / 3.5, 100), np.zeros(100))
+    )
+    summary = module.run_continuation_from_context(
+        _FakeCheckpoint(),
+        _fake_context(),
+        target=target,
+        action_schedule=((1.5, 1.0, 0.75, 0.5),),
+        output_dir=tmp_path,
+        chain_runner=_fake_chain(engine),
+        require_reload_capacity_within_5mah=True,
+    )
+
+    assert summary["status"] == "reload_capacity_failed"
+    assert summary["reload_capacity_error_ah"] == pytest.approx(-0.01)
+    assert summary["first_failure"]["status"] == "reload_capacity_exceeds_5mah"
+    assert engine.prepare_calls == 0
+    assert engine.actions == []
+    assert _read(tmp_path / "mscc_cycle_001.json")["reason"] == "reload_capacity_gate_failed"
 
 
 def test_run_continuation_stops_after_preparation_failure(tmp_path):
@@ -575,6 +760,119 @@ def test_prepare_endpoint_targets_builds_one_candidate_and_forward():
     assert target.rpt_run_kwargs["log10_7d_parameters"] == seven_d
     assert target.accessible_fraction == 0.97
     assert target.reference == {"reference_id": "r1"}
+
+
+def test_prepare_endpoint_targets_preserves_native_7d_through_reload_then_targets_engine():
+    module = _module()
+    builder_calls = []
+    forward_calls = []
+
+    def candidate_builder(**kwargs):
+        builder_calls.append(kwargs)
+        role = kwargs["seven_d_role"]
+        return SimpleNamespace(parameter_values=f"parameters-{role}", seven_d_role=role)
+
+    def forward_factory(values, seven_d):
+        forward_calls.append((values, seven_d))
+        return f"forward-{values}"
+
+    request = SimpleNamespace(
+        sampling_parameter_names=tuple(f"p{i}" for i in range(11)),
+        physical_parameters_by_name={f"p{i}": float(i) for i in range(11)},
+    )
+    native_seven_d = tuple(-18.0 - i for i in range(7))
+    posterior_seven_d = tuple(-17.0 - i for i in range(7))
+    target = module.prepare_endpoint_targets(
+        request=request,
+        source_parameter_values="native-parameter-values",
+        seven_d_log10_values=posterior_seven_d,
+        seven_d_role="posterior_validation_draw",
+        sei_reference_thickness_m=4.8e-9,
+        accessible_fraction=0.97,
+        reference={"reference_id": "r1"},
+        rpt_run_kwargs={"boundary": "b"},
+        engine_kwargs={"solver_factory": "s"},
+        forward_factory=forward_factory,
+        rpt_tail_seven_d_log10_values=native_seven_d,
+        rpt_tail_seven_d_role="native_checkpoint_preserved",
+        candidate_builder=candidate_builder,
+    )
+
+    assert [call["seven_d_role"] for call in builder_calls] == [
+        "posterior_validation_draw",
+        "native_checkpoint_preserved",
+    ]
+    assert target.candidate.seven_d_role == "posterior_validation_draw"
+    assert target.forward == "forward-parameters-native_checkpoint_preserved"
+    assert forward_calls == [("parameters-native_checkpoint_preserved", native_seven_d)]
+    assert target.rpt_run_kwargs["full_parameter_values"] == "parameters-native_checkpoint_preserved"
+    assert target.rpt_run_kwargs["log10_7d_parameters"] == native_seven_d
+    assert target.rpt_run_kwargs["_endpoint_rpt_tail_seven_d_role"] == "native_checkpoint_preserved"
+    assert target.engine_kwargs["candidate"].seven_d_role == "posterior_validation_draw"
+
+
+def test_rpt_tail_uses_native_seven_d_and_engine_uses_interval_posterior(monkeypatch):
+    from mscc_simulation import endpoint_initial_state as endpoint_state
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
+
+    native_role = "native_checkpoint_preserved"
+    posterior_candidate = SimpleNamespace(seven_d_role="posterior_validation_draw")
+    native_role_seen = {}
+    rpt_kwargs_seen = {}
+    engine_kwargs_seen = {}
+
+    def fake_corrected(request, *, forward, accessible_fraction, seven_d_role=None):
+        native_role_seen["role"] = seven_d_role
+        return SimpleNamespace(
+            solution="corrected-start",
+            provenance={
+                "rpt_cycle": 300,
+                "source_model_time_s": 1000.0,
+                "initialization_semantics": "accepted_handoff_then_particle_projection",
+            },
+        )
+
+    def fake_rpt(**kwargs):
+        rpt_kwargs_seen.update(kwargs)
+        return {
+            "status": "completed",
+            "batches": [{"forward": {"step_results": [{"discharge_capacity_ah": [3.07]}]}}],
+            "continuation_solution": "native-rpt-tail-state",
+            "final_boundary": "boundary",
+            "final_handoff": "handoff",
+            "mechanical_lam_increment_mol": 0.0,
+            "completed_model_time_s": 200.0,
+            "continuation_state_provenance": {},
+        }
+
+    def fake_engine(cls, **kwargs):
+        engine_kwargs_seen.update(kwargs)
+        return SimpleNamespace(_baseline_0p1c_discharge_capacity_ah=None)
+
+    monkeypatch.setattr(endpoint_state, "build_endpoint_corrected_state", fake_corrected)
+    monkeypatch.setattr(endpoint_state, "run_nominal_rpt", fake_rpt)
+    monkeypatch.setattr(endpoint_state, "_endpoint_qv_diagnostic", lambda *_: {"status": "completed", "model_capacity_ah": 3.07})
+    monkeypatch.setattr(JouleMj1MSCCEngine, "from_rpt_endpoint", classmethod(fake_engine))
+    native_seven_d = tuple(-18.0 - i for i in range(7))
+    posterior_seven_d = tuple(-17.0 - i for i in range(7))
+    request = SimpleNamespace(native_context=SimpleNamespace(rpt_cycle=300), observation_qv=None)
+    result = endpoint_state.run_endpoint_rpt_and_prepare(
+        request,
+        forward="native-seven-d-forward",
+        accessible_fraction=0.97,
+        reference={},
+        rpt_run_kwargs={
+            "_endpoint_rpt_tail_seven_d_role": native_role,
+            "log10_7d_parameters": native_seven_d,
+        },
+        engine_kwargs={"candidate": posterior_candidate},
+    )
+
+    assert result["status"] == "completed"
+    assert native_role_seen["role"] == native_role
+    assert rpt_kwargs_seen["log10_7d_parameters"] == native_seven_d
+    assert engine_kwargs_seen["candidate"].seven_d_role == "posterior_validation_draw"
+    assert engine_kwargs_seen["native_state"] == "native-rpt-tail-state"
 
 
 def test_prepare_endpoint_targets_rejects_a_wrong_seven_d_length():

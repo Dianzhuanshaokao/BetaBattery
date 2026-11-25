@@ -43,8 +43,11 @@ _ALLOWED_7D_ROLE = frozenset(
         "explicit_prior_draw",
         "posterior_validation_draw",
         "interval_posterior_mean",
+        "same_interval_fit_posterior_draw",
+        "holdout_frozen_prediction_draw",
         "track_a_sei2d_posterior_mean",
         "track_a_posterior_draw",
+        "native_checkpoint_preserved",
     }
 )
 

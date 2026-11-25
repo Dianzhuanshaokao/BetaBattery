@@ -424,6 +424,13 @@ def _rpt_batch_start_provenance(
     if batch_index == 0:
         if batch.get("upstream_protocol_mode") == "mscc_interval":
             completed_cycle = value.get("completed_cycle")
+            prepared_measurement = (
+                batch.get("measurement_only") is True
+                and batch.get("mode_c_rate") == 0.1
+                and batch.get("kind") == "pulse_point"
+            )
+            if prepared_measurement and value.get("completed_event") == "mscc_prepared_at_10pct_soc":
+                return dict(value)
             if (
                 isinstance(completed_cycle, bool)
                 or not isinstance(completed_cycle, int)

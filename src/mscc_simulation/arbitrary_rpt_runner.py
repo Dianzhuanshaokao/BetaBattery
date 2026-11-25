@@ -196,6 +196,17 @@ def resolve_endpoint_checkpoint_path(
                 results_dir
                 / "MSCC/endpoint_rpt200_interval_mean/interval/endpoint_full_charge/endpoint_checkpoint.json"
             )
+    if start_rpt >= 300:
+        candidates.append(
+            results_dir
+            / f"MSCC/endpoint_shared_native/multi_rpt/rpt_{start_rpt}/cell_{cid}/interval/endpoint_full_charge/endpoint_checkpoint.json"
+        )
+    if start_rpt in (200, 300, 400, 500):
+        previous_rpt = start_rpt - 100
+        candidates.append(
+            results_dir
+            / f"MSCC/joule_mj1_phase2_mscc_chains/cell_{cid}/interval_{previous_rpt}_{start_rpt}/rpt_{start_rpt}_checkpoint/endpoint_checkpoint.json"
+        )
     candidates.append(
         results_dir / f"7D/interval_campaign/cell_{cid}/rpt_{start_rpt}/endpoint_checkpoint.json"
     )
@@ -305,6 +316,7 @@ def _load_protocol_metadata_without_mdh_feature(
     query_dir: Path | None = None,
     interval_index_path: Path | None = None,
     default_protocol_code: str = "MSCC",
+    protocol_metadata_only: bool = False,
 ) -> dict[str, Any]:
     """Resolve optional MJ1 split & protocol metadata cleanly for both registered & external cells."""
     import csv
@@ -314,7 +326,7 @@ def _load_protocol_metadata_without_mdh_feature(
         if interval_index_path is not None
         else (results_dir / DEFAULT_INTERVAL_INDEX_RELATIVE).resolve()
     )
-    if idx_path.is_file():
+    if idx_path.is_file() and not protocol_metadata_only:
         index_payload = _load_json(idx_path)
         target_key = (int(cell_id), int(start_rpt_cycle), int(end_rpt_cycle))
         for row in index_payload.get("intervals", ()):
@@ -629,12 +641,14 @@ def _build_default_target_assembler(
         }
         seven_d_tuple = tuple(float(v) for v in seven_d_info["seven_d_log10"])
         seven_d_role = str(seven_d_info["seven_d_role"])
-        source_candidate = build_joule_mj1_7d_fixed_parameter_candidate(
+        rpt_tail_seven_d = tuple(float(v) for v in ctx.seven_d_log10_values)
+        rpt_tail_seven_d_role = "native_checkpoint_preserved"
+        rpt_source_candidate = build_joule_mj1_7d_fixed_parameter_candidate(
             eleven_d_draw=eleven_d_draw,
             mechanistic_state=mech_state,
             reservoir_state=res_state,
-            seven_d_log10_values=seven_d_tuple,
-            seven_d_role=seven_d_role,
+            seven_d_log10_values=rpt_tail_seven_d,
+            seven_d_role=rpt_tail_seven_d_role,
             plating_state_scale_mol_m3=base_cfg["plating_state_scale_mol_m3"],
             function_overrides=function_overrides,
         )
@@ -701,9 +715,11 @@ def _build_default_target_assembler(
         }
         return prepare_endpoint_targets(
             request=request,
-            source_parameter_values=source_candidate.parameter_values,
+            source_parameter_values=rpt_source_candidate.parameter_values,
             seven_d_log10_values=seven_d_tuple,
             seven_d_role=seven_d_role,
+            rpt_tail_seven_d_log10_values=rpt_tail_seven_d,
+            rpt_tail_seven_d_role=rpt_tail_seven_d_role,
             sei_reference_thickness_m=float(ctx.sei_reference_thickness_m),
             accessible_fraction=float(checkpoint.boundary.accessible_fraction),
             reference=reference,
@@ -1059,6 +1075,12 @@ def run_mscc_from_rpt(
     terminal_rpt_cycle: int | None = None,
     terminal_checkpoint_dir: str | Path | None = None,
     terminal_0p1c_observation_qv: Any | None = None,
+    run_per_cycle_capacity_measurement: bool = False,
+    capacity_measurement_observation_qv: Any | None = None,
+    capacity_measurement_repeats: int = 1,
+    require_reload_capacity_within_5mah: bool = False,
+    run_start_only_capacity_measurement: bool = False,
+    stop_after_reload_capacity_check: bool = False,
     rpt_reference: Mapping[str, Any] | None = None,
     dry_run: bool = False,
     data_dir: str | Path | None = None,
@@ -1077,6 +1099,7 @@ def run_mscc_from_rpt(
     query_dir: str | Path | None = None,
     interval_index_path: str | Path | None = None,
     draw_index: int = 0,
+    protocol_metadata_only: bool = False,
 ) -> dict[str, Any]:
     """Run arbitrary-RPT -> N-cycle MSCC -> terminal RPT pipeline (Mode A or Mode B).
 
@@ -1095,6 +1118,24 @@ def run_mscc_from_rpt(
         )
     term_export = (not term_0p1c) if export_terminal_rpt_checkpoint is None else bool(export_terminal_rpt_checkpoint)
     term_nominal = (True if term_export else (not term_0p1c)) if run_terminal_nominal_rpt is None else (bool(run_terminal_nominal_rpt) or term_export)
+    if not isinstance(run_per_cycle_capacity_measurement, bool):
+        raise ValueError("run_per_cycle_capacity_measurement must be boolean")
+    if not isinstance(require_reload_capacity_within_5mah, bool):
+        raise ValueError("require_reload_capacity_within_5mah must be boolean")
+    if not isinstance(run_start_only_capacity_measurement, bool):
+        raise ValueError("run_start_only_capacity_measurement must be boolean")
+    if not isinstance(stop_after_reload_capacity_check, bool):
+        raise ValueError("stop_after_reload_capacity_check must be boolean")
+    if run_start_only_capacity_measurement and run_per_cycle_capacity_measurement:
+        raise ValueError("start-only and per-cycle capacity measurements are mutually exclusive")
+    if run_start_only_capacity_measurement and not term_nominal:
+        raise ValueError("start-only capacity measurement requires terminal nominal RPT")
+    if isinstance(capacity_measurement_repeats, bool) or not isinstance(capacity_measurement_repeats, int) or capacity_measurement_repeats < 1:
+        raise ValueError("capacity_measurement_repeats must be a positive integer")
+    capacity_measurement_enabled = bool(
+        run_per_cycle_capacity_measurement or run_start_only_capacity_measurement
+    )
+    metadata_protocol_only = bool(protocol_metadata_only or capacity_measurement_enabled)
 
     if initialization_mode not in VALID_INITIALIZATION_MODES:
         raise ValueError(
@@ -1209,19 +1250,20 @@ def run_mscc_from_rpt(
         )
 
     meta_fn = metadata_loader or _load_protocol_metadata_without_mdh_feature
-    proto_meta = dict(
-        meta_fn(
-            root=root,
-            cell_id=cid,
-            start_rpt_cycle=start_rpt,
-            end_rpt_cycle=end_rpt,
-            data_dir=data_path,
-            results_dir=results_path,
-            query_dir=query_dir,
-            interval_index_path=interval_index_path,
-            default_protocol_code=str(protocol_meta.get("source_protocol", "MSCC")),
-        )
-    )
+    metadata_kwargs = {
+        "root": root,
+        "cell_id": cid,
+        "start_rpt_cycle": start_rpt,
+        "end_rpt_cycle": end_rpt,
+        "data_dir": data_path,
+        "results_dir": results_path,
+        "query_dir": query_dir,
+        "interval_index_path": interval_index_path,
+        "default_protocol_code": str(protocol_meta.get("source_protocol", "MSCC")),
+    }
+    if meta_fn is _load_protocol_metadata_without_mdh_feature:
+        metadata_kwargs["protocol_metadata_only"] = metadata_protocol_only
+    proto_meta = dict(meta_fn(**metadata_kwargs))
     seven_d_info = _resolve_seven_d_parameters(
         seven_d_source=seven_d_source,
         seven_d_log10=seven_d_log10,
@@ -1342,6 +1384,12 @@ def run_mscc_from_rpt(
             "run_terminal_0p1c_diagnostic": term_0p1c,
             "run_terminal_nominal_rpt": term_nominal,
             "export_terminal_rpt_checkpoint": term_export,
+            "run_per_cycle_capacity_measurement": run_per_cycle_capacity_measurement,
+            "capacity_measurement_repeats": capacity_measurement_repeats,
+            "protocol_metadata_only": metadata_protocol_only,
+            "require_reload_capacity_within_5mah": require_reload_capacity_within_5mah,
+            "run_start_only_capacity_measurement": run_start_only_capacity_measurement,
+            "stop_after_reload_capacity_check": stop_after_reload_capacity_check,
             "terminal_rpt_cycle": term_rpt_cycle if term_nominal else None,
             "terminal_checkpoint_dir": None if term_ckpt_dir is None else str(term_ckpt_dir),
             "source_matched": False,
@@ -1381,6 +1429,15 @@ def run_mscc_from_rpt(
             terminal_checkpoint_dir=term_ckpt_dir,
             terminal_nominal_rpt_qv=term_qv,
             rpt_tail_filename=f"rpt{start_rpt}_tail.json",
+            run_per_cycle_capacity_measurement=run_per_cycle_capacity_measurement,
+            capacity_measurement_observation_qv=capacity_measurement_observation_qv,
+            capacity_measurement_repeats=capacity_measurement_repeats,
+            capacity_measurement_reference=resolved_reference if capacity_measurement_enabled else None,
+            capacity_measurement_rpt_cycle=term_rpt_cycle if capacity_measurement_enabled else None,
+            capacity_measurement_method_contract=method_contract if capacity_measurement_enabled else None,
+            require_reload_capacity_within_5mah=require_reload_capacity_within_5mah,
+            run_start_only_capacity_measurement=run_start_only_capacity_measurement,
+            stop_after_reload_capacity_check=stop_after_reload_capacity_check,
         )
         final_summary = {**planned_payload, "status": str(continuation.get("status", "unknown")), "continuation": dict(continuation)}
         write_json_atomic(out_path / "adjacent_rpt_mscc_summary.json", final_summary)
@@ -1455,6 +1512,12 @@ def run_mscc_from_rpt(
         "run_terminal_0p1c_diagnostic": term_0p1c,
         "run_terminal_nominal_rpt": term_nominal,
         "export_terminal_rpt_checkpoint": term_export,
+        "run_per_cycle_capacity_measurement": run_per_cycle_capacity_measurement,
+        "capacity_measurement_repeats": capacity_measurement_repeats,
+        "protocol_metadata_only": metadata_protocol_only,
+        "require_reload_capacity_within_5mah": require_reload_capacity_within_5mah,
+        "run_start_only_capacity_measurement": run_start_only_capacity_measurement,
+        "stop_after_reload_capacity_check": stop_after_reload_capacity_check,
         "terminal_rpt_cycle": term_rpt_cycle if term_nominal else None,
         "terminal_checkpoint_dir": None if term_ckpt_dir is None else str(term_ckpt_dir),
         "source_matched": False,
@@ -1520,6 +1583,15 @@ def run_mscc_from_rpt(
         terminal_checkpoint_dir=term_ckpt_dir,
         terminal_nominal_rpt_qv=terminal_0p1c_observation_qv,
         rpt_tail_filename=f"rpt{start_rpt}_tail.json",
+        run_per_cycle_capacity_measurement=run_per_cycle_capacity_measurement,
+        capacity_measurement_observation_qv=capacity_measurement_observation_qv,
+        capacity_measurement_repeats=capacity_measurement_repeats,
+        capacity_measurement_reference=mode_b_bundle["reference"] if capacity_measurement_enabled else None,
+        capacity_measurement_rpt_cycle=term_rpt_cycle if capacity_measurement_enabled else None,
+        capacity_measurement_method_contract=mode_b_bundle["method_contract"] if capacity_measurement_enabled else None,
+        require_reload_capacity_within_5mah=require_reload_capacity_within_5mah,
+        run_start_only_capacity_measurement=run_start_only_capacity_measurement,
+        stop_after_reload_capacity_check=stop_after_reload_capacity_check,
     )
     final_summary = {
         **planned_payload,

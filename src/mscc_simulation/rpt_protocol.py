@@ -6,7 +6,7 @@ numerical job, infer a hidden initial state, or claim measured event timing.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 import json
 import math
@@ -139,12 +139,19 @@ def _incoming_state(
             raise ValueError("incoming native RPT anchor must identify its full-charge state")
     elif incoming_protocol_mode == "mscc_interval":
         completed_cycle = provenance.get("completed_cycle")
+        is_prepared_endpoint = (
+            completed_cycle == 0
+            and provenance.get("completed_event") == "mscc_prepared_at_10pct_soc"
+        )
+        is_completed_cycle = (
+            isinstance(completed_cycle, int)
+            and not isinstance(completed_cycle, bool)
+            and completed_cycle > 0
+            and provenance.get("completed_event") == MSCC_RETURN_COMPLETE_EVENT
+        )
         if (
-            isinstance(completed_cycle, bool)
-            or not isinstance(completed_cycle, int)
-            or completed_cycle <= 0
-            or provenance.get("cell_id") != cell_id
-            or provenance.get("completed_event") != MSCC_RETURN_COMPLETE_EVENT
+            provenance.get("cell_id") != cell_id
+            or not (is_prepared_endpoint or is_completed_cycle)
             or provenance.get("protocol_code") != "MSCC"
             or provenance.get("state_kind") != "pybamm_solution"
         ):
@@ -329,6 +336,7 @@ def run_nominal_rpt(
     incoming_protocol_mode: str = "m_cycle",
     method_contract=None, observed=None,
     on_accepted_batch=None, on_full_charge_state=None, publish_progress=None,
+    mode_c_rates: Sequence[float] | None = None,
 ):
     """Execute every required batch once; only whole success releases a next M.
 
@@ -350,10 +358,27 @@ def run_nominal_rpt(
     if negative_jtot_atol_a_m2 is not None and not positive_current_candidate:
         raise ValueError("negative jtot component atol requires the positive-current candidate")
     _require_method(method_contract if method_contract is not None else load_nominal_rpt_method_contract())
-    plan = nominal_rpt_batch_plan(rpt_cycle, reference, anchor_at_0p1c_discharge=anchor_at_0p1c_discharge)
+    plan = nominal_rpt_batch_plan(
+        rpt_cycle,
+        reference,
+        anchor_at_0p1c_discharge=anchor_at_0p1c_discharge,
+        mode_c_rates=mode_c_rates,
+    )
     _validate_observed_soc(observed, reference)
     if on_full_charge_state is not None and not callable(on_full_charge_state):
         raise TypeError("on_full_charge_state must be callable")
+    prepared_endpoint = (
+        starting_state_provenance.get("completed_event") == "mscc_prepared_at_10pct_soc"
+    )
+    if prepared_endpoint:
+        if plan["selected_mode_rates"] != [0.1]:
+            raise ValueError(
+                "an endpoint-prepared state may run only the partial 0.1C measurement mode"
+            )
+        if on_full_charge_state is not None:
+            raise ValueError(
+                "partial 0.1C measurement cannot stage a checkpoint from an endpoint-prepared state"
+            )
     cell_id, history_code = reference["cell_id"], reference["protocol_code"]
     _incoming_state(
         rpt_cycle,
@@ -563,10 +588,20 @@ def run_nominal_rpt(
                           failure_traceback=traceback.format_exc())
             publish(result)
             return result
+    completed_mode_rates = sorted({
+        float(batch["mode_c_rate"])
+        for batch in plan["batches"]
+    })
+    full_rpt_protocol_complete = completed_mode_rates == [0.1, 0.5]
     completion = {
         "cell_id": cell_id, "completed_cycle": rpt_cycle, "rpt_cycle": rpt_cycle,
-        "completed_event": f"rpt{rpt_cycle}_two_mode_protocol_complete",
-        "full_rpt_protocol_complete": True, "completed_mode_rates": [.1, .5],
+        "completed_event": (
+            f"rpt{rpt_cycle}_two_mode_protocol_complete"
+            if full_rpt_protocol_complete
+            else f"rpt{rpt_cycle}_partial_mode_protocol_complete"
+        ),
+        "full_rpt_protocol_complete": full_rpt_protocol_complete,
+        "completed_mode_rates": completed_mode_rates,
         "next_m_cycle": (
             None
             if incoming_protocol_mode == "mscc_interval"
@@ -584,7 +619,7 @@ def run_nominal_rpt(
     if incoming_protocol_mode == "mscc_interval":
         completion["upstream_protocol_mode"] = "mscc_interval"
         completion["incoming_protocol_code"] = "MSCC"
-    result.update(status="completed", full_rpt_protocol_complete=True,
+    result.update(status="completed", full_rpt_protocol_complete=full_rpt_protocol_complete,
                   continuation_state_provenance=completion, continuation_solution=state,
                   final_boundary=boundary, final_handoff=handoff, mechanical_lam_increment_mol=lam)
     publish(result)
@@ -746,6 +781,7 @@ def nominal_rpt_batch_plan(
     reference: Mapping[str, Any],
     *,
     anchor_at_0p1c_discharge: bool = False,
+    mode_c_rates: Sequence[float] | None = None,
 ) -> dict[str, Any]:
     """Build ordered nominal RPT batches against an unverified voltage proxy.
 
@@ -760,8 +796,21 @@ def nominal_rpt_batch_plan(
         raise ValueError("rpt_cycle must be a non-negative integer")
     if not isinstance(anchor_at_0p1c_discharge, bool):
         raise ValueError("anchor_at_0p1c_discharge must be boolean")
+    if mode_c_rates is None:
+        selected_rates = None
+    else:
+        if isinstance(mode_c_rates, (str, bytes)):
+            raise ValueError("mode_c_rates must contain registered RPT rates")
+        selected_rates = tuple(float(rate) for rate in mode_c_rates)
+        if not selected_rates or any(rate not in (0.1, 0.5) for rate in selected_rates):
+            raise ValueError("mode_c_rates must contain only the registered 0.1C and 0.5C rates")
+        if len(set(selected_rates)) != len(selected_rates):
+            raise ValueError("mode_c_rates must not repeat an RPT rate")
+        if anchor_at_0p1c_discharge and 0.1 not in selected_rates:
+            raise ValueError("anchor_at_0p1c_discharge requires the 0.1C RPT mode")
     targets, charge_c_rates, reference_voltages = validated_rpt_reference(reference)
     modes = rpt_mode_list()
+    partial_mode_measurement = selected_rates == (0.1,)
     batches: list[dict[str, Any]] = []
 
     def add_batch(
@@ -783,6 +832,7 @@ def nominal_rpt_batch_plan(
                     None if soc_index is None else float(targets[soc_index])
                 ),
                 "reference_id": reference["reference_id"],
+                "measurement_only": partial_mode_measurement,
                 "steps": steps,
             }
         )
@@ -800,6 +850,8 @@ def nominal_rpt_batch_plan(
         return steps
 
     for mode_index, mode in enumerate(modes):
+        if selected_rates is not None and float(charge_c_rates[mode_index]) not in selected_rates:
+            continue
         if anchor_at_0p1c_discharge and mode_index == 0:
             add_batch(
                 mode_index,
@@ -860,6 +912,11 @@ def nominal_rpt_batch_plan(
         "controller_stop_event_verified": False,
         "batch_count": len(batches),
         "step_count": sum(len(batch["steps"]) for batch in batches),
+        "selected_mode_rates": (
+            [float(rate) for rate in charge_c_rates]
+            if selected_rates is None
+            else [float(rate) for rate in selected_rates]
+        ),
         "batches": batches,
     }
 

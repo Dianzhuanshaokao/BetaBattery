@@ -856,6 +856,71 @@ def _endpoint_qv_diagnostic(steps: Any, observation_qv: Any) -> dict[str, Any]:
     return compute_0p1c_qv_summary(steps, observation_qv)
 
 
+def _rebind_engine_handoff_to_candidate(
+    boundary: AccessibleDomainBoundary,
+    handoff: WettedDomainHandoff,
+    *,
+    candidate_forward: Any,
+    source_solution: Any,
+) -> tuple[AccessibleDomainBoundary, WettedDomainHandoff, dict[str, Any]]:
+    """Map the completed native RPT state into the MSCC 7D candidate domain."""
+    if not isinstance(boundary, AccessibleDomainBoundary):
+        raise TypeError("candidate engine boundary must be an AccessibleDomainBoundary")
+    if not isinstance(handoff, WettedDomainHandoff):
+        raise TypeError("candidate engine handoff must be a WettedDomainHandoff")
+    domain_initialisation = initialise_wetted_domain_from_state(
+        candidate_forward.model,
+        source_solution,
+        fraction_before=float(handoff.source_fraction),
+        fraction_after=float(handoff.target_fraction),
+        liquid_lithium_before_mol=float(handoff.source_liquid_lithium_mol),
+        liquid_lithium_after_mol=float(handoff.target_liquid_lithium_mol),
+    )
+    with corrected_spatial_averages():
+        audit = evaluate_wetted_initial_state(
+            candidate_forward.model,
+            candidate_forward.parameter_values,
+            candidate_forward.solver,
+            candidate_forward.var_pts,
+            fraction=float(handoff.target_fraction),
+        )
+    target_pore = float(audit["accessible_pore_volume_m3"])
+    if not math.isfinite(target_pore) or target_pore <= 0.0:
+        raise ValueError("MSCC candidate accessible pore volume must be finite and positive")
+    source_pore = float(handoff.target_pore_volume_m3)
+    target_boundary = replace(
+        boundary,
+        local=replace(
+            boundary.local,
+            pore_volume_m3=target_pore,
+            jelly_roll_liquid_volume_m3=target_pore,
+        ),
+    )
+    target_handoff = WettedDomainHandoff(
+        source_fraction=float(handoff.source_fraction),
+        target_fraction=float(handoff.target_fraction),
+        source_liquid_lithium_mol=float(handoff.source_liquid_lithium_mol),
+        target_liquid_lithium_mol=float(handoff.target_liquid_lithium_mol),
+        target_pore_volume_m3=target_pore,
+        target_solid_lithium=handoff.target_solid_lithium,
+    )
+    return target_boundary, target_handoff, {
+        "status": "completed",
+        "source": "native_RPT_solution_mapped_then_audited_in_interval_7d_candidate_domain",
+        "source_fraction": float(handoff.source_fraction),
+        "target_fraction": float(handoff.target_fraction),
+        "domain_initialisation": dict(domain_initialisation),
+        "source_pore_volume_m3": source_pore,
+        "target_pore_volume_m3": target_pore,
+        "pore_volume_delta_m3": target_pore - source_pore,
+        "solid_lithium_preserved": True,
+        "electrolyte_lithium_preserved_mol": float(handoff.target_liquid_lithium_mol),
+        "dry_pore_volume_preserved_m3": float(boundary.dry_pore_volume_m3),
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+
+
 def run_endpoint_rpt_and_prepare(
     request: EndpointStateMappingRequest,
     *,
@@ -871,22 +936,27 @@ def run_endpoint_rpt_and_prepare(
     function does not retry, replace candidates, or treat the Q-V diagnostic
     as acceptance.
     """
+    engine_kwargs = dict(engine_kwargs)
     candidate = engine_kwargs.get("candidate")
+    target_candidate_forward_factory = engine_kwargs.pop(
+        "_target_candidate_forward_factory", None
+    )
+    rpt_kwargs = dict(rpt_run_kwargs)
+    rpt_tail_seven_d_role = rpt_kwargs.pop("_endpoint_rpt_tail_seven_d_role", None)
     corrected = build_endpoint_corrected_state(
         request,
         forward=forward,
         accessible_fraction=accessible_fraction,
-        seven_d_role=getattr(candidate, "seven_d_role", None),
+        seven_d_role=rpt_tail_seven_d_role or getattr(candidate, "seven_d_role", None),
     )
     native_context = getattr(request, "native_context", None)
     rpt_cycle = getattr(native_context, "rpt_cycle", None)
     if rpt_cycle is None:
         rpt_cycle = corrected.provenance.get("rpt_cycle", 200)
     rpt_cycle = int(rpt_cycle)
-    duplicates = sorted(set(rpt_run_kwargs) & _ENDPOINT_EXPLICIT_RPT_KEYS)
+    duplicates = sorted(set(rpt_kwargs) & _ENDPOINT_EXPLICIT_RPT_KEYS)
     if duplicates:
         raise ValueError(f"rpt_run_kwargs may not override explicit keys: {duplicates}")
-    rpt_kwargs = dict(rpt_run_kwargs)
     candidate_projection_delta = None
     accepted_handoff = None
     handoff = rpt_kwargs.get("handoff")
@@ -947,11 +1017,26 @@ def run_endpoint_rpt_and_prepare(
     duplicates = sorted(set(engine_kwargs) & _ENDPOINT_EXPLICIT_ENGINE_KEYS)
     if duplicates:
         raise ValueError(f"engine_kwargs may not override explicit keys: {duplicates}")
+    engine_boundary = rpt["final_boundary"]
+    engine_handoff = rpt["final_handoff"]
+    engine_candidate_handoff_rebind = None
+    if target_candidate_forward_factory is not None:
+        if not callable(target_candidate_forward_factory):
+            raise TypeError("target candidate forward factory must be callable")
+        target_candidate_forward = target_candidate_forward_factory()
+        engine_boundary, engine_handoff, engine_candidate_handoff_rebind = (
+            _rebind_engine_handoff_to_candidate(
+                engine_boundary,
+                engine_handoff,
+                candidate_forward=target_candidate_forward,
+                source_solution=rpt["continuation_solution"],
+            )
+        )
     engine = JouleMj1MSCCEngine.from_rpt_endpoint(
         native_state=rpt["continuation_solution"],
-        boundary=rpt["final_boundary"],
+        boundary=engine_boundary,
         mechanical_lam_increment_mol=rpt["mechanical_lam_increment_mol"],
-        pending_handoff=rpt["final_handoff"],
+        pending_handoff=engine_handoff,
         zero_anchor_discharge_capacity_ah=anchor,
         model_time_s=model_time_s,
         state_provenance=rpt["continuation_state_provenance"],
@@ -981,6 +1066,7 @@ def run_endpoint_rpt_and_prepare(
         "accepted_handoff": accepted_handoff,
         "candidate_projection_delta": candidate_projection_delta,
         "corrected_handoff_delta": candidate_projection_delta,
+        "engine_candidate_handoff_rebind": engine_candidate_handoff_rebind,
     }
 
 

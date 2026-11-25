@@ -1436,3 +1436,77 @@ def test_run_bol_rpt_and_prepare_initializes_engine_at_rpt_zero(monkeypatch):
     )
     assert failed["status"] == "rpt_failed"
     assert failed["failure_message"] == "boom"
+
+
+def test_interval_candidate_rebind_updates_pore_volume_and_preserves_lithium(monkeypatch):
+    import mscc_simulation.endpoint_initial_state as module
+    from mscc_simulation.dryout_bridge import DryoutBoundary
+    from mscc_simulation.wetted_domain import SolidLithiumInventory
+    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+
+    solid = SolidLithiumInventory(
+        negative_particles_mol=0.10,
+        positive_particles_mol=0.03,
+        planar_sei_mol=1e-4,
+        crack_sei_mol=2e-4,
+        plated_mol=3e-5,
+        dead_mol=4e-5,
+    )
+    boundary = AccessibleDomainBoundary(
+        accessible_fraction=0.8,
+        dry_pore_volume_m3=1e-7,
+        local=DryoutBoundary(
+            pore_volume_m3=4e-6,
+            jelly_roll_liquid_volume_m3=4e-6,
+            reservoir_volume_m3=1e-9,
+            jelly_roll_lithium_mol=0.004,
+            jelly_roll_ec_mol=0.018,
+            reservoir_lithium_mol=1e-6,
+            reservoir_ec_mol=1e-5,
+            effective_wetted_fraction=1.0,
+        ),
+        dry_solid_increment=SolidLithiumInventory(0, 0, 0, 0, 0, 0),
+    )
+    handoff = WettedDomainHandoff(
+        source_fraction=0.82,
+        target_fraction=0.8,
+        source_liquid_lithium_mol=0.0042,
+        target_liquid_lithium_mol=0.004,
+        target_pore_volume_m3=4e-6,
+        target_solid_lithium=solid,
+    )
+    domain_call = {}
+    monkeypatch.setattr(
+        module,
+        "initialise_wetted_domain_from_state",
+        lambda *args, **kwargs: domain_call.update(kwargs) or {"mapped": True},
+    )
+    monkeypatch.setattr(
+        module,
+        "evaluate_wetted_initial_state",
+        lambda *args, **kwargs: {"accessible_pore_volume_m3": 3.9989e-6},
+    )
+
+    target_boundary, target_handoff, evidence = module._rebind_engine_handoff_to_candidate(
+        boundary,
+        handoff,
+        candidate_forward=SimpleNamespace(
+            model=object(), parameter_values=object(), solver=object(), var_pts={}
+        ),
+        source_solution=object(),
+    )
+
+    assert domain_call["fraction_before"] == handoff.source_fraction
+    assert domain_call["fraction_after"] == handoff.target_fraction
+    assert target_boundary.local.pore_volume_m3 == pytest.approx(3.9989e-6)
+    assert target_boundary.local.jelly_roll_liquid_volume_m3 == pytest.approx(3.9989e-6)
+    assert target_boundary.dry_pore_volume_m3 == boundary.dry_pore_volume_m3
+    assert target_boundary.local.jelly_roll_lithium_mol == boundary.local.jelly_roll_lithium_mol
+    assert target_handoff.target_pore_volume_m3 == pytest.approx(3.9989e-6)
+    assert target_handoff.source_fraction == handoff.source_fraction
+    assert target_handoff.target_fraction == handoff.target_fraction
+    assert target_handoff.source_liquid_lithium_mol == handoff.source_liquid_lithium_mol
+    assert target_handoff.target_liquid_lithium_mol == handoff.target_liquid_lithium_mol
+    assert target_handoff.target_solid_lithium == solid
+    assert evidence["pore_volume_delta_m3"] == pytest.approx(-1.1e-9)

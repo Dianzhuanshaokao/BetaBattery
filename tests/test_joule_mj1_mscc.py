@@ -1465,6 +1465,91 @@ def test_run_nominal_rpt_and_export_checkpoint_stages_and_persists_only_on_full_
     assert ctx.source_state_provenance["upstream_protocol_mode"] == "mscc_interval"
 
 
+def test_run_0p1c_nominal_rpt_capacity_measurement_is_partial_and_has_no_checkpoint(
+    monkeypatch,
+):
+    import numpy as np
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
+    import mscc_simulation.endpoint_initial_state as init_mod
+    import mscc_simulation.rpt_protocol as rpt_mod
+
+    ep, state, handoff = _endpoint_engine()
+    engine = JouleMj1MSCCEngine.from_rpt_endpoint(
+        native_state=state,
+        boundary=ep.boundary,
+        mechanical_lam_increment_mol=ep.mechanical_lam_increment_mol,
+        pending_handoff=handoff,
+        zero_anchor_discharge_capacity_ah=3.30,
+        model_time_s=1000.0,
+        state_provenance={
+            "cell_id": 8,
+            "rpt_cycle": 200,
+            "completed_event": "rpt200_two_mode_protocol_complete",
+            "state_kind": "pybamm_solution",
+        },
+        candidate=ep.candidate,
+        solver_factory=ep.solver_factory,
+        var_pts=ep.var_pts,
+        amount_tolerance_mol=ep.amount_tolerance_mol,
+        volume_tolerance_m3=ep.volume_tolerance_m3,
+        ec_partial_molar_volume_m3_mol=ep.ec_partial_molar_volume_m3_mol,
+    )
+    engine._prepared = True
+    engine._state_provenance = {
+        "cell_id": 8,
+        "completed_cycle": 0,
+        "completed_event": "mscc_prepared_at_10pct_soc",
+        "protocol_code": "MSCC",
+        "state_kind": "pybamm_solution",
+    }
+
+    monkeypatch.setattr(
+        init_mod,
+        "compute_0p1c_qv_summary",
+        lambda steps, obs: {"status": "completed", "model_capacity_ah": 3.12},
+    )
+
+    calls = []
+
+    def fake_run_nominal_rpt(**kwargs):
+        calls.append(kwargs)
+        assert kwargs["mode_c_rates"] == (0.1,)
+        assert kwargs["on_full_charge_state"] is None
+        return {
+            "status": "completed",
+            "full_rpt_protocol_complete": False,
+            "completed_model_time_s": 120.0,
+            "continuation_solution": state,
+            "final_boundary": ep.boundary,
+            "final_handoff": handoff,
+            "mechanical_lam_increment_mol": ep.mechanical_lam_increment_mol,
+            "continuation_state_provenance": {
+                "cell_id": 8,
+                "rpt_cycle": 300,
+                "completed_event": "rpt300_partial_mode_protocol_complete",
+                "state_kind": "pybamm_solution",
+            },
+            "capacity_observation_record": {
+                "forward": {"step_results": [{"dummy": True}]}
+            },
+            "pulse_diagnostics": [],
+        }
+
+    monkeypatch.setattr(rpt_mod, "run_nominal_rpt", fake_run_nominal_rpt)
+    out = engine.run_0p1c_nominal_rpt_capacity_measurement(
+        rpt_cycle=300,
+        reference={"cell_id": 8, "protocol_code": "MSCC", "reference_id": "r"},
+        observation_qv=np.zeros((100, 2), dtype=np.float32),
+    )
+
+    assert len(calls) == 1
+    assert out["status"] == "completed"
+    assert out["full_nominal_rpt_complete"] is False
+    assert out["checkpoint_exported"] is False
+    assert out["discharge_capacity_ah"] == pytest.approx(3.12)
+    assert engine._terminal is True
+
+
 def test_run_nominal_rpt_and_export_checkpoint_does_not_persist_partial_rpt_failure(
     monkeypatch, tmp_path
 ):

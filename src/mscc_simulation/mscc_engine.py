@@ -355,7 +355,8 @@ class JouleMj1MSCCEngine:
         if missing:
             raise TypeError(f"candidate is missing registered fixed-parameter fields: {missing}")
         if candidate.seven_d_role not in (
-            "explicit_prior_draw", "posterior_validation_draw", "interval_posterior_mean"
+            "explicit_prior_draw", "posterior_validation_draw", "interval_posterior_mean",
+            "same_interval_fit_posterior_draw", "holdout_frozen_prediction_draw",
         ):
             raise ValueError("candidate must use an explicit registered 7D posterior/prior draw")
         if candidate.model_keys_verified is not True or tuple(candidate.missing_model_keys):
@@ -1099,6 +1100,20 @@ class JouleMj1MSCCEngine:
                     reason="preparation_10pct_soc_event_not_reached",
                 )
             self._prepared = True
+            prepared_provenance = dict(self._state_provenance or {})
+            prepared_provenance.update(
+                {
+                    "cell_id": self._resolve_positive_metadata(
+                        "cell_id", prepared_provenance, getattr(self, "input_source", None), default=1
+                    ),
+                    "completed_cycle": 0,
+                    "completed_event": "mscc_prepared_at_10pct_soc",
+                    "protocol_code": "MSCC",
+                    "state_kind": "pybamm_solution",
+                    "upstream_protocol_mode": "mscc_interval",
+                }
+            )
+            self._state_provenance = prepared_provenance
             return self._result(
                 status="completed",
                 phase="preparation",
@@ -1527,6 +1542,156 @@ class JouleMj1MSCCEngine:
                 failure_message=f"{type(exc).__name__}: {exc}",
                 failure_traceback=traceback.format_exc(),
             )
+
+    def run_0p1c_nominal_rpt_capacity_measurement(
+        self,
+        *,
+        rpt_cycle: int,
+        reference: Mapping[str, Any],
+        method_contract: Mapping[str, Any] | None = None,
+        observation_qv: Any | None = None,
+        observed: Mapping[str, Any] | None = None,
+        anchor_discharge_capacity_ah: float | None = None,
+    ) -> dict[str, Any]:
+        """Run the nominal 0.1C pulse/full-charge/full-discharge mode on this branch.
+
+        This is a measurement branch. It deliberately runs only the registered
+        0.1C RPT mode, never exports a checkpoint, and marks the result as a
+        partial RPT. Callers should invoke it on ``fork()`` so the MSCC state
+        used for the next cycle remains untouched.
+        """
+        from mscc_simulation.endpoint_initial_state import compute_0p1c_qv_summary
+        import mscc_simulation.rpt_protocol as rpt_mod
+
+        if self._terminal:
+            raise RuntimeError("cannot run a nominal RPT measurement on a terminal branch")
+        if not self._prepared or self._state is None:
+            raise RuntimeError("prepare the engine before running a nominal RPT measurement")
+        target_rpt = self._require_positive_int(
+            rpt_cycle, message="rpt_cycle must be a positive integer"
+        )
+        if not isinstance(reference, Mapping):
+            raise TypeError("reference must be a mapping")
+        ref_cell_id = self._require_positive_int(
+            reference.get("cell_id"), message="reference must include a positive integer cell_id"
+        )
+        provenance = self._state_provenance or {}
+        state_cell_id = self._require_positive_int(
+            provenance.get("cell_id"),
+            message="MSCC measurement state provenance must include a positive integer cell_id",
+        )
+        if state_cell_id != ref_cell_id:
+            raise ValueError(f"MSCC measurement cell_id {state_cell_id} != reference cell_id {ref_cell_id}")
+        baseline_cap = getattr(self, "_baseline_0p1c_discharge_capacity_ah", None)
+        anchor_ref = (
+            float(anchor_discharge_capacity_ah)
+            if anchor_discharge_capacity_ah is not None
+            else (
+                float(baseline_cap)
+                if baseline_cap is not None
+                else (
+                    None
+                    if self._zero_anchor_discharge_capacity_ah is None
+                    else float(self._zero_anchor_discharge_capacity_ah)
+                )
+            )
+        )
+        start_model_time_s = float(self._model_time_s)
+        rpt = rpt_mod.run_nominal_rpt(
+            rpt_cycle=target_rpt,
+            reference=reference,
+            starting_solution=self._state,
+            starting_state_provenance=dict(provenance),
+            boundary=self.boundary,
+            handoff=self._handoff(),
+            mechanical_lam_increment_mol=self.mechanical_lam_increment_mol,
+            full_parameter_values=self.parameter_values,
+            log10_7d_parameters=self.log10_7d_parameters,
+            solver_factory=self.solver_factory,
+            max_step_duration=self.max_step_duration,
+            var_pts=self.var_pts,
+            amount_tolerance_mol=self.amount_tolerance_mol,
+            volume_tolerance_m3=self.volume_tolerance_m3,
+            ec_partial_molar_volume_m3_mol=self.ec_partial_molar_volume_m3_mol,
+            anchor_at_0p1c_discharge=False,
+            positive_current_candidate=True,
+            material_volume_porosity_candidate=True,
+            negative_jtot_atol_a_m2=NEGATIVE_JTOT_ATOL_A_M2,
+            incoming_protocol_mode="mscc_interval",
+            method_contract=method_contract,
+            observed=observed,
+            mode_c_rates=(0.1,),
+            on_full_charge_state=None,
+        )
+        if rpt.get("status") != "completed" or rpt.get("full_rpt_protocol_complete") is not False:
+            return {
+                "status": str(rpt.get("status", "rpt_failed")),
+                "phase": "endpoint_0p1c_nominal_rpt_measurement",
+                "rpt_cycle": target_rpt,
+                "full_nominal_rpt_complete": False,
+                "checkpoint_exported": False,
+                "cycles_completed_at_measurement": int(self._cycles_completed),
+                "model_time_s": start_model_time_s + float(rpt.get("completed_model_time_s", 0.0)),
+                "discharge_capacity_ah": None,
+                "anchor_discharge_capacity_ah": anchor_ref,
+                "qv_summary": None,
+                "pulse_diagnostics": rpt.get("pulse_diagnostics"),
+                "failure_message": rpt.get("failure_message"),
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+        cap_record = rpt.get("capacity_observation_record") or {}
+        discharge_steps = (cap_record.get("forward") or {}).get("step_results")
+        qv_summary = compute_0p1c_qv_summary(discharge_steps, observation_qv)
+        if qv_summary.get("status") != "completed":
+            return {
+                "status": "qv_extraction_failed",
+                "phase": "endpoint_0p1c_nominal_rpt_measurement",
+                "rpt_cycle": target_rpt,
+                "full_nominal_rpt_complete": False,
+                "checkpoint_exported": False,
+                "cycles_completed_at_measurement": int(self._cycles_completed),
+                "model_time_s": start_model_time_s + float(rpt.get("completed_model_time_s", 0.0)),
+                "discharge_capacity_ah": None,
+                "anchor_discharge_capacity_ah": anchor_ref,
+                "qv_summary": qv_summary,
+                "pulse_diagnostics": rpt.get("pulse_diagnostics"),
+                "failure_message": qv_summary.get("error"),
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+        capacity_ah = float(qv_summary["model_capacity_ah"])
+        self._state = rpt["continuation_solution"]
+        self.boundary = rpt["final_boundary"]
+        self._pending_handoff = rpt["final_handoff"]
+        self.mechanical_lam_increment_mol = float(rpt["mechanical_lam_increment_mol"])
+        self._model_time_s = start_model_time_s + float(rpt.get("completed_model_time_s", 0.0))
+        self._state_provenance = dict(rpt["continuation_state_provenance"])
+        self._terminal = True
+        return {
+            "status": "completed",
+            "phase": "endpoint_0p1c_nominal_rpt_measurement",
+            "terminal_reason": "endpoint_0p1c_nominal_mode_complete",
+            "rpt_cycle": target_rpt,
+            "full_nominal_rpt_complete": False,
+            "checkpoint_exported": False,
+            "cycles_completed_at_measurement": int(self._cycles_completed),
+            "model_time_s": float(self._model_time_s),
+            "rpt_elapsed_model_time_s": float(rpt.get("completed_model_time_s", 0.0)),
+            "discharge_capacity_ah": capacity_ah,
+            "nominal_soh": capacity_ah / SOC_CAPACITY_AH,
+            "soh_vs_anchor": (
+                capacity_ah / anchor_ref
+                if anchor_ref is not None and anchor_ref > 0
+                else None
+            ),
+            "anchor_discharge_capacity_ah": anchor_ref,
+            "qv_summary": qv_summary,
+            "pulse_diagnostics": rpt.get("pulse_diagnostics"),
+            "source_matched": False,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
 
     def run_nominal_rpt_and_export_checkpoint(
         self,
