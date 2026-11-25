@@ -1371,3 +1371,39 @@ def test_projected_60_and_48_summaries_pass_and_fail_the_release_gate(tmp_path: 
             mutated_paths[artifact_name] = path
             with pytest.raises(RuntimeError):
                 _require_test_release_artifacts(release_artifacts=mutated_paths, model_dir=model)
+
+
+def test_interval_stratified_metrics_tracks_observed_rollover_tail_and_lt5_hits() -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import _interval_stratified_metrics
+
+    metrics = _interval_stratified_metrics(
+        [
+            {
+                "status": "completed",
+                "start_rpt_cycle": 200,
+                "q_start_reference_ah": 3.100,
+                "q_end_reference_ah": 3.060,
+                "q_end_error_ah": 0.002,
+            },
+            {
+                "status": "completed",
+                "start_rpt_cycle": 300,
+                "q_start_reference_ah": 3.060,
+                "q_end_reference_ah": 2.980,
+                "q_end_error_ah": -0.003,
+            },
+            {
+                "status": "completed",
+                "start_rpt_cycle": 400,
+                "q_start_reference_ah": 2.980,
+                "q_end_reference_ah": 2.880,
+                "q_end_error_ah": 0.030,
+            },
+        ]
+    )
+    assert metrics["completed_count"] == 3
+    assert metrics["lt5_hit_count"] == 2
+    assert metrics["tail_ge66_count"] == 2
+    assert metrics["tail_ge66_lt5_hit_count"] == 1
+    assert metrics["mae_mah"] == pytest.approx((2.0 + 3.0 + 30.0) / 3.0)
+    assert metrics["median_abs_err_mah"] == pytest.approx(3.0)

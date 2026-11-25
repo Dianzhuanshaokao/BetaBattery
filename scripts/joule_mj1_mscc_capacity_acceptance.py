@@ -1093,15 +1093,22 @@ def calibrate_resolution(
 def _interval_stratified_metrics(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Read-only D2:B distribution report over completed interval predictions."""
     completed = [row for row in rows if row.get("status") == "completed"]
-    abs_errors_mah = [
-        abs(float(row["q_end_error_ah"])) * 1000.0
-        for row in completed
-        if row.get("q_end_error_ah") is not None
-    ]
+    scored_rows = [row for row in completed if row.get("q_end_error_ah") is not None]
+    abs_errors_mah = [abs(float(row["q_end_error_ah"])) * 1000.0 for row in scored_rows]
     scored = len(abs_errors_mah)
     lt5_hit_count = sum(value < 5.0 for value in abs_errors_mah)
-    tail_ge66_count = sum(
-        value >= STRATIFIED_TAIL_ERROR_AH * 1000.0 for value in abs_errors_mah
+    tail_threshold_mah = STRATIFIED_TAIL_ERROR_AH * 1000.0
+    tail_rows = [
+        row
+        for row in scored_rows
+        if row.get("q_start_reference_ah") is not None
+        and row.get("q_end_reference_ah") is not None
+        and (float(row["q_start_reference_ah"]) - float(row["q_end_reference_ah"])) * 1000.0
+        >= tail_threshold_mah
+    ]
+    tail_ge66_count = len(tail_rows)
+    tail_ge66_lt5_hit_count = sum(
+        abs(float(row["q_end_error_ah"])) * 1000.0 < 5.0 for row in tail_rows
     )
     return {
         "rpt100_chain_origin_intervals": sum(
@@ -1113,11 +1120,7 @@ def _interval_stratified_metrics(rows: Sequence[Mapping[str, Any]]) -> dict[str,
         "lt5_hit_count": lt5_hit_count,
         "lt5_hit_rate": (lt5_hit_count / scored) if scored else None,
         "tail_ge66_count": tail_ge66_count,
-        # Disjointness audit: a >=66 mAh tail row cannot also be a <5 mAh hit.
-        "tail_ge66_lt5_hit_count": sum(
-            STRATIFIED_TAIL_ERROR_AH * 1000.0 <= value < 5.0
-            for value in abs_errors_mah
-        ),
+        "tail_ge66_lt5_hit_count": tail_ge66_lt5_hit_count,
     }
 
 
