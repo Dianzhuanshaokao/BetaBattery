@@ -21,6 +21,7 @@
 | `7D/` | 7D 区间辨识与历史 cell-1 链路：候选前向、冻结数据、训练、辨识、后验前向、对比图表 |
 | `legacy/` | 退役的 VITO / 早期 SBI 证据，仅供历史追溯 |
 | [`MSCC/`](MSCC/README.md) | MSCC协议运行与长期诊断；逐作业范围、失败及锂账口径见该索引 |
+| [11D/7D四响应 SHAP 组合图](parameter_shap/shap_11d_lli_lam_ne_lam_pe_composite.png) | 11D容量响应与7D LLI/LAM_NE/LAM_PE贡献图；Origin源数据见 `parameter_shap/*.csv`，图稿检查归档于 `scratch/kaiti_figs/parameter_shap_qa/` |
 
 ### 11D
 
@@ -30,6 +31,7 @@
 | `simulations/` | 50,000 次尝试的候选观测与失败记录 |
 | `training/` | 200D→11D SNPE/NSF 训练报告、配置和 spec；权重在 `model/11D/SBI_0.1C/estimator.pt` |
 | `posterior_evaluation/` | 验证集逐维描述量；使用 `model/11D/SBI_0.1C/estimator.pt` |
+| [11D容量 SHAP 样本](parameter_shap/shap_beeswarm_capacity_origin.csv) | 11D validation 容量响应的 TreeSHAP 输入表（与7D共用合并表） |
 | `real_identification/`、`closed_loop/`、`closed_loop_reproduction/` | 真实曲线反演、401 条闭环及其独立复现；输入来自 `data/LG_MJ1/observations/` |
 | `splits/`、`source_semantics/`、`inputs/`、`parameter_trajectory_cell_1/` | 切分、来源语义、来源登记与 cell 1 参数轨迹 |
 
@@ -40,6 +42,8 @@
 | [`interval_pilot/`](7D/interval_pilot/README.md) | 逐 cell / 相邻 RPT 100 圈 pilot：起点 SBI 初态 + M/D/H，终点完整 CC-CV Q–V/容量 |
 | `interval_campaign/formal_seed7_8_per_interval_corrected/` | 当前 320 ready 区间各 8 候选的训练源、`interval_index.json` 与 `dataset.npz`；权重在 `model/7D/joule_mj1_7d_interval_model_corrected/` |
 | `interval_posterior/formal_seed7_corrected/` | 观测 query、draw_index=0 的独立 P2D 验证、324 项汇总与三张闭环图 |
+| [7D容量损失 SHAP 样本](parameter_shap/shap_7d_capacity_loss_samples_origin.csv)、[LLI/LAM SHAP 样本](parameter_shap/shap_7d_degradation_modes_samples_origin.csv) | 7D M/D/H intervals 的容量损失与三个退化模式 TreeSHAP 结果 |
+| [`parameter_identifiability/`](7D/parameter_identifiability/README.md) | Joule M/D/H 仿真保留电芯的 7D 参数恢复，比较起点、终点容量、Q–V 与内部机理量 |
 | `degradation_priors/` | Li2025 7D 来源审计、参数响应、可达域与历史诊断证据 |
 | `source_audit/` | Joule 来源审计（`sbi_0p1c.py` 默认来源审计根） |
 

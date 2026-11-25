@@ -34,6 +34,7 @@ dmypy.json
 
 # External dependencies & clones
 external/
+/worktrees/
 
 # IDE / System files
 .vscode/

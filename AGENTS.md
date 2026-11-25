@@ -29,6 +29,7 @@
 - [7D prior](configs/joule_mj1_7d_prior.json)/[边际](configs/internal/joule_mj1_7d_prior_margins.json)：七个log10三角参数，Li2025 best-fit为众数，不改轴/单位/分布。LAM用[s-1]比例项，kcr显式温度函数、25°C冻结既定活化能；不借其他电芯默认物理量。
 - 观测顺序`[SOH,R,LLI,LAM_NE,LAM_PE]`，逐通道mask；特征/行映射见interval_index。验证取实际draw0，不取均值或按真实残差选优，验证候选不collect回训练。324个预期间隔、excluded及失败均保留；30mV/10%仅对应区间开发评价，不作MSCC前置。
 - Joule老化/RPT严格区分MSCC，名义协议不冒充实测波形；M/D/H与S13顺序见[配置规范](configs/AGENTS.md#joule老化与rpt语义)。整场RPT完成才续M，单批/放电完成不升级资格。
+- 后续全电芯开发的 324 个区间统一使用显式 MSCC 4D 动作。原 M/D/H 代码用于确认转换来源，Joule RPT 保留实测标签，转换记录 `exact_waveform_match=false`。新 7D 辨识使用转换后的动作和 MSCC 实际前向，旧名义 M/D/H 结果保留作历史对照。
 - 保持区间IDAKLU/分量容差/物质体积孔隙率及项目内corrected_spatial_averages；不改安装的PyBaMM或借重构改模型。Li2025 DOI `10.1038/s41467-025-57968-3`。
 
 ## 5. MSCC与状态合同
@@ -64,7 +65,9 @@
 
 ## 7. 执行
 
-- 代码/测试由GPT-6-Luna max执行，主会话协调/决策/文档；子代理需明确授权。科学选择须确认，常规实现不反复审批；不自动复用已消耗预算或重试/补抽固定尝试。
+- 独立 Git worktree 放在项目根的 `worktrees/` 下（中立位置，不隶属任何智能体；分支名不带工具前缀）。科学输出统一写入主工作树的 `results/`，运行时通过项目路径参数或 `BETABATTERY_RESULTS_DIR` 指向该目录。
+
+- 团队角色、档位与交接规则见仓库根 TEAM.md（Lead A/B、日常执行三方轮换、交接简报、审查规则）；本文件不再指定模型分工。子代理需明确授权。科学选择须确认，常规实现不反复审批；不自动复用已消耗预算或重试/补抽固定尝试。
 - pp、`PYTHONPATH=src:.`；CPUcompute仿真/GPUcompute训练，禁登录节点耗时计算及rtk proxy。集群预检沿用全局，mem省略或0。
 - 计算/数据按RED→GREEN→REFACTOR、保留traceback。src用相对路径或BETABATTERY_DATA_DIR/BETABATTERY_RESULTS_DIR，CLI拒绝覆盖科学输出。
 

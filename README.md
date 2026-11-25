@@ -74,8 +74,7 @@ export PYTHONPATH=src:.
 | 原生上下文、显式 mapper 契约与粒子数组投影 | [endpoint_state.py](src/mscc_simulation/endpoint_state.py) |
 | Mode A 端点初始化、Mode B BOL/RPT 准备与尾段续接 | [endpoint_initial_state.py](src/mscc_simulation/endpoint_initial_state.py) |
 | 端点候选数据生产与独立评价模块 | [joule_mj1_endpoint_sbi_dataset.py](scripts/joule_mj1_endpoint_sbi_dataset.py)、[endpoint_evaluation.py](src/identification_11d/endpoint_evaluation.py) |
-| 端点后验训练及微调 | [joule_mj1_endpoint_sbi_train.py](scripts/joule_mj1_endpoint_sbi_train.py)、[CPU脚本](slurm/joule_mj1_endpoint_sbi_train.sbatch) |
-| 共享跨 cell / 多 RPT 条件 11D 全链入口与回放 | [joule_mj1_endpoint_sbi_shared.py](scripts/joule_mj1_endpoint_sbi_shared.py)、[数据CPU脚本](slurm/joule_mj1_endpoint_sbi_shared_dataset.sbatch)、[P2D回放CLI](scripts/joule_mj1_endpoint_posterior_replay.py) |
+| 共享跨 cell / 多 RPT 条件 11D 训练、评估与回放 | [joule_mj1_endpoint_sbi_shared.py](scripts/joule_mj1_endpoint_sbi_shared.py)、[数据CPU脚本](slurm/joule_mj1_endpoint_sbi_shared_dataset.sbatch)、[多RPT训练脚本](slurm/joule_mj1_endpoint_sbi_multi_rpt_train.sbatch)、[P2D回放CLI](scripts/joule_mj1_endpoint_posterior_replay.py) |
 | MSCC 7D 可辨识性预检 | [joule_mj1_mscc_7d_precheck.py](scripts/joule_mj1_mscc_7d_precheck.py)、[数组脚本](slurm/joule_mj1_mscc_7d_precheck_array.sbatch)、[汇总脚本](slurm/joule_mj1_mscc_7d_precheck_aggregate.sbatch) |
 | MSCC Track A SEI 2D 粒子滤波 | [joule_mj1_mscc_track_a.py](scripts/joule_mj1_mscc_track_a.py)、[数组脚本](slurm/joule_mj1_mscc_track_a_array.sbatch)、[汇总脚本](slurm/joule_mj1_mscc_track_a_aggregate.sbatch) |
 | 任意 RPT 热加载/冷启动 MSCC 向前仿真 | [joule_mj1_adjacent_rpt_mscc.py](scripts/joule_mj1_adjacent_rpt_mscc.py)（实现于 [arbitrary_rpt_runner.py](src/mscc_simulation/arbitrary_rpt_runner.py)） |

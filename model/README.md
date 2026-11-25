@@ -32,7 +32,7 @@
   - `model/11D/endpoint_sbi_shared_ablation_noise_floor_188d`（`47605` 188D 近常量屏蔽：`val=23.6016 / test=27.2817`）
   - `model/11D/endpoint_sbi_shared_ablation_svd_rank5`（`47605` 未白化 SVD 秩-5：`val=12.1337 / test=13.4604`，P2D `68.38 mV`）
   - `model/11D/endpoint_sbi_shared_ablation_svd_rank5_ft_cell_{22,43,66}`（`47605` 秩-5 微调；已被 `stage3_emb_full_n150` 替代）
-  - 对应 `results/MSCC/` 下的评价报告 JSON 与说明文档继续保留为历史消融证据；如需追溯旧 `.pt` 权重，可通过删除提交的父提交执行 `git checkout <parent> -- model/11D/<old_dir>` 恢复。
+  - 其实验摘要已合入 [`results/MSCC/README.md`](../results/MSCC/README.md) 并于 `2026-11-18` 清理冗余中间报告目录（`endpoint_sbi_shared_cross_cell_12cell/`、`endpoint_sbi_shared_ablation_*` 及 `endpoint_sbi_deepened/p2d_replay/` 中 12 个被优胜模型取代的对照子目录）；如需追溯旧 `.pt` 权重或报告，可检索 Git 提交历史或对应 Slurm 日志。
 - **2026-11-16 第一批清理**：删除修复前单芯 200D 模型 `endpoint_sbi_epochs_five_thousand_47042`、`endpoint_sbi_epochs_two_thousand_47045` 与 `endpoint_sbi_deepened/` 下 `206` 个中间消融/微调网格目录；`results/11D/training/` 的旧复制权重也已于 2026-11-07 迁至 `model/11D/SBI_0.1C/`。
 - **2026-11-09 清理**：删除旧 GP/MCMC 与未修正 7D 目录 `7D/40543_40614_splitA_t54/`、`7D/invalid_epoch1_40511/` 与未入库的 `7D/joule_mj1_7d_interval_model/`。
 
@@ -62,7 +62,7 @@
 
 ## 3. 训练与目标电芯微调指南
 
-统一 CLI 入口为 [`scripts/joule_mj1_endpoint_sbi_shared.py`](../scripts/joule_mj1_endpoint_sbi_shared.py) 与 [`scripts/joule_mj1_endpoint_sbi_train.py`](../scripts/joule_mj1_endpoint_sbi_train.py)（Slurm 参考：[`slurm/joule_mj1_endpoint_sbi_train.sbatch`](../slurm/joule_mj1_endpoint_sbi_train.sbatch)）。
+统一 CLI 入口为 [`scripts/joule_mj1_endpoint_sbi_shared.py`](../scripts/joule_mj1_endpoint_sbi_shared.py)（多 RPT 训练 Slurm 参考：[`slurm/joule_mj1_endpoint_sbi_multi_rpt_train.sbatch`](../slurm/joule_mj1_endpoint_sbi_multi_rpt_train.sbatch)；单芯探索脚本 `joule_mj1_endpoint_sbi_train.{py,sbatch}` 已于 `2026-11-18` 清理归档）。
 
 ### 3.1 发布新的跨电芯 Zero-Shot 基模型
 
