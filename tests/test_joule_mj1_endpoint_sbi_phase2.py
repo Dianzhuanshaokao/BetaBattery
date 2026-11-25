@@ -1,0 +1,987 @@
+"""TDD unit tests for Phase 2 MSCC 11D re-identification extensions."""
+
+from __future__ import annotations
+
+from collections import OrderedDict
+import copy
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import torch
+
+from data_processing.mj1_raw_qv import load_config
+from identification_11d.endpoint_condition import (
+    EXPECTED_ALGEBRAIC_STATE_DIMENSION,
+    EXPECTED_CONDITION_DIMENSION,
+    EXPECTED_DIFFERENTIAL_STATE_DIMENSION,
+    EndpointConditionScaler,
+    extract_endpoint_native_condition,
+    fit_endpoint_condition_projector,
+    fit_endpoint_condition_scaler,
+)
+from identification_11d.endpoint_training import (
+    build_endpoint_network_builder,
+    build_endpoint_network_spec,
+)
+from identification_11d.sbi_0p1c_prior import domain_diagnostics
+from mscc_simulation.dryout_bridge import DryoutBoundary
+from mscc_simulation.endpoint_state import NativeEndpointContext
+from mscc_simulation.wetted_domain import SolidLithiumInventory
+from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+
+ROOT = Path(__file__).resolve().parents[1]
+RPT200_PHASE = "rpt200_full_charge_after_soc_pulses"
+
+
+def test_phase2_reload_gate_is_strict_and_aggregate_recomputes_old_flags(tmp_path):
+    from decimal import Decimal
+
+    from mscc_simulation.capacity_metrics import capacity_error_ah, passes_capacity_tolerance
+    from scripts.joule_mj1_phase2_replay_eval import (
+        RELOAD_CAPACITY_TOLERANCE_AH,
+        _capacity_error_ah,
+        _passes_reload_capacity_tolerance,
+        aggregate_eval_results,
+    )
+
+    assert RELOAD_CAPACITY_TOLERANCE_AH == 0.005
+    assert _passes_reload_capacity_tolerance(0.004999999)
+    assert not _passes_reload_capacity_tolerance(0.005)
+    assert _passes_reload_capacity_tolerance(3.204, 3.200)
+    assert not _passes_reload_capacity_tolerance(3.205, 3.200)
+    assert _capacity_error_ah(3.205, 3.200) == Decimal("0.005")
+    assert capacity_error_ah(3.205, 3.200) == Decimal("0.005")
+    assert passes_capacity_tolerance(3.204, 3.200)
+    assert not passes_capacity_tolerance(3.205, 3.200)
+    assert not _passes_reload_capacity_tolerance("nan")
+
+    manifest = {"endpoints": [{"slug": "a"}, {"slug": "b"}, {"slug": "c"}]}
+    out = tmp_path / "replay"
+    out.mkdir()
+    for slug, err, stale_flag, q_reload, q_obs in (
+        ("a", 0.004, False, 3.204, 3.200),
+        ("b", 0.005, True, 3.205, 3.200),
+        ("c", 0.006, True, 3.206, 3.200),
+    ):
+        (out / f"{slug}.json").write_text(
+            json.dumps(
+                {
+                    "slug": slug,
+                    "status": "completed",
+                    "protocol_source": "mscc",
+                    "target_rpt_cycle": 200,
+                    "abs_capacity_err_ah": err,
+                    "pass_5mah": stale_flag,
+                    "q_reload_ah": q_reload,
+                    "q_obs_ah": q_obs,
+                    "voltage_rmse_mv": 1.0,
+                }
+            ),
+            encoding="utf-8",
+        )
+    summary = aggregate_eval_results(eval_manifest=manifest, output_dir=out)
+    assert summary["capacity_acceptance_rule"] == "abs_capacity_err_ah < 0.005"
+    assert summary["overall"]["passed_5mah"] == 1
+
+    missing_manifest = {
+        "endpoints": [
+            {"slug": "a", "protocol_source": "mscc", "target_rpt_cycle": 200},
+            {"slug": "b", "protocol_source": "mscc", "target_rpt_cycle": 300},
+            {"slug": "c", "protocol_source": "mdh", "target_rpt_cycle": 200},
+        ]
+    }
+    missing_out = tmp_path / "missing_replay"
+    missing_out.mkdir()
+    (missing_out / "a.json").write_text((out / "a.json").read_text(encoding="utf-8"), encoding="utf-8")
+    missing_summary = aggregate_eval_results(eval_manifest=missing_manifest, output_dir=missing_out)
+    assert missing_summary["status"] == "incomplete"
+    assert missing_summary["overall"]["total"] == 3
+    assert missing_summary["overall"]["completed"] == 1
+    assert missing_summary["overall"]["passed_5mah"] == 1
+    assert missing_summary["by_protocol_source"]["mscc"]["total"] == 2
+    assert missing_summary["by_protocol_source"]["mdh"]["total"] == 1
+    missing_rows = [row for row in missing_summary["endpoints"] if row["status"] == "missing"]
+    assert {row["slug"] for row in missing_rows} == {"b", "c"}
+    assert all("q_reload_ah" not in row and "q_obs_ah" not in row for row in missing_rows)
+
+    from scripts.joule_mj1_phase2_replay_eval import _validate_holdout_validation_summary
+
+    model_dir = tmp_path / "official_model"
+    model_dir.mkdir()
+    validation_summary_path = tmp_path / "validation_summary.json"
+    validation_summary_path.write_text(
+        json.dumps(
+            {
+                "status": "complete",
+                "missing_endpoints": [],
+                "capacity_acceptance_rule": "abs_capacity_err_ah < 0.005",
+                "overall": {"total": 33, "completed": 33, "passed_5mah": 33},
+                "endpoints": [{"model_dir": str(model_dir)} for _ in range(33)],
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert _validate_holdout_validation_summary(validation_summary_path, model_dir=model_dir)["status"] == "complete"
+    validation_summary_path.write_text(
+        validation_summary_path.read_text(encoding="utf-8").replace("official_model", "other_model"),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="estimator paths"):
+        _validate_holdout_validation_summary(validation_summary_path, model_dir=model_dir)
+
+
+def test_targeted_phase2_configs_change_one_factor_from_model_i(tmp_path):
+    from scripts.joule_mj1_phase2_build_configs import (
+        build_targeted_variant_configs,
+        write_targeted_variant_configs,
+    )
+
+    base = json.loads(
+        (ROOT / "results/MSCC/joule_mj1_phase2_ablation/configs/model_i_r1r2_pcv16_vdrop05.json")
+        .read_text(encoding="utf-8")
+    )
+    variants = build_targeted_variant_configs(base)
+    assert tuple(variants) == ("importance_weighted", "r2_only", "v_dropout_015")
+    assert variants["importance_weighted"]["training"]["loss_mode"] == "importance_weighted"
+    assert base["training"]["loss_mode"] == "proposal_cv"
+    assert variants["v_dropout_015"]["flow"]["embedding"]["v_dropout"] == 0.15
+    assert base["flow"]["embedding"]["v_dropout"] == 0.05
+
+    r2 = variants["r2_only"]
+    assert all("extra_pools" not in entry for entry in r2["cell_endpoints"])
+    assert all("phase2_r2_pools" in entry["pool_dir"] for entry in r2["cell_endpoints"])
+    assert r2["training"] == base["training"]
+    for name, cfg in variants.items():
+        assert cfg["model_artifact_root"] != base["model_artifact_root"]
+        assert cfg["results_root"] != base["results_root"]
+        assert cfg["cell_groups"] == base["cell_groups"]
+
+    output_dir = tmp_path / "targeted"
+    paths = write_targeted_variant_configs(
+        base_config_path=ROOT / "results/MSCC/joule_mj1_phase2_ablation/configs/model_i_r1r2_pcv16_vdrop05.json",
+        output_dir=output_dir,
+    )
+    assert tuple(paths) == ("importance_weighted", "r2_only", "v_dropout_015")
+    assert len(list(output_dir.glob("model_targeted_*.json"))) == 3
+
+
+def test_endpoint_proposal_cv_float64_retry_uses_real_nflows_inverse():
+    from torch import nn
+    from nflows.distributions import Distribution
+    from nflows.flows.base import Flow
+    from nflows.transforms.coupling import PiecewiseRationalQuadraticCouplingTransform
+    from sbi.neural_nets.estimators.nflows_flow import NFlowsFlow
+
+    from identification_11d.endpoint_shared import _sample_endpoint_proposal_cv
+
+    class _FixedNet(nn.Module):
+        def __init__(self, output_dim, values):
+            super().__init__()
+            self.values = nn.Parameter(torch.as_tensor(values, dtype=torch.float32))
+            # The real coupling transform reads this field before scaling its
+            # width/height logits. Keeping it at one preserves the exact logits
+            # used to reproduce the float32 discriminant failure below.
+            self.hidden_features = 1
+
+        def forward(self, inputs, context=None):
+            return self.values.expand(inputs.shape[0], -1).clone()
+
+    class _FixedDistribution(Distribution):
+        def __init__(self, target):
+            super().__init__()
+            self.register_buffer("target", torch.as_tensor(target, dtype=torch.float32))
+
+        def _log_prob(self, inputs, context):
+            return torch.zeros(inputs.shape[0], device=inputs.device)
+
+        def _sample(self, num_samples, context=None):
+            if context is None:
+                return self.target.expand(num_samples, -1)
+            return self.target.expand(context.shape[0], num_samples, -1)
+
+    # These are one actual nflows RQS inverse input and conditioner logits for
+    # which float32 has a negative discriminant while float64 remains valid.
+    widths = [-132.0198904198411, -186.70758594867303, 84.82488890861903, 294.6367612548129,
+              245.9793359734436, -113.6292039493953, -193.19265663767, -359.6269388703414]
+    heights = [-132.6037515738021, -225.230157493395, -112.6543746405554, 474.5279658044628,
+               -277.2301575738023, 159.12813483530266, 225.58516926277173, -141.66441482626237]
+    derivatives = [258.13453266311456, 94.33006805468742, -145.40288512425414, 314.941841863995,
+                   -233.5817147453957, -150.18328143744, 310.80220979841135, -242.9441771626116,
+                   164.39019995057822]
+    logits = widths + heights + derivatives
+    transform = PiecewiseRationalQuadraticCouplingTransform(
+        mask=[0, 1],
+        transform_net_create_fn=lambda _in_dim, out_dim: _FixedNet(out_dim, logits),
+        num_bins=8,
+        tails=None,
+        tail_bound=1.0,
+    )
+    raw_flow = Flow(
+        transform,
+        _FixedDistribution([0.0, 0.9959993877455953]),
+    )
+    network = NFlowsFlow(raw_flow, torch.Size([2]), torch.Size([1]))
+    condition = torch.zeros((1, 1), dtype=torch.float32)
+    state_before = {name: value.detach().clone() for name, value in network.state_dict().items()}
+    with pytest.raises(AssertionError):
+        network.sample((1,), condition)
+    torch.manual_seed(91)
+    rng_before = torch.random.get_rng_state()
+    expected_network = network.to(dtype=torch.float64)
+    expected = expected_network.sample((1,), condition.to(dtype=torch.float64))
+    network.to(dtype=torch.float32)
+    torch.random.set_rng_state(rng_before)
+
+    recovered = _sample_endpoint_proposal_cv(
+        network,
+        (1,),
+        condition,
+        context_label="test_proposal_cv",
+    )
+    recovered_repeat = _sample_endpoint_proposal_cv(
+        network,
+        (1,),
+        condition,
+        context_label="test_proposal_cv",
+    )
+    assert recovered.dtype == torch.float32
+    assert torch.allclose(recovered, expected.to(dtype=torch.float32), atol=0.0, rtol=0.0)
+    assert torch.equal(recovered, recovered_repeat)
+    assert set(state_before) == set(network.state_dict())
+    assert all(torch.equal(value, network.state_dict()[name]) for name, value in state_before.items())
+
+    class _NonFiniteSampler(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = nn.Parameter(torch.ones(1))
+
+        def sample(self, sample_shape, condition):
+            return torch.full((sample_shape[0], condition.shape[0], 2), float("inf"))
+
+    with pytest.raises(RuntimeError, match="non-finite draws"):
+        _sample_endpoint_proposal_cv(
+            _NonFiniteSampler(),
+            (1,),
+            condition,
+            context_label="test_nonfinite_proposal_cv",
+        )
+
+
+class _Val:
+    def __init__(self, v: float):
+        self.v = v
+
+    def evaluate(self, *, inputs):
+        return self.v
+
+
+class _Var:
+    def __init__(self, name: str, scale: float, ref: float, domains=None):
+        self.name = name
+        self.scale = _Val(scale)
+        self.reference = _Val(ref)
+        self.domains = domains or {}
+
+
+class _Mesh:
+    def __init__(self, n: int):
+        self.npts = n
+        self.nodes = np.linspace(0.0, 1.0, n)
+        self.edges = np.linspace(0.0, 1.0, n + 1)
+
+
+def _mock_condition(
+    *,
+    cell_id: int,
+    disch_cap: float,
+    thru_cap: float,
+    sei_conc: float,
+    rpt_cycle: int = 200,
+):
+    neg = {"primary": ["negative electrode"]}
+    pos = {"primary": ["positive electrode"]}
+    elyte = {"primary": ["negative electrode", "separator", "positive electrode"]}
+    pn = {"primary": ["negative electrode"], "secondary": ["negative particle"]}
+    pp = {"primary": ["positive electrode"], "secondary": ["positive particle"]}
+    defs = [
+        ("Discharge capacity [A.h]", 1, 1.0, 0.0, {}),
+        ("Throughput capacity [A.h]", 1, 1.0, 0.0, {}),
+        ("Negative particle crack length [m]", 5, 2e-8, 0.0, neg),
+        ("Loss of lithium due to loss of active material in negative electrode [mol]", 1, 1.0, 0.0, {}),
+        ("Negative electrode active material volume fraction", 5, 1.0, 0.0, neg),
+        ("Loss of lithium due to loss of active material in positive electrode [mol]", 1, 1.0, 0.0, {}),
+        ("Positive electrode active material volume fraction", 5, 1.0, 0.0, pos),
+        ("Negative particle concentration [mol.m-3]", 50, 42102.0, 0.0, pn),
+        ("Positive particle concentration [mol.m-3]", 50, 50975.0, 0.0, pp),
+        ("Porosity times concentration [mol.m-3]", 13, 1200.0, 0.0, elyte),
+        ("Negative SEI concentration [mol.m-3]", 5, 33.85, 0.0, neg),
+        ("Negative SEI on cracks concentration [mol.m-3]", 5, 33.85, 0.0, neg),
+        ("Negative lithium plating concentration [mol.m-3]", 5, 1e-5, 0.0, neg),
+        ("Negative dead lithium concentration [mol.m-3]", 5, 1e-5, 0.0, neg),
+    ]
+    alg_defs = [
+        ("Total negative electrode interfacial current density variable [A.m-2]", 5, 1.0, 0.0, neg),
+        ("Negative electrode potential [V]", 5, 1.0, 0.0, neg),
+        ("Positive electrode potential [V]", 5, 1.0, 4.18, pos),
+        ("Electrolyte potential [V]", 13, 1.0, -0.08, elyte),
+        ("Current variable [A]", 1, 3.5, 0.0, {}),
+    ]
+    rhs, alg, slices = [], [], OrderedDict()
+    idx = 0
+    for name, cnt, sc, rf, dom in defs:
+        v = _Var(name, sc, rf, dom)
+        rhs.append(v)
+        slices[v] = [slice(idx, idx + cnt)]
+        idx += cnt
+    assert idx == EXPECTED_DIFFERENTIAL_STATE_DIMENSION
+    for name, cnt, sc, rf, dom in alg_defs:
+        v = _Var(name, sc, rf, dom)
+        alg.append(v)
+        slices[v] = [slice(idx, idx + cnt)]
+        idx += cnt
+    assert idx == EXPECTED_DIFFERENTIAL_STATE_DIMENSION + EXPECTED_ALGEBRAIC_STATE_DIMENSION
+
+    model = SimpleNamespace(
+        rhs=OrderedDict((v, object()) for v in rhs),
+        algebraic=OrderedDict((v, object()) for v in alg),
+        y_slices=slices,
+        len_rhs=EXPECTED_DIFFERENTIAL_STATE_DIMENSION,
+        len_alg=EXPECTED_ALGEBRAIC_STATE_DIMENSION,
+        len_rhs_and_alg=EXPECTED_DIFFERENTIAL_STATE_DIMENSION + EXPECTED_ALGEBRAIC_STATE_DIMENSION,
+        options={"particle shape": "Fickian diffusion", "thermal": "isothermal"},
+        mesh={
+            "negative electrode": _Mesh(5),
+            "separator": _Mesh(3),
+            "positive electrode": _Mesh(5),
+            "negative particle": _Mesh(10),
+            "positive particle": _Mesh(10),
+        },
+    )
+    raw = np.linspace(0.1, 1.0, model.len_rhs_and_alg, dtype=np.float64) + 0.01 * cell_id
+    raw[0] = disch_cap
+    raw[1] = thru_cap
+    raw[132:137] = sei_conc / 33.85
+    sol = SimpleNamespace(all_models=[model], all_inputs=[{"accessible_fraction": 0.9}], all_ys=[raw[:, None]])
+    solid = SolidLithiumInventory(0.1, 0.03, 0.001, 0.002, 0.0002, 1e-5)
+    boundary = AccessibleDomainBoundary(
+        accessible_fraction=0.9,
+        dry_pore_volume_m3=0.1,
+        local=DryoutBoundary(1.0, 1.0, 0.1, 0.01, 0.02, 0.001, 0.002, 1.0),
+        dry_solid_increment=solid,
+    )
+    handoff = WettedDomainHandoff(0.9, 0.9, 0.01, 0.01, 1.0, solid)
+    ctx = NativeEndpointContext(
+        cell_id=cell_id,
+        rpt_cycle=rpt_cycle,
+        source_phase=RPT200_PHASE,
+        source_status="pybamm_solution",
+        source_member=f"D/D_{cell_id}.csv",
+        native_solution=sol,
+        boundary=boundary,
+        mechanical_lam_increment_mol=1e-7,
+        pending_handoff=handoff,
+        model_time_s=1e5,
+        seven_d_log10_values=(-17.8, -4.4, -6.6, -9.9, -14.2, -9.8, -23.0),
+        sei_reference_thickness_m=5e-9,
+        soc_zero_anchor_discharge_capacity_ah=None,
+        source_state_provenance={"material_volume_porosity_candidate": True, "positive_current_candidate": True},
+        source_input_metadata={},
+    )
+    return extract_endpoint_native_condition(ctx)
+
+
+def test_excluded_field_names_zeros_cumulative_columns_and_roundtrips():
+    c1 = _mock_condition(cell_id=8, disch_cap=0.0, thru_cap=640.0, sei_conc=40.0)
+    c2 = _mock_condition(cell_id=21, disch_cap=0.0, thru_cap=640.0, sei_conc=70.0)
+    excluded = (
+        "native_differential_state.Discharge capacity [A.h][0]",
+        "native_differential_state.Throughput capacity [A.h][0]",
+    )
+    scaler = fit_endpoint_condition_scaler(
+        [c1, c2],
+        training_cell_ids=[8, 21],
+        excluded_field_names=excluded,
+    )
+    assert scaler.excluded_field_names == excluded
+
+    projector = fit_endpoint_condition_projector(scaler, [c1, c2], mode="svd", rank=8, whiten=True)
+    # Query has wildly shifted excluded columns (even if constant during training): must succeed & ignore them.
+    q = _mock_condition(cell_id=22, disch_cap=-0.95, thru_cap=2950.0, sei_conc=55.0)
+    z = scaler.transform(q)
+    assert z.shape == (EXPECTED_CONDITION_DIMENSION,)
+    assert z[0] == 0.0 and z[1] == 0.0
+    assert np.allclose(projector.projection_matrix[:, :2], 0.0)
+
+    payload = scaler.to_dict()
+    reloaded = EndpointConditionScaler.from_dict(payload)
+    assert reloaded.excluded_field_names == excluded
+    assert np.allclose(reloaded.transform(q), z)
+
+    # Legacy dict compatibility (no excluded_field_names key)
+    legacy_payload = copy.deepcopy(payload)
+    legacy_payload.pop("excluded_field_names")
+    legacy = EndpointConditionScaler.from_dict(legacy_payload)
+    assert legacy.excluded_field_names == ()
+
+
+def test_sample_p_phys_ocv_mixture_enforces_domain_and_tiers():
+    from identification_11d.endpoint_dataset import sample_p_phys_ocv_mixture
+
+    prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
+    tiers = ((None, 0.2), (4.14, 0.3), (4.175, 0.5))
+    coords_a, comp_a, rep_a = sample_p_phys_ocv_mixture(prior_cfg, 100, seed=123, tiers=tiers)
+    coords_b, comp_b, _ = sample_p_phys_ocv_mixture(prior_cfg, 100, seed=123, tiers=tiers)
+
+    assert np.array_equal(coords_a, coords_b)
+    assert np.array_equal(comp_a, comp_b)
+    assert coords_a.shape == (100, 11)
+    assert comp_a.shape == (100,)
+    assert set(comp_a.tolist()).issubset({0, 1, 2})
+    assert (comp_a == 2).sum() >= 30
+
+    diag = domain_diagnostics(coords_a, prior_cfg)
+    assert diag["valid"].all()
+    ocv = diag["ocv_v"]
+    assert np.all(ocv[comp_a == 1] >= 4.14)
+    assert np.all(ocv[comp_a == 2] >= 4.175)
+    assert rep_a["tiers"] == [[None, 0.2], [4.14, 0.3], [4.175, 0.5]]
+
+
+def test_dual_stream_embedding_build_save_load_and_scopes(tmp_path):
+    from identification_11d.endpoint_train import EndpointSbiPosterior
+    from identification_11d.sbi_0p1c_posterior import build_prior
+    from identification_11d.endpoint_shared import _select_trainable_parameters
+
+    prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
+    recipe = json.loads((ROOT / "configs/sbi_0p1c_posterior.json").read_text(encoding="utf-8"))
+    base_flow = copy.deepcopy(recipe["flow"])
+    base_flow["hidden_features"] = 64
+    base_flow["num_transforms"] = 3
+    base_flow["num_bins"] = 8
+    base_flow["embedding"] = {
+        "kind": "endpoint_dual_stream",
+        "output_dim": 48,
+        "q_hidden": 32,
+        "v_hidden": 64,
+        "cond_hidden": 32,
+        "v_dropout": 0.05,
+    }
+    spec = build_endpoint_network_spec(
+        base_flow,
+        condition_dim=12,
+        condition_feature_names=[f"c_{i}" for i in range(12)],
+        condition_feature_units=["1"] * 12,
+        condition_blocks=[{"name": "proj", "start": 0, "stop": 12, "shape": [12], "unit": "1", "source": "svd"}],
+        condition_schema="projected_native_endpoint_v1",
+    )
+    builder = build_endpoint_network_builder(spec)
+    rng = np.random.default_rng(0)
+    from identification_11d.sbi_0p1c_prior import sample_prior
+
+    coords, _ = sample_prior(prior_cfg, 32, seed=11)
+    theta_t = torch.as_tensor(coords, dtype=torch.float32)
+    x_t = torch.as_tensor(rng.normal(size=(32, 212)).astype(np.float32))
+    net = builder(theta_t, x_t)
+    assert net.net._embedding_net(x_t).shape == (32, 48)
+    assert len(_select_trainable_parameters(net, "embedding_only")) > 0
+    assert len(_select_trainable_parameters(net, "flow_only")) > 0
+
+    spec["condition_projector"] = {
+        "output_dim": 12,
+        "field_names": [f"c_{i}" for i in range(12)],
+        "field_units": ["1"] * 12,
+        "blocks": [{"name": "proj", "start": 0, "stop": 12, "shape": [12], "unit": "1", "source": "svd"}],
+        "scaler": {"condition_dimension": 188},
+    }
+    model_dir = tmp_path / "m"
+    model_dir.mkdir()
+    (model_dir / "estimator_spec.json").write_text(json.dumps(spec), encoding="utf-8")
+    torch.save(net.state_dict(), model_dir / "estimator.pt")
+    loaded = EndpointSbiPosterior.load(model_dir, prior_cfg, device="cpu")
+    draws = loaded.sample((4,), x=x_t[:1], show_progress_bars=False)
+    assert draws.shape == (4, 11)
+
+
+def test_atomic_proposal_loss_recovers_unbiased_posterior_from_biased_mixture():
+    from identification_11d.endpoint_shared import train_shared_flow_updates
+    from identification_11d.sbi_0p1c_posterior import build_prior
+
+    prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
+    recipe = json.loads((ROOT / "configs/sbi_0p1c_posterior.json").read_text(encoding="utf-8"))
+    flow = copy.deepcopy(recipe["flow"])
+    flow["hidden_features"] = 64
+    flow["num_transforms"] = 4
+    flow["num_bins"] = 8
+    spec = build_endpoint_network_spec(
+        flow,
+        condition_dim=2,
+        condition_feature_names=["a", "b"],
+        condition_feature_units=["1", "1"],
+        condition_blocks=[{"name": "proj", "start": 0, "stop": 2, "shape": [2], "unit": "1", "source": "svd"}],
+        condition_schema="projected_native_endpoint_v1",
+    )
+    # Biased mixture proposal skewed toward upper half of box on theta[:, 10]
+    from identification_11d.endpoint_dataset import sample_p_phys_ocv_mixture
+
+    coords, comp, _ = sample_p_phys_ocv_mixture(
+        prior_cfg, 512, seed=5, tiers=((None, 0.25), (4.14, 0.75))
+    )
+    rng = np.random.default_rng(9)
+    # Encode deterministic smooth row-major (100, 2) synthetic (Q, V) + 2D condition
+    x = np.zeros((512, 202), dtype=np.float32)
+    q_end = np.clip((coords[:, 10:11] - 0.1) * 2.0, 0.1, 1.0).astype(np.float32)
+    qv = np.zeros((512, 100, 2), dtype=np.float32)
+    qv[:, :, 0] = q_end * np.linspace(0.0, 1.0, 100, dtype=np.float32)[None, :]
+    qv[:, :, 1] = np.clip(0.9 - 0.1 * coords[:, 10:11], 0.0, 1.0).astype(np.float32)
+    x[:, :200] = qv.reshape(512, 200)
+    x[:, 200:] = rng.normal(scale=0.1, size=(512, 2)).astype(np.float32)
+
+    masks = (comp == 0)
+    net, losses, stats = train_shared_flow_updates(
+        spec,
+        build_prior(prior_cfg, "cpu"),
+        coords.astype(np.float32),
+        x,
+        training_recipe={**recipe["training"], "training_batch_size": 64, "learning_rate": 5e-4},
+        updates=20,
+        seed=0,
+        device="cpu",
+        loss_mode="atomic_proposal",
+        prior_masks=masks,
+        num_atoms=16,
+        validation_theta=coords[:64].astype(np.float32),
+        validation_x=x[:64],
+        validation_masks=masks[:64],
+        eval_interval=10,
+    )
+    assert len(losses) == 20
+    assert stats["loss_mode"] == "atomic_proposal"
+    assert stats["early_stopping"]["enabled"] is True
+
+
+def test_shard_merge_and_shared_mixture_config_checks(tmp_path):
+    from identification_11d import endpoint_shared as shared
+    from identification_11d.endpoint_dataset import build_endpoint_sbi_candidate, build_endpoint_sbi_dataset, save_endpoint_sbi_dataset
+    from identification_11d.endpoint_sbi import EndpointRPTCondition
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from scripts.joule_mj1_endpoint_pool_shard import merge_endpoint_shards, _shard_slice
+
+    assert [_shard_slice(10, i, 3) for i in range(3)] == [(0, 4), (4, 7), (7, 10)]
+
+    prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
+    coords, _ = sample_prior(prior_cfg, 12, seed=42)
+    cands = [
+        build_endpoint_sbi_candidate(
+            i, tuple(float(v) for v in coords[i]), prior_config=prior_cfg, proposal_component_id=(0 if i % 3 == 0 else 2)
+        )
+        for i in range(12)
+    ]
+
+    # Build a synthetic NativeEndpointContext backed by a fake Solution via _mock_condition's internals
+    from collections import OrderedDict
+    neg = {"primary": ["negative electrode"]}
+    pos = {"primary": ["positive electrode"]}
+    elyte = {"primary": ["negative electrode", "separator", "positive electrode"]}
+    pn = {"primary": ["negative electrode"], "secondary": ["negative particle"]}
+    pp = {"primary": ["positive electrode"], "secondary": ["positive particle"]}
+    defs = [
+        ("Discharge capacity [A.h]", 1, 1.0, 0.0, {}),
+        ("Throughput capacity [A.h]", 1, 1.0, 0.0, {}),
+        ("Negative particle crack length [m]", 5, 2e-8, 0.0, neg),
+        ("Loss of lithium due to loss of active material in negative electrode [mol]", 1, 1.0, 0.0, {}),
+        ("Negative electrode active material volume fraction", 5, 1.0, 0.0, neg),
+        ("Loss of lithium due to loss of active material in positive electrode [mol]", 1, 1.0, 0.0, {}),
+        ("Positive electrode active material volume fraction", 5, 1.0, 0.0, pos),
+        ("Negative particle concentration [mol.m-3]", 50, 42102.0, 0.0, pn),
+        ("Positive particle concentration [mol.m-3]", 50, 50975.0, 0.0, pp),
+        ("Porosity times concentration [mol.m-3]", 13, 1200.0, 0.0, elyte),
+        ("Negative SEI concentration [mol.m-3]", 5, 33.85, 0.0, neg),
+        ("Negative SEI on cracks concentration [mol.m-3]", 5, 33.85, 0.0, neg),
+        ("Negative lithium plating concentration [mol.m-3]", 5, 1e-5, 0.0, neg),
+        ("Negative dead lithium concentration [mol.m-3]", 5, 1e-5, 0.0, neg),
+    ]
+    alg_defs = [
+        ("Total negative electrode interfacial current density variable [A.m-2]", 5, 1.0, 0.0, neg),
+        ("Negative electrode potential [V]", 5, 1.0, 0.0, neg),
+        ("Positive electrode potential [V]", 5, 1.0, 4.18, pos),
+        ("Electrolyte potential [V]", 13, 1.0, -0.08, elyte),
+        ("Current variable [A]", 1, 3.5, 0.0, {}),
+    ]
+    rhs, alg, slices = [], [], OrderedDict()
+    idx = 0
+    for name, cnt, sc, rf, dom in defs:
+        v = _Var(name, sc, rf, dom); rhs.append(v); slices[v] = [slice(idx, idx + cnt)]; idx += cnt
+    for name, cnt, sc, rf, dom in alg_defs:
+        v = _Var(name, sc, rf, dom); alg.append(v); slices[v] = [slice(idx, idx + cnt)]; idx += cnt
+    model = SimpleNamespace(
+        rhs=OrderedDict((v, object()) for v in rhs),
+        algebraic=OrderedDict((v, object()) for v in alg),
+        y_slices=slices,
+        len_rhs=EXPECTED_DIFFERENTIAL_STATE_DIMENSION,
+        len_alg=EXPECTED_ALGEBRAIC_STATE_DIMENSION,
+        len_rhs_and_alg=EXPECTED_DIFFERENTIAL_STATE_DIMENSION + EXPECTED_ALGEBRAIC_STATE_DIMENSION,
+        options={"particle shape": "Fickian diffusion", "thermal": "isothermal"},
+        mesh={"negative electrode": _Mesh(5), "separator": _Mesh(3), "positive electrode": _Mesh(5), "negative particle": _Mesh(10), "positive particle": _Mesh(10)},
+    )
+    raw = np.linspace(0.1, 1.0, model.len_rhs_and_alg, dtype=np.float64)
+    fake_last = {
+        "Total lithium in negative electrode [mol]": SimpleNamespace(entries=np.array([0.1])),
+        "Total lithium in positive electrode [mol]": SimpleNamespace(entries=np.array([0.03])),
+        "Total SEI [mol]": SimpleNamespace(entries=np.array([0.0005])),
+        "Total SEI on cracks [mol]": SimpleNamespace(entries=np.array([0.001])),
+        "Total lithium plating [mol]": SimpleNamespace(entries=np.array([0.0002])),
+        "Total dead lithium [mol]": SimpleNamespace(entries=np.array([1e-5])),
+        "Total lithium in electrolyte [mol]": SimpleNamespace(entries=np.array([0.004])),
+    }
+    sol = SimpleNamespace(all_models=[model], all_inputs=[{"accessible_fraction": 0.9}], all_ys=[raw[:, None]], last_state=fake_last)
+    solid = SolidLithiumInventory(0.1, 0.03, 0.001, 0.002, 0.0002, 1e-5)
+    boundary = AccessibleDomainBoundary(0.9, 0.1, DryoutBoundary(1.0, 1.0, 0.1, 0.01, 0.02, 0.001, 0.002, 1.0), solid)
+    handoff = WettedDomainHandoff(0.9, 0.9, 0.01, 0.01, 1.0, solid)
+    ctx = NativeEndpointContext(
+        cell_id=1, rpt_cycle=200, source_phase=RPT200_PHASE, source_status="pybamm_solution",
+        source_member="D", native_solution=sol, boundary=boundary, mechanical_lam_increment_mol=1e-7,
+        pending_handoff=handoff, model_time_s=1e5,
+        seven_d_log10_values=(-17.0, -4.4, -6.8, -10.3, -16.2, -9.5, -23.8),
+        sei_reference_thickness_m=5e-9, soc_zero_anchor_discharge_capacity_ah=None,
+        source_state_provenance={"material_volume_porosity_candidate": True, "positive_current_candidate": True},
+        source_input_metadata={},
+    )
+    obs_qv = np.column_stack((np.linspace(0.0, 0.9, 100), np.linspace(0.98, 0.0, 100))).astype(np.float32)
+    cond = EndpointRPTCondition(observation_qv=obs_qv, native_context=ctx)
+
+    class _FakeCorrected:
+        def __init__(self, inv):
+            self.state_kind = "accepted_handoff_then_particle_projection"
+            self.delta_particle_lithium_mol = 0.0
+            self.inventories_before = dict(inv)
+            self.inventories_after = dict(inv)
+            self.provenance = {"initialization_semantics": "accepted_handoff_then_particle_projection"}
+
+    inv_totals = {"negative_particles_mol": 0.1, "positive_particles_mol": 0.03, "planar_sei_mol": 0.001, "crack_sei_mol": 0.002, "plated_mol": 0.0002, "dead_mol": 1e-5, "electrolyte_lithium_mol": 0.004}
+    import identification_11d.endpoint_dataset as ed
+    orig_builder = ed.build_endpoint_corrected_state
+    try:
+        ed.build_endpoint_corrected_state = lambda *a, **k: _FakeCorrected(inv_totals)
+        fake_steps = [
+            {"mode": "CC", "discharge_capacity_ah": np.linspace(0.0, 3.0, 60), "terminal_voltage_v": np.linspace(4.18, 2.5, 60)},
+            {"mode": "CV", "discharge_capacity_ah": np.linspace(3.0, 3.2, 40), "terminal_voltage_v": np.full(40, 2.5)},
+        ]
+        from identification_11d.endpoint_dataset import EndpointSbiProgressLedger
+        for s_idx, (lo, hi) in enumerate([(0, 6), (6, 12)]):
+            shard_dir = tmp_path / "shards" / "mscc_c1_200" / f"shard_{s_idx}"
+            shard_dir.mkdir(parents=True, exist_ok=True)
+            ds_dir = shard_dir / "dataset"
+            ledger = EndpointSbiProgressLedger(ds_dir) if s_idx == 0 else None
+            ds = build_endpoint_sbi_dataset(
+                cond,
+                cands[lo:hi],
+                prior_config=prior_cfg,
+                forward_factory=lambda _c: object(),
+                runner=lambda _r: {"status": "completed", "step_results": fake_steps, "diagnostics": {"initialization_semantics": "accepted_handoff_then_particle_projection"}},
+                accessible_fraction=0.9,
+                rpt_cycle=200,
+                split_seed=7001,
+                progress_ledger=ledger,
+            )
+            save_endpoint_sbi_dataset(ds, ds_dir)
+            if ledger is not None:
+                (ds_dir / "smoke_summary.json").write_text(json.dumps({
+                    "status": "completed",
+                    "candidate_count_requested": 6,
+                    "candidate_count_generated": 6,
+                    "success_count": ds.success_count,
+                    "attempts": [{"candidate_id": int(a["candidate_id"]), "status": str(a["status"])} for a in ds.attempts],
+                }), encoding="utf-8")
+                ledger.publish_verified(expected_candidate_count=6)
+            (shard_dir / "shard_done.json").write_text(json.dumps({"status": "completed"}), encoding="utf-8")
+    finally:
+        ed.build_endpoint_corrected_state = orig_builder
+
+    ckpt_file = tmp_path / "endpoint_checkpoint.json"
+    ckpt_file.write_text("{}", encoding="utf-8")
+    spec_7d_path = ROOT / "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_1_rpt_100_200_draw_0.json"
+    spec_7d = json.loads(spec_7d_path.read_text(encoding="utf-8"))
+    manifest = {"num_shards": 2, "mixture_tiers": [[None, 0.2], [4.14, 0.3], [4.175, 0.5]]}
+    entry = {
+        "slug": "mscc_c1_200",
+        "pool_subdir": "mscc_c1_200",
+        "cell_id": 1,
+        "start_rpt_cycle": 100,
+        "target_rpt_cycle": 200,
+        "candidate_count": 12,
+        "prior_seed": 7001,
+        "protocol_source": "mscc",
+        "protocol_code": "MSCC",
+        "protocol_history": "D",
+        "checkpoint_path": str(ckpt_file),
+        "source_7d_spec_path": str(spec_7d_path),
+    }
+    res = merge_endpoint_shards(
+        manifest=manifest,
+        entry=entry,
+        num_shards=2,
+        shards_root=tmp_path / "shards",
+        pools_root=tmp_path / "pools",
+    )
+    assert res["success_count"] == 12
+    pool_dir = tmp_path / "pools" / "mscc_c1_200"
+    summary = json.loads((pool_dir / "smoke_summary.json").read_text(encoding="utf-8"))
+    cfg_ablation = {
+        "experiment": shared.EXPERIMENT_ABLATION,
+        "scope": {"attempts_per_endpoint": 12, "candidate_seed_base": 7000, "candidate_seed_policy": "1000 + cell_id"},
+        "condition_projection": {
+            "mode": "svd",
+            "rank": 8,
+            "whiten": True,
+            "excluded_field_names": ["native_differential_state.Discharge capacity [A.h][0]"],
+        },
+    }
+    entry_cfg = {
+        **entry,
+        "source_7d_role": spec_7d["candidate_role"],
+        "source_7d_draw_index": spec_7d["draw_index"],
+    }
+    checked = shared._check_sampling_summary(summary, entry_cfg, 12, 7000, config=cfg_ablation)
+    assert checked["sampling_mode"] == "p_phys_ocv_mixture"
+    proj_cfg = shared._condition_projection_settings(cfg_ablation)
+    assert proj_cfg["excluded_field_names"] == ["native_differential_state.Discharge capacity [A.h][0]"]
+
+
+def test_mj1_ocv_torch_and_proposal_cv_and_iw_losses(tmp_path: Path) -> None:
+    import numpy as np
+    import torch
+    from configs.cell_specs import lg_mj1_spec as mj1
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.endpoint_dataset import sample_p_phys_ocv_mixture
+    from identification_11d.endpoint_shared import (
+        _augment_condition_batch,
+        _compute_query_focus_weights,
+        _mj1_ocv_torch,
+        _p_phys_mixture_ratio_np,
+        _p_phys_mixture_ratio_torch,
+        train_shared_flow_updates,
+    )
+    from identification_11d.endpoint_train import build_endpoint_estimator_spec, load_registered_training_recipe
+    from identification_11d.endpoint_training import PROJECTED_NATIVE_CONDITION_SCHEMA
+    from identification_11d.sbi_0p1c_posterior import build_estimator, build_prior
+    from identification_11d.sbi_0p1c_prior import domain_diagnostics, validate_prior
+
+    prior_cfg = load_prior_config(ROOT / "configs/sbi_0p1c_prior.json")
+    samples, _, _ = sample_p_phys_ocv_mixture(prior_cfg, 24, seed=42)
+    diag = domain_diagnostics(samples, prior_cfg)
+    assert diag["valid"].all()
+
+    th_t = torch.tensor(samples, dtype=torch.float32)
+    ocv_t = _mj1_ocv_torch(th_t[:, 9], th_t[:, 10]).numpy()
+    np.testing.assert_allclose(ocv_t, diag["ocv_v"], atol=1e-5, rtol=0.0)
+
+    bounds_t = torch.tensor(validate_prior(prior_cfg), dtype=torch.float32)
+    mixture_spec = {
+        "tiers": [
+            {"component_id": 0, "ocv_floor_v": None, "weight": 0.2, "relative_acceptance": 1.0},
+            {"component_id": 1, "ocv_floor_v": 4.14, "weight": 0.3, "relative_acceptance": 0.15},
+            {"component_id": 2, "ocv_floor_v": 4.175, "weight": 0.5, "relative_acceptance": 0.05},
+        ]
+    }
+    ratios_t = _p_phys_mixture_ratio_torch(
+        th_t,
+        bounds_t=bounds_t,
+        epse_n=float(mj1.EPSE_N),
+        epse_p=float(mj1.EPSE_P),
+        v_lb=float(mj1.V_CUT_LB),
+        v_ub=float(mj1.V_CUT_UB),
+        mixture_spec=mixture_spec,
+    ).numpy()
+    ratios_np = _p_phys_mixture_ratio_np(diag["ocv_v"], mixture_spec)
+    np.testing.assert_allclose(ratios_t, ratios_np, atol=1e-5)
+
+    oob = th_t[:2].clone()
+    oob[0, 0] = -100.0
+    oob[1, 7] = 0.99
+    oob_r = _p_phys_mixture_ratio_torch(
+        oob,
+        bounds_t=bounds_t,
+        epse_n=float(mj1.EPSE_N),
+        epse_p=float(mj1.EPSE_P),
+        v_lb=float(mj1.V_CUT_LB),
+        v_ub=float(mj1.V_CUT_UB),
+        mixture_spec=mixture_spec,
+    ).numpy()
+    assert np.all(oob_r == 0.0)
+
+    # Check V-curve perturbation never alters Q channel (even indices 0..198)
+    x_dummy = torch.zeros((4, 210), dtype=torch.float32)
+    x_dummy[:, 0:200:2] = 0.88
+    x_dummy[:, 1:200:2] = 0.95
+    gen = torch.Generator(device="cpu").manual_seed(11)
+    _, x_aug = _augment_condition_batch(
+        (th_t[:4], x_dummy),
+        aug_generator=gen,
+        condition_noise_std=0.05,
+        condition_dropout_prob=0.0,
+        v_curve_offset_std=0.02,
+        v_curve_point_noise_std=0.01,
+    )
+    assert torch.allclose(x_aug[:, 0:200:2], x_dummy[:, 0:200:2])
+    assert not torch.allclose(x_aug[:, 1:200:2], x_dummy[:, 1:200:2])
+
+    # Multiscale dual-stream build/save/load + proposal_cv & importance_weighted training smoke
+    recipe = load_registered_training_recipe(ROOT / "configs/sbi_0p1c_posterior.json")
+    flow_base = {
+        **recipe["flow"],
+        "hidden_features": 32,
+        "num_transforms": 2,
+        "num_bins": 4,
+        "embedding": {
+            "kind": "endpoint_dual_stream",
+            "input_dim": 200,
+            "output_dim": 16,
+            "q_hidden": 16,
+            "v_hidden": 16,
+            "cond_hidden": 16,
+            "v_dropout": 0.0,
+            "cond_dropout": 0.1,
+            "multiscale_scalars": True,
+        },
+    }
+    spec = build_endpoint_estimator_spec(
+        flow_base,
+        prior_config=prior_cfg,
+        condition_dim=10,
+        condition_feature_names=[f"c{i}" for i in range(10)],
+        condition_feature_units=["1"] * 10,
+        condition_blocks=[{"name": "proj", "dimension": 10, "start": 0, "stop": 10}],
+        condition_schema=PROJECTED_NATIVE_CONDITION_SCHEMA,
+    )
+    rng = np.random.default_rng(7)
+    x_mat = rng.normal(size=(24, 210)).astype(np.float32)
+    x_mat[:, 198] = 0.88
+    x_mat[:, 1] = 0.99
+    fw = _compute_query_focus_weights(x_mat, {"q_min_ah": 2.6, "v0_min_v": 4.14, "high_weight": 5.0, "low_weight": 1.0})
+    assert np.all(fw == 5.0)
+    prior = build_prior(prior_cfg, "cpu")
+    net_cv, losses_cv, stats_cv = train_shared_flow_updates(
+        spec,
+        prior,
+        samples[:16].astype(np.float32),
+        x_mat[:16],
+        training_recipe={**recipe["training"], "training_batch_size": 8, "learning_rate": 5e-4, "clip_max_norm": 5.0},
+        updates=3,
+        seed=0,
+        device="cpu",
+        loss_mode="proposal_cv",
+        sample_weights=fw[:16],
+        proposal_cv_ctx={
+            "prior_bounds_t": bounds_t,
+            "epse_n": float(mj1.EPSE_N),
+            "epse_p": float(mj1.EPSE_P),
+            "v_lb": float(mj1.V_CUT_LB),
+            "v_ub": float(mj1.V_CUT_UB),
+            "mixture_spec": mixture_spec,
+            "cv_samples": 4,
+        },
+        validation_theta=samples[16:].astype(np.float32),
+        validation_x=x_mat[16:],
+        validation_weights=fw[16:],
+        eval_interval=2,
+    )
+    assert len(losses_cv) == 3 and all(np.isfinite(losses_cv))
+    assert stats_cv["loss_mode"] == "proposal_cv"
+    assert "early_stopping" in stats_cv and np.isfinite(stats_cv["early_stopping"]["best_internal_val_nll"])
+
+    ckpt_p = tmp_path / "net_cv.pt"
+    torch.save(net_cv.state_dict(), ckpt_p)
+    rebuilt = build_estimator(spec, device="cpu")
+    rebuilt.load_state_dict(torch.load(ckpt_p, map_location="cpu", weights_only=True))
+    assert isinstance(rebuilt, type(net_cv))
+
+    _, losses_iw, stats_iw = train_shared_flow_updates(
+        spec,
+        prior,
+        samples[:16].astype(np.float32),
+        x_mat[:16],
+        training_recipe={**recipe["training"], "training_batch_size": 8, "learning_rate": 5e-4, "clip_max_norm": 5.0},
+        updates=3,
+        seed=0,
+        device="cpu",
+        loss_mode="importance_weighted",
+        sample_weights=(fw[:16] / ratios_np[:16]).astype(np.float32),
+        v_curve_offset_std=0.01,
+        validation_theta=samples[16:].astype(np.float32),
+        validation_x=x_mat[16:],
+        validation_weights=(fw[16:] / ratios_np[16:]).astype(np.float32),
+        eval_interval=2,
+    )
+    assert len(losses_iw) == 3 and all(np.isfinite(losses_iw))
+    assert stats_iw["loss_mode"] == "importance_weighted"
+
+
+def test_stoich_mixture_sampling_and_combined_ratio_and_extra_pools(tmp_path):
+    from configs.cell_specs import lg_mj1_spec as mj1
+    from identification_11d.endpoint_dataset import (
+        _mj1_stoich_capacities_np,
+        sample_p_phys_stoich_mixture,
+    )
+    from identification_11d.endpoint_shared import (
+        _build_combined_mixture_spec,
+        _p_phys_mixture_ratio_np,
+        _p_phys_mixture_ratio_torch,
+    )
+    from identification_11d.sbi_0p1c_prior import validate_prior
+
+    prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
+    bounds = validate_prior(prior_cfg)
+    tiers = (
+        {"ocv_floor_v": 4.145, "qn_bounds_ah": [2.85, 3.65], "qp_bounds_ah": [2.80, 3.60], "weight": 0.35},
+        {"ocv_floor_v": 4.155, "qn_bounds_ah": [3.08, 3.46], "qp_bounds_ah": [3.04, 3.48], "weight": 0.65},
+    )
+    coords, comp_ids, report = sample_p_phys_stoich_mixture(
+        prior_cfg, 32, seed=123, tiers=tiers
+    )
+    assert coords.shape == (32, 11)
+    assert report["sampling"] == "stoich_mixture_importance_within_physical_prior_domain"
+    assert report["solver_success_conditioned"] is False
+    diag = domain_diagnostics(coords, prior_cfg)
+    assert bool(diag["valid"].all())
+    qn, qp = _mj1_stoich_capacities_np(coords)
+    for row_i, cid in enumerate(comp_ids):
+        spec = tiers[int(cid)]
+        assert diag["ocv_v"][row_i] >= spec["ocv_floor_v"]
+        assert spec["qn_bounds_ah"][0] <= qn[row_i] <= spec["qn_bounds_ah"][1]
+        assert spec["qp_bounds_ah"][0] <= qp[row_i] <= spec["qp_bounds_ah"][1]
+
+    # Verify combined (R1 + R2) mixture_spec and exact NP <-> Torch ratio agreement
+    r1_sampling = {
+        "sampling_mode": "p_phys_ocv_mixture",
+        "candidate_count_requested": 1200,
+        "mixture_components": [
+            {"component_id": 0, "ocv_floor_v": None, "weight": 0.2, "proposals_drawn": 2000, "accepted_count": 1000},
+            {"component_id": 1, "ocv_floor_v": 4.14, "weight": 0.3, "proposals_drawn": 5000, "accepted_count": 370},
+            {"component_id": 2, "ocv_floor_v": 4.175, "weight": 0.5, "proposals_drawn": 20000, "accepted_count": 500},
+        ],
+    }
+    r2_sampling = {
+        "sampling_mode": "p_phys_stoich_mixture",
+        "candidate_count_requested": 1200,
+        "mixture_components": report["components"],
+    }
+    mixture_spec = _build_combined_mixture_spec([[r1_sampling, r2_sampling]])
+    assert mixture_spec is not None
+    assert np.isclose(sum(float(t["weight"]) for t in mixture_spec["tiers"]), 1.0, atol=1e-6)
+    bounds_t = torch.as_tensor(bounds, dtype=torch.float32)
+    r_np = _p_phys_mixture_ratio_np(diag["ocv_v"], mixture_spec, theta=coords)
+    r_tc = _p_phys_mixture_ratio_torch(
+        torch.as_tensor(coords, dtype=torch.float32),
+        bounds_t=bounds_t,
+        epse_n=float(mj1.EPSE_N),
+        epse_p=float(mj1.EPSE_P),
+        v_lb=float(mj1.V_CUT_LB),
+        v_ub=float(mj1.V_CUT_UB),
+        mixture_spec=mixture_spec,
+    ).numpy()
+    assert np.allclose(r_np, r_tc, rtol=1e-4, atol=1e-4)
+

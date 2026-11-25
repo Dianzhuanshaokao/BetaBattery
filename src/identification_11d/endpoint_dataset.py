@@ -728,11 +728,18 @@ class EndpointSbiCandidate:
     candidate_id: int
     sampling_coordinates_11d: tuple[float, ...]
     physical_parameters_by_name: Mapping[str, float]
+    proposal_component_id: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(
             self, "candidate_id", _nonnegative_int(self.candidate_id, "candidate_id")
         )
+        if self.proposal_component_id is not None:
+            object.__setattr__(
+                self,
+                "proposal_component_id",
+                _nonnegative_int(self.proposal_component_id, "proposal_component_id"),
+            )
         coordinates = tuple(
             _finite_real(value, "sampling_coordinates_11d")
             for value in self.sampling_coordinates_11d
@@ -758,6 +765,7 @@ def build_endpoint_sbi_candidate(
     sampling_coordinates_11d: Sequence[float],
     *,
     prior_config: Mapping[str, Any],
+    proposal_component_id: int | None = None,
 ) -> EndpointSbiCandidate:
     """Decode the registered 11D candidate and retain both coordinate forms."""
     decoded = decode_endpoint_11d_candidate(
@@ -767,7 +775,290 @@ def build_endpoint_sbi_candidate(
         candidate_id=candidate_id,
         sampling_coordinates_11d=decoded.sampling_coordinates_11d,
         physical_parameters_by_name=decoded.physical_parameters_by_name,
+        proposal_component_id=proposal_component_id,
     )
+
+
+def sample_p_phys_ocv_mixture(
+    prior_config: Mapping[str, Any],
+    count: int,
+    *,
+    seed: int | None = None,
+    rng: np.random.Generator | None = None,
+    tiers: Sequence[tuple[float | None, float]] = ((None, 0.2), (4.14, 0.3), (4.175, 0.5)),
+    max_proposals_per_tier: int | None = None,
+) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+    """Sample a legal importance mixture inside the fixed p_phys domain (no box/domain mutation).
+
+    Component 0 with ``ocv_floor is None`` draws uniformly from ``p_phys`` (preserving
+    global prior support for ``atomic_proposal`` + combined loss); higher components
+    oversample upper-OCV regions inside ``D_valid`` without clipping or solver bias.
+    """
+    from identification_11d.sbi_0p1c_prior import PHYSICAL_PRIOR, domain_diagnostics, validate_prior
+
+    if not isinstance(prior_config, Mapping) or prior_config.get("prior", {}).get("kind") != PHYSICAL_PRIOR:
+        raise ValueError("sample_p_phys_ocv_mixture requires the versioned physical prior")
+    bounds = validate_prior(prior_config)
+    n_samples = _positive_int(count, "count")
+    if seed is not None and rng is not None:
+        raise ValueError("provide seed or rng, not both")
+    generator = np.random.default_rng(seed) if rng is None else rng
+    if not isinstance(generator, np.random.Generator):
+        raise ValueError("rng must be a NumPy Generator")
+    if not tiers:
+        raise ValueError("tiers must be non-empty")
+
+    normalized_tiers: list[tuple[float | None, float]] = []
+    weights: list[float] = []
+    ocv_bounds = prior_config["prior"]["ocv_bounds_v"]
+    v_low, v_high = float(ocv_bounds[0]), float(ocv_bounds[1])
+    for index, entry in enumerate(tiers):
+        if len(entry) != 2:
+            raise ValueError(f"tiers[{index}] must be (ocv_floor_or_None, weight)")
+        raw_floor, raw_weight = entry
+        floor = None if raw_floor is None else _finite_real(raw_floor, f"tiers[{index}][0]")
+        if floor is not None and not (v_low <= floor < v_high):
+            raise ValueError(f"tiers[{index}] OCV floor {floor} must lie in [{v_low}, {v_high})")
+        weight = _finite_real(raw_weight, f"tiers[{index}][1]")
+        if weight <= 0.0:
+            raise ValueError(f"tiers[{index}] weight must be positive")
+        normalized_tiers.append((floor, weight))
+        weights.append(weight)
+    total_w = float(sum(weights))
+    if not math.isclose(total_w, 1.0, rel_tol=0.0, abs_tol=1e-6):
+        raise ValueError(f"mixture tier weights must sum to 1.0, got {total_w}")
+    probs = np.asarray(weights, dtype=np.float64) / total_w
+
+    comp_ids = generator.choice(len(normalized_tiers), size=n_samples, p=probs).astype(np.int64)
+    coords = np.empty((n_samples, 11), dtype=np.float64)
+    component_reports: list[dict[str, Any]] = []
+    total_proposals = 0
+
+    for comp_idx, (ocv_floor, weight) in enumerate(normalized_tiers):
+        target_rows = np.flatnonzero(comp_ids == comp_idx)
+        n_target = int(target_rows.size)
+        if n_target == 0:
+            component_reports.append(
+                {
+                    "component_id": comp_idx,
+                    "ocv_floor_v": ocv_floor,
+                    "weight": weight,
+                    "requested_count": 0,
+                    "proposals_drawn": 0,
+                    "accepted_count": 0,
+                    "acceptance_fraction": None,
+                }
+            )
+            continue
+        budget = (
+            _positive_int(max_proposals_per_tier, "max_proposals_per_tier")
+            if max_proposals_per_tier is not None
+            else max(250 * n_target, 100000)
+        )
+        drawn = 0
+        accepted_chunks: list[np.ndarray] = []
+        accepted_total = 0
+        while drawn < budget and accepted_total < n_target:
+            batch_size = min(8192, budget - drawn)
+            proposals = generator.uniform(bounds[:, 0], bounds[:, 1], (batch_size, 11))
+            diag = domain_diagnostics(proposals, prior_config)
+            mask = diag["valid"]
+            if ocv_floor is not None:
+                mask = mask & (diag["ocv_v"] >= ocv_floor)
+            accepted = proposals[mask]
+            if accepted.size:
+                accepted_chunks.append(accepted)
+                accepted_total += int(accepted.shape[0])
+            drawn += batch_size
+        if accepted_total < n_target:
+            raise ValueError(
+                f"mixture tier {comp_idx} (ocv_floor={ocv_floor}) exhausted budget: "
+                f"accepted {accepted_total}/{n_target} after {drawn} proposals"
+            )
+        coords[target_rows] = np.concatenate(accepted_chunks, axis=0)[:n_target]
+        total_proposals += drawn
+        component_reports.append(
+            {
+                "component_id": comp_idx,
+                "ocv_floor_v": ocv_floor,
+                "weight": weight,
+                "requested_count": n_target,
+                "proposals_drawn": drawn,
+                "accepted_count": accepted_total,
+                "acceptance_fraction": float(accepted_total / drawn),
+            }
+        )
+
+    report = {
+        "seed": seed,
+        "requested_count": n_samples,
+        "tiers": [[floor, weight] for floor, weight in normalized_tiers],
+        "proposals_drawn": total_proposals,
+        "components": component_reports,
+        "solver_success_conditioned": False,
+        "sampling": "mixture_importance_within_physical_prior_domain",
+    }
+    return coords, comp_ids, report
+
+
+def _mj1_stoich_capacities_np(coords: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Compute analytical MJ1 negative/positive stoichiometric capacities (Ah) from 11D coords."""
+    from configs.cell_specs import lg_mj1_spec as mj1
+
+    arr = np.asarray(coords, dtype=np.float64)
+    scale_n = float(mj1.CS_MAX_N * mj1.L_N * mj1.AREA * mj1.FARADAY) / 3600.0
+    scale_p = float(mj1.CS_MAX_P * mj1.L_P * mj1.AREA * mj1.FARADAY) / 3600.0
+    qn = arr[..., 7] * arr[..., 9] * scale_n
+    qp = arr[..., 8] * (float(mj1.THETA_P_MAX) - arr[..., 10]) * scale_p
+    return qn, qp
+
+
+def _normalize_stoich_bounds(raw: Any, name: str) -> list[float] | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+        raise ValueError(f"{name} must be [low, high] or None")
+    lo = _finite_real(raw[0], f"{name}[0]")
+    hi = _finite_real(raw[1], f"{name}[1]")
+    if lo < 0.0 or hi <= lo:
+        raise ValueError(f"{name} requires 0 <= low < high, got [{lo}, {hi}]")
+    return [float(lo), float(hi)]
+
+
+def sample_p_phys_stoich_mixture(
+    prior_config: Mapping[str, Any],
+    count: int,
+    *,
+    seed: int | None = None,
+    rng: np.random.Generator | None = None,
+    tiers: Sequence[Mapping[str, Any]] = (
+        {"ocv_floor_v": 4.145, "qn_bounds_ah": [2.85, 3.65], "qp_bounds_ah": [2.80, 3.60], "weight": 0.35},
+        {"ocv_floor_v": 4.155, "qn_bounds_ah": [3.08, 3.46], "qp_bounds_ah": [3.04, 3.48], "weight": 0.65},
+    ),
+    max_proposals_per_tier: int | None = None,
+) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+    """Sample an analytical (OCV, Q_n, Q_p) importance mixture strictly inside p_phys."""
+    from identification_11d.sbi_0p1c_prior import PHYSICAL_PRIOR, domain_diagnostics, validate_prior
+
+    if not isinstance(prior_config, Mapping) or prior_config.get("prior", {}).get("kind") != PHYSICAL_PRIOR:
+        raise ValueError("sample_p_phys_stoich_mixture requires the versioned physical prior")
+    bounds = validate_prior(prior_config)
+    n_samples = _positive_int(count, "count")
+    if seed is not None and rng is not None:
+        raise ValueError("provide seed or rng, not both")
+    generator = np.random.default_rng(seed) if rng is None else rng
+    if not isinstance(generator, np.random.Generator):
+        raise ValueError("rng must be a NumPy Generator")
+    if not tiers:
+        raise ValueError("tiers must be non-empty")
+
+    ocv_bounds = prior_config["prior"]["ocv_bounds_v"]
+    v_low, v_high = float(ocv_bounds[0]), float(ocv_bounds[1])
+    normalized_tiers: list[dict[str, Any]] = []
+    weights: list[float] = []
+    for index, entry in enumerate(tiers):
+        if not isinstance(entry, Mapping):
+            raise ValueError(f"tiers[{index}] must be a mapping")
+        raw_floor = entry.get("ocv_floor_v")
+        floor = None if raw_floor is None else _finite_real(raw_floor, f"tiers[{index}].ocv_floor_v")
+        if floor is not None and not (v_low <= floor < v_high):
+            raise ValueError(f"tiers[{index}].ocv_floor_v {floor} must lie in [{v_low}, {v_high})")
+        qn_b = _normalize_stoich_bounds(entry.get("qn_bounds_ah"), f"tiers[{index}].qn_bounds_ah")
+        qp_b = _normalize_stoich_bounds(entry.get("qp_bounds_ah"), f"tiers[{index}].qp_bounds_ah")
+        weight = _finite_real(entry["weight"], f"tiers[{index}].weight")
+        if weight <= 0.0:
+            raise ValueError(f"tiers[{index}].weight must be positive")
+        normalized_tiers.append(
+            {
+                "ocv_floor_v": floor,
+                "qn_bounds_ah": qn_b,
+                "qp_bounds_ah": qp_b,
+                "weight": float(weight),
+            }
+        )
+        weights.append(float(weight))
+    total_w = float(sum(weights))
+    if not math.isclose(total_w, 1.0, rel_tol=0.0, abs_tol=1e-6):
+        raise ValueError(f"stoich mixture tier weights must sum to 1.0, got {total_w}")
+    probs = np.asarray(weights, dtype=np.float64) / total_w
+
+    comp_ids = generator.choice(len(normalized_tiers), size=n_samples, p=probs).astype(np.int64)
+    coords = np.empty((n_samples, 11), dtype=np.float64)
+    component_reports: list[dict[str, Any]] = []
+    total_proposals = 0
+
+    for comp_idx, tier in enumerate(normalized_tiers):
+        target_rows = np.flatnonzero(comp_ids == comp_idx)
+        n_target = int(target_rows.size)
+        if n_target == 0:
+            component_reports.append(
+                {
+                    "component_id": comp_idx,
+                    **tier,
+                    "requested_count": 0,
+                    "proposals_drawn": 0,
+                    "accepted_count": 0,
+                    "acceptance_fraction": None,
+                }
+            )
+            continue
+        budget = (
+            _positive_int(max_proposals_per_tier, "max_proposals_per_tier")
+            if max_proposals_per_tier is not None
+            else max(5000 * n_target, 2500000)
+        )
+        drawn = 0
+        accepted_chunks: list[np.ndarray] = []
+        accepted_total = 0
+        ocv_floor = tier["ocv_floor_v"]
+        qn_b = tier["qn_bounds_ah"]
+        qp_b = tier["qp_bounds_ah"]
+        while drawn < budget and accepted_total < n_target:
+            batch_size = min(65536, budget - drawn)
+            proposals = generator.uniform(bounds[:, 0], bounds[:, 1], (batch_size, 11))
+            diag = domain_diagnostics(proposals, prior_config)
+            mask = diag["valid"]
+            if ocv_floor is not None:
+                mask = mask & (diag["ocv_v"] >= ocv_floor)
+            if qn_b is not None or qp_b is not None:
+                qn, qp = _mj1_stoich_capacities_np(proposals)
+                if qn_b is not None:
+                    mask = mask & (qn >= qn_b[0]) & (qn <= qn_b[1])
+                if qp_b is not None:
+                    mask = mask & (qp >= qp_b[0]) & (qp <= qp_b[1])
+            accepted = proposals[mask]
+            if accepted.size:
+                accepted_chunks.append(accepted)
+                accepted_total += int(accepted.shape[0])
+            drawn += batch_size
+        if accepted_total < n_target:
+            raise ValueError(
+                f"stoich mixture tier {comp_idx} exhausted budget: "
+                f"accepted {accepted_total}/{n_target} after {drawn} proposals"
+            )
+        coords[target_rows] = np.concatenate(accepted_chunks, axis=0)[:n_target]
+        total_proposals += drawn
+        component_reports.append(
+            {
+                "component_id": comp_idx,
+                **tier,
+                "requested_count": n_target,
+                "proposals_drawn": drawn,
+                "accepted_count": accepted_total,
+                "acceptance_fraction": float(accepted_total / drawn),
+            }
+        )
+
+    report = {
+        "seed": seed,
+        "requested_count": n_samples,
+        "tiers": [dict(tier) for tier in normalized_tiers],
+        "proposals_drawn": total_proposals,
+        "components": component_reports,
+        "solver_success_conditioned": False,
+        "sampling": "stoich_mixture_importance_within_physical_prior_domain",
+    }
+    return coords, comp_ids, report
 
 
 def _check_candidate_against_decoder(
@@ -992,13 +1283,16 @@ def _encode_model_observation(
 def _attempt_record(
     candidate: EndpointSbiCandidate, *, status: str, elapsed_s: float
 ) -> dict[str, Any]:
-    return {
+    record: dict[str, Any] = {
         "candidate_id": int(candidate.candidate_id),
         "status": status,
         "sampling_coordinates_11d": list(candidate.sampling_coordinates_11d),
         "physical_parameters_by_name": dict(candidate.physical_parameters_by_name),
         "elapsed_s": float(elapsed_s),
     }
+    if candidate.proposal_component_id is not None:
+        record["proposal_component_id"] = int(candidate.proposal_component_id)
+    return record
 
 
 def _candidate_sort_key(candidate: EndpointSbiCandidate) -> int:
@@ -1512,6 +1806,8 @@ def build_endpoint_sbi_dataset(
             "cc_cv_concatenation": concatenation,
             "runner_diagnostics": dict(runner_diagnostics),
         }
+        if candidate.proposal_component_id is not None:
+            sample_diagnostics["proposal_component_id"] = int(candidate.proposal_component_id)
         sample = EndpointSbiSample(
             candidate_id=candidate.candidate_id,
             sampling_coordinates_11d=candidate.sampling_coordinates_11d,

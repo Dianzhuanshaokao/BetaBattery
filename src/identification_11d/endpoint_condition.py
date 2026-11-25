@@ -799,6 +799,8 @@ class EndpointConditionScaler:
         default=DEFAULT_NEAR_CONSTANT_STD_THRESHOLD, repr=False
     )
     allowed_source_phases: tuple[str, ...] | None = field(default=None, repr=False)
+    excluded_field_names: tuple[str, ...] = field(default=(), repr=False)
+    excluded_mask: np.ndarray | None = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         names = tuple(self.field_names)
@@ -809,6 +811,19 @@ class EndpointConditionScaler:
             allowed_phases = tuple(str(phase) for phase in self.allowed_source_phases)
             if not allowed_phases or any(not phase for phase in allowed_phases) or len(set(allowed_phases)) != len(allowed_phases):
                 raise EndpointConditionUnsupported("allowed_source_phases must contain unique non-empty phase strings")
+        excluded = tuple(str(name) for name in self.excluded_field_names)
+        if len(set(excluded)) != len(excluded):
+            raise EndpointConditionUnsupported("excluded_field_names must not contain duplicates")
+        unknown_excluded = [name for name in excluded if name not in set(names)]
+        if unknown_excluded:
+            raise EndpointConditionUnsupported(
+                "excluded_field_names are outside the feature schema: " + ", ".join(unknown_excluded)
+            )
+        excluded_set = set(excluded)
+        excluded_mask = np.asarray([name in excluded_set for name in names], dtype=bool)
+        if excluded_mask.shape != (len(names),):
+            raise EndpointConditionUnsupported("excluded_mask shape mismatch")
+        excluded_mask.setflags(write=False)
         arrays = {}
         for name in ("mean", "std", "scale"):
             values = np.asarray(getattr(self, name), dtype=np.float64).copy()
@@ -850,6 +865,8 @@ class EndpointConditionScaler:
         object.__setattr__(self, "near_constant_mask", near_constant)
         object.__setattr__(self, "near_constant_std_threshold", threshold)
         object.__setattr__(self, "allowed_source_phases", allowed_phases)
+        object.__setattr__(self, "excluded_field_names", excluded)
+        object.__setattr__(self, "excluded_mask", excluded_mask)
         object.__setattr__(self, "layout_signature", MappingProxyType(dict(self.layout_signature)))
         for name, values in arrays.items():
             object.__setattr__(self, name, values)
@@ -890,8 +907,10 @@ class EndpointConditionScaler:
             raise EndpointConditionUnsupported(
                 "query field layout, phase, grid or candidate settings differ from training"
             )
-        raw = np.asarray(condition.values, dtype=np.float64)
-        changed_constant = self.constant_mask & (raw != self.mean)
+        raw = np.asarray(condition.values, dtype=np.float64).copy()
+        if np.any(self.excluded_mask):
+            raw[self.excluded_mask] = 0.0
+        changed_constant = self.constant_mask & (~self.excluded_mask) & (raw != self.mean)
         if np.any(changed_constant):
             columns = [self.field_names[index] for index in np.flatnonzero(changed_constant)]
             raise EndpointConditionUnsupported(
@@ -926,6 +945,8 @@ class EndpointConditionScaler:
         }
         if self.allowed_source_phases is not None:
             payload["allowed_source_phases"] = list(self.allowed_source_phases)
+        if self.excluded_field_names:
+            payload["excluded_field_names"] = list(self.excluded_field_names)
         return payload
 
     @classmethod
@@ -950,6 +971,7 @@ class EndpointConditionScaler:
         if isinstance(raw_threshold, (bool, np.bool_)):
             raise EndpointConditionUnsupported("near_constant_std_threshold must be numeric")
         raw_phases = payload.get("allowed_source_phases")
+        raw_excluded = payload.get("excluded_field_names", ())
         return cls(
             field_names=names,
             field_units=tuple(payload.get("field_units", ())),
@@ -963,6 +985,7 @@ class EndpointConditionScaler:
             near_constant_std_threshold=float(raw_threshold),
             layout_signature=payload.get("layout_signature", {}),
             allowed_source_phases=None if raw_phases is None else tuple(str(p) for p in raw_phases),
+            excluded_field_names=tuple(str(name) for name in raw_excluded),
         )
 
 
@@ -1105,6 +1128,7 @@ def fit_endpoint_condition_scaler(
     training_cell_ids: Sequence[int],
     near_constant_std_threshold: float = DEFAULT_NEAR_CONSTANT_STD_THRESHOLD,
     allowed_source_phases: Sequence[str] | None = None,
+    excluded_field_names: Sequence[str] | None = None,
 ) -> EndpointConditionScaler:
     """Fit mean/std from training cells with equal total weight per training cell."""
     if isinstance(near_constant_std_threshold, (bool, np.bool_)):
@@ -1138,6 +1162,22 @@ def fit_endpoint_condition_scaler(
     near_constant = (~constant) & (std <= threshold)
     mean[constant] = cell_values[0, constant]
     scale = np.where(constant | near_constant, 1.0, std)
+    excluded = () if excluded_field_names is None else tuple(str(name) for name in excluded_field_names)
+    if len(set(excluded)) != len(excluded):
+        raise EndpointConditionUnsupported("excluded_field_names must not contain duplicates")
+    if excluded:
+        schema_names = set(reference.field_names)
+        unknown = [name for name in excluded if name not in schema_names]
+        if unknown:
+            raise EndpointConditionUnsupported(
+                "excluded_field_names are outside the feature schema: " + ", ".join(unknown)
+            )
+        excluded_mask = np.asarray([name in set(excluded) for name in reference.field_names], dtype=bool)
+        mean[excluded_mask] = 0.0
+        std[excluded_mask] = 0.0
+        scale[excluded_mask] = 1.0
+        constant[excluded_mask] = False
+        near_constant[excluded_mask] = False
     if not np.isfinite(mean).all() or not np.isfinite(std).all() or not np.isfinite(scale).all():
         raise EndpointConditionUnsupported("train-cell scaler statistics are nonfinite")
     if np.any(scale <= 0):
@@ -1167,6 +1207,7 @@ def fit_endpoint_condition_scaler(
         near_constant_mask=near_constant,
         near_constant_std_threshold=threshold,
         allowed_source_phases=normalized_phases,
+        excluded_field_names=excluded,
     )
 
 

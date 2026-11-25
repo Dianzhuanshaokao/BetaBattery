@@ -390,10 +390,15 @@ def build_endpoint_network_spec(
     input_dim = QV_OBSERVATION_DIM + condition_dim
     embedding = base_spec.get("embedding")
     if not isinstance(embedding, Mapping):
-        raise ValueError("base_spec must declare the FC observation embedding")
-    if embedding.get("kind") != "fc":
-        raise ValueError(f"unsupported embedding kind: {embedding.get('kind')!r}")
-    base_input = embedding.get("input_dim")
+        raise ValueError("base_spec must declare the observation embedding")
+    kind = embedding.get("kind")
+    if kind not in {"fc", "endpoint_dual_stream"}:
+        raise ValueError(f"unsupported embedding kind: {kind!r}")
+    base_input = (
+        embedding.get("input_dim")
+        if kind == "fc"
+        else embedding.get("input_dim", QV_OBSERVATION_DIM)
+    )
     if (
         isinstance(base_input, (bool, np.bool_))
         or not isinstance(base_input, Integral)
@@ -466,8 +471,8 @@ def build_endpoint_network_builder(spec: Mapping[str, Any]):
         raise TypeError("spec must be a mapping")
     embedding = spec.get("embedding")
     if not isinstance(embedding, Mapping):
-        raise ValueError("spec must declare the FC observation embedding")
-    if embedding.get("kind") != "fc":
+        raise ValueError("spec must declare the observation embedding")
+    if embedding.get("kind") not in {"fc", "endpoint_dual_stream"}:
         raise ValueError(f"unsupported embedding kind: {embedding.get('kind')!r}")
     observation_dim = spec.get("observation_dim")
     condition_dim = spec.get("condition_dim")

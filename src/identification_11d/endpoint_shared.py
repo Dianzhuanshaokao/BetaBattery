@@ -67,7 +67,18 @@ def _is_multi_rpt_config(config: Mapping[str, Any]) -> bool:
 
 def _entry_rpt_cycles(config: Mapping[str, Any], entry: Mapping[str, Any]) -> tuple[int, int]:
     scope = config.get("scope") if isinstance(config.get("scope"), Mapping) else {}
-    src = int(entry.get("source_rpt_cycle", scope.get("source_rpt_cycle", 100)))
+    if "source_rpt_cycle" in entry and "start_rpt_cycle" in entry:
+        if int(entry["source_rpt_cycle"]) != int(entry["start_rpt_cycle"]):
+            raise ValueError("entry source_rpt_cycle and start_rpt_cycle disagree")
+    src = int(
+        entry.get(
+            "source_rpt_cycle",
+            entry.get(
+                "start_rpt_cycle",
+                scope.get("source_rpt_cycle", scope.get("start_rpt_cycle", 100)),
+            ),
+        )
+    )
     tgt = int(entry.get("target_rpt_cycle", scope.get("target_rpt_cycle", 200)))
     return src, tgt
 
@@ -148,6 +159,7 @@ def _condition_projection_settings(config: Mapping[str, Any]) -> dict[str, Any]:
             "rank": None,
             "whiten": False,
             "near_constant_std_threshold": DEFAULT_NEAR_CONSTANT_STD_THRESHOLD,
+            "excluded_field_names": [],
         }
     if not isinstance(raw, Mapping):
         raise ValueError("condition_projection must be a mapping")
@@ -165,12 +177,19 @@ def _condition_projection_settings(config: Mapping[str, Any]) -> dict[str, Any]:
     threshold = float(raw.get("near_constant_std_threshold", DEFAULT_NEAR_CONSTANT_STD_THRESHOLD))
     if not math.isfinite(threshold) or threshold < 0.0:
         raise ValueError("near_constant_std_threshold must be finite and non-negative")
+    raw_excluded = raw.get("excluded_field_names", ())
+    if isinstance(raw_excluded, (str, bytes)) or not isinstance(raw_excluded, Sequence):
+        raise ValueError("condition_projection.excluded_field_names must be a sequence of field names")
+    excluded = [str(name) for name in raw_excluded]
+    if any(not name.strip() for name in excluded):
+        raise ValueError("condition_projection.excluded_field_names must contain non-empty strings")
     return {
         "explicit": True,
         "mode": mode,
         "rank": None if rank is None else int(rank),
         "whiten": whiten,
         "near_constant_std_threshold": threshold,
+        "excluded_field_names": excluded,
     }
 
 
@@ -287,6 +306,19 @@ def _read_candidate_spec(entry: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _read_start_11d_source(config: Mapping[str, Any], entry: Mapping[str, Any]) -> dict[str, Any]:
+    if config.get("experiment") == EXPERIMENT_ABLATION and "initial_11d_coordinates" in entry:
+        coordinates = np.asarray(entry["initial_11d_coordinates"], dtype=np.float64)
+        if coordinates.shape != (11,) or not np.isfinite(coordinates).all():
+            raise SharedEndpointInputError(
+                f"cell {entry['cell_id']} explicit initial_11d_coordinates must be 11 finite floats"
+            )
+        return {
+            "path": Path(config["source_contracts"].get("source_11d_interval_index", "")).as_posix(),
+            "role": str(entry.get("source_11d_role", "mscc_continuous_native_chain")),
+            "sampling_coordinates_11d": coordinates.tolist(),
+            "coordinate_names": list(entry.get("coordinate_names", ())),
+            "semantics": entry.get("source_11d_semantics", "continuous_mscc_chain"),
+        }
     index_path = _resolve_project_path(config["source_contracts"]["source_11d_interval_index"])
     index = _read_json(index_path)
     start_rpt, end_rpt = _entry_rpt_cycles(config, entry)
@@ -339,12 +371,20 @@ def _check_sampling_summary(
     config: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     prior = summary.get("prior_report")
-    if config is not None:
+    if "_expected_prior_seed" in entry:
+        expected_seed = int(entry["_expected_prior_seed"])
+    elif config is not None:
         expected_seed = _endpoint_seed(config, entry)
     else:
         expected_seed = seed_base + int(entry["cell_id"])
-    if summary.get("status") != "completed" or summary.get("sampling_mode") != "prior":
-        raise SharedEndpointInputError("pool generation must complete in prior sampling mode")
+    allow_mixture = config is not None and config.get("experiment") == EXPERIMENT_ABLATION
+    sampling_mode = summary.get("sampling_mode")
+    mixture_modes = {"p_phys_ocv_mixture", "p_phys_stoich_mixture"}
+    allowed_modes = ({"prior"} | mixture_modes) if allow_mixture else {"prior"}
+    if summary.get("status") != "completed" or sampling_mode not in allowed_modes:
+        raise SharedEndpointInputError(
+            f"pool generation must complete in supported sampling mode ({sorted(allowed_modes)})"
+        )
     if summary.get("candidate_count_requested") != expected_attempts or summary.get(
         "candidate_count_generated"
     ) != expected_attempts:
@@ -353,21 +393,46 @@ def _check_sampling_summary(
         raise SharedEndpointInputError(
             f"cell {entry['cell_id']} prior seed must follow the configured endpoint seed policy"
         )
+    if sampling_mode in mixture_modes:
+        expected_sampling = (
+            "mixture_importance_within_physical_prior_domain"
+            if sampling_mode == "p_phys_ocv_mixture"
+            else "stoich_mixture_importance_within_physical_prior_domain"
+        )
+        if (
+            prior.get("sampling") != expected_sampling
+            or prior.get("solver_success_conditioned") is not False
+            or not prior.get("tiers")
+        ):
+            raise SharedEndpointInputError(
+                f"cell {entry['cell_id']} {sampling_mode} report failed unbiased domain check"
+            )
     if prior.get("requested_count") not in (None, expected_attempts):
         raise SharedEndpointInputError(f"cell {entry['cell_id']} prior sample count differs from the fixed pool size")
     spec = summary.get("candidate_spec")
     registered = _read_candidate_spec(entry)
     if not isinstance(spec, Mapping):
         raise SharedEndpointInputError("pool summary lacks its per-cell candidate spec")
-    for key in (
+    is_mscc_ablation = allow_mixture and entry.get("protocol_source") == "mscc"
+    spec_keys = (
+        "cell_id", "start_rpt_cycle", "end_rpt_cycle",
+        "candidate_role", "draw_index", "initial_11d_source",
+    ) if is_mscc_ablation else (
         "cell_id", "start_rpt_cycle", "end_rpt_cycle", "protocol_code",
         "protocol_history", "candidate_role", "draw_index", "initial_11d_source",
-    ):
+    )
+    for key in spec_keys:
         expected = registered.get(key)
         if spec.get(key) != expected:
             raise SharedEndpointInputError(
                 f"cell {entry['cell_id']} generated candidate spec differs at {key}"
             )
+    if is_mscc_ablation:
+        for key in ("protocol_code", "protocol_history"):
+            if spec.get(key) != entry.get(key):
+                raise SharedEndpointInputError(
+                    f"cell {entry['cell_id']} MSCC candidate spec differs from entry at {key}"
+                )
     if not np.array_equal(
         np.asarray(spec.get("theta_log10"), dtype=np.float64),
         np.asarray(registered.get("theta_log10"), dtype=np.float64),
@@ -375,17 +440,26 @@ def _check_sampling_summary(
         raise SharedEndpointInputError(
             f"cell {entry['cell_id']} 7D values differ from its configured posterior draw 0"
         )
-    return {
-        "sampling_mode": "prior",
+    accepted_proposals = (
+        sum(int(c.get("accepted_count", 0)) for c in prior.get("components", ()))
+        if sampling_mode in mixture_modes
+        else prior.get("accepted_proposals")
+    )
+    result = {
+        "sampling_mode": str(sampling_mode),
         "prior_seed": expected_seed,
         "candidate_count_requested": expected_attempts,
         "candidate_count_generated": expected_attempts,
         "prior_proposals_drawn": prior.get("proposals_drawn"),
-        "prior_accepted_proposals": prior.get("accepted_proposals"),
+        "prior_accepted_proposals": accepted_proposals,
         "candidate_spec_path": Path(entry["source_7d_spec_path"]).as_posix(),
         "candidate_role": registered.get("candidate_role"),
         "seven_d_draw_index": registered.get("draw_index"),
     }
+    if sampling_mode in mixture_modes:
+        result["mixture_tiers"] = prior.get("tiers")
+        result["mixture_components"] = prior.get("components")
+    return result
 
 
 def _load_ready_pool(
@@ -641,14 +715,28 @@ def _load_ready_pool(
         raise SharedEndpointInputError(f"cell {cell_id} protocol history differs from the cohort config")
     from identification_11d.endpoint_evaluation import load_query_provenance
 
-    source_observation = (
-        data_root / "LG_MJ1" / "observations" / f"cell_{cell_id}" / f"rpt_{configured_cycle}" / "observation_qv.npy"
-    )
+    if (
+        config is not None
+        and config.get("experiment") == EXPERIMENT_ABLATION
+        and entry.get("protocol_source") == "mscc"
+        and "observation_qv_path" in entry
+    ):
+        source_observation = _resolve_project_path(entry["observation_qv_path"])
+        source_report = (
+            _resolve_project_path(entry["observation_report_path"])
+            if "observation_report_path" in entry
+            else source_observation.with_name("report.json")
+        )
+    else:
+        source_observation = (
+            data_root / "LG_MJ1" / "observations" / f"cell_{cell_id}" / f"rpt_{configured_cycle}" / "observation_qv.npy"
+        )
+        source_report = source_observation.with_name("report.json")
     query_provenance = load_query_provenance(
         dataset,
         dataset_root=dataset_root,
         source_qv_path=source_observation,
-        source_report_path=source_observation.with_name("report.json"),
+        source_report_path=source_report,
     )
 
     row_by_id = {int(candidate_id): row for row, candidate_id in enumerate(dataset.candidate_ids)}
@@ -664,7 +752,7 @@ def _load_ready_pool(
         ):
             raise SharedEndpointInputError(f"cell {cell_id} attempt coordinates differ from saved row")
 
-    return {
+    primary = {
         "cell_id": cell_id,
         "rpt_cycle": configured_cycle,
         "group": entry["group"],
@@ -678,6 +766,8 @@ def _load_ready_pool(
         "initialization_semantics": pool_semantics,
         "initialization_semantics_evidence": semantics_evidence,
         "sampling": sampling,
+        "sampling_sources": [sampling],
+        "datasets": [dataset],
         "source_11d_role": entry["source_11d_role"],
         "source_11d": dict(initial_11d),
         "seven_d_spec_path": sampling["candidate_spec_path"],
@@ -692,6 +782,52 @@ def _load_ready_pool(
         "native_context": context,
         "native_condition": condition,
     }
+    extra_specs = entry.get("extra_pools")
+    if extra_specs:
+        for extra in extra_specs:
+            extra_entry = {**entry, **extra, "extra_pools": ()}
+            if "prior_seed" in extra:
+                extra_entry["_expected_prior_seed"] = int(extra["prior_seed"])
+            extra_root = _resolve_project_path(extra["pool_dir"])
+            extra_attempts = int(extra.get("candidate_count", expected_attempts))
+            extra_pool = _load_ready_pool(
+                cell_id,
+                extra_entry,
+                extra_root,
+                checkpoint_path,
+                data_root,
+                expected_attempts=extra_attempts,
+                seed_base=seed_base,
+                initial_11d=initial_11d,
+                expected_initialization_semantics=expected_initialization_semantics,
+                config=config,
+            )
+            if extra_pool.get("status") not in ("completed", "completed_with_failures"):
+                return extra_pool
+            extra_ds = extra_pool["dataset"]
+            extra_cond = extra_pool["native_condition"]
+            if (
+                tuple(extra_ds.parameter_names) != tuple(dataset.parameter_names)
+                or not np.array_equal(extra_ds.measured_condition_qv, dataset.measured_condition_qv)
+                or tuple(extra_cond.field_names) != tuple(condition.field_names)
+                or not np.array_equal(extra_cond.values, condition.values)
+            ):
+                raise SharedEndpointInputError(
+                    f"cell {cell_id} extra_pool {extra_root} schema/condition differs from primary pool"
+                )
+            primary["expected_attempt_count"] += int(extra_pool["expected_attempt_count"])
+            primary["actual_attempt_count"] += int(extra_pool["actual_attempt_count"])
+            primary["success_count"] += int(extra_pool["success_count"])
+            for k, v in extra_pool["attempt_status_counts"].items():
+                primary["attempt_status_counts"][k] = primary["attempt_status_counts"].get(k, 0) + int(v)
+            primary["datasets"].append(extra_ds)
+            primary["sampling_sources"].append(extra_pool["sampling"])
+        primary["status"] = (
+            "completed"
+            if primary["success_count"] == primary["expected_attempt_count"]
+            else "completed_with_failures"
+        )
+    return primary
 
 
 def summarize_shared_pool_status(
@@ -993,7 +1129,7 @@ def prepare_shared_inputs(
                 }
         pools[ep_key] = pool
         records.append({key: value for key, value in pool.items() if key not in {
-            "dataset", "native_context", "native_condition"
+            "dataset", "datasets", "native_context", "native_condition"
         }})
 
     ready = all(pool.get("status") in ("completed", "completed_with_failures") for pool in pools.values())
@@ -1008,7 +1144,10 @@ def prepare_shared_inputs(
             continue
         group_keys = [ep_key for ep_key, ep in entries.items() if ep["group"] == group_name]
         attempts_by_group[group_name] = {
-            "expected_attempt_count": len(group_keys) * expected_attempts,
+            "expected_attempt_count": sum(
+                int(pools[ep_key].get("expected_attempt_count", expected_attempts))
+                for ep_key in group_keys
+            ),
             "known_attempt_count_sum": sum(
                 int(pools[ep_key].get("actual_attempt_count") or 0)
                 for ep_key in group_keys
@@ -1041,7 +1180,10 @@ def prepare_shared_inputs(
         "status": "inputs_ready" if ready else "inputs_incomplete",
         "expected_endpoint_count": len(entries),
         "expected_attempt_count_per_endpoint": expected_attempts,
-        "expected_attempt_count_total": len(entries) * expected_attempts,
+        "expected_attempt_count_total": sum(
+            int(pools[ep_key].get("expected_attempt_count", expected_attempts))
+            for ep_key in entries
+        ),
         "actual_attempt_count_total": (
             sum(int(value) for value in known_attempt_counts) if attempts_fully_reported else None
         ),
@@ -1075,12 +1217,23 @@ def prepare_shared_inputs(
     from identification_11d.sbi_0p1c_prior import domain_diagnostics
 
     for ep_key, pool in pools.items():
-        dataset = pool["dataset"]
-        if tuple(dataset.parameter_names) != parameter_names:
-            raise SharedEndpointInputError(f"endpoint {ep_key} 11D coordinate axis differs from p_phys")
-        domain = domain_diagnostics(dataset.sampling_coordinates, prior_config)
-        if not domain["valid"].all():
-            raise SharedEndpointInputError(f"endpoint {ep_key} successful candidates leave the registered p_phys domain")
+        ds_list = tuple(pool.get("datasets") or (pool["dataset"],))
+        ocv_list = []
+        for dataset in ds_list:
+            if tuple(dataset.parameter_names) != parameter_names:
+                raise SharedEndpointInputError(f"endpoint {ep_key} 11D coordinate axis differs from p_phys")
+            domain = domain_diagnostics(dataset.sampling_coordinates, prior_config)
+            if not domain["valid"].all():
+                raise SharedEndpointInputError(f"endpoint {ep_key} successful candidates leave the registered p_phys domain")
+            ocv_list.append(np.asarray(domain["ocv_v"], dtype=np.float32))
+        pool["ocv_v"] = np.concatenate(ocv_list, axis=0)
+
+    train_sampling_lists = [
+        list(pools[ep_key].get("sampling_sources") or (pools[ep_key].get("sampling", {}),))
+        for ep_key in entries
+        if entries[ep_key]["group"] == "train"
+    ]
+    mixture_spec = _build_combined_mixture_spec(train_sampling_lists, prior_config=prior_config)
     allowed_phases = _allowed_source_phases(config)
     train_keys = [ep_key for ep_key, ep in entries.items() if ep["group"] == "train"]
     train_conditions = [pools[ep_key]["native_condition"] for ep_key in train_keys]
@@ -1089,6 +1242,8 @@ def prepare_shared_inputs(
         scaler_kwargs: dict[str, Any] = {"training_cell_ids": train_cell_ids}
         if proj_settings["near_constant_std_threshold"] != DEFAULT_NEAR_CONSTANT_STD_THRESHOLD:
             scaler_kwargs["near_constant_std_threshold"] = proj_settings["near_constant_std_threshold"]
+        if proj_settings["excluded_field_names"]:
+            scaler_kwargs["excluded_field_names"] = tuple(proj_settings["excluded_field_names"])
         if allowed_phases is not None:
             scaler_kwargs["allowed_source_phases"] = allowed_phases
         scaler = fit_endpoint_condition_scaler(train_conditions, **scaler_kwargs)
@@ -1121,25 +1276,53 @@ def prepare_shared_inputs(
     row_mapping = []
     global_row_id = 0
     for group_name in ("train", "validation", "test"):
-        theta_parts, x_parts, mapping, query_inputs = [], [], [], {}
+        theta_parts, x_parts, mask_parts, ocv_parts, mapping, query_inputs = [], [], [], [], [], {}
         group_row_id = 0
         group_keys = [ep_key for ep_key, ep in entries.items() if ep["group"] == group_name]
         for ep_key in group_keys:
             ep = entries[ep_key]
             cell_id = int(ep["cell_id"])
             _, target_rpt = _entry_rpt_cycles(config, ep)
-            dataset = pools[ep_key]["dataset"]
-            theta = np.asarray(dataset.sampling_coordinates, dtype=np.float32)
-            qv = np.ascontiguousarray(dataset.observations.reshape(-1, QV_OBSERVATION_DIM), dtype=np.float32)
+            ds_list = tuple(pools[ep_key].get("datasets") or (pools[ep_key]["dataset"],))
+            dataset = ds_list[0]
+            theta = np.concatenate(
+                [np.asarray(ds.sampling_coordinates, dtype=np.float32) for ds in ds_list],
+                axis=0,
+            )
+            qv = np.ascontiguousarray(
+                np.concatenate([ds.observations.reshape(-1, QV_OBSERVATION_DIM) for ds in ds_list], axis=0),
+                dtype=np.float32,
+            )
             native = np.repeat(scaled_conditions[ep_key][None, :], len(theta), axis=0)
             x = np.ascontiguousarray(np.concatenate((qv, native), axis=1), dtype=np.float32)
             if x.shape != (len(theta), expected_input_dim):
                 raise SharedEndpointInputError(
                     f"endpoint {ep_key} did not assemble the fixed {expected_input_dim}D input"
                 )
+            mask_chunks = []
+            cand_chunks = []
+            for ds_idx, ds in enumerate(ds_list):
+                diagnostics = getattr(ds, "diagnostics", None)
+                if diagnostics is not None:
+                    pm = np.asarray(
+                        [
+                            (int(diag.get("proposal_component_id", 0)) == 0 if ds_idx == 0 else False)
+                            for diag in diagnostics
+                        ],
+                        dtype=bool,
+                    )
+                else:
+                    pm = np.ones(len(ds.sampling_coordinates), dtype=bool)
+                if pm.shape != (len(ds.sampling_coordinates),):
+                    pm = np.ones(len(ds.sampling_coordinates), dtype=bool)
+                mask_chunks.append(pm)
+                cand_chunks.append(np.asarray(ds.candidate_ids, dtype=np.int64))
+            prior_mask = np.concatenate(mask_chunks, axis=0)
             theta_parts.append(theta)
             x_parts.append(x)
-            for row, candidate_id in enumerate(np.asarray(dataset.candidate_ids, dtype=np.int64)):
+            mask_parts.append(prior_mask)
+            ocv_parts.append(np.asarray(pools[ep_key]["ocv_v"], dtype=np.float32))
+            for row, candidate_id in enumerate(np.concatenate(cand_chunks, axis=0)):
                 item = {
                     "group": group_name,
                     "cell_id": cell_id,
@@ -1159,12 +1342,26 @@ def prepare_shared_inputs(
             query_inputs[ep_key] = np.ascontiguousarray(
                 np.concatenate((query_qv, scaled_conditions[ep_key])).astype(np.float32)
             )
-        group_inputs[group_name] = {
-            "theta": np.concatenate(theta_parts, axis=0),
-            "x": np.concatenate(x_parts, axis=0),
-            "row_mapping": mapping,
-            "query_inputs": query_inputs,
-        }
+        if not theta_parts:
+            if config.get("experiment") != EXPERIMENT_ABLATION or group_name != "test":
+                raise ValueError(f"group {group_name!r} contributed zero training/validation endpoints")
+            group_inputs[group_name] = {
+                "theta": np.empty((0, 11), dtype=np.float32),
+                "x": np.empty((0, expected_input_dim), dtype=np.float32),
+                "prior_mask": np.empty((0,), dtype=bool),
+                "ocv_v": np.empty((0,), dtype=np.float32),
+                "row_mapping": mapping,
+                "query_inputs": query_inputs,
+            }
+        else:
+            group_inputs[group_name] = {
+                "theta": np.concatenate(theta_parts, axis=0),
+                "x": np.concatenate(x_parts, axis=0),
+                "prior_mask": np.concatenate(mask_parts, axis=0),
+                "ocv_v": np.concatenate(ocv_parts, axis=0),
+                "row_mapping": mapping,
+                "query_inputs": query_inputs,
+            }
 
     scaler_payload = scaler.to_dict()
     projector_payload = None if projector is None else projector.to_dict()
@@ -1196,6 +1393,7 @@ def prepare_shared_inputs(
         "input_dim": int(expected_input_dim),
         "condition_schema": condition_schema,
         "row_mapping": row_mapping,
+        "mixture_spec": mixture_spec,
     }
 
 
@@ -1284,19 +1482,259 @@ def _select_trainable_parameters(neural_net: Any, trainable_scope: str) -> list[
     return selected
 
 
+def _mj1_ocv_torch(sto_n: Any, sto_p: Any) -> Any:
+    """Vectorized PyTorch LG MJ1 OCV(sto_n, sto_p) matching lg_mj1_spec."""
+    import torch
+
+    sn = sto_n.to(dtype=torch.float64)
+    sp = sto_p.to(dtype=torch.float64)
+    a1, a2, a3, a4 = -2.09901437e+00, 6.35384968e+00, -2.38613565e+02, 2.52002108e+00
+    a5, a6, a7, a8 = 6.37300924e+00, 2.94020752e-01, -6.26748326e-06, 1.47679135e+01
+    b1, b2, b3 = 1.14019969e+00, -2.57294592e+01, 2.39521886e-02
+    c1, c2, c3 = 1.95048580e+03, -3.24696837e+00, -1.40908634e+00
+    d1, d2, d3 = 3.03950221e-02, -2.57729087e+01, -1.78695078e-01
+    e1, e2, e3 = 2.54498737e+02, -4.45357904e+00, 2.11082141e+00
+    f1, f2, f3 = 4.73190072e+02, -1.16490726e+01, 1.12036418e+00
+    g1, g2, g3 = 3.53277403e+02, -3.68393711e+00, 3.44782030e+00
+    h1, h2, h3 = 6.29679262e+02, -1.82156225e+02, 2.17594241e-02
+    h4, h5, h6 = -1.43068638e-02, 6.71986256e+01, -4.69781321e-01
+    u_n = (
+        a1 * torch.exp(a2 * sn) + a3 + a4 * torch.exp(a5 * sn)
+        + a6 * (sn - 0.55) ** 2 + a7 * torch.exp(a8 * sn)
+        + b1 * torch.tanh(b2 * (sn + b3))
+        + c1 * torch.tanh(c2 * (sn + c3))
+        + d1 * torch.tanh(d2 * (sn + d3))
+        + e1 * torch.tanh(e2 * (sn + e3))
+        + f1 * torch.tanh(f2 * (sn + f3))
+        + g1 * torch.tanh(g2 * (sn + g3))
+        + h1 * torch.tanh(h2 * (sn + h3))
+        + h4 * torch.atan(h5 * (sn + h6))
+    )
+    pa1, pa2 = -2.18493356e+02, 1.19712762e+02
+    pb1, pb2, pb3 = 1.18752552e+02, -1.80371401e+00, -4.87054294e-01
+    pc1, pc2, pc3 = 6.75715460e-02, 1.29537935e+01, -4.07723172e-01
+    pd1, pd2, pd3 = 1.26951322e-01, 1.66532922e+01, -2.38124428e-01
+    pe1, pe2, pe3 = -3.73311025e+00, 4.07914776e+00, -7.99705211e-01
+    pf1, pf2, pf3 = 3.07216575e-01, -7.61133341e+01, -9.49909874e-01
+    pg1, pg2, pg3 = 3.72655720e+02, 1.16916449e+00, -5.17062307e-01
+    u_p = (
+        pa1 * sp + pa2
+        + pb1 * torch.tanh(pb2 * (sp + pb3))
+        + pc1 * torch.tanh(pc2 * (sp + pc3))
+        + pd1 * torch.tanh(pd2 * (sp + pd3))
+        + pe1 * torch.tanh(pe2 * (sp + pe3))
+        + pf1 * torch.tanh(pf2 * (sp + pf3))
+        + pg1 * torch.tanh(pg2 * (sp + pg3))
+    )
+    return (u_p - u_n).to(dtype=sto_n.dtype)
+
+
+def _build_combined_mixture_spec(
+    train_sampling_lists: Sequence[Sequence[Mapping[str, Any]]],
+    *,
+    prior_config: Mapping[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Pool exact analytical proposal density ratios across one or more sampling rounds."""
+    all_sources = [src for src_list in train_sampling_lists for src in src_list]
+    mixture_modes = {"p_phys_ocv_mixture", "p_phys_stoich_mixture"}
+    if not all_sources or not all(s.get("sampling_mode") in mixture_modes for s in all_sources):
+        return None
+    total_attempts = sum(int(s["candidate_count_requested"]) for s in all_sources)
+    if total_attempts <= 0:
+        return None
+
+    def _sig(comp: Mapping[str, Any]) -> tuple[Any, ...]:
+        fl = None if comp.get("ocv_floor_v") is None else round(float(comp["ocv_floor_v"]), 8)
+        qn = None if comp.get("qn_bounds_ah") is None else tuple(round(float(v), 8) for v in comp["qn_bounds_ah"])
+        qp = None if comp.get("qp_bounds_ah") is None else tuple(round(float(v), 8) for v in comp["qp_bounds_ah"])
+        return (fl, qn, qp)
+
+    drawn_by_sig: dict[tuple[Any, ...], int] = {}
+    acc_by_sig: dict[tuple[Any, ...], int] = {}
+    weight_by_sig: dict[tuple[Any, ...], float] = {}
+    for src in all_sources:
+        src_share = float(int(src["candidate_count_requested"])) / float(total_attempts)
+        for comp in src.get("mixture_components") or ():
+            if comp.get("proposals_drawn") is None or int(comp["proposals_drawn"]) <= 0:
+                continue
+            sig = _sig(comp)
+            drawn_by_sig[sig] = drawn_by_sig.get(sig, 0) + int(comp["proposals_drawn"])
+            acc_by_sig[sig] = acc_by_sig.get(sig, 0) + int(comp["accepted_count"])
+            weight_by_sig[sig] = weight_by_sig.get(sig, 0.0) + src_share * float(comp["weight"])
+
+    base_sig = (None, None, None)
+    if base_sig in drawn_by_sig and acc_by_sig.get(base_sig, 0) > 0:
+        a0 = float(acc_by_sig[base_sig]) / float(drawn_by_sig[base_sig])
+    elif prior_config is not None:
+        from identification_11d.sbi_0p1c_prior import domain_diagnostics, validate_prior
+
+        bounds = validate_prior(prior_config)
+        draws = np.random.default_rng(0).uniform(bounds[:, 0], bounds[:, 1], (200000, 11))
+        a0 = float(np.mean(domain_diagnostics(draws, prior_config)["valid"]))
+    else:
+        return None
+
+    tiers = []
+    for cid, sig in enumerate(sorted(drawn_by_sig, key=lambda s: (s[0] is not None, s[0] or 0.0, str(s[1]), str(s[2])))):
+        drawn_n = int(drawn_by_sig[sig])
+        acc_n = int(acc_by_sig[sig])
+        if drawn_n <= 0 or acc_n <= 0:
+            raise ValueError(f"mixture tier {sig} has nonpositive acceptance count ({acc_n}/{drawn_n})")
+        ak = float(acc_n) / float(drawn_n)
+        fl, qn, qp = sig
+        is_base = fl is None and qn is None and qp is None
+        tiers.append({
+            "component_id": cid,
+            "ocv_floor_v": fl,
+            "qn_bounds_ah": None if qn is None else list(qn),
+            "qp_bounds_ah": None if qp is None else list(qp),
+            "weight": float(weight_by_sig[sig]),
+            "relative_acceptance": (1.0 if is_base else (ak / a0)),
+        })
+    modes = {str(s.get("sampling_mode")) for s in all_sources}
+    return {
+        "sampling_mode": next(iter(modes)) if len(modes) == 1 else "combined_p_phys_mixture",
+        "base_acceptance": float(a0),
+        "tiers": tiers,
+    }
+
+
+def _p_phys_mixture_ratio_torch(
+    theta: Any,
+    *,
+    bounds_t: Any,
+    epse_n: float,
+    epse_p: float,
+    v_lb: float,
+    v_ub: float,
+    mixture_spec: Mapping[str, Any],
+) -> Any:
+    """Return proposal/p_phys density ratio r(theta) inside valid p_phys domain, 0 outside."""
+    import torch
+    from configs.cell_specs import lg_mj1_spec as mj1
+
+    finite = torch.isfinite(theta).all(dim=-1)
+    box_ok = finite & torch.all((theta >= bounds_t[:, 0]) & (theta <= bounds_t[:, 1]), dim=-1)
+    geom_ok = box_ok & (theta[..., 7] + float(epse_n) <= 1.0) & (theta[..., 8] + float(epse_p) <= 1.0)
+    sn = theta[..., 9].clamp(min=float(bounds_t[9, 0]), max=float(bounds_t[9, 1]))
+    sp = theta[..., 10].clamp(min=float(bounds_t[10, 0]), max=float(bounds_t[10, 1]))
+    ocv = _mj1_ocv_torch(sn, sp)
+    valid = geom_ok & torch.isfinite(ocv) & (ocv >= float(v_lb)) & (ocv <= float(v_ub))
+    needs_stoich = any(
+        tier.get("qn_bounds_ah") is not None or tier.get("qp_bounds_ah") is not None
+        for tier in mixture_spec["tiers"]
+    )
+    if needs_stoich:
+        scale_n = float(mj1.CS_MAX_N * mj1.L_N * mj1.AREA * mj1.FARADAY) / 3600.0
+        scale_p = float(mj1.CS_MAX_P * mj1.L_P * mj1.AREA * mj1.FARADAY) / 3600.0
+        qn = theta[..., 7] * theta[..., 9] * scale_n
+        qp = theta[..., 8] * (float(mj1.THETA_P_MAX) - theta[..., 10]) * scale_p
+    else:
+        qn = qp = None
+    ratio = torch.zeros_like(ocv, dtype=torch.float32)
+    for tier in mixture_spec["tiers"]:
+        weight = float(tier["weight"])
+        floor = tier.get("ocv_floor_v")
+        qn_b = tier.get("qn_bounds_ah")
+        qp_b = tier.get("qp_bounds_ah")
+        rel_acc = float(tier["relative_acceptance"])
+        if floor is None and qn_b is None and qp_b is None:
+            ratio = ratio + weight
+            continue
+        in_tier = torch.ones_like(ocv, dtype=torch.bool)
+        if floor is not None:
+            in_tier = in_tier & (ocv >= float(floor))
+        if qn_b is not None:
+            in_tier = in_tier & (qn >= float(qn_b[0])) & (qn <= float(qn_b[1]))
+        if qp_b is not None:
+            in_tier = in_tier & (qp >= float(qp_b[0])) & (qp <= float(qp_b[1]))
+        ratio = ratio + (weight / rel_acc) * in_tier.to(dtype=torch.float32)
+    return torch.where(valid, ratio, torch.zeros_like(ratio))
+
+
+def _p_phys_mixture_ratio_np(
+    ocv_v: np.ndarray,
+    mixture_spec: Mapping[str, Any],
+    *,
+    theta: np.ndarray | None = None,
+) -> np.ndarray:
+    """Compute proposal/p_phys density ratio r(theta) for valid rows from precomputed OCV (+ optional theta)."""
+    ocv = np.asarray(ocv_v, dtype=np.float64)
+    needs_stoich = any(
+        tier.get("qn_bounds_ah") is not None or tier.get("qp_bounds_ah") is not None
+        for tier in mixture_spec["tiers"]
+    )
+    if needs_stoich:
+        if theta is None:
+            raise ValueError("theta coordinates are required when mixture tiers include stoichiometric bounds")
+        from identification_11d.endpoint_dataset import _mj1_stoich_capacities_np
+
+        qn, qp = _mj1_stoich_capacities_np(theta)
+    else:
+        qn = qp = None
+    ratio = np.zeros_like(ocv, dtype=np.float64)
+    for tier in mixture_spec["tiers"]:
+        weight = float(tier["weight"])
+        floor = tier.get("ocv_floor_v")
+        qn_b = tier.get("qn_bounds_ah")
+        qp_b = tier.get("qp_bounds_ah")
+        rel_acc = float(tier["relative_acceptance"])
+        if floor is None and qn_b is None and qp_b is None:
+            ratio = ratio + weight
+            continue
+        in_tier = np.ones_like(ocv, dtype=bool)
+        if floor is not None:
+            in_tier = in_tier & (ocv >= float(floor))
+        if qn_b is not None:
+            in_tier = in_tier & (qn >= float(qn_b[0])) & (qn <= float(qn_b[1]))
+        if qp_b is not None:
+            in_tier = in_tier & (qp >= float(qp_b[0])) & (qp <= float(qp_b[1]))
+        ratio = ratio + (weight / rel_acc) * in_tier
+    return np.asarray(ratio, dtype=np.float32)
+
+
+def _compute_query_focus_weights(x: np.ndarray, query_focus: Mapping[str, Any] | None) -> np.ndarray:
+    """Compute strictly x-only query importance focus weights g(x) >= 0."""
+    if not isinstance(query_focus, Mapping) or not query_focus:
+        return np.ones(len(x), dtype=np.float32)
+    q_min = float(query_focus.get("q_min_ah", 2.60))
+    v0_min = float(query_focus.get("v0_min_v", 4.14))
+    high_w = float(query_focus.get("high_weight", 1.0))
+    low_w = float(query_focus.get("low_weight", 1.0))
+    if high_w <= 0.0 or low_w <= 0.0:
+        raise ValueError("query_focus high_weight and low_weight must be positive")
+    q_ah = x[:, 198] * 3.5
+    v0_v = x[:, 1] * 1.7 + 2.5
+    in_focus = (q_ah >= q_min) & (v0_v >= v0_min)
+    return np.where(in_focus, high_w, low_w).astype(np.float32)
+
+
 def _augment_condition_batch(
     batch: Sequence[Any],
     *,
     aug_generator: Any,
     condition_noise_std: float,
     condition_dropout_prob: float,
-) -> tuple[Any, Any, Any]:
-    """Perturb only the appended condition slice during training updates."""
+    v_curve_offset_std: float = 0.0,
+    v_curve_point_noise_std: float = 0.0,
+) -> tuple[Any, ...]:
+    """Perturb condition slice (and optional V-curve shape, never Q) during training updates."""
     import torch
 
-    theta_b, x_b, masks_b = batch
+    theta_b, x_b, *rest = batch
     if x_b.shape[1] <= QV_OBSERVATION_DIM:
         raise ValueError("condition augmentation requires a non-empty appended condition slice")
+    qv = x_b[:, :QV_OBSERVATION_DIM]
+    if v_curve_offset_std > 0.0 or v_curve_point_noise_std > 0.0:
+        qv = qv.clone()
+        v_slice = qv[:, 1:QV_OBSERVATION_DIM:2]
+        if v_curve_offset_std > 0.0:
+            shift = torch.randn((x_b.shape[0], 1), generator=aug_generator, dtype=v_slice.dtype)
+            v_slice = v_slice + float(v_curve_offset_std) * shift.to(v_slice.device)
+        if v_curve_point_noise_std > 0.0:
+            jitter = torch.randn(v_slice.shape, generator=aug_generator, dtype=v_slice.dtype)
+            v_slice = v_slice + float(v_curve_point_noise_std) * jitter.to(v_slice.device)
+        qv[:, 1:QV_OBSERVATION_DIM:2] = v_slice
     cond = x_b[:, QV_OBSERVATION_DIM:].clone()
     if condition_noise_std > 0.0:
         noise = torch.randn(cond.shape, generator=aug_generator, dtype=cond.dtype)
@@ -1307,33 +1745,223 @@ def _augment_condition_batch(
             >= float(condition_dropout_prob)
         ).to(device=cond.device, dtype=cond.dtype)
         cond = cond * keep_mask
-    x_aug = torch.cat((x_b[:, :QV_OBSERVATION_DIM], cond), dim=1)
-    return theta_b, x_aug, masks_b
+    x_aug = torch.cat((qv, cond), dim=1)
+    return (theta_b, x_aug, *rest)
+
+
+def _batch_proposal_cv_loss(
+    network: Any,
+    theta_b: Any,
+    x_b: Any,
+    weight_b: Any,
+    *,
+    prior_bounds_t: Any,
+    epse_n: float,
+    epse_p: float,
+    v_lb: float,
+    v_ub: float,
+    mixture_spec: Mapping[str, Any],
+    cv_samples: int,
+) -> Any:
+    """Compute exact control-variate proposal-posterior NLL matching p_phys(theta|x)."""
+    import torch
+
+    log_q = network.log_prob(theta_b.unsqueeze(0), x_b).squeeze(0)
+    with torch.no_grad():
+        draws = _sample_endpoint_proposal_cv(
+            network,
+            (int(cv_samples),),
+            x_b,
+            context_label="proposal_cv_train",
+        )
+        r_valid = _p_phys_mixture_ratio_torch(
+            draws,
+            bounds_t=prior_bounds_t,
+            epse_n=epse_n,
+            epse_p=epse_p,
+            v_lb=v_lb,
+            v_ub=v_ub,
+            mixture_spec=mixture_spec,
+        )
+        sum_r = r_valid.sum(dim=0)
+        has_valid = sum_r > 0.0
+        adv = torch.where(
+            has_valid.unsqueeze(0),
+            r_valid / sum_r.clamp_min(1e-12).unsqueeze(0) - (1.0 / float(cv_samples)),
+            torch.zeros_like(r_valid),
+        )
+        need_cv = has_valid & (adv.abs().max(dim=0).values > 1e-6)
+    cv_term = torch.zeros_like(log_q)
+    if bool(need_cv.any()):
+        log_q_draws = network.log_prob(draws[:, need_cv], x_b[need_cv])
+        cv_term[need_cv] = (adv[:, need_cv].detach() * log_q_draws).sum(dim=0)
+    return weight_b * (-log_q + cv_term)
+
+
+def _install_endpoint_proposal_cv_spline_fallback(network: Any) -> None:
+    """Attach an out-of-place float64 inverse retry to endpoint RQS transforms."""
+    import torch
+    from nflows.transforms.coupling import PiecewiseRationalQuadraticCouplingTransform
+
+    for module in network.modules():
+        if not isinstance(module, PiecewiseRationalQuadraticCouplingTransform):
+            continue
+        if getattr(module, "_endpoint_proposal_cv_float64_hooked", False):
+            continue
+        original_piecewise_cdf = module._piecewise_cdf
+
+        def _piecewise_cdf_with_float64_retry(
+            inputs: Any,
+            transform_params: Any,
+            inverse: bool = False,
+            *,
+            _original_piecewise_cdf: Any = original_piecewise_cdf,
+        ) -> Any:
+            if not inverse or inputs.dtype != torch.float32:
+                return _original_piecewise_cdf(inputs, transform_params, inverse)
+            # nflows scales width/height slices in place. Snapshot once before
+            # the legacy call, then retry from this untouched pre-scaling copy.
+            raw_params = transform_params.clone()
+            try:
+                return _original_piecewise_cdf(inputs, transform_params, inverse)
+            except AssertionError as float32_error:
+                if not inverse:
+                    raise
+                if not torch.isfinite(inputs).all() or not torch.isfinite(raw_params).all():
+                    raise RuntimeError(
+                        "endpoint RQS inverse inputs/logits are non-finite"
+                    ) from float32_error
+                try:
+                    outputs64, logabsdet64 = _original_piecewise_cdf(
+                        inputs.to(dtype=torch.float64),
+                        raw_params.to(dtype=torch.float64),
+                        inverse,
+                    )
+                except AssertionError as float64_error:
+                    raise RuntimeError(
+                        "endpoint RQS inverse assertion persisted in float64"
+                    ) from float64_error
+                outputs = outputs64.to(dtype=inputs.dtype)
+                logabsdet = logabsdet64.to(dtype=inputs.dtype)
+                if not torch.isfinite(outputs).all() or not torch.isfinite(logabsdet).all():
+                    raise RuntimeError(
+                        "endpoint RQS float64 retry returned non-finite values"
+                    ) from float32_error
+                return outputs, logabsdet
+
+        module._piecewise_cdf = _piecewise_cdf_with_float64_retry
+        module._endpoint_proposal_cv_float64_hooked = True
+
+
+def _sample_endpoint_proposal_cv(
+    network: Any,
+    sample_shape: tuple[int, ...],
+    condition: Any,
+    *,
+    context_label: str,
+) -> Any:
+    """Sample endpoint NSF draws with the proposal-CV RQS stability hook."""
+    import torch
+
+    if not torch.isfinite(condition).all():
+        raise ValueError(f"{context_label}: proposal-CV condition contains non-finite values")
+    _install_endpoint_proposal_cv_spline_fallback(network)
+    try:
+        draws = network.sample(sample_shape, condition=condition)
+    except RuntimeError as exc:
+        raise RuntimeError(f"{context_label}: {exc}") from exc
+    if not torch.isfinite(draws).all():
+        raise RuntimeError(f"{context_label}: proposal-CV sample returned non-finite draws")
+    return draws
 
 
 def _mean_eval_loss(
     inference: Any,
     val_theta: Any,
     val_x: Any,
-    val_masks: Any,
+    val_aux: Any,
     *,
     loss_args: Any,
+    loss_mode: str = "round0",
+    proposal_cv_ctx: Mapping[str, Any] | None = None,
+    eval_seed: int = 12345,
 ) -> float:
     """Evaluate exact mean NLL on an internal validation tensor without gradients."""
     import torch
 
     total_sum = 0.0
+    weight_sum = 0.0
     total_count = int(len(val_theta))
     inference._neural_net.eval()
+    is_atomic = loss_mode == "atomic_proposal" or (
+        loss_mode == "round0" and int(getattr(inference, "_round", 0)) > 0
+    )
+    uses_rng = is_atomic or loss_mode == "proposal_cv"
+    if is_atomic and total_count > 1:
+        min_chunk = max(2, int(getattr(inference, "_num_atoms", 2)))
+        n_chunks = 1 if total_count <= 512 else max(1, min(math.ceil(total_count / 512), total_count // min_chunk))
+        slices = [
+            (int(idx[0]), int(idx[-1]) + 1)
+            for idx in np.array_split(np.arange(total_count), n_chunks)
+        ]
+    else:
+        slices = [(start, min(start + 512, total_count)) for start in range(0, total_count, 512)]
+    dev_str = str(getattr(inference, "_device", "cpu"))
+    devices = [inference._device] if dev_str.startswith("cuda") else []
     with torch.no_grad():
-        for start in range(0, total_count, 512):
-            stop = min(start + 512, total_count)
-            losses = inference._get_losses(
-                batch=(val_theta[start:stop], val_x[start:stop], val_masks[start:stop]),
-                loss_args=loss_args,
-            )
-            total_sum += float(losses.sum().detach().item())
-    mean_val = total_sum / float(total_count)
+        with torch.random.fork_rng(devices=devices, enabled=uses_rng):
+            if uses_rng:
+                torch.manual_seed(int(eval_seed))
+            for start, stop in slices:
+                if loss_mode == "importance_weighted":
+                    th_s = val_theta[start:stop].to(inference._device)
+                    x_s = val_x[start:stop].to(inference._device)
+                    w_s = val_aux[start:stop].to(inference._device).reshape(-1)
+                    log_q = inference._neural_net.log_prob(th_s.unsqueeze(0), x_s).squeeze(0)
+                    total_sum += float((w_s * (-log_q)).sum().detach().item())
+                    weight_sum += float(w_s.sum().detach().item())
+                elif loss_mode == "proposal_cv":
+                    assert proposal_cv_ctx is not None
+                    th_s = val_theta[start:stop].to(inference._device)
+                    x_s = val_x[start:stop].to(inference._device)
+                    w_s = val_aux[start:stop].to(inference._device).reshape(-1)
+                    log_q = inference._neural_net.log_prob(th_s.unsqueeze(0), x_s).squeeze(0)
+                    k_eval = int(proposal_cv_ctx["cv_samples"])
+                    draws = _sample_endpoint_proposal_cv(
+                        inference._neural_net,
+                        (k_eval,),
+                        x_s,
+                        context_label="proposal_cv_validation",
+                    )
+                    r_valid = _p_phys_mixture_ratio_torch(
+                        draws,
+                        bounds_t=proposal_cv_ctx["prior_bounds_t"],
+                        epse_n=float(proposal_cv_ctx["epse_n"]),
+                        epse_p=float(proposal_cv_ctx["epse_p"]),
+                        v_lb=float(proposal_cv_ctx["v_lb"]),
+                        v_ub=float(proposal_cv_ctx["v_ub"]),
+                        mixture_spec=proposal_cv_ctx["mixture_spec"],
+                    )
+                    w0_floor = min(
+                        (
+                            float(t["weight"])
+                            for t in proposal_cv_ctx["mixture_spec"]["tiers"]
+                            if t.get("ocv_floor_v") is None and t.get("qn_bounds_ah") is None and t.get("qp_bounds_ah") is None
+                        ),
+                        default=1e-3,
+                    )
+                    mean_r = r_valid.mean(dim=0).clamp_min(max(w0_floor, 1e-3) * 1e-3)
+                    losses = w_s * (-log_q + torch.log(mean_r))
+                    total_sum += float(losses.sum().detach().item())
+                    weight_sum += float(w_s.sum().detach().item())
+                else:
+                    losses = inference._get_losses(
+                        batch=(val_theta[start:stop], val_x[start:stop], val_aux[start:stop]),
+                        loss_args=loss_args,
+                    )
+                    total_sum += float(losses.sum().detach().item())
+                    weight_sum += float(stop - start)
+    mean_val = total_sum / float(weight_sum if weight_sum > 0.0 else total_count)
     if not math.isfinite(mean_val):
         raise ValueError("internal validation NLL evaluation produced a nonfinite value")
     return mean_val
@@ -1353,9 +1981,15 @@ def _run_exact_update_loop(
     scheduler: Any = None,
     condition_noise_std: float = 0.0,
     condition_dropout_prob: float = 0.0,
+    v_curve_offset_std: float = 0.0,
+    v_curve_point_noise_std: float = 0.0,
+    loss_mode: str = "round0",
+    proposal_cv_ctx: Mapping[str, Any] | None = None,
     seed: int = 0,
     validation_theta: np.ndarray | None = None,
     validation_x: np.ndarray | None = None,
+    validation_masks: np.ndarray | None = None,
+    validation_weights: np.ndarray | None = None,
     eval_interval: int = 5,
 ) -> tuple[list[float], dict[str, Any]]:
     """Run exactly one optimizer update per minibatch, with optional regularization/early stop."""
@@ -1367,6 +2001,10 @@ def _run_exact_update_loop(
         raise ValueError("condition_noise_std must be finite and non-negative")
     if not math.isfinite(condition_dropout_prob) or not (0.0 <= condition_dropout_prob < 1.0):
         raise ValueError("condition_dropout_prob must be in [0.0, 1.0)")
+    if v_curve_offset_std < 0.0 or not math.isfinite(v_curve_offset_std):
+        raise ValueError("v_curve_offset_std must be finite and non-negative")
+    if v_curve_point_noise_std < 0.0 or not math.isfinite(v_curve_point_noise_std):
+        raise ValueError("v_curve_point_noise_std must be finite and non-negative")
     if (validation_theta is None) != (validation_x is None):
         raise ValueError("validation_theta and validation_x must both be provided or omitted")
     if eval_interval < 1:
@@ -1381,8 +2019,11 @@ def _run_exact_update_loop(
         or scheduler is not None
         or condition_noise_std > 0.0
         or condition_dropout_prob > 0.0
+        or v_curve_offset_std > 0.0
+        or v_curve_point_noise_std > 0.0
         or trainable_params is not None
         or validation_theta is not None
+        or loss_mode in ("proposal_cv", "importance_weighted")
     )
     early_stop_summary: dict[str, Any] | None = None
     if use_custom_loop:
@@ -1392,11 +2033,13 @@ def _run_exact_update_loop(
         clip_params = list(inference._neural_net.parameters()) if trainable_params is None else list(trainable_params)
         if weight_anchor > 0.0 and anchor_params is None:
             raise ValueError("anchor_params is required when weight_anchor > 0")
-        aug_generator = (
-            torch.Generator(device="cpu").manual_seed(int(seed) + 9973)
-            if (condition_noise_std > 0.0 or condition_dropout_prob > 0.0)
-            else None
+        has_aug = (
+            condition_noise_std > 0.0
+            or condition_dropout_prob > 0.0
+            or v_curve_offset_std > 0.0
+            or v_curve_point_noise_std > 0.0
         )
+        aug_generator = torch.Generator(device="cpu").manual_seed(int(seed) + 9973) if has_aug else None
         val_tensors = None
         best_val_loss = math.inf
         best_update = 0
@@ -1405,9 +2048,28 @@ def _run_exact_update_loop(
         if validation_theta is not None and validation_x is not None:
             val_th_t = torch.as_tensor(np.ascontiguousarray(validation_theta), dtype=torch.float32)
             val_x_t = torch.as_tensor(np.ascontiguousarray(validation_x), dtype=torch.float32)
-            val_mask_t = torch.ones((len(val_th_t), 1), dtype=torch.bool)
-            val_tensors = (val_th_t, val_x_t, val_mask_t)
-            best_val_loss = _mean_eval_loss(inference, *val_tensors, loss_args=loss_args)
+            if loss_mode in ("proposal_cv", "importance_weighted"):
+                if validation_weights is not None:
+                    val_aux_t = torch.as_tensor(
+                        np.ascontiguousarray(validation_weights, dtype=np.float32).reshape(-1),
+                        dtype=torch.float32,
+                    )
+                else:
+                    val_aux_t = torch.ones((len(val_th_t),), dtype=torch.float32)
+            elif validation_masks is not None:
+                val_aux_t = torch.as_tensor(
+                    np.ascontiguousarray(validation_masks, dtype=bool).reshape(-1, 1), dtype=torch.bool
+                )
+            else:
+                val_aux_t = torch.ones((len(val_th_t), 1), dtype=torch.bool)
+            val_tensors = (val_th_t, val_x_t, val_aux_t)
+            best_val_loss = _mean_eval_loss(
+                inference,
+                *val_tensors,
+                loss_args=loss_args,
+                loss_mode=loss_mode,
+                proposal_cv_ctx=proposal_cv_ctx,
+            )
             best_state_dict = {k: v.detach().cpu().clone() for k, v in inference._neural_net.state_dict().items()}
             val_history.append({"update": 0, "val_nll": float(best_val_loss)})
 
@@ -1418,10 +2080,39 @@ def _run_exact_update_loop(
                     aug_generator=aug_generator,
                     condition_noise_std=condition_noise_std,
                     condition_dropout_prob=condition_dropout_prob,
+                    v_curve_offset_std=v_curve_offset_std,
+                    v_curve_point_noise_std=v_curve_point_noise_std,
                 )
             inference._neural_net.train()
             inference.optimizer.zero_grad()
-            nll = torch.mean(inference._get_losses(batch=batch, loss_args=loss_args))
+            if loss_mode == "importance_weighted":
+                th_b = batch[0].to(inference._device)
+                x_b = batch[1].to(inference._device)
+                w_b = batch[2].to(inference._device).reshape(-1)
+                log_q = inference._neural_net.log_prob(th_b.unsqueeze(0), x_b).squeeze(0)
+                nll = torch.mean(w_b * (-log_q))
+            elif loss_mode == "proposal_cv":
+                assert proposal_cv_ctx is not None
+                th_b = batch[0].to(inference._device)
+                x_b = batch[1].to(inference._device)
+                w_b = batch[2].to(inference._device).reshape(-1)
+                nll = torch.mean(
+                    _batch_proposal_cv_loss(
+                        inference._neural_net,
+                        th_b,
+                        x_b,
+                        w_b,
+                        prior_bounds_t=proposal_cv_ctx["prior_bounds_t"],
+                        epse_n=float(proposal_cv_ctx["epse_n"]),
+                        epse_p=float(proposal_cv_ctx["epse_p"]),
+                        v_lb=float(proposal_cv_ctx["v_lb"]),
+                        v_ub=float(proposal_cv_ctx["v_ub"]),
+                        mixture_spec=proposal_cv_ctx["mixture_spec"],
+                        cv_samples=int(proposal_cv_ctx["cv_samples"]),
+                    )
+                )
+            else:
+                nll = torch.mean(inference._get_losses(batch=batch, loss_args=loss_args))
             if weight_anchor > 0.0:
                 penalty = sum(
                     ((param - ref.to(param.device)) ** 2).sum()
@@ -1440,7 +2131,13 @@ def _run_exact_update_loop(
                 scheduler.step()
             losses.append(loss)
             if val_tensors is not None and (step_idx % eval_interval == 0 or step_idx == updates):
-                val_nll = _mean_eval_loss(inference, *val_tensors, loss_args=loss_args)
+                val_nll = _mean_eval_loss(
+                    inference,
+                    *val_tensors,
+                    loss_args=loss_args,
+                    loss_mode=loss_mode,
+                    proposal_cv_ctx=proposal_cv_ctx,
+                )
                 val_history.append({"update": int(step_idx), "val_nll": float(val_nll)})
                 if val_nll < best_val_loss:
                     best_val_loss = val_nll
@@ -1508,13 +2205,24 @@ def train_shared_flow_updates(
     lr_schedule: str = "constant",
     condition_noise_std: float = 0.0,
     condition_dropout_prob: float = 0.0,
+    v_curve_offset_std: float = 0.0,
+    v_curve_point_noise_std: float = 0.0,
     trainable_scope: str = "all",
     validation_theta: np.ndarray | None = None,
     validation_x: np.ndarray | None = None,
+    validation_masks: np.ndarray | None = None,
+    validation_weights: np.ndarray | None = None,
     eval_interval: int = 5,
+    loss_mode: str = "round0",
+    prior_masks: np.ndarray | None = None,
+    sample_weights: np.ndarray | None = None,
+    proposal_cv_ctx: Mapping[str, Any] | None = None,
+    num_atoms: int = 64,
 ) -> tuple[Any, list[float], dict[str, Any]]:
-    """Use registered NPE_C round-0 updates, stopping after exactly ``updates`` batches."""
+    """Use registered NPE_C round-0 or proposal-corrected updates, stopping after ``updates`` batches."""
     import torch
+    from torch.utils.data import DataLoader, TensorDataset
+    from torch.utils.data.sampler import SubsetRandomSampler
     from sbi.inference import NPE_C
     from sbi.inference.trainers._contracts import LossArgsNPE
     from identification_11d.endpoint_training import build_endpoint_network_builder
@@ -1528,6 +2236,12 @@ def train_shared_flow_updates(
         raise ValueError(f"unsupported lr_schedule: {lr_schedule!r}")
     if trainable_scope not in SUPPORTED_TRAINABLE_SCOPES:
         raise ValueError(f"unsupported trainable_scope: {trainable_scope!r}")
+    if loss_mode not in ("round0", "atomic_proposal", "proposal_cv", "importance_weighted"):
+        raise ValueError(f"unsupported loss_mode: {loss_mode!r}")
+    if isinstance(num_atoms, bool) or int(num_atoms) < 2:
+        raise ValueError("num_atoms must be an integer >= 2")
+    if loss_mode == "proposal_cv" and proposal_cv_ctx is None:
+        raise ValueError("loss_mode='proposal_cv' requires proposal_cv_ctx")
     expected_x_dim = int(spec.get("observation_dim", EXPECTED_INPUT_DIMENSION))
     theta = np.asarray(theta, dtype=np.float32)
     x = np.asarray(x, dtype=np.float32)
@@ -1537,6 +2251,20 @@ def train_shared_flow_updates(
         )
     if not np.isfinite(theta).all() or not np.isfinite(x).all():
         raise ValueError("shared training inputs must be finite")
+    if prior_masks is not None:
+        prior_masks_arr = np.asarray(prior_masks, dtype=bool).reshape(-1)
+        if prior_masks_arr.shape != (len(theta),):
+            raise ValueError(f"prior_masks must have shape ({len(theta)},)")
+        if loss_mode == "round0" and not prior_masks_arr.all():
+            raise ValueError("non-prior proposal samples require atomic_proposal/proposal_cv/importance_weighted")
+    else:
+        prior_masks_arr = None
+    if sample_weights is not None:
+        sample_weights_arr = np.asarray(sample_weights, dtype=np.float32).reshape(-1)
+        if sample_weights_arr.shape != (len(theta),) or not np.isfinite(sample_weights_arr).all() or np.any(sample_weights_arr < 0.0):
+            raise ValueError(f"sample_weights must be finite non-negative ({len(theta)},)")
+    else:
+        sample_weights_arr = np.ones(len(theta), dtype=np.float32)
     if validation_theta is not None or validation_x is not None:
         if validation_theta is None or validation_x is None:
             raise ValueError("validation_theta and validation_x must both be provided or omitted")
@@ -1551,6 +2279,16 @@ def train_shared_flow_updates(
             raise ValueError("internal validation arrays must have non-empty matching (N,11) and (N,D) shapes")
         if not np.isfinite(validation_theta).all() or not np.isfinite(validation_x).all():
             raise ValueError("internal validation arrays must be finite")
+        if validation_masks is not None:
+            validation_masks = np.asarray(validation_masks, dtype=bool).reshape(-1)
+            if validation_masks.shape != (len(validation_theta),):
+                raise ValueError(f"validation_masks must have shape ({len(validation_theta)},)")
+        if validation_weights is not None:
+            validation_weights = np.asarray(validation_weights, dtype=np.float32).reshape(-1)
+            if validation_weights.shape != (len(validation_theta),) or not np.isfinite(validation_weights).all():
+                raise ValueError(f"validation_weights must have shape ({len(validation_theta)},)")
+    elif validation_masks is not None or validation_weights is not None:
+        raise ValueError("validation_masks/validation_weights require validation_theta and validation_x")
     if updates < 1 or seed < 0:
         raise ValueError("updates and seed must be positive/non-negative")
     batch_size = int(training_recipe["training_batch_size"])
@@ -1584,7 +2322,16 @@ def train_shared_flow_updates(
         if weight_anchor > 0.0
         else None
     )
-    inference._round = 0
+    effective_batch = min(batch_size, len(theta))
+    if loss_mode == "atomic_proposal":
+        if effective_batch < 2:
+            raise ValueError("atomic_proposal loss requires batch size >= 2")
+        inference._round = 1
+        inference.use_non_atomic_loss = False
+        inference._num_atoms = min(int(num_atoms), effective_batch)
+        inference._use_combined_loss = prior_masks_arr is not None and bool(prior_masks_arr.any())
+    else:
+        inference._round = 0
     if weight_decay > 0.0:
         inference.optimizer = torch.optim.AdamW(optim_params, lr=learning_rate, weight_decay=float(weight_decay))
     else:
@@ -1596,7 +2343,26 @@ def train_shared_flow_updates(
         if lr_schedule == "cosine"
         else None
     )
-    loader = _all_rows_loader(theta_tensor, x_tensor, batch_size)
+    if loss_mode in ("proposal_cv", "importance_weighted"):
+        weights_tensor = torch.as_tensor(np.ascontiguousarray(sample_weights_arr).reshape(-1), dtype=torch.float32)
+        dataset = TensorDataset(theta_tensor, x_tensor, weights_tensor)
+        loader = DataLoader(
+            dataset,
+            batch_size=effective_batch,
+            drop_last=True,
+            sampler=SubsetRandomSampler(list(range(len(theta)))),
+        )
+    elif prior_masks_arr is not None:
+        masks_tensor = torch.as_tensor(np.ascontiguousarray(prior_masks_arr).reshape(-1, 1), dtype=torch.bool)
+        dataset = TensorDataset(theta_tensor, x_tensor, masks_tensor)
+        loader = DataLoader(
+            dataset,
+            batch_size=effective_batch,
+            drop_last=True,
+            sampler=SubsetRandomSampler(list(range(len(theta)))),
+        )
+    else:
+        loader = _all_rows_loader(theta_tensor, x_tensor, batch_size)
     loss_args = LossArgsNPE(
         proposal=inference._prior,
         calibration_kernel=lambda values: torch.ones([len(values)], device=inference._device),
@@ -1616,15 +2382,30 @@ def train_shared_flow_updates(
             scheduler=scheduler,
             condition_noise_std=condition_noise_std,
             condition_dropout_prob=condition_dropout_prob,
+            v_curve_offset_std=v_curve_offset_std,
+            v_curve_point_noise_std=v_curve_point_noise_std,
+            loss_mode=loss_mode,
+            proposal_cv_ctx=proposal_cv_ctx,
             seed=seed,
             validation_theta=validation_theta,
             validation_x=validation_x,
+            validation_masks=validation_masks,
+            validation_weights=validation_weights,
             eval_interval=eval_interval,
         )
     finally:
         for param in inference._neural_net.parameters():
             param.requires_grad_(True)
-    loss_terms = ["registered round-0 SNPE-C conditional NLL"]
+    if loss_mode == "proposal_cv":
+        loss_terms = ["exact self-normalized proposal-posterior control-variate NLL"]
+    elif loss_mode == "importance_weighted":
+        loss_terms = ["exact closed-form importance-weighted p_phys MLE"]
+    elif loss_mode == "atomic_proposal":
+        loss_terms = ["registered atomic proposal SNPE-C NLL"]
+    else:
+        loss_terms = ["registered round-0 SNPE-C conditional NLL"]
+    if loss_mode == "atomic_proposal" and getattr(inference, "_use_combined_loss", False):
+        loss_terms.append("prior-component combined MLE regularizer")
     if weight_anchor > 0.0:
         loss_terms.append("quadratic weight anchor")
     if weight_decay > 0.0:
@@ -1633,8 +2414,16 @@ def train_shared_flow_updates(
         loss_terms.append("condition Gaussian noise")
     if condition_dropout_prob > 0.0:
         loss_terms.append("condition dropout")
+    if v_curve_offset_std > 0.0 or v_curve_point_noise_std > 0.0:
+        loss_terms.append("V-curve perturbation")
     return inference._neural_net, losses, {
         **update_stats,
+        "loss_mode": loss_mode,
+        "num_atoms": int(inference._num_atoms) if loss_mode == "atomic_proposal" else None,
+        "proposal_cv_samples": int(proposal_cv_ctx["cv_samples"]) if loss_mode == "proposal_cv" and proposal_cv_ctx else None,
+        "use_combined_loss": bool(getattr(inference, "_use_combined_loss", False))
+        if loss_mode == "atomic_proposal"
+        else False,
         "training_batch_size": batch_size,
         "learning_rate": learning_rate,
         "weight_anchor": float(weight_anchor),
@@ -1642,6 +2431,8 @@ def train_shared_flow_updates(
         "lr_schedule": lr_schedule,
         "condition_noise_std": float(condition_noise_std),
         "condition_dropout_prob": float(condition_dropout_prob),
+        "v_curve_offset_std": float(v_curve_offset_std),
+        "v_curve_point_noise_std": float(v_curve_point_noise_std),
         "trainable_scope": trainable_scope,
         "trainable_parameter_count": int(sum(p.numel() for p in optim_params)),
         "last_update_loss": losses[-1],
@@ -1832,6 +2623,15 @@ def train_and_evaluate_shared(
         lr_schedule = "constant"
         condition_noise_std = 0.0
         condition_dropout_prob = 0.0
+        v_curve_offset_std = 0.0
+        v_curve_point_noise_std = 0.0
+        loss_mode = "round0"
+        num_atoms = 64
+        proposal_cv_samples = 8
+        query_focus = None
+        early_stopping = False
+        eval_interval = 5
+        flow_spec_base = recipe["flow"]
     else:
         for override_key in ("training_batch_size", "learning_rate", "clip_max_norm"):
             if isinstance(training_config.get(override_key), (int, float)) and not isinstance(
@@ -1842,6 +2642,26 @@ def train_and_evaluate_shared(
         lr_schedule = str(training_config.get("lr_schedule", "constant"))
         condition_noise_std = float(training_config.get("condition_noise_std", 0.0))
         condition_dropout_prob = float(training_config.get("condition_dropout_prob", 0.0))
+        v_curve_offset_std = float(training_config.get("v_curve_offset_std", 0.0))
+        v_curve_point_noise_std = float(training_config.get("v_curve_point_noise_std", 0.0))
+        loss_mode = str(training_config.get("loss_mode", "round0"))
+        num_atoms = int(training_config.get("num_atoms", 64))
+        proposal_cv_samples = int(training_config.get("proposal_cv_samples", 8))
+        query_focus = training_config.get("query_focus")
+        early_stopping = bool(training_config.get("early_stopping", False))
+        eval_interval = int(training_config.get("eval_interval", 200))
+        flow_spec_base = dict(recipe["flow"])
+        flow_overrides = config.get("flow")
+        if isinstance(flow_overrides, Mapping):
+            for k, v in flow_overrides.items():
+                if k == "embedding" and isinstance(v, Mapping):
+                    base_emb = flow_spec_base.get("embedding", {})
+                    if v.get("kind") and v.get("kind") != base_emb.get("kind"):
+                        flow_spec_base["embedding"] = dict(v)
+                    else:
+                        flow_spec_base["embedding"] = {**base_emb, **v}
+                else:
+                    flow_spec_base[k] = v
 
     scaler = prepared["scaler"]
     scaler_payload = dict(prepared["scaler_payload"])
@@ -1861,7 +2681,7 @@ def train_and_evaluate_shared(
         cond_blocks = scaler_payload["blocks"]
     expected_input_dim = QV_OBSERVATION_DIM + condition_dim
     spec = build_endpoint_estimator_spec(
-        recipe["flow"],
+        flow_spec_base,
         prior_config=prior_config,
         condition_dim=condition_dim,
         condition_feature_names=cond_names,
@@ -1886,6 +2706,47 @@ def train_and_evaluate_shared(
 
     prior = build_prior(prior_config, device)
     train_inputs = prepared["groups"]["train"]
+    val_inputs = prepared["groups"]["validation"]
+    sample_weights = None
+    validation_weights = None
+    proposal_cv_ctx = None
+    if loss_mode in ("proposal_cv", "importance_weighted"):
+        from configs.cell_specs import lg_mj1_spec as mj1
+        from identification_11d.sbi_0p1c_prior import validate_prior
+
+        mixture_spec = prepared.get("mixture_spec")
+        if mixture_spec is None:
+            if not np.all(train_inputs.get("prior_mask", True)):
+                raise ValueError(f"loss_mode={loss_mode!r} requires mixture_spec for non-prior pools")
+            mixture_spec = {
+                "sampling_mode": "prior",
+                "tiers": [{"component_id": 0, "ocv_floor_v": None, "weight": 1.0, "relative_acceptance": 1.0}],
+            }
+        g_train = _compute_query_focus_weights(train_inputs["x"], query_focus)
+        g_scale = float(np.mean(g_train))
+        g_train = (g_train / g_scale).astype(np.float32)
+        g_val = (_compute_query_focus_weights(val_inputs["x"], query_focus) / g_scale).astype(np.float32)
+        if loss_mode == "importance_weighted":
+            r_train = _p_phys_mixture_ratio_np(train_inputs["ocv_v"], mixture_spec, theta=train_inputs["theta"])
+            r_val = _p_phys_mixture_ratio_np(val_inputs["ocv_v"], mixture_spec, theta=val_inputs["theta"])
+            w_train = (g_train / r_train).astype(np.float32)
+            iw_scale = float(np.mean(w_train))
+            sample_weights = (w_train / iw_scale).astype(np.float32)
+            validation_weights = ((g_val / r_val) / iw_scale).astype(np.float32)
+        else:
+            sample_weights = g_train
+            validation_weights = g_val
+            bounds_np = validate_prior(prior_config)
+            proposal_cv_ctx = {
+                "prior_bounds_t": torch.as_tensor(bounds_np, dtype=torch.float32, device=device),
+                "epse_n": float(mj1.EPSE_N),
+                "epse_p": float(mj1.EPSE_P),
+                "v_lb": float(mj1.V_CUT_LB),
+                "v_ub": float(mj1.V_CUT_UB),
+                "mixture_spec": mixture_spec,
+                "cv_samples": int(proposal_cv_samples),
+            }
+
     network, update_losses, update_stats = train_shared_flow_updates(
         spec,
         prior,
@@ -1899,6 +2760,22 @@ def train_and_evaluate_shared(
         lr_schedule=lr_schedule,
         condition_noise_std=condition_noise_std,
         condition_dropout_prob=condition_dropout_prob,
+        v_curve_offset_std=v_curve_offset_std,
+        v_curve_point_noise_std=v_curve_point_noise_std,
+        loss_mode=loss_mode,
+        prior_masks=train_inputs.get("prior_mask") if loss_mode == "atomic_proposal" else None,
+        sample_weights=sample_weights,
+        proposal_cv_ctx=proposal_cv_ctx,
+        num_atoms=num_atoms,
+        validation_theta=val_inputs["theta"] if early_stopping else None,
+        validation_x=val_inputs["x"] if early_stopping else None,
+        validation_masks=(
+            val_inputs.get("prior_mask")
+            if early_stopping and loss_mode == "atomic_proposal"
+            else None
+        ),
+        validation_weights=validation_weights if early_stopping else None,
+        eval_interval=eval_interval,
     )
     direct = DirectPosterior(
         posterior_estimator=network,
@@ -1924,6 +2801,12 @@ def train_and_evaluate_shared(
     )
     group_evaluations = {}
     for offset, group_name in enumerate(("train", "validation", "test")):
+        if len(prepared["groups"][group_name]["theta"]) == 0:
+            group_evaluations[group_name] = {
+                "count": 0,
+                "skipped_reason": "held_out_for_p2d_replay_only",
+            }
+            continue
         group_evaluations[group_name] = _evaluate_shared_group(
             posterior,
             group_name,
