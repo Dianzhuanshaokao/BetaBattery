@@ -797,21 +797,43 @@ def test_conditional_predictor_reads_adjacent_protocol_and_only_cycle0(tmp_path:
     assert predictor._canonical_cell_split(1) == "development"
     assert predictor._canonical_cell_split(5) == "validation"
     assert predictor._canonical_cell_split(6) == "test"
-    model = {"parameters": [2.0, 2.0, 0.0, 0.0, 0.0], "inventory_exponent": 0.75}
+    model = {
+        "parameters": [2.0, 2.0, 0.0, 0.0, 0.0],
+        "inventory_exponent": 1.0,
+        "v_exponent": 1.0,
+        "sei_feature_source": "planar_sei_mol",
+    }
     context = {
         "planar_sei_mol": 7.0e-4,
         "source_protocol_code": "D",
         "start_rpt_cycle": 300,
+        "eps_s_n": 0.58,
+        "negative_sei_concentration_mol_m3": None,
     }
-    theta, _ = predictor._invert_response(model, context, 30.0, prior=prior)
+    theta, dq_sim, inverse = predictor._invert_response(model, context, 30.0, prior=prior)
     bounds = np.asarray([[item.lower, item.upper] for item in prior])
     assert np.all(np.asarray(theta) >= bounds[:, 0])
     assert np.all(np.asarray(theta) <= bounds[:, 1])
     assert theta[2:] == pytest.approx([item.mode for item in prior[2:]])
-    ray = np.linspace(0.0, 1.0, 2001)
-    ray_index = int(np.argmin(np.abs((-17.45 + 0.445 * ray) - theta[0])))
-    assert theta[0] == pytest.approx(-17.45 + 0.445 * ray[ray_index])
-    assert theta[1] == pytest.approx(-4.15 - 0.370 * ray[ray_index])
+    # The full registered 2D SEI box is searched (no artificial one-dimensional ray).
+    theta0_grid = np.linspace(prior[0].lower, prior[0].upper, predictor.INVERSE_GRID_POINTS)
+    theta1_grid = np.linspace(prior[1].lower, prior[1].upper, predictor.INVERSE_GRID_POINTS)
+    assert theta[0] == pytest.approx(float(theta0_grid[np.argmin(np.abs(theta0_grid - theta[0]))]), abs=1e-12)
+    assert theta[1] == pytest.approx(float(theta1_grid[np.argmin(np.abs(theta1_grid - theta[1]))]), abs=1e-12)
+    assert inverse["reachable_dq_sim_mah_min"] == pytest.approx(
+        predictor._physical_response(
+            [prior[0].lower, prior[1].upper, *[item.mode for item in prior[2:]]],
+            context,
+            model["parameters"],
+            feature_source="planar_sei_mol",
+        )
+    )
+    assert inverse["inverse_abs_error_mah"] <= predictor.INVERSE_LEVEL_TOLERANCE_MAH
+    assert inverse["inverse_saturated"] is False
+    assert dq_sim == pytest.approx(
+        predictor._physical_response(theta, context, model["parameters"], feature_source="planar_sei_mol"),
+        rel=1e-12,
+    )
 
 
 def test_conditional_predictor_rejects_noncanonical_pool_split(tmp_path: Path) -> None:
@@ -901,7 +923,21 @@ def test_conditional_predictor_export_is_development_only_and_deterministic(tmp_
                     {
                         "cell_id": cell_id,
                         "start_rpt_cycle": start,
-                        "draw_start_11d": {"sampling_coordinates_11d": [float(cell_id + i) / 10.0 for i in range(11)]},
+                        "draw_start_11d": {
+                            "sampling_coordinates_11d": [
+                                -14.5 - 0.05 * cell_id,
+                                -15.2,
+                                -4.2,
+                                -4.0,
+                                3.5,
+                                1.8,
+                                -3.2,
+                                0.55 + 0.01 * cell_id,
+                                0.55,
+                                0.60,
+                                0.18,
+                            ]
+                        },
                     }
                 ),
                 encoding="utf-8",
@@ -994,8 +1030,21 @@ def test_conditional_predictor_export_is_development_only_and_deterministic(tmp_
     assert posterior["q0_source"] == "start_state_ridge_fallback"
     assert posterior["sei_inventory_source"] == "synthetic_fallback"
     assert posterior["planar_sei_mol"] == pytest.approx(0.0007 + 5e-8)
-    assert results[0]["predictor_spec"]["model"] == "joule_mj1_mscc_7d_conditional_predictor_v3"
-    assert results[0]["predictor_spec"]["development_training"]["p2d_response"]["loo_grouping"] == "cell_id"
+    assert posterior["negative_sei_concentration_mol_m3"] is None
+    assert posterior["eps_s_n"] == pytest.approx(0.55 + 0.05)
+    assert posterior["sei_feature_source"] in {"c_sei", "planar_sei_mol"}
+    assert posterior["reachable_dq_sim_mah_min"] < posterior["reachable_dq_sim_mah_max"]
+    assert isinstance(posterior["inverse_saturated"], bool)
+    assert posterior["obs_feature_mode"] == "rpt_only"
+    assert posterior["retention_cutoff_cycle"] == 200
+    assert posterior["retention_future_cycles_excluded"] is True
+    spec = results[0]["predictor_spec"]
+    assert spec["model"] == "joule_mj1_mscc_7d_conditional_predictor_v4"
+    assert spec["observed_feature_modes"] == ["rpt_only"]
+    assert spec["development_training"]["p2d_response"]["loo_grouping"] == "cell_id"
+    assert spec["development_training"]["p2d_response"]["inventory_exponent"] == 1.0
+    assert spec["development_training"]["p2d_response"]["v_exponent"] == 1.0
+    assert spec["frozen_models"][0]["excluded_cell_id"] is None
     assert posterior["cell_id"] == 5 and posterior["start_rpt_cycle"] == 200
     assert not Path(validation_interval["end_observation_qv_path"]).exists()
     bounds = np.asarray([[item.lower, item.upper] for item in prior])
@@ -1014,3 +1063,525 @@ def test_conditional_predictor_export_is_development_only_and_deterministic(tmp_
     second_post = tmp_path / "posterior_second" / first_post.name
     assert first_post.read_bytes() == second_post.read_bytes()
 
+
+
+def _build_predictor_fixture(tmp_path: Path, *, include_test_cell: bool = False) -> dict[str, Any]:
+    """Synthetic development pools plus accepted validation/test start states."""
+    from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
+
+    prior = load_li2025_7d_prior()
+    endpoint_root = tmp_path / "endpoint_reload"
+    diagnostic_root = tmp_path / "diagnostic"
+    endpoint_root.mkdir()
+    diagnostic_root.mkdir()
+    intervals: list[dict[str, Any]] = []
+    reload_rows: list[dict[str, Any]] = []
+
+    def write_qv(path: Path, capacity_ah: float) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        qv = np.zeros((100, 2), dtype=np.float32)
+        qv[:, 0] = np.linspace(0.0, capacity_ah / 3.5, 100, dtype=np.float32)
+        qv[:, 1] = np.linspace(1.0, 0.0, 100, dtype=np.float32)
+        np.save(path, qv)
+
+    def add_interval(
+        cell_id: int,
+        split: str,
+        start: int,
+        end: int,
+        protocol: str,
+        *,
+        forbid_end: bool,
+    ) -> dict[str, Any]:
+        q_start = 3.18 - 0.018 * cell_id - 0.002 * (start // 100)
+        start_path = tmp_path / "observations" / f"cell_{cell_id}" / f"rpt_{start}.npy"
+        write_qv(start_path, q_start)
+        if forbid_end:
+            end_path = tmp_path / "forbidden_terminal" / f"cell_{cell_id}_rpt_{end}.npy"
+        else:
+            end_path = tmp_path / "observations" / f"cell_{cell_id}" / f"rpt_{end}.npy"
+            write_qv(end_path, q_start - 0.012 - 0.001 * (cell_id % 3))
+        row = {
+            "schema_version": 1,
+            "slug": f"cell_{cell_id}_{start}_{end}",
+            "cell_id": cell_id,
+            "cell_split": split,
+            "split": split,
+            "start_rpt_cycle": start,
+            "end_rpt_cycle": end,
+            "source_protocol_code": protocol,
+            "source_protocol_history": "DMDMH",
+            "action": [0.5, 0.5, 0.5, 0.5],
+            "start_observation_qv_path": str(start_path),
+            "end_observation_qv_path": str(end_path),
+        }
+        intervals.append(row)
+        if start == 200:
+            reload_rows.append(
+                {
+                    "cell_id": cell_id,
+                    "cell_split": split,
+                    "rpt_cycle": start,
+                    "status": "completed",
+                    "accepted": True,
+                    "reload_capacity_error_ah": 0.001 * (cell_id - 2),
+                }
+            )
+            state_dir = endpoint_root / f"joule_mj1_cell_{cell_id}_rpt_{start}"
+            state_dir.mkdir(parents=True)
+            (state_dir / "inputs.json").write_text(
+                json.dumps(
+                    {
+                        "cell_id": cell_id,
+                        "start_rpt_cycle": start,
+                        "draw_start_11d": {
+                            "sampling_coordinates_11d": [
+                                -14.5 - 0.05 * cell_id,
+                                -15.2,
+                                -4.2,
+                                -4.0,
+                                3.5,
+                                1.8,
+                                -3.2,
+                                0.55 + 0.01 * cell_id,
+                                0.55,
+                                0.60,
+                                0.18,
+                            ]
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (state_dir / f"rpt{start}_tail.json").write_text(
+                json.dumps(
+                    {
+                        "status": "completed",
+                        "rpt_status": "completed",
+                        "anchor_discharge_capacity_ah": q_start,
+                        "anchor_delta_capacity_ah": q_start + 0.001,
+                        "corrected_handoff_delta": {
+                            "planar_sei_mol": 1e-8 * cell_id,
+                            "crack_sei_mol": 2e-9 * cell_id,
+                            "dead_mol": 3e-9 * cell_id,
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+        return row
+
+    for cell_id, protocol in ((1, "M"), (2, "D"), (3, "H")):
+        add_interval(cell_id, "development", 100, 200, "M", forbid_end=False)
+        interval = add_interval(cell_id, "development", 200, 300, protocol, forbid_end=False)
+        pool_dir = diagnostic_root / f"cell_{cell_id}_rpt_200_n8_s44_seed{cell_id}_3"
+        candidate_dir = pool_dir / "candidates"
+        candidate_dir.mkdir(parents=True)
+        candidates = []
+        for index in range(3):
+            theta = [item.mode for item in prior]
+            theta[0] = min(prior[0].upper, prior[0].mode + 0.08 * (index + 1))
+            theta[1] = max(prior[1].lower, prior[1].mode - 0.02 * index)
+            theta[2] = min(prior[2].upper, prior[2].mode + 0.05 * index)
+            result_dir = candidate_dir / f"candidate_{10000 + index}"
+            result_dir.mkdir()
+            q0 = 3.14 - 0.01 * cell_id + 0.0005 * index
+            q100 = q0 - (0.02 + 0.003 * cell_id + 0.002 * index)
+            candidates.append(
+                {
+                    "candidate_id": 10000 + index,
+                    "theta_log10": theta,
+                    "status": "completed",
+                    "attempt_terminal": True,
+                    "q0_ah": q0,
+                    "q100_ah": q100,
+                    "result_dir": str(result_dir),
+                }
+            )
+            (result_dir / "capacity_measurement_summary.json").write_text(
+                json.dumps(
+                    {
+                        "series": [
+                            {"cycle_number": 0, "status": "completed", "discharge_capacity_ah": q0},
+                            {"cycle_number": 100, "status": "completed", "discharge_capacity_ah": q100},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+        (pool_dir / "candidate_roster.json").write_text(
+            json.dumps({"cell_split": "development", "interval": interval}),
+            encoding="utf-8",
+        )
+        (pool_dir / "fit_replay_summary.json").write_text(json.dumps({"rows": candidates}), encoding="utf-8")
+
+    add_interval(5, "validation", 100, 200, "M", forbid_end=False)
+    validation_interval = add_interval(5, "validation", 200, 300, "D", forbid_end=True)
+    test_interval = None
+    if include_test_cell:
+        add_interval(6, "test", 100, 200, "M", forbid_end=False)
+        test_interval = add_interval(6, "test", 200, 300, "D", forbid_end=True)
+
+    roster_path = tmp_path / "roster.json"
+    roster_path.write_text(json.dumps({"intervals": intervals}), encoding="utf-8")
+    reload_path = tmp_path / "endpoint_reload_summary.json"
+    reload_path.write_text(json.dumps({"rows": reload_rows}), encoding="utf-8")
+    return {
+        "roster_path": roster_path,
+        "reload_path": reload_path,
+        "endpoint_root": endpoint_root,
+        "diagnostic_root": diagnostic_root,
+        "validation_interval": validation_interval,
+        "test_interval": test_interval,
+        "intervals": intervals,
+    }
+
+
+def test_predictor_native_pde_response_scaling_and_feature_sources() -> None:
+    from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
+
+    parameters = [1.7, 0.1, 0.05, -0.02, -0.06]
+    base_context = {
+        "planar_sei_mol": 7.0e-4,
+        "negative_sei_concentration_mol_m3": 50.0,
+        "eps_s_n": 0.64,
+        "source_protocol_code": "M",
+        "start_rpt_cycle": 300,
+    }
+    theta = [-18.0, -4.28, -7.0, -10.0, -17.5, -8.5, -24.2]
+    v = theta[1] + 4.2
+
+    # Exact PyBaMM PDE scale: L0 = ratio * 0.64/eps * 10^V and prefactor eps/0.64.
+    ratio, l0, prefactor = predictor._sei_inventory_ratio(
+        {**base_context, "eps_s_n": 0.5}, feature_source="c_sei"
+    ), *predictor._sei_thickness_terms(
+        {**base_context, "eps_s_n": 0.5},
+        v,
+        feature_source="c_sei",
+        inventory_exponent=1.0,
+        v_exponent=1.0,
+    )
+    assert ratio == pytest.approx(50.0 / predictor.SEI_CONCENTRATION_REFERENCE_MOL_M3)
+    assert l0 == pytest.approx(ratio * (0.64 / 0.5) * 10.0**v)
+    assert prefactor == pytest.approx(0.5 / 0.64)
+
+    growth = 10.0**parameters[1] * 10.0 ** (
+        parameters[2] * 0.0 + parameters[3] * 0.0 + parameters[4] * 0.0
+    ) * 10.0 ** (theta[0] + 17.0)
+    expected = prefactor * 10.0**parameters[0] * 10.0 ** (-v) * (np.sqrt(l0 * l0 + growth) - l0)
+    response = predictor._physical_response(
+        theta,
+        {**base_context, "eps_s_n": 0.5},
+        parameters,
+        feature_source="c_sei",
+    )
+    assert response == pytest.approx(float(expected), rel=1e-13)
+
+    # Doubling the native concentration doubles L0 and lowers the parabolic increment.
+    thicker = predictor._physical_response(theta, base_context, parameters, feature_source="c_sei")
+    higher_ratio = predictor._physical_response(
+        theta,
+        {**base_context, "negative_sei_concentration_mol_m3": 100.0},
+        parameters,
+        feature_source="c_sei",
+    )
+    assert higher_ratio < thicker
+    # Larger active fraction lowers L0 and raises the area factor.
+    larger_eps = predictor._physical_response(
+        theta,
+        {**base_context, "eps_s_n": 0.7},
+        parameters,
+        feature_source="c_sei",
+    )
+    assert larger_eps > thicker
+    # The synthetic fallback reproduces the planar-inventory ratio exactly.
+    fallback = predictor._physical_response(
+        theta,
+        {**base_context, "negative_sei_concentration_mol_m3": None},
+        parameters,
+        feature_source="c_sei",
+    )
+    planar = predictor._physical_response(theta, base_context, parameters, feature_source="planar_sei_mol")
+    assert fallback == pytest.approx(planar, rel=1e-13)
+
+
+def test_predictor_inverse_searches_registered_box_and_flags_saturation() -> None:
+    from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
+
+    prior = load_li2025_7d_prior()
+    bounds = np.asarray([[item.lower, item.upper] for item in prior])
+    context = {
+        "planar_sei_mol": 7.0e-4,
+        "negative_sei_concentration_mol_m3": None,
+        "eps_s_n": 0.58,
+        "source_protocol_code": "D",
+        "start_rpt_cycle": 300,
+    }
+    # Tiny growth: the full box only reaches a few mAh.
+    tiny_model = {
+        "parameters": [2.0, -6.0, 0.0, 0.0, 0.0],
+        "inventory_exponent": 1.0,
+        "v_exponent": 1.0,
+        "sei_feature_source": "planar_sei_mol",
+    }
+    theta, dq_sim, inverse = predictor._invert_response(tiny_model, context, 500.0, prior=prior)
+    assert inverse["inverse_saturated"] is True
+    assert inverse["reachable_dq_sim_mah_max"] < 500.0
+    # The reachable maximum is the registered upper corner (theta0_upper, theta1_lower).
+    corner = [prior[0].upper, prior[1].lower, *[item.mode for item in prior[2:]]]
+    assert inverse["reachable_dq_sim_mah_max"] == pytest.approx(
+        predictor._physical_response(corner, context, tiny_model["parameters"], feature_source="planar_sei_mol"),
+        rel=1e-12,
+    )
+    assert inverse["reachable_dq_sim_mah_min"] == pytest.approx(
+        predictor._physical_response(
+            [prior[0].lower, prior[1].upper, *[item.mode for item in prior[2:]]],
+            context,
+            tiny_model["parameters"],
+            feature_source="planar_sei_mol",
+        ),
+        rel=1e-12,
+    )
+    assert np.all(np.asarray(theta) >= bounds[:, 0]) and np.all(np.asarray(theta) <= bounds[:, 1])
+    assert theta[2:] == pytest.approx([item.mode for item in prior[2:]])
+    # Inside the min-error + tolerance level set the prior-mode-nearest point wins.
+    theta0_grid = np.linspace(prior[0].lower, prior[0].upper, predictor.INVERSE_GRID_POINTS)
+    theta1_grid = np.linspace(prior[1].lower, prior[1].upper, predictor.INVERSE_GRID_POINTS)
+    grid0, grid1 = np.meshgrid(theta0_grid, theta1_grid, indexing="ij")
+    responses = predictor._response_grid(grid0, grid1, context, tiny_model)
+    level = responses >= responses.max() - predictor.INVERSE_LEVEL_TOLERANCE_MAH
+    assert level[int(np.argmin(np.abs(theta0_grid - theta[0]))), int(np.argmin(np.abs(theta1_grid - theta[1])))]
+    std0 = predictor._triangular_std(prior[0])
+    std1 = predictor._triangular_std(prior[1])
+    distance = ((grid0 - prior[0].mode) / std0) ** 2 + ((grid1 - prior[1].mode) / std1) ** 2
+    assert distance[int(np.argmin(np.abs(theta0_grid - theta[0]))), int(np.argmin(np.abs(theta1_grid - theta[1])))] == pytest.approx(
+        float(np.min(distance[level])), rel=1e-12
+    )
+
+    # A reachable target is not saturated and stays on a registered grid point.
+    reachable_target = float(inverse["reachable_dq_sim_mah_min"] + inverse["reachable_dq_sim_mah_max"]) / 2.0
+    theta_mid, dq_mid, mid_inverse = predictor._invert_response(tiny_model, context, reachable_target, prior=prior)
+    assert mid_inverse["inverse_saturated"] is False
+    assert mid_inverse["inverse_abs_error_mah"] <= predictor.INVERSE_LEVEL_TOLERANCE_MAH
+    assert theta_mid[0] == pytest.approx(float(theta0_grid[np.argmin(np.abs(theta0_grid - theta_mid[0]))]), abs=1e-12)
+    assert theta_mid[1] == pytest.approx(float(theta1_grid[np.argmin(np.abs(theta1_grid - theta_mid[1]))]), abs=1e-12)
+    # Deterministic repeat.
+    theta_again, dq_again, _ = predictor._invert_response(tiny_model, context, reachable_target, prior=prior)
+    assert theta_again == theta_mid
+    assert dq_again == dq_mid
+
+
+def test_retention_strict_cutoff_features_and_model_selection() -> None:
+    from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
+
+    history = {
+        cell: {cycle: 3.4 - 1.0e-5 * cell * cycle for cycle in range(1, 301)}
+        for cell in range(1, 7)
+    }
+    # A leaked future value that must never influence a start-RPT-200 window.
+    history[1][250] = 999.0
+    rows = []
+    for cell in range(1, 7):
+        for start in (200, 300):
+            features = predictor._retention_features(history, cell_id=cell, cutoff_cycle=start)
+            assert features["retention_window_max_cycle"] <= start
+            rows.append(
+                {
+                    "cell_id": cell,
+                    "start_rpt_cycle": start,
+                    "source_protocol_code": "M",
+                    "previous_protocol_code": "D",
+                    "q_start_ah": 3.1,
+                    "delta_q_prev_mah": 4.0,
+                    "delta_q_obs_mah": 8.0 + 2.0 * features["retention_decay_50_mah"],
+                    **features,
+                }
+            )
+    assert predictor._retention_features(history, cell_id=1, cutoff_cycle=200)["retention_decay_50_mah"] < 100.0
+    assert predictor._retention_features(history, cell_id=1, cutoff_cycle=300)["retention_decay_50_mah"] > 100.0
+    window = predictor._retention_window({199: 3.0, 200: 2.9, 201: -999.0}, cutoff_cycle=200)
+    assert window == {199: 3.0, 200: 2.9}
+    with pytest.raises(ValueError):
+        predictor._retention_features(history, cell_id=1, cutoff_cycle=-1)
+
+    model, info = predictor._select_retention_obs_model(rows, shrinkage_weight=0.15)
+    assert model is not None
+    assert info["retention_model_selected"] is True
+    assert info["feature_mode"] == predictor.RETENTION_FEATURE_MODE
+    assert info["retention_future_cycles_excluded"] is True
+    assert info["retention_cutoff_rule"] == "cycle <= start_rpt_cycle"
+    assert info["selected_alpha"] in predictor.RIDGE_ALPHAS
+    errors = [
+        abs(predictor._predict_obs(model, row) - float(row["delta_q_obs_mah"]))
+        for row in rows
+        if float(row["delta_q_obs_mah"]) < 66.0
+    ]
+    assert float(np.mean(errors)) < info["baseline_loo_cv_mae_mah"]
+    # Round-trip through the frozen serialization used by export-frozen.
+    restored = predictor._deserialize_obs_model(predictor._serialize_obs_model(model))
+    assert predictor._predict_obs(restored, rows[0]) == pytest.approx(predictor._predict_obs(model, rows[0]), rel=0, abs=0)
+
+
+def _write_retention_csv(path: Path, *, poison_future: bool) -> None:
+    header = ["", *[str(cell) for cell in range(1, 82)]]
+    lines = [",".join(header), ",".join(["CYC", *["DMMMM"] * 81])]
+    for cycle in range(1, 301):
+        values = []
+        for cell in range(1, 82):
+            capacity = 3.40 - 0.0012 * cell - 0.0004 * cycle
+            if poison_future and cycle > 200:
+                capacity = 999.0 if cycle % 2 else -999.0
+            values.append(f"{capacity:.6f}")
+        lines.append(",".join([str(cycle), *values]))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_retention_csv_strict_cutoff_is_poison_proof(tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
+
+    fixture = _build_predictor_fixture(tmp_path)
+    clean_csv = tmp_path / "Retention_clean.csv"
+    poisoned_csv = tmp_path / "Retention_poisoned.csv"
+    _write_retention_csv(clean_csv, poison_future=False)
+    _write_retention_csv(poisoned_csv, poison_future=True)
+
+    clean_history = predictor._load_retention_history(poisoned_csv)
+    assert clean_history[1][250] < 0.0
+    clean_features = predictor._retention_features(clean_history, cell_id=1, cutoff_cycle=200)
+    assert max(clean_history[1]) == 300
+    assert clean_features["retention_window_max_cycle"] == 200
+
+    outputs = []
+    for run in ("clean", "poisoned"):
+        csv_path = clean_csv if run == "clean" else poisoned_csv
+        result = predictor.fit_and_export(
+            roster_path=fixture["roster_path"],
+            endpoint_reload_summary_path=fixture["reload_path"],
+            endpoint_reload_root=fixture["endpoint_root"],
+            diagnostic_pools_root=fixture["diagnostic_root"],
+            model_output_dir=tmp_path / f"model_{run}",
+            posterior_output_dir=tmp_path / f"posterior_{run}",
+            target_split="validation",
+            retention_csv=csv_path,
+        )
+        outputs.append(result)
+    # Both runs are numerically identical: no cycle after start_rpt_cycle was read.
+    clean_spec = json.loads((tmp_path / "model_clean" / "predictor_spec.json").read_text(encoding="utf-8"))
+    poisoned_spec = json.loads((tmp_path / "model_poisoned" / "predictor_spec.json").read_text(encoding="utf-8"))
+    clean_spec.pop("retention_csv")
+    poisoned_spec.pop("retention_csv")
+    assert clean_spec == poisoned_spec
+    assert (tmp_path / "model_clean" / "training_particles_manifest.json").read_bytes() == (
+        tmp_path / "model_poisoned" / "training_particles_manifest.json"
+    ).read_bytes()
+    posterior_clean = next((tmp_path / "posterior_clean").glob("*.json"))
+    posterior_poisoned = tmp_path / "posterior_poisoned" / posterior_clean.name
+    assert posterior_clean.read_bytes() == posterior_poisoned.read_bytes()
+
+    spec = outputs[0]["predictor_spec"]
+    assert spec["retention_cutoff_rule"] == "cycle <= start_rpt_cycle"
+    assert spec["retention_future_cycles_excluded"] is True
+    assert spec["observed_feature_modes"] in (["rpt_only"], [predictor.RETENTION_FEATURE_MODE])
+    posterior = outputs[0]["posteriors"][0]
+    assert posterior["retention_cutoff_cycle"] == 200
+    assert posterior["retention_future_cycles_excluded"] is True
+    assert posterior["obs_feature_mode"] in ("rpt_only", predictor.RETENTION_FEATURE_MODE)
+    assert outputs[0]["predictor_spec"]["development_training"]["observed_delta_q"].get("retention_comparison")
+
+
+def test_export_frozen_matches_fit_and_export_and_passes_acceptance_loader(tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
+    from scripts.joule_mj1_mscc_capacity_acceptance import _load_interval_seven_d_posterior
+
+    fixture = _build_predictor_fixture(tmp_path, include_test_cell=True)
+    fitted = predictor.fit_and_export(
+        roster_path=fixture["roster_path"],
+        endpoint_reload_summary_path=fixture["reload_path"],
+        endpoint_reload_root=fixture["endpoint_root"],
+        diagnostic_pools_root=fixture["diagnostic_root"],
+        model_output_dir=tmp_path / "model_fit",
+        posterior_output_dir=tmp_path / "posterior_fit",
+        target_split="validation",
+    )
+    spec_path = tmp_path / "model_fit" / "predictor_spec.json"
+    assert fitted["predictor_spec"]["model"] == "joule_mj1_mscc_7d_conditional_predictor_v4"
+
+    frozen_validation = predictor.export_frozen(
+        model_spec_path=spec_path,
+        roster_path=fixture["roster_path"],
+        endpoint_reload_summary_path=fixture["reload_path"],
+        endpoint_reload_root=fixture["endpoint_root"],
+        target_split="validation",
+        posterior_output_dir=tmp_path / "posterior_frozen_validation",
+    )
+    fit_posterior = next((tmp_path / "posterior_fit").glob("*.json"))
+    frozen_posterior = tmp_path / "posterior_frozen_validation" / fit_posterior.name
+    assert fit_posterior.read_bytes() == frozen_posterior.read_bytes()
+    assert frozen_validation["posteriors"][0]["terminal_observation_used"] is False
+
+    roster_entry = {
+        "cell_id": 5,
+        "start_rpt_cycle": 200,
+        "end_rpt_cycle": 300,
+        "action": [0.5, 0.5, 0.5, 0.5],
+    }
+    values, metadata = _load_interval_seven_d_posterior(frozen_posterior, roster_entry=roster_entry)
+    assert len(values) == 7
+    assert metadata["inference_kind"] == "holdout_prediction"
+    assert metadata["seven_d_role"] == "holdout_frozen_prediction_draw"
+    assert metadata["terminal_observation_used"] is False
+    assert metadata["fit_replay_only"] is False
+    assert metadata["draw_index"] == 0
+
+    # Whole-cell test export is pure inference from the same frozen spec.
+    test_export = predictor.export_frozen(
+        model_spec_path=spec_path,
+        roster_path=fixture["roster_path"],
+        endpoint_reload_summary_path=fixture["reload_path"],
+        endpoint_reload_root=fixture["endpoint_root"],
+        target_split="test",
+        posterior_output_dir=tmp_path / "posterior_frozen_test",
+    )
+    assert len(test_export["posteriors"]) == 1
+    test_posterior = test_export["posteriors"][0]
+    assert test_posterior["cell_split"] == "test"
+    assert test_posterior["terminal_observation_used"] is False
+    assert test_posterior["fit_replay_only"] is False
+    test_path = next((tmp_path / "posterior_frozen_test").glob("*.json"))
+    test_entry = {
+        "cell_id": 6,
+        "start_rpt_cycle": 200,
+        "end_rpt_cycle": 300,
+        "action": [0.5, 0.5, 0.5, 0.5],
+    }
+    test_values, test_metadata = _load_interval_seven_d_posterior(test_path, roster_entry=test_entry)
+    assert len(test_values) == 7
+    assert test_metadata["inference_kind"] == "holdout_prediction"
+    assert not Path(fixture["test_interval"]["end_observation_qv_path"]).exists()
+    assert not Path(fixture["validation_interval"]["end_observation_qv_path"]).exists()
+
+    # Leaky or missing frozen specs are rejected before any export.
+    leaked = json.loads(spec_path.read_text(encoding="utf-8"))
+    leaked["terminal_observation_used"] = True
+    leaked_path = tmp_path / "leaked_spec.json"
+    leaked_path.write_text(json.dumps(leaked), encoding="utf-8")
+    with pytest.raises(ValueError, match="leakage"):
+        predictor.export_frozen(
+            model_spec_path=leaked_path,
+            roster_path=fixture["roster_path"],
+            endpoint_reload_summary_path=fixture["reload_path"],
+            endpoint_reload_root=fixture["endpoint_root"],
+            target_split="test",
+            posterior_output_dir=tmp_path / "posterior_leaked",
+        )
+    with pytest.raises(FileNotFoundError):
+        predictor.export_frozen(
+            model_spec_path=tmp_path / "missing_spec.json",
+            roster_path=fixture["roster_path"],
+            endpoint_reload_summary_path=fixture["reload_path"],
+            endpoint_reload_root=fixture["endpoint_root"],
+            target_split="test",
+            posterior_output_dir=tmp_path / "posterior_missing",
+        )
+    assert not (tmp_path / "posterior_leaked").exists()
+    assert not (tmp_path / "posterior_missing").exists()
