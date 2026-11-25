@@ -1458,3 +1458,42 @@ def test_run_one_endpoint_reload_forwards_d1b_medoid_and_seed_mode(
     assert captured["eleven_d_mode"] == "in_domain_medoid"
     assert captured["eleven_d_draw_count"] == 64
     assert captured["eleven_d_seed_mode"] == "per_endpoint_hash"
+
+
+def test_aggregate_acceptance_reads_checkpoint_provenance_from_inputs_json_fallback(
+    tmp_path: Path,
+) -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import aggregate_acceptance
+
+    roster = [
+        {
+            "slug": "joule_mj1_cell_5_rpt_200_300",
+            "split": "validation",
+            "cell_id": 5,
+            "cell_split": "validation",
+            "start_rpt_cycle": 200,
+            "end_rpt_cycle": 300,
+            "protocol_source": "joule_mj1_real_rpt",
+            "checkpoint_path": None,
+            "start_observation_qv_path": str(tmp_path / "missing_start.npy"),
+            "end_observation_qv_path": str(tmp_path / "missing_end.npy"),
+        }
+    ]
+    run_dir = tmp_path / "runs" / "joule_mj1_cell_5_rpt_200_300"
+    run_dir.mkdir(parents=True)
+    (run_dir / "inputs.json").write_text(
+        json.dumps(
+            {
+                "checkpoint_path": "/abs/results/MSCC/joule_mj1_phase2_mscc_chains/cell_5/rpt200/endpoint_checkpoint.json"
+            }
+        ),
+        encoding="utf-8",
+    )
+    summary = aggregate_acceptance(
+        roster=roster,
+        results_root=tmp_path / "runs",
+        resolution_ah=0.0,
+        diagnostic=True,
+    )
+    assert summary["by_checkpoint_provenance"] == {"phase2_mscc_chain": 1}
+    assert summary["rows"][0]["checkpoint_provenance_class"] == "phase2_mscc_chain"

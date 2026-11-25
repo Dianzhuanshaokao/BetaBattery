@@ -1192,8 +1192,16 @@ def aggregate_acceptance(
             resolution_ah=resolution_ah,
             diagnostic=diagnostic,
         )
+        checkpoint_ref = entry.get("checkpoint_path")
+        if not checkpoint_ref:
+            inputs_path = Path(result_dir) / "inputs.json"
+            if inputs_path.is_file():
+                try:
+                    checkpoint_ref = _load_json(inputs_path).get("checkpoint_path")
+                except (OSError, ValueError):
+                    checkpoint_ref = None
         scored["checkpoint_provenance_class"] = _classify_checkpoint_provenance(
-            entry.get("checkpoint_path")
+            checkpoint_ref
         )
         rows.append(scored)
     accepted = [row for row in rows if row.get("accepted") is True]
