@@ -3359,6 +3359,7 @@ def infer_endpoint_conditional_11d(
     draw_count: int = 5,
     draw_index: int = 0,
     seed: int = 1106,
+    seed_mode: str = "fixed",
     device: str = "cpu",
     max_sampling_time_s: float = 600.0,
     allow_any_full_charge_cycle: bool = False,
@@ -3370,11 +3371,17 @@ def infer_endpoint_conditional_11d(
     from identification_11d.endpoint_evaluation import (
         _CountingPosterior,
         bounded_posterior_draws,
+        deterministic_endpoint_seed,
+        select_in_domain_medoid,
     )
     from data_processing.mj1_raw_qv import load_config as load_prior_config
 
-    if mode not in {"draw", "posterior_mean"}:
-        raise ValueError(f"eleven_d_mode must be 'draw' or 'posterior_mean', got {mode!r}")
+    if mode not in {"draw", "posterior_mean", "in_domain_medoid"}:
+        raise ValueError(
+            f"eleven_d_mode must be 'draw', 'posterior_mean', or 'in_domain_medoid', got {mode!r}"
+        )
+    if seed_mode not in ("fixed", "per_endpoint_hash"):
+        raise ValueError(f"seed_mode must be 'fixed' or 'per_endpoint_hash', got {seed_mode!r}")
     if isinstance(draw_count, bool) or not isinstance(draw_count, int) or draw_count < 1:
         raise ValueError(f"draw_count must be >= 1 integer, got {draw_count!r}")
     if isinstance(draw_index, bool) or not isinstance(draw_index, int) or draw_index < 0 or draw_index >= draw_count:
@@ -3429,26 +3436,44 @@ def infer_endpoint_conditional_11d(
     loader = posterior_loader or (lambda path, cfg, *, device="cpu": _CountingPosterior.load(path, cfg, device=device))
     sampler = draw_sampler or bounded_posterior_draws
     posterior = loader(model_path, dict(prior_cfg), device=str(device))
+    effective_seed = int(seed)
+    if seed_mode == "per_endpoint_hash":
+        try:
+            cell_id = context.cell_id
+            rpt_cycle = context.rpt_cycle
+        except AttributeError as exc:
+            raise ValueError("per_endpoint_hash requires context.cell_id and context.rpt_cycle") from exc
+        effective_seed = deterministic_endpoint_seed(
+            cell_id=cell_id, rpt_cycle=rpt_cycle, base_seed=int(seed)
+        )
     draws, rejection_report = sampler(
         posterior,
         query_x,
         count=int(draw_count),
-        seed=int(seed),
+        seed=effective_seed,
         max_time_s=float(max_sampling_time_s),
     )
     draws_arr = np.asarray(draws, dtype=np.float64)
     if draws_arr.ndim != 2 or draws_arr.shape[0] < int(draw_count) or draws_arr.shape[1] != 11:
         raise RuntimeError(f"conditional 11D bounded sampling failed: {rejection_report}")
 
+    selected_index = None
+    medoid_report = None
     if mode == "draw":
         coords = draws_arr[int(draw_index)]
         summary_role = "bounded_posterior_draw"
-    else:
+    elif mode == "posterior_mean":
         coords = np.mean(draws_arr, axis=0)
         summary_role = "bounded_posterior_sample_mean"
+    else:
+        coords, selected_index, medoid_report = select_in_domain_medoid(
+            draws_arr, prior_config=prior_cfg
+        )
+        summary_role = "bounded_posterior_in_domain_medoid"
 
     decoded = decode_endpoint_11d_candidate(coords, prior_config=prior_cfg)
-    return {
+    reported_draw_index = int(draw_index) if mode == "draw" else selected_index
+    result = {
         "eleven_d_source": "conditional_sbi",
         "eleven_d_mode": mode,
         "summary_role": summary_role,
@@ -3464,12 +3489,20 @@ def infer_endpoint_conditional_11d(
             float(decoded.physical_parameters_by_name[name]) for name in decoded.parameter_names
         ],
         "draw_count": int(draw_count),
-        "draw_index": int(draw_index) if mode == "draw" else None,
+        "draw_index": reported_draw_index,
         "seed": int(seed),
         "rejection_report": dict(rejection_report),
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }
+    if mode == "in_domain_medoid":
+        result["medoid_report"] = medoid_report
+        result["effective_seed"] = int(effective_seed)
+        result["seed_mode"] = seed_mode
+    elif seed_mode == "per_endpoint_hash":
+        result["effective_seed"] = int(effective_seed)
+        result["seed_mode"] = seed_mode
+    return result
 
 
 def infer_snapshot_11d_from_qv(
@@ -3489,11 +3522,14 @@ def infer_snapshot_11d_from_qv(
     """Protocol-agnostic 11D inference from a 0.1C Q-V curve via ``SBI_0.1C``."""
     import torch
     from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.endpoint_evaluation import select_in_domain_medoid
     from identification_11d.endpoint_sbi import decode_endpoint_11d_candidate
     from identification_11d.sbi_0p1c_posterior import Sbi0p1cPosterior
 
-    if mode not in {"draw", "posterior_mean"}:
-        raise ValueError(f"eleven_d_mode must be 'draw' or 'posterior_mean', got {mode!r}")
+    if mode not in {"draw", "posterior_mean", "in_domain_medoid"}:
+        raise ValueError(
+            f"eleven_d_mode must be 'draw', 'posterior_mean', or 'in_domain_medoid', got {mode!r}"
+        )
     if isinstance(draw_count, bool) or not isinstance(draw_count, int) or draw_count < 1:
         raise ValueError(f"draw_count must be >= 1 integer, got {draw_count!r}")
     if isinstance(draw_index, bool) or not isinstance(draw_index, int) or draw_index < 0 or draw_index >= draw_count:
@@ -3534,15 +3570,23 @@ def infer_snapshot_11d_from_qv(
     if draws_arr.ndim != 2 or draws_arr.shape[0] < int(draw_count) or draws_arr.shape[1] != 11:
         raise RuntimeError(f"snapshot SBI_0.1C sampling failed: shape {draws_arr.shape}")
 
+    selected_index = None
+    medoid_report = None
     if mode == "draw":
         coords = draws_arr[int(draw_index)]
         summary_role = "snapshot_posterior_draw"
-    else:
+    elif mode == "posterior_mean":
         coords = np.mean(draws_arr, axis=0)
         summary_role = "snapshot_posterior_sample_mean"
+    else:
+        coords, selected_index, medoid_report = select_in_domain_medoid(
+            draws_arr, prior_config=prior_cfg
+        )
+        summary_role = "bounded_posterior_in_domain_medoid"
 
     decoded = decode_endpoint_11d_candidate(coords, prior_config=prior_cfg)
-    return {
+    reported_draw_index = int(draw_index) if mode == "draw" else selected_index
+    result = {
         "eleven_d_source": "snapshot_0p1c",
         "eleven_d_mode": mode,
         "summary_role": summary_role,
@@ -3558,9 +3602,14 @@ def infer_snapshot_11d_from_qv(
             float(decoded.physical_parameters_by_name[name]) for name in decoded.parameter_names
         ],
         "draw_count": int(draw_count),
-        "draw_index": int(draw_index) if mode == "draw" else None,
+        "draw_index": reported_draw_index,
         "seed": int(seed),
         "leakage": getattr(posterior, "leakage", None),
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }
+    if mode == "in_domain_medoid":
+        result["medoid_report"] = medoid_report
+        result["effective_seed"] = int(seed)
+        result["seed_mode"] = "fixed"
+    return result

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -664,6 +665,50 @@ def bounded_posterior_draws(posterior: EndpointSbiPosterior, observation: Any, *
         "rounds_used": posterior.rounds, "overdraw": posterior._overdraw,
         "max_rounds": posterior._max_rounds, "max_sampling_time_s": max_time_s,
     }
+
+
+def deterministic_endpoint_seed(*, cell_id: int, rpt_cycle: int, base_seed: int = 0) -> int:
+    """Return a stable 31-bit seed derived from a Joule MJ1 endpoint identity."""
+    identity = (
+        f"joule_mj1:cell={int(cell_id)}:rpt={int(rpt_cycle)}:base_seed={int(base_seed)}"
+    ).encode("utf-8")
+    digest = hashlib.sha256(identity).digest()
+    return int.from_bytes(digest[:4], "big") & 0x7FFFFFFF
+
+
+def select_in_domain_medoid(
+    draws: np.ndarray, *, prior_config: Mapping[str, Any]
+) -> tuple[np.ndarray, int, dict[str, Any]]:
+    """Select the prior-box-standardized geometric medoid from physical draws."""
+    coordinates = np.asarray(draws)
+    if coordinates.ndim != 2 or coordinates.shape[1] != 11 or coordinates.shape[0] < 1:
+        raise ValueError(f"draws must have shape (K, 11) with K >= 1, got {coordinates.shape}")
+    if not np.isfinite(coordinates).all():
+        raise ValueError("draws must be finite and inside the joint physical domain")
+    if not np.asarray(physical_domain_mask(coordinates, prior_config), dtype=bool).all():
+        raise ValueError("draws contain coordinates outside the joint physical domain")
+
+    parameters = prior_config["prior"]["parameters"]
+    if len(parameters) != 11:
+        raise ValueError(f"expected 11 registered prior parameters, got {len(parameters)}")
+    lows = np.asarray([float(parameter["low"]) for parameter in parameters], dtype=np.float64)
+    scales = np.asarray(
+        [float(parameter["high"]) - float(parameter["low"]) for parameter in parameters],
+        dtype=np.float64,
+    )
+    if not np.isfinite(lows).all() or not np.isfinite(scales).all() or np.any(scales <= 0.0):
+        raise ValueError("registered prior box widths must be finite and positive")
+
+    normalized = (coordinates - lows) / scales
+    pairwise_distances = np.linalg.norm(normalized[:, None, :] - normalized[None, :, :], axis=2)
+    selected_index = int(np.argmin(pairwise_distances.sum(axis=1)))
+    report = {
+        "selection_rule": "prior_box_standardized_l2_medoid",
+        "candidate_count": int(coordinates.shape[0]),
+        "selected_index": selected_index,
+        "mean_l2_distance_normalized": float(pairwise_distances[selected_index].mean()),
+    }
+    return coordinates[selected_index].copy(), selected_index, report
 
 
 def build_draw0_candidate_document(theta: Any, *, prior_config: dict[str, Any],

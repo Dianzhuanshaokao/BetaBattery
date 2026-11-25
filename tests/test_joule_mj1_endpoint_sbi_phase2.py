@@ -985,3 +985,188 @@ def test_stoich_mixture_sampling_and_combined_ratio_and_extra_pools(tmp_path):
     ).numpy()
     assert np.allclose(r_np, r_tc, rtol=1e-4, atol=1e-4)
 
+
+def test_deterministic_endpoint_seed_uses_stable_sha256_coordinates():
+    import hashlib
+
+    from identification_11d.endpoint_evaluation import deterministic_endpoint_seed
+
+    expected = int.from_bytes(
+        hashlib.sha256(b"joule_mj1:cell=8:rpt=200:base_seed=17").digest()[:4], "big"
+    ) & 0x7FFFFFFF
+    assert deterministic_endpoint_seed(cell_id=8, rpt_cycle=200, base_seed=17) == expected
+    assert deterministic_endpoint_seed(cell_id=8, rpt_cycle=200, base_seed=17) == expected
+    assert deterministic_endpoint_seed(cell_id=8, rpt_cycle=300, base_seed=17) != expected
+    assert deterministic_endpoint_seed(cell_id=21, rpt_cycle=200, base_seed=17) != expected
+
+    from mscc_simulation.arbitrary_rpt_runner import _effective_eleven_d_seed
+
+    assert _effective_eleven_d_seed(
+        base_seed=17, seed_mode="per_endpoint_hash", cell_id=8, rpt_cycle=200
+    ) == expected
+    assert _effective_eleven_d_seed(
+        base_seed=17, seed_mode="fixed", cell_id=8, rpt_cycle=200
+    ) == 17
+    with pytest.raises(ValueError, match="eleven_d_seed_mode"):
+        _effective_eleven_d_seed(
+            base_seed=17, seed_mode="unsupported", cell_id=8, rpt_cycle=200
+        )
+
+
+def test_select_in_domain_medoid_keeps_a_particle_in_a_nonconvex_u_domain(monkeypatch):
+    from identification_11d import endpoint_evaluation
+
+    prior_cfg = {
+        "prior": {
+            "parameters": [{"low": 0.0, "high": 1.0} for _ in range(11)],
+        }
+    }
+    draws = np.full((7, 11), 0.5, dtype=np.float64)
+    draws[:, :2] = np.asarray(
+        [
+            [0.1, 0.1], [0.1, 0.5], [0.1, 0.9], [0.5, 0.1],
+            [0.9, 0.1], [0.9, 0.5], [0.9, 0.9],
+        ]
+    )
+
+    def u_domain_mask(values, _config):
+        return (values[:, 0] <= 0.15) | (values[:, 0] >= 0.85) | (values[:, 1] <= 0.15)
+
+    monkeypatch.setattr(endpoint_evaluation, "physical_domain_mask", u_domain_mask)
+    coordinate_mean = draws.mean(axis=0)
+    assert not u_domain_mask(coordinate_mean[None, :], prior_cfg)[0]
+
+    selected, selected_index, report = endpoint_evaluation.select_in_domain_medoid(
+        draws, prior_config=prior_cfg
+    )
+    assert selected_index == 3
+    assert np.array_equal(selected, draws[selected_index])
+    assert report == {
+        "selection_rule": "prior_box_standardized_l2_medoid",
+        "candidate_count": 7,
+        "selected_index": 3,
+        "mean_l2_distance_normalized": pytest.approx(0.53146075),
+    }
+
+    invalid_draws = np.vstack((draws, coordinate_mean))
+    with pytest.raises(ValueError, match="physical domain"):
+        endpoint_evaluation.select_in_domain_medoid(invalid_draws, prior_config=prior_cfg)
+
+
+def test_conditional_11d_medoid_uses_hashed_endpoint_seed_and_reports_selection(tmp_path):
+    from identification_11d.endpoint_condition import (
+        extract_endpoint_native_condition,
+        fit_endpoint_condition_scaler,
+    )
+    from identification_11d.endpoint_evaluation import (
+        deterministic_endpoint_seed,
+        select_in_domain_medoid,
+    )
+    from identification_11d.endpoint_shared import infer_endpoint_conditional_11d
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from tests.test_joule_mj1_endpoint_sbi_condition import _context
+
+    prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
+    valid_draws, _ = sample_prior(prior_cfg, 4, seed=42)
+    contexts = (
+        _context(cell_id=8, rpt_cycle=200, state_offset=0.1),
+        _context(cell_id=21, rpt_cycle=200, state_offset=0.2),
+    )
+    scaler = fit_endpoint_condition_scaler(
+        [extract_endpoint_native_condition(context) for context in contexts],
+        training_cell_ids=[8, 21],
+        near_constant_std_threshold=1e-10,
+    )
+    model_dir = tmp_path / "conditional_model"
+    model_dir.mkdir()
+    scaler_dict = scaler.to_dict()
+    cond_dim = int(scaler_dict["condition_dimension"])
+    (model_dir / "estimator_spec.json").write_text(
+        json.dumps(
+            {
+                "observation_dim": 200 + cond_dim,
+                "condition_dim": cond_dim,
+                "condition_scaler": scaler_dict,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="seed_mode"):
+        infer_endpoint_conditional_11d(
+            context=contexts[0],
+            observation_qv=np.zeros((100, 2), dtype=np.float32),
+            model_dir=model_dir,
+            prior_config=prior_cfg,
+            seed_mode="unsupported",
+        )
+
+    calls = []
+
+    def draw_sampler(_posterior, _observation, **kwargs):
+        calls.append(kwargs)
+        return valid_draws, {"status": "bounded_rejection_complete"}
+
+    out = infer_endpoint_conditional_11d(
+        context=contexts[0],
+        observation_qv=np.zeros((100, 2), dtype=np.float32),
+        model_dir=model_dir,
+        prior_config=prior_cfg,
+        mode="in_domain_medoid",
+        draw_count=4,
+        seed=17,
+        seed_mode="per_endpoint_hash",
+        posterior_loader=lambda *args, **kwargs: object(),
+        draw_sampler=draw_sampler,
+    )
+
+    effective_seed = deterministic_endpoint_seed(cell_id=8, rpt_cycle=200, base_seed=17)
+    expected_coords, expected_index, expected_report = select_in_domain_medoid(
+        valid_draws, prior_config=prior_cfg
+    )
+    assert len(calls) == 1
+    assert calls[0]["count"] == 4
+    assert calls[0]["seed"] == effective_seed
+    assert out["summary_role"] == "bounded_posterior_in_domain_medoid"
+    assert out["sampling_coordinates_11d"] == pytest.approx(expected_coords.tolist())
+    assert out["draw_index"] == expected_index
+    assert out["medoid_report"] == expected_report
+    assert out["effective_seed"] == effective_seed
+    assert out["seed_mode"] == "per_endpoint_hash"
+
+
+
+def test_snapshot_11d_medoid_selects_only_a_bounded_particle(tmp_path):
+    from identification_11d.endpoint_evaluation import select_in_domain_medoid
+    from identification_11d.endpoint_shared import infer_snapshot_11d_from_qv
+    from identification_11d.sbi_0p1c_prior import sample_prior
+
+    prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
+    valid_draws, _ = sample_prior(prior_cfg, 4, seed=91)
+
+    class _Posterior:
+        leakage = 0.0
+
+        def sample(self, sample_shape, x=None, **kwargs):
+            assert tuple(sample_shape) == (4,)
+            return torch.as_tensor(valid_draws)
+
+    expected_coords, expected_index, expected_report = select_in_domain_medoid(
+        valid_draws, prior_config=prior_cfg
+    )
+    out = infer_snapshot_11d_from_qv(
+        observation_qv=np.zeros((100, 2), dtype=np.float32),
+        model_dir=tmp_path / "snapshot_model",
+        prior_config=prior_cfg,
+        mode="in_domain_medoid",
+        draw_count=4,
+        seed=23,
+        posterior_loader=lambda *args, **kwargs: _Posterior(),
+    )
+    assert out["summary_role"] == "bounded_posterior_in_domain_medoid"
+    assert out["sampling_coordinates_11d"] == pytest.approx(expected_coords.tolist())
+    assert out["draw_index"] == expected_index
+    assert out["medoid_report"] == expected_report
+    assert out["effective_seed"] == 23
+    assert out["seed_mode"] == "fixed"
+

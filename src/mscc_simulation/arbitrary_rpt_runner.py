@@ -64,6 +64,8 @@ DEFAULT_INTERVAL_INDEX_RELATIVE = Path(
 )
 DEFAULT_QUERY_RESULTS_RELATIVE = Path("7D/interval_posterior/formal_seed7_corrected")
 VALID_ELEVEN_D_SOURCES = ("conditional_sbi", "snapshot_0p1c", "legacy_posterior_summary")
+VALID_ELEVEN_D_MODES = ("draw", "posterior_mean", "in_domain_medoid")
+VALID_ELEVEN_D_SEED_MODES = ("fixed", "per_endpoint_hash")
 VALID_SEVEN_D_SOURCES = ("track_a", "prior_mode", "explicit")
 VALID_INITIALIZATION_MODES = ("auto", "native_checkpoint", "cold_qv")
 
@@ -72,6 +74,24 @@ def _require_non_bool_int(value: Any, *, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{name} must be an integer, got {value!r}")
     return int(value)
+
+
+def _effective_eleven_d_seed(
+    *, base_seed: int, seed_mode: str, cell_id: int, rpt_cycle: int
+) -> int:
+    if seed_mode not in VALID_ELEVEN_D_SEED_MODES:
+        raise ValueError(
+            f"eleven_d_seed_mode must be one of {VALID_ELEVEN_D_SEED_MODES}, got {seed_mode!r}"
+        )
+    if seed_mode == "fixed":
+        return base_seed
+    from identification_11d.endpoint_evaluation import deterministic_endpoint_seed
+
+    return deterministic_endpoint_seed(
+        cell_id=cell_id,
+        rpt_cycle=rpt_cycle,
+        base_seed=_require_non_bool_int(base_seed, name="eleven_d_seed"),
+    )
 
 
 def validate_rpt_interval(
@@ -457,6 +477,7 @@ def _build_default_target_assembler(
     eleven_d_draw_count: int = 5,
     eleven_d_draw_index: int = 0,
     eleven_d_seed: int = 1106,
+    eleven_d_seed_mode: str = "fixed",
     eleven_d_device: str = "cpu",
     eleven_d_inferer: Callable[..., Mapping[str, Any]] | None = None,
     eleven_d_info: Mapping[str, Any] | None = None,
@@ -482,6 +503,14 @@ def _build_default_target_assembler(
 
     sim_cfg, base_cfg, domain_cfg, _ = load_mscc_runtime_config(simulation_config_path, root=root)
     prior_cfg = load_prior_config(prior_config_path)
+    if eleven_d_mode not in VALID_ELEVEN_D_MODES:
+        raise ValueError(
+            f"eleven_d_mode must be one of {VALID_ELEVEN_D_MODES}, got {eleven_d_mode!r}"
+        )
+    if eleven_d_seed_mode not in VALID_ELEVEN_D_SEED_MODES:
+        raise ValueError(
+            f"eleven_d_seed_mode must be one of {VALID_ELEVEN_D_SEED_MODES}, got {eleven_d_seed_mode!r}"
+        )
     if eleven_d_source not in VALID_ELEVEN_D_SOURCES:
         raise ValueError(
             f"eleven_d_source must be one of {VALID_ELEVEN_D_SOURCES}, got {eleven_d_source!r}"
@@ -549,6 +578,12 @@ def _build_default_target_assembler(
             from identification_11d.endpoint_shared import infer_snapshot_11d_from_qv
 
             inferrer = eleven_d_inferer or infer_snapshot_11d_from_qv
+            effective_seed = _effective_eleven_d_seed(
+                base_seed=eleven_d_seed,
+                seed_mode=eleven_d_seed_mode,
+                cell_id=cell_id,
+                rpt_cycle=start_rpt_cycle,
+            )
             info = dict(
                 inferrer(
                     observation_qv=start_obs_qv,
@@ -560,10 +595,13 @@ def _build_default_target_assembler(
                     mode=eleven_d_mode,
                     draw_count=eleven_d_draw_count,
                     draw_index=eleven_d_draw_index,
-                    seed=eleven_d_seed,
+                    seed=effective_seed,
                     device=eleven_d_device,
                 )
             )
+            if eleven_d_seed_mode == "per_endpoint_hash":
+                info["effective_seed"] = int(effective_seed)
+                info["seed_mode"] = eleven_d_seed_mode
             coords = np.asarray(info["sampling_coordinates_11d"], dtype=np.float64)
             return coords, info
 
@@ -572,6 +610,12 @@ def _build_default_target_assembler(
         from identification_11d.endpoint_shared import infer_endpoint_conditional_11d
 
         inferrer = eleven_d_inferer or infer_endpoint_conditional_11d
+        effective_seed = _effective_eleven_d_seed(
+            base_seed=eleven_d_seed,
+            seed_mode=eleven_d_seed_mode,
+            cell_id=cell_id,
+            rpt_cycle=start_rpt_cycle,
+        )
         info = dict(
             inferrer(
                 context=live_context,
@@ -585,8 +629,16 @@ def _build_default_target_assembler(
                 seed=eleven_d_seed,
                 device=eleven_d_device,
                 allow_any_full_charge_cycle=True,
+                **(
+                    {"seed_mode": eleven_d_seed_mode}
+                    if eleven_d_seed_mode != "fixed"
+                    else {}
+                ),
             )
         )
+        if eleven_d_seed_mode == "per_endpoint_hash":
+            info["effective_seed"] = int(effective_seed)
+            info["seed_mode"] = eleven_d_seed_mode
         coords = np.asarray(info["sampling_coordinates_11d"], dtype=np.float64)
         return coords, info
 
@@ -1053,6 +1105,7 @@ def run_mscc_from_rpt(
     eleven_d_draw_count: int = 5,
     eleven_d_draw_index: int = 0,
     eleven_d_seed: int = 1106,
+    eleven_d_seed_mode: str = "fixed",
     eleven_d_device: str = "cpu",
     eleven_d_inferer: Callable[..., Mapping[str, Any]] | None = None,
     eleven_d_info: Mapping[str, Any] | None = None,
@@ -1144,6 +1197,14 @@ def run_mscc_from_rpt(
     if seven_d_source not in VALID_SEVEN_D_SOURCES:
         raise ValueError(
             f"seven_d_source must be one of {VALID_SEVEN_D_SOURCES}, got {seven_d_source!r}"
+        )
+    if eleven_d_mode not in VALID_ELEVEN_D_MODES:
+        raise ValueError(
+            f"eleven_d_mode must be one of {VALID_ELEVEN_D_MODES}, got {eleven_d_mode!r}"
+        )
+    if eleven_d_seed_mode not in VALID_ELEVEN_D_SEED_MODES:
+        raise ValueError(
+            f"eleven_d_seed_mode must be one of {VALID_ELEVEN_D_SEED_MODES}, got {eleven_d_seed_mode!r}"
         )
 
     if action_schedule is not None and len(action_schedule) == 0:
@@ -1339,6 +1400,11 @@ def run_mscc_from_rpt(
                 eleven_d_draw_count=eleven_d_draw_count,
                 eleven_d_draw_index=eleven_d_draw_index,
                 eleven_d_seed=eleven_d_seed,
+                **(
+                    {"eleven_d_seed_mode": eleven_d_seed_mode}
+                    if eleven_d_seed_mode != "fixed"
+                    else {}
+                ),
                 eleven_d_device=eleven_d_device,
                 eleven_d_inferer=eleven_d_inferer,
                 eleven_d_info=eleven_d_info,
@@ -1464,6 +1530,12 @@ def run_mscc_from_rpt(
             else (root / DEFAULT_SNAPSHOT_11D_MODEL_RELATIVE).resolve()
         )
         inferrer = eleven_d_inferer or infer_snapshot_11d_from_qv
+        effective_seed = _effective_eleven_d_seed(
+            base_seed=eleven_d_seed,
+            seed_mode=eleven_d_seed_mode,
+            cell_id=cid,
+            rpt_cycle=start_rpt,
+        )
         meta_11d = dict(
             inferrer(
                 observation_qv=resolved_start_qv,
@@ -1473,10 +1545,13 @@ def run_mscc_from_rpt(
                 mode=eleven_d_mode,
                 draw_count=eleven_d_draw_count,
                 draw_index=eleven_d_draw_index,
-                seed=eleven_d_seed,
+                seed=effective_seed,
                 device=eleven_d_device,
             )
         )
+        if eleven_d_seed_mode == "per_endpoint_hash":
+            meta_11d["effective_seed"] = int(effective_seed)
+            meta_11d["seed_mode"] = eleven_d_seed_mode
         coords_11d = np.asarray(meta_11d["sampling_coordinates_11d"], dtype=np.float64)
 
     solver_cfg = dict(sim_cfg["solver"])
