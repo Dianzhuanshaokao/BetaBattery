@@ -768,17 +768,36 @@ def test_holdout_requires_validation_release_gate(tmp_path: Path) -> None:
     test_cells = split["cell_ids"]["test"]
     artifact_rows = {
         "forward_validation": [
-            {"cell_id": cell, "start_rpt_cycle": start, "end_rpt_cycle": start + 100, "accepted": True, "status": "completed"}
+            {
+                "cell_id": cell,
+                "start_rpt_cycle": start,
+                "end_rpt_cycle": start + 100,
+                "accepted": True,
+                "status": "completed",
+                "selected_model_dir": str(model),
+            }
             for cell in validation_cells
             for start in (100, 200, 300, 400)
         ],
         "reload_validation": [
-            {"cell_id": cell, "rpt_cycle": rpt, "accepted": True, "status": "completed"}
+            {
+                "cell_id": cell,
+                "rpt_cycle": rpt,
+                "accepted": True,
+                "status": "completed",
+                "model_dir": str(model),
+            }
             for cell in validation_cells
             for rpt in (100, 200, 300, 400, 500)
         ],
         "reload_test": [
-            {"cell_id": cell, "rpt_cycle": rpt, "accepted": True, "status": "completed"}
+            {
+                "cell_id": cell,
+                "rpt_cycle": rpt,
+                "accepted": True,
+                "status": "completed",
+                "model_dir": str(model),
+            }
             for cell in test_cells
             for rpt in (100, 200, 300, 400, 500)
         ],
@@ -791,6 +810,7 @@ def test_holdout_requires_validation_release_gate(tmp_path: Path) -> None:
                 {
                     "status": "complete",
                     "release_ready": True,
+                    "model_attribution_verified": True,
                     "accepted": len(rows),
                     "rows": rows,
                     "model_dir": str(model),
@@ -813,9 +833,19 @@ def test_holdout_requires_validation_release_gate(tmp_path: Path) -> None:
 
     from scripts.joule_mj1_mscc_capacity_acceptance import _require_test_release_artifacts
 
+    other_model = tmp_path / "other_model"
+    other_model.mkdir()
     original = json.loads(artifacts["forward_validation"].read_text(encoding="utf-8"))
     invalid_artifacts = [
         ("release_ready", lambda payload: payload.pop("release_ready")),
+        ("missing_attribution_flag", lambda payload: payload.pop("model_attribution_verified")),
+        ("missing_row_model", lambda payload: payload["rows"][0].pop("selected_model_dir")),
+        (
+            "conflicting_row_model_fields",
+            lambda payload: payload["rows"][0].update(
+                model_dir=str(model), selected_model_dir=str(other_model)
+            ),
+        ),
         ("payload_diagnostic_zero", lambda payload: payload.update(diagnostic=0)),
         ("row_accepted", lambda payload: payload["rows"][0].pop("accepted")),
         ("row_status", lambda payload: payload["rows"][0].update(status="forward_failed")),
@@ -827,7 +857,10 @@ def test_holdout_requires_validation_release_gate(tmp_path: Path) -> None:
         invalid = json.loads(json.dumps(original))
         mutate(invalid)
         artifacts["forward_validation"].write_text(json.dumps(invalid), encoding="utf-8")
-        with pytest.raises(RuntimeError, match="complete|release_ready|accepted|incomplete|diagnostic"):
+        with pytest.raises(
+            RuntimeError,
+            match="complete|release_ready|accepted|incomplete|diagnostic|attribution|model",
+        ):
             _require_test_release_artifacts(release_artifacts=artifacts, model_dir=model)
     artifacts["forward_validation"].write_text(json.dumps(original), encoding="utf-8")
 
@@ -1546,6 +1579,33 @@ def test_aggregate_acceptance_reads_checkpoint_provenance_from_inputs_json_fallb
     )
     assert summary_stale["by_checkpoint_provenance"] == {"mdh_rpt200_legacy": 1}
     assert summary_stale["rows"][0]["checkpoint_provenance_class"] == "mdh_rpt200_legacy"
+
+    # Matching cell/start but mismatched end_rpt_cycle or checkpoint identity is also rejected.
+    for bad_inputs in (
+        {
+            "cell_id": 5,
+            "start_rpt_cycle": 200,
+            "end_rpt_cycle": 400,
+            "checkpoint_path": "/abs/results/MSCC/joule_mj1_phase2_mscc_chains/cell_5/rpt200/endpoint_checkpoint.json",
+        },
+        {
+            "cell_id": 5,
+            "start_rpt_cycle": 200,
+            "end_rpt_cycle": 300,
+            "checkpoint_cell_id": 12,
+            "checkpoint_rpt_cycle": 300,
+            "checkpoint_path": "/abs/results/MSCC/joule_mj1_phase2_mscc_chains/cell_12/rpt300/endpoint_checkpoint.json",
+        },
+    ):
+        (run_dir / "inputs.json").write_text(json.dumps(bad_inputs), encoding="utf-8")
+        res_bad = aggregate_acceptance(
+            roster=roster,
+            results_root=tmp_path / "runs",
+            resolution_ah=0.0,
+            diagnostic=True,
+        )
+        assert res_bad["by_checkpoint_provenance"] == {"mdh_rpt200_legacy": 1}
+        assert res_bad["rows"][0]["checkpoint_provenance_class"] == "mdh_rpt200_legacy"
 
 
 def test_aggregate_model_attribution_blocks_mismatched_release_ready(

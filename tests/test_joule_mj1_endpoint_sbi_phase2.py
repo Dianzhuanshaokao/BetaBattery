@@ -109,6 +109,7 @@ def test_phase2_reload_gate_is_strict_and_aggregate_recomputes_old_flags(tmp_pat
     assert all("q_reload_ah" not in row and "q_obs_ah" not in row for row in missing_rows)
 
     from scripts.joule_mj1_phase2_replay_eval import (
+        REGISTERED_PHASE2_VALIDATION_KEYS,
         _enforce_holdout_replay_gate,
         _validate_holdout_validation_summary,
     )
@@ -121,10 +122,7 @@ def test_phase2_reload_gate_is_strict_and_aggregate_recomputes_old_flags(tmp_pat
 
     def _valid_33_rows(m_dir: Path) -> list[dict[str, object]]:
         rows: list[dict[str, object]] = []
-        for idx in range(33):
-            cell_id = val_cells[idx % len(val_cells)]
-            rpt = 200 + 100 * ((idx // len(val_cells)) % 4)
-            proto = "mdh" if idx < 9 else "mscc"
+        for proto, cell_id, rpt in sorted(REGISTERED_PHASE2_VALIDATION_KEYS):
             rows.append(
                 {
                     "slug": f"{proto}_cell_{cell_id}_rpt_{rpt}",
@@ -156,6 +154,29 @@ def test_phase2_reload_gate_is_strict_and_aggregate_recomputes_old_flags(tmp_pat
         encoding="utf-8",
     )
     assert _validate_holdout_validation_summary(validation_summary_path, model_dir=model_dir)["status"] == "complete"
+
+    # Replacing a registered validation key (mdh, 12, 200) -> (mdh, 12, 900) must be rejected.
+    wrong_key_rows = _valid_33_rows(model_dir)
+    for row in wrong_key_rows:
+        if (row["protocol_source"], row["cell_id"], row["target_rpt_cycle"]) == ("mdh", 12, 200):
+            row["target_rpt_cycle"] = 900
+            row["slug"] = "mdh_cell_12_rpt_900"
+            break
+    wrong_key_path = tmp_path / "wrong_key_summary.json"
+    wrong_key_path.write_text(
+        json.dumps(
+            {
+                "status": "complete",
+                "missing_endpoints": [],
+                "capacity_acceptance_rule": "abs_capacity_err_ah < 0.005",
+                "overall": {"total": 33, "completed": 33, "passed_5mah": 33},
+                "endpoints": wrong_key_rows,
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="differs from registered 33-endpoint"):
+        _validate_holdout_validation_summary(wrong_key_path, model_dir=model_dir)
 
     # Stub rows with only model_dir (missing keys/residuals) must be rejected.
     stub_summary_path = tmp_path / "stub_summary.json"

@@ -77,6 +77,35 @@ def _row_reload_pass(row: Mapping[str, Any]) -> bool:
     return _passes_reload_capacity_tolerance(row.get("abs_capacity_err_ah"))
 
 
+REGISTERED_PHASE2_VALIDATION_KEYS: frozenset[tuple[str, int, int]] = frozenset(
+    {
+        *(("mdh", cell_id, rpt) for cell_id in (12, 38, 73) for rpt in (200, 300, 400)),
+        *(("mscc", cell_id, rpt) for cell_id in (5, 7, 26, 30, 45, 49) for rpt in (200, 300, 400, 500)),
+    }
+)
+
+
+@lru_cache(maxsize=1)
+def _registered_phase2_validation_keys() -> frozenset[tuple[str, int, int]]:
+    manifest_path = (
+        results_root() / "MSCC/joule_mj1_phase2_ablation/eval_manifests/validation_manifest.json"
+    )
+    if manifest_path.is_file():
+        payload = _load_json(manifest_path)
+        endpoints = payload.get("endpoints")
+        if isinstance(endpoints, list) and endpoints:
+            keys = frozenset(
+                (str(row["protocol_source"]), int(row["cell_id"]), int(row["target_rpt_cycle"]))
+                for row in endpoints
+            )
+            if keys != REGISTERED_PHASE2_VALIDATION_KEYS:
+                raise ValueError(
+                    "on-disk Phase 2 validation manifest key set disagrees with canonical 33-endpoint set"
+                )
+            return keys
+    return REGISTERED_PHASE2_VALIDATION_KEYS
+
+
 @lru_cache(maxsize=1)
 def _canonical_cell_splits() -> dict[int, str]:
     payload = _load_json(PROJECT_ROOT / "configs/internal/sbi_0p1c_real_split.json")
@@ -199,8 +228,15 @@ def _validate_holdout_validation_summary(
             raise ValueError(
                 f"validation summary row {row.get('slug') or key} fails strict <5 mAh reload gate"
             )
-    if len(seen_keys) != 33:
-        raise ValueError("validation summary must contain 33 unique validation endpoint keys")
+    expected_keys = _registered_phase2_validation_keys()
+    if seen_keys != expected_keys:
+        missing_keys = sorted(expected_keys - seen_keys)
+        unexpected_keys = sorted(seen_keys - expected_keys)
+        raise ValueError(
+            "validation summary endpoint key set differs from registered 33-endpoint validation manifest: "
+            f"missing={missing_keys[:5]} ({len(missing_keys)} total), "
+            f"unexpected={unexpected_keys[:5]} ({len(unexpected_keys)} total)"
+        )
     if model_paths != {expected_model}:
         raise ValueError(
             "validation summary estimator paths do not match the official holdout model"

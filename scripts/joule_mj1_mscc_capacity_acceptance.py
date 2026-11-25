@@ -1129,8 +1129,9 @@ def _validated_run_inputs(
     *,
     cell_id: int,
     start_rpt_cycle: int,
+    end_rpt_cycle: int | None = None,
 ) -> Mapping[str, Any] | None:
-    """Return ``result_dir/inputs.json`` only if its cell and start-RPT match."""
+    """Return ``result_dir/inputs.json`` only if its cell, interval, and checkpoint identity match."""
     inputs_path = Path(result_dir) / "inputs.json"
     if not inputs_path.is_file():
         return None
@@ -1144,6 +1145,15 @@ def _validated_run_inputs(
             or int(payload["start_rpt_cycle"]) != int(start_rpt_cycle)
         ):
             return None
+        if end_rpt_cycle is not None and payload.get("end_rpt_cycle") is not None:
+            if int(payload["end_rpt_cycle"]) != int(end_rpt_cycle):
+                return None
+        if payload.get("checkpoint_cell_id") is not None:
+            if int(payload["checkpoint_cell_id"]) != int(cell_id):
+                return None
+        if payload.get("checkpoint_rpt_cycle") is not None:
+            if int(payload["checkpoint_rpt_cycle"]) != int(start_rpt_cycle):
+                return None
     except (KeyError, TypeError, ValueError):
         return None
     return payload
@@ -1246,6 +1256,7 @@ def aggregate_acceptance(
             result_dir,
             cell_id=int(entry["cell_id"]),
             start_rpt_cycle=int(entry["start_rpt_cycle"]),
+            end_rpt_cycle=int(entry["end_rpt_cycle"]),
         )
         checkpoint_ref = (
             validated_inputs.get("checkpoint_path")
@@ -1418,18 +1429,28 @@ def _require_test_release_artifacts(
         raise RuntimeError(f"test run model artifact is incomplete: {resolved_model}")
     expected_model = str(resolved_model)
     for name, payload in artifact_payloads.items():
-        if payload.get("model_attribution_verified") is False:
-            raise RuntimeError(f"{name} artifact failed per-row model attribution verification")
-        recorded_model = payload.get("model_dir") or payload.get("selected_model_dir")
-        if recorded_model is None:
+        if payload.get("model_attribution_verified") is not True:
+            raise RuntimeError(f"{name} artifact lacks verified per-row model attribution")
+        top_models = [
+            payload.get(key)
+            for key in ("model_dir", "selected_model_dir")
+            if payload.get(key) is not None
+        ]
+        if not top_models:
             raise RuntimeError(f"{name} artifact lacks selected model identity")
-        if Path(str(recorded_model)).resolve() != resolved_model:
+        if any(Path(str(recorded)).expanduser().resolve() != resolved_model for recorded in top_models):
             raise RuntimeError(f"{name} artifact selected model does not match {expected_model}")
         for row in _rows(payload, label=name):
-            row_model = row.get("model_dir") or row.get("selected_model_dir")
-            if row_model is not None and Path(str(row_model)).resolve() != resolved_model:
+            row_models = [
+                row.get(key)
+                for key in ("model_dir", "selected_model_dir")
+                if row.get(key) is not None
+            ]
+            if not row_models:
+                raise RuntimeError(f"{name} artifact row lacks per-row model identity")
+            if any(Path(str(recorded)).expanduser().resolve() != resolved_model for recorded in row_models):
                 raise RuntimeError(
-                    f"{name} artifact row model {row_model!r} does not match {expected_model}"
+                    f"{name} artifact row model {row_models!r} does not match {expected_model}"
                 )
 
 
