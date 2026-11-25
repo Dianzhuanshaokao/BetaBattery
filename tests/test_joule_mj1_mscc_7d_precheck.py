@@ -17,8 +17,10 @@ from identification_7d.mscc_precheck import (
     DEFAULT_OBS_NOISE_SCALES,
     FORBIDDEN_ORACLE_FIELDS,
     OBSERVABLE_NAMES,
+    evaluate_mscc_7d_blind_recovery,
     evaluate_mscc_7d_identifiability,
     extract_mscc_external_observables,
+    generate_mscc_7d_recovery_design,
     generate_mscc_7d_precheck_design,
     run_mscc_7d_precheck,
 )
@@ -586,4 +588,335 @@ def test_sharded_prepare_worker_aggregate_matches_sequential_and_cli_modes(tmp_p
 
     with pytest.raises(SystemExit):
         cli_mod.main(["--output-dir", str(cli_dir), "--prepare-design", "--aggregate"])
+
+
+def test_two_anchor_recovery_design_has_fixed_budget_and_masked_diagnostic_score() -> None:
+    design = generate_mscc_7d_recovery_design(
+        anchor_cell_ids=(8, 33),
+        seed=13,
+        cycles_per_run=100,
+    )
+    assert design["study_kind"] == "two_anchor_40x100_recovery"
+    assert design["n_samples"] == 40
+    assert design["samples_per_anchor"] == 20
+    assert design["cycles_per_run"] == 100
+    assert design["deployable_update_eligible"] is False
+
+    from collections import Counter
+
+    counts = Counter((s["anchor_cell_id"], s["sample_role"]) for s in design["samples"])
+    assert counts == Counter(
+        {
+            (8, "anchor"): 1,
+            (8, "fd_plus"): 7,
+            (8, "fd_minus"): 7,
+            (8, "blind_prior_draw"): 5,
+            (33, "anchor"): 1,
+            (33, "fd_plus"): 7,
+            (33, "fd_minus"): 7,
+            (33, "blind_prior_draw"): 5,
+        }
+    )
+    for cell_id in (8, 33):
+        actions = {
+            tuple(s["action"])
+            for s in design["samples"]
+            if s["anchor_cell_id"] == cell_id
+        }
+        assert len(actions) == 1
+
+    records = []
+    for sample in design["samples"]:
+        theta = np.asarray(sample["theta_tilde"], dtype=float)
+        y_obs = {name: float(theta[index % 7]) for index, name in enumerate(OBSERVABLE_NAMES)}
+        mask = {name: True for name in OBSERVABLE_NAMES}
+        if sample["anchor_cell_id"] == 8:
+            mask["max_temperature_k"] = False
+        records.append(
+            {
+                **sample,
+                "status": "completed",
+                "y_obs": y_obs,
+                "observable_mask": mask,
+            }
+        )
+    recovery = evaluate_mscc_7d_blind_recovery(
+        records,
+        prior_specs=design["prior_specs"],
+    )
+    assert recovery["blind_draw_count"] == 10
+    assert recovery["blind_draws_within_prior"] == 10
+    assert recovery["deployable_update_eligible"] is False
+    by_cell = {c["anchor_cell_id"]: c for c in recovery["anchor_contexts"]}
+    assert "max_temperature_k" not in by_cell[8]["observable_names"]
+    assert "max_temperature_k" in by_cell[8]["unsupported_observables"]
+    assert "max_temperature_k" in by_cell[33]["observable_names"]
+    assert all(d["diagnostic_only"] for d in recovery["blind_draws"])
+
+
+def test_recovery_partial_pairs_and_missing_shards_are_explicit(tmp_path: Path) -> None:
+    from identification_7d.mscc_precheck import (
+        aggregate_mscc_7d_precheck,
+        prepare_mscc_7d_precheck_design,
+    )
+
+    design = generate_mscc_7d_recovery_design(anchor_cell_ids=(8, 33), seed=19, cycles_per_run=100)
+    records = []
+    for sample in design["samples"]:
+        if sample["anchor_cell_id"] == 8 and sample["sample_role"] in {"fd_plus", "fd_minus"}:
+            if sample["perturbed_param_index"] == 6:
+                continue
+        theta = np.asarray(sample["theta_tilde"], dtype=float)
+        records.append(
+            {
+                **sample,
+                "status": "completed",
+                "y_obs": {name: float(theta[index % 7]) for index, name in enumerate(OBSERVABLE_NAMES)},
+            }
+        )
+    recovery = evaluate_mscc_7d_blind_recovery(records, prior_specs=design["prior_specs"])
+    context = next(c for c in recovery["anchor_contexts"] if c["anchor_cell_id"] == 8)
+    assert context["status"] == "partial_fd_pairs"
+    assert context["full_7d_complete"] is False
+    assert 6 in context["unavailable_parameter_indices"]
+    assert context["identifiability"]["parameter_indices"] == [0, 1, 2, 3, 4, 5]
+    assert context["blind_draws"]
+    assert context["blind_draws"][0]["recovered_theta_tilde"][6] is None
+    assert context["blind_draws"][0]["deployable_update_eligible"] is False
+
+    out_dir = tmp_path / "recovery_missing"
+    prepare_mscc_7d_precheck_design(
+        output_dir=out_dir,
+        cycles_per_run=100,
+        seed=19,
+        discover_dev_cells=False,
+        recovery_study=True,
+        anchor_cell_ids=(8, 33),
+    )
+    samples_dir = out_dir / "samples"
+    design_payload = json.loads((out_dir / "precheck_design.json").read_text(encoding="utf-8"))
+    for idx, sample in enumerate(design_payload["samples"]):
+        if idx == 7:
+            continue
+        record = {
+            **sample,
+            "status": "exception",
+            "terminal_reason": "mock_failure",
+            "failure_traceback": "traceback: mock failure",
+            "y_obs": None,
+        }
+        (samples_dir / f"sample_{idx:03d}.json").write_text(
+            json.dumps(record, ensure_ascii=False), encoding="utf-8"
+        )
+    report = aggregate_mscc_7d_precheck(output_dir=out_dir)
+    assert report["aggregation_status"] == "partial"
+    assert report["counts"]["total"] == 40
+    assert report["counts"]["available"] == 39
+    assert report["counts"]["missing"] == 1
+    assert report["counts"]["missing_sample_indices"] == [7]
+    assert len(report["sample_records"]) == 39
+    assert all(int(record["sample_index"]) != 7 for record in report["sample_records"])
+
+def test_conditional_predictor_reads_adjacent_protocol_and_only_cycle0(tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
+
+    prior = load_li2025_7d_prior()
+    current = {
+        "cell_id": 12,
+        "start_rpt_cycle": 300,
+        "source_protocol_code": "M",
+        "source_protocol_history": "DMDMH",
+    }
+    previous = {
+        "cell_id": 12,
+        "start_rpt_cycle": 200,
+        "end_rpt_cycle": 300,
+        "source_protocol_code": "D",
+    }
+    assert predictor._previous_interval(current, [previous]) is previous
+    assert previous["source_protocol_code"] == "D"
+    assert current["source_protocol_history"][1] == "M"  # direct adjacency avoids this index trap
+
+    measurement = tmp_path / "capacity_measurement_summary.json"
+    measurement.write_text(
+        '{"series":[{"cycle_number":0,"status":"completed","discharge_capacity_ah":3.101},'
+        'THIS CYCLE-100 DATA MUST NOT BE PARSED',
+        encoding="utf-8",
+    )
+    assert predictor._cycle0_capacity(measurement) == pytest.approx(3.101)
+
+    draws_a = predictor._triangular_sample(prior, n_samples=128, seed=4)
+    draws_b = predictor._triangular_sample(prior, n_samples=128, seed=4)
+    bounds = np.asarray([[item.lower, item.upper] for item in prior])
+    assert np.array_equal(draws_a, draws_b)
+    assert np.all(draws_a >= bounds[:, 0])
+    assert np.all(draws_a <= bounds[:, 1])
+
+
+def test_conditional_predictor_export_is_development_only_and_deterministic(tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
+
+    prior = load_li2025_7d_prior()
+    endpoint_root = tmp_path / "endpoint_reload"
+    diagnostic_root = tmp_path / "diagnostic"
+    endpoint_root.mkdir()
+    diagnostic_root.mkdir()
+    intervals: list[dict[str, Any]] = []
+    reload_rows: list[dict[str, Any]] = []
+
+    def write_qv(path: Path, capacity_ah: float) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        qv = np.zeros((100, 2), dtype=np.float32)
+        qv[:, 0] = np.linspace(0.0, capacity_ah / 3.5, 100, dtype=np.float32)
+        qv[:, 1] = np.linspace(1.0, 0.0, 100, dtype=np.float32)
+        np.save(path, qv)
+
+    def add_interval(cell_id: int, split: str, start: int, end: int, protocol: str, *, forbid_end: bool = False) -> dict[str, Any]:
+        q_start = 3.18 - 0.018 * cell_id - 0.002 * (start // 100)
+        start_path = tmp_path / "observations" / f"cell_{cell_id}" / f"rpt_{start}.npy"
+        write_qv(start_path, q_start)
+        if forbid_end:
+            end_path = tmp_path / "forbidden_validation_terminal.npy"
+        else:
+            end_path = tmp_path / "observations" / f"cell_{cell_id}" / f"rpt_{end}.npy"
+            write_qv(end_path, q_start - 0.012 - 0.001 * (cell_id % 3))
+        row = {
+            "schema_version": 1,
+            "slug": f"cell_{cell_id}_{start}_{end}",
+            "cell_id": cell_id,
+            "cell_split": split,
+            "split": split,
+            "start_rpt_cycle": start,
+            "end_rpt_cycle": end,
+            "source_protocol_code": protocol,
+            "source_protocol_history": "DMDMH",
+            "action": [0.5, 0.5, 0.5, 0.5],
+            "start_observation_qv_path": str(start_path),
+            "end_observation_qv_path": str(end_path),
+        }
+        intervals.append(row)
+        if start == 200:
+            reload_rows.append(
+                {
+                    "cell_id": cell_id,
+                    "cell_split": split,
+                    "rpt_cycle": start,
+                    "status": "completed",
+                    "accepted": True,
+                    "reload_capacity_error_ah": 0.001 * (cell_id - 2),
+                }
+            )
+            state_dir = endpoint_root / f"joule_mj1_cell_{cell_id}_rpt_{start}"
+            state_dir.mkdir(parents=True)
+            (state_dir / "inputs.json").write_text(
+                json.dumps(
+                    {
+                        "cell_id": cell_id,
+                        "start_rpt_cycle": start,
+                        "draw_start_11d": {"sampling_coordinates_11d": [float(cell_id + i) / 10.0 for i in range(11)]},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (state_dir / f"rpt{start}_tail.json").write_text(
+                json.dumps(
+                    {
+                        "status": "completed",
+                        "rpt_status": "completed",
+                        "anchor_discharge_capacity_ah": q_start,
+                        "anchor_delta_capacity_ah": q_start + 0.001,
+                        "corrected_handoff_delta": {
+                            "planar_sei_mol": 1e-8 * cell_id,
+                            "crack_sei_mol": 2e-9 * cell_id,
+                            "dead_mol": 3e-9 * cell_id,
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+        return row
+
+    for cell_id, protocol in ((1, "M"), (2, "D"), (3, "H")):
+        add_interval(cell_id, "development", 100, 200, "M")
+        interval = add_interval(cell_id, "development", 200, 300, protocol)
+        pool_dir = diagnostic_root / f"cell_{cell_id}_rpt_200_n8_s44_seed{cell_id}_3"
+        candidate_dir = pool_dir / "candidates"
+        candidate_dir.mkdir(parents=True)
+        candidates = []
+        for index in range(3):
+            theta = [item.mode for item in prior]
+            theta[0] = min(prior[0].upper, prior[0].mode + 0.08 * (index + 1))
+            theta[1] = max(prior[1].lower, prior[1].mode - 0.02 * index)
+            theta[2] = min(prior[2].upper, prior[2].mode + 0.05 * index)
+            result_dir = candidate_dir / f"candidate_{10000 + index}"
+            result_dir.mkdir()
+            q0 = 3.14 - 0.01 * cell_id + 0.0005 * index
+            q100 = q0 - (0.02 + 0.003 * cell_id + 0.002 * index)
+            candidates.append(
+                {
+                    "candidate_id": 10000 + index,
+                    "theta_log10": theta,
+                    "status": "completed",
+                    "attempt_terminal": True,
+                    "q0_ah": q0,
+                    "q100_ah": q100,
+                    "result_dir": str(result_dir),
+                }
+            )
+            (result_dir / "capacity_measurement_summary.json").write_text(
+                json.dumps(
+                    {
+                        "series": [
+                            {"cycle_number": 0, "status": "completed", "discharge_capacity_ah": q0},
+                            {"cycle_number": 100, "status": "completed", "discharge_capacity_ah": q100},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+        (pool_dir / "candidate_roster.json").write_text(
+            json.dumps({"cell_split": "development", "interval": interval}),
+            encoding="utf-8",
+        )
+        (pool_dir / "fit_replay_summary.json").write_text(json.dumps({"rows": candidates}), encoding="utf-8")
+
+    add_interval(5, "validation", 100, 200, "M")
+    validation_interval = add_interval(5, "validation", 200, 300, "D", forbid_end=True)
+    roster_path = tmp_path / "roster.json"
+    roster_path.write_text(json.dumps({"intervals": intervals}), encoding="utf-8")
+    reload_path = tmp_path / "endpoint_reload_summary.json"
+    reload_path.write_text(json.dumps({"rows": reload_rows}), encoding="utf-8")
+
+    results = []
+    for run in ("first", "second"):
+        result = predictor.fit_and_export(
+            roster_path=roster_path,
+            endpoint_reload_summary_path=reload_path,
+            endpoint_reload_root=endpoint_root,
+            diagnostic_pools_root=diagnostic_root,
+            model_output_dir=tmp_path / f"model_{run}",
+            posterior_output_dir=tmp_path / f"posterior_{run}",
+            target_split="validation",
+        )
+        results.append(result)
+    posterior = results[0]["posteriors"][0]
+    assert len(results[0]["posteriors"]) == 1
+    assert posterior["terminal_observation_used"] is False
+    assert posterior["fit_replay_only"] is False
+    assert posterior["q0_source"] == "start_state_ridge_fallback"
+    assert posterior["cell_id"] == 5 and posterior["start_rpt_cycle"] == 200
+    assert not Path(validation_interval["end_observation_qv_path"]).exists()
+    bounds = np.asarray([[item.lower, item.upper] for item in prior])
+    theta = np.asarray(posterior["theta_log10"])
+    assert np.all(theta >= bounds[:, 0]) and np.all(theta <= bounds[:, 1])
+    manifest = results[0]["training_particles_manifest"]
+    assert manifest["training_particle_count"] == 9
+    assert all(row["cell_id"] in {1, 2, 3} for row in manifest["training_particles"])
+    assert all(row["q0_ah"] > row["q100_ah"] for row in manifest["training_particles"])
+
+    for filename in ("predictor_spec.json", "training_particles_manifest.json"):
+        assert (tmp_path / "model_first" / filename).read_bytes() == (tmp_path / "model_second" / filename).read_bytes()
+    first_post = next((tmp_path / "posterior_first").glob("*.json"))
+    second_post = tmp_path / "posterior_second" / first_post.name
+    assert first_post.read_bytes() == second_post.read_bytes()
 
