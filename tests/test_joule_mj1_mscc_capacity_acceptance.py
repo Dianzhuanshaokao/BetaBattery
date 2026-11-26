@@ -204,6 +204,7 @@ def test_equation_diagnostic_run_task_builds_candidate_metadata_before_call(
             "checkpoint_path": str(tmp_path / "checkpoint.json"),
             "observation_qv_path": str(qv_path),
             "source_inputs_path": str(tmp_path / "inputs.json"),
+            "end_rpt_cycle": 300,
             "eleven_d_info": {
                 "model_dir": str(tmp_path / "model"),
                 "eleven_d_mode": "in_domain_medoid",

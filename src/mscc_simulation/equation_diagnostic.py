@@ -260,13 +260,23 @@ def transfer_differential_physical_state(
     source_model, source_y, source_inputs = _state_vector(source_solution)
     source_groups = _state_groups(source_model, source_y)
     target_rhs = _named_rhs_variables(target_model)
-    target_ics = {
+    target_initial_conditions = {
         getattr(variable, "name", None): variable
         for variable in (getattr(target_model, "initial_conditions", None) or {})
     }
+    target_ics = {
+        name: variable
+        for name, variable in target_initial_conditions.items()
+        if name in target_rhs
+    }
     if set(source_groups) != set(target_rhs) or set(source_groups) != set(target_ics):
-        missing = sorted(set(source_groups) ^ set(target_rhs) | set(source_groups) ^ set(target_ics))
-        raise ValueError(f"RPT/MSCC differential variable names differ: {missing}")
+        source_names = set(source_groups)
+        raise ValueError(
+            "RPT/MSCC differential variable names differ: "
+            f"source_only={sorted(source_names - set(target_rhs))}, "
+            f"target_rhs_only={sorted(set(target_rhs) - source_names)}, "
+            f"target_differential_initial_missing={sorted(set(target_rhs) - set(target_ics))}"
+        )
 
     expected_physical: dict[str, np.ndarray] = {}
     summaries: list[dict[str, Any]] = []
@@ -297,6 +307,9 @@ def transfer_differential_physical_state(
         "status": "mapped",
         "differential_variable_group_count": len(summaries),
         "differential_state_count": sum(item["length"] for item in summaries),
+        "algebraic_initial_condition_names": sorted(
+            set(target_initial_conditions) - set(target_rhs)
+        ),
         "variables": summaries,
         "expected_physical_values": expected_physical,
         "source_state_modified": False,

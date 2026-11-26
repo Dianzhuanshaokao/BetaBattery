@@ -356,7 +356,7 @@ def _run_candidate(
         runner_result = dict(run_mscc_from_rpt(
             cell_id=int(row["cell_id"]),
             start_rpt_cycle=int(row["start_rpt_cycle"]),
-            end_rpt_cycle=int(row["start_rpt_cycle"]) + int(cycles),
+            end_rpt_cycle=int(anchor["end_rpt_cycle"]),
             cycles=int(cycles),
             action_schedule=[list(row["action"]) for _ in range(int(cycles))],
             checkpoint_path=anchor["checkpoint_path"],
@@ -400,7 +400,7 @@ def _run_candidate(
             "continuation_status": continuation.get("status"),
             "cell_id": int(row["cell_id"]),
             "start_rpt_cycle": int(row["start_rpt_cycle"]),
-            "end_rpt_cycle": int(row["start_rpt_cycle"]) + int(cycles),
+            "end_rpt_cycle": int(anchor["end_rpt_cycle"]),
             "action_code": row.get("action_code"),
             "action": list(row["action"]),
             "seven_d_log10": list(seven_d),

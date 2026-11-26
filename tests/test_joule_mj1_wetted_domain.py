@@ -393,6 +393,8 @@ def _equation_migration_fixture(*, rename_target_last=False):
         target_slices[target_var] = [state_slice]
         target_ics[target_var] = pybamm.Scalar(0)
         start += size
+    algebraic_initial = pybamm.Variable("Electrolyte potential [V]")
+    target_ics[algebraic_initial] = pybamm.Scalar(123.0)
     raw = np.linspace(0.01, 0.20, 152, dtype=np.float64)
     mesh = {"negative electrode": SimpleNamespace(nodes=np.arange(11, dtype=np.float64))}
     source_model = SimpleNamespace(
@@ -496,8 +498,12 @@ def test_equation_option_migration_maps_all_named_physical_differential_fields()
     transfer = transfer_differential_physical_state(source, target_model)
     assert transfer["differential_variable_group_count"] == 14
     assert transfer["differential_state_count"] == 152
+    assert transfer["algebraic_initial_condition_names"] == ["Electrolyte potential [V]"]
     for variable in target_model.initial_conditions:
         actual = np.asarray(target_model.initial_conditions[variable].evaluate(), dtype=np.float64).reshape(-1)
+        if variable.name not in transfer["expected_physical_values"]:
+            assert actual.tolist() == [123.0]
+            continue
         expected = transfer["expected_physical_values"][variable.name]
         np.testing.assert_allclose(actual, expected)
     audit = audit_differential_physical_state_transfer(
