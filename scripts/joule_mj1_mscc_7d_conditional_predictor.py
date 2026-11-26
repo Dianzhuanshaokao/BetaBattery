@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 from functools import lru_cache
+from itertools import product
 import json
 import math
 import os
@@ -15,6 +16,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from identification_7d.prior import PARAMETER_ORDER, load_li2025_7d_prior
+from project_paths import data_root
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -30,10 +32,26 @@ SEI_INVENTORY_REFERENCE_MOL = 7.0e-4
 NEGATIVE_ELECTRODE_VOLUME_M3 = 2.0 * 760e-4 * 85e-6
 SEI_CONCENTRATION_REFERENCE_MOL_M3 = SEI_INVENTORY_REFERENCE_MOL / NEGATIVE_ELECTRODE_VOLUME_M3
 SEI_ACTIVE_FRACTION_REFERENCE = 0.64
-SEI_FEATURE_SOURCES = ("c_sei", "planar_sei_mol")
 NATIVE_SEI_CONCENTRATION_NAME = "Negative SEI concentration [mol.m-3]"
 INVERSE_GRID_POINTS = 201
 INVERSE_LEVEL_TOLERANCE_MAH = 0.05
+INVERSE_SOBOL_POWER = 12
+INVERSE_STARTS = 16
+FARADAY_MAH_PER_MOL = 96485.33212 / 3.6
+LEDGER_RESPONSE = "mechanistic_ledger_7d"
+MODEL_V5 = "joule_mj1_mscc_7d_conditional_predictor_v5"
+LEDGER_LOG10_REFERENCE = (-17.0, -4.2, -7.0, -10.0, -8.0, -8.0, -20.0)
+CONTEXT_AUDIT_FIELDS = (
+    "planar_sei_mol", "crack_sei_mol", "dead_mol", "accessible_fraction", "eps_s_n",
+    "sei_inventory_source",
+)
+REACTION_LOSS_NAMES = (
+    "planar_sei_lithium_loss_mol",
+    "crack_sei_lithium_loss_mol",
+    "plating_lithium_loss_mol",
+    "negative_lam_lithium_loss_mol",
+    "positive_lam_lithium_loss_mol",
+)
 RETENTION_FEATURE_MODE = "rpt_plus_retention_strict_cutoff"
 RPT_ONLY_FEATURE_MODE = "rpt_only"
 RETENTION_FEATURE_NAMES = ("retention_decay_50_mah", "retention_decay_100_mah", "retention_acceleration_mah")
@@ -63,7 +81,10 @@ def _validate_output_dir(path: str | Path, *, label: str) -> Path:
 
 
 def _capacity_ah(qv_path: str | Path, *, base: Path = PROJECT_ROOT) -> float:
-    path = _resolve_input(qv_path, base=base)
+    path = Path(qv_path)
+    if path.parts and path.parts[0] == "data":
+        path = data_root(base / "data" if base != PROJECT_ROOT else None).joinpath(*path.parts[1:])
+    path = _resolve_input(path, base=base)
     qv = np.asarray(np.load(path, allow_pickle=False), dtype=np.float64).reshape(100, 2)
     if not np.isfinite(qv).all():
         raise ValueError(f"non-finite observation Q-V: {path}")
@@ -283,6 +304,12 @@ def _native_checkpoint_state(checkpoint_path: str) -> dict[str, float]:
         for name in ("planar_sei_mol", "crack_sei_mol", "dead_mol")
     }
     state["negative_sei_concentration_mol_m3"] = _native_sei_concentration(checkpoint)
+    state.update(
+        accessible_fraction=float(checkpoint.boundary.accessible_fraction),
+        pore_volume_m3=float(checkpoint.boundary.local.pore_volume_m3),
+        reservoir_volume_m3=float(checkpoint.boundary.local.reservoir_volume_m3),
+        sei_reference_thickness_m=float(checkpoint.sei_reference_thickness_m),
+    )
     return state
 
 
@@ -422,6 +449,12 @@ def _load_endpoint_context(
         },
         "solid_lithium_inventory_mol": solid_lithium,
         "planar_sei_mol": float(solid_lithium["planar_sei_mol"]),
+        "crack_sei_mol": float(solid_lithium["crack_sei_mol"]),
+        "dead_mol": float(solid_lithium["dead_mol"]),
+        "accessible_fraction": float(solid_lithium.get("accessible_fraction", 1.0)),
+        "pore_volume_m3": solid_lithium.get("pore_volume_m3"),
+        "reservoir_volume_m3": float(solid_lithium.get("reservoir_volume_m3", 0.0)),
+        "sei_reference_thickness_m": solid_lithium.get("sei_reference_thickness_m"),
         "negative_sei_concentration_mol_m3": solid_lithium.get("negative_sei_concentration_mol_m3"),
         "eps_s_n": eps_s_n,
         "sei_inventory_source": sei_inventory_source,
@@ -620,11 +653,13 @@ def _select_obs_model(rows: Sequence[Mapping[str, Any]]) -> tuple[dict[str, Any]
     }
 
 
-def _load_retention_history(path: Path) -> dict[int, dict[int, float]]:
+def _load_retention_history(
+    path: Path, *, max_cycle_by_cell: Mapping[int, int] | None = None,
+) -> dict[int, dict[int, float]]:
     """Parse the wide ``Retention.csv`` (CYC rows x cell-id columns).
 
-    The raw table is kept cycle-keyed; every consumer must pass a cutoff and
-    the strict window helper drops (and asserts against) any later cycle.
+    Export callers limit which capacities are parsed. The window helper
+    additionally enforces each interval's cutoff in a batch.
     """
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
         rows = list(csv.reader(stream))
@@ -651,6 +686,8 @@ def _load_retention_history(path: Path) -> dict[int, dict[int, float]]:
         except ValueError as exc:
             raise ValueError(f"retention CSV cycle label {cycle_text!r} is not an integer: {path}") from exc
         for cell_id, text in zip(cell_ids, raw[1:], strict=False):
+            if max_cycle_by_cell is not None and cycle > max_cycle_by_cell.get(cell_id, -1):
+                continue
             text = text.strip()
             if not text:
                 continue
@@ -661,6 +698,16 @@ def _load_retention_history(path: Path) -> dict[int, dict[int, float]]:
                 raise ValueError(f"retention CSV repeats cell_{cell_id} cycle {cycle}")
             history[cell_id][cycle] = value
     return history
+
+
+def _retention_history_for_rows(
+    path: str | Path, rows: Sequence[Mapping[str, Any]],
+) -> dict[int, dict[int, float]]:
+    cutoffs: dict[int, int] = {}
+    for row in rows:
+        cell, start = int(row["cell_id"]), int(row["start_rpt_cycle"])
+        cutoffs[cell] = max(start, cutoffs.get(cell, -1))
+    return _load_retention_history(_resolve_input(path), max_cycle_by_cell=cutoffs)
 
 
 def _retention_window(series: Mapping[int, float], *, cutoff_cycle: int) -> dict[int, float]:
@@ -973,80 +1020,208 @@ def _response_grid(
     return prefactor * 10.0**log10_a * 10.0 ** (-v) * (np.sqrt(l0 * l0 + growth) - l0)
 
 
-def _fit_physical_parameters(
-    rows: Sequence[Mapping[str, Any]],
-    *,
-    feature_source: str,
-    inventory_exponent: float = 1.0,
-    v_exponent: float = 1.0,
+def _ledger_context(context: Mapping[str, Any]) -> np.ndarray:
+    """Start-only covariates, shared by fitting and frozen prediction."""
+    area = float(context["eps_s_n"]) / SEI_ACTIVE_FRACTION_REFERENCE
+    planar = float(context["planar_sei_mol"]) / SEI_INVENTORY_REFERENCE_MOL
+    combined = planar + float(context["crack_sei_mol"]) / SEI_INVENTORY_REFERENCE_MOL
+    fraction = float(context["accessible_fraction"])
+    pore = context.get("pore_volume_m3")
+    return np.asarray([
+        area, planar, combined, (int(context["start_rpt_cycle"]) - 300) / 100,
+        fraction, float(pore) if pore is not None else _nominal_pore_volume_m3(),
+        float(context["reservoir_volume_m3"]),
+        float(context.get("sei_reference_thickness_m") or 5e-9) / 5e-9,
+        float(context["q_start_ah"]) * 1000,
+    ])
+
+
+def _sei_channel(
+    d_over_v: np.ndarray,
+    inventory: np.ndarray,
+    area: np.ndarray,
+    rpt: np.ndarray,
+    parameters: Sequence[float],
+    crack_area_multiplier: np.ndarray | float = 1.0,
 ) -> np.ndarray:
+    """Integrate diffusion-limited SEI with L0 proportional to inventory * V / area.
+
+    L^2 - L0^2 is proportional to D * V. Work in L / V and use the
+    rationalized difference of square roots for thin increments.
+    """
+    log_a, log_b, c_rpt = parameters
+    film = inventory / area
+    growth = 10.0 ** (log_b + c_rpt * rpt) * d_over_v * crack_area_multiplier**2
+    return 10.0**log_a * area * growth / (np.sqrt(film**2 + growth) + film)
+
+
+def _plating_channel(
+    k: np.ndarray, gamma_over_film: np.ndarray, parameters: Sequence[float],
+) -> np.ndarray:
+    """Effective charge/return balance of reversible plating and dead Li.
+
+    The plated supply is proportional to k, with a saturating kinetic
+    exposure for the opposing stripping flux. A first-order fraction of
+    that supply is immobilized at rate gamma0 * Lref / Lplanar. The residual
+    reversible inventory is part of the P2D net-metal target.
+    """
+    supply, stripping, decay_exposure, residual = parameters
+    exposed_supply = k / (1 + stripping * k)
+    return exposed_supply * (supply * -np.expm1(-decay_exposure * gamma_over_film) + residual)
+
+
+def _fraction_loss(
+    fraction: np.ndarray,
+    pore: np.ndarray,
+    reservoir: np.ndarray,
+    volume: np.ndarray,
+    sei_mah: np.ndarray,
+    ec_volume: float,
+    exposure: float,
+) -> np.ndarray:
+    deficit = (ec_volume - volume / 2) * sei_mah / FARADAY_MAH_PER_MOL
+    return fraction * np.clip((exposure * deficit - reservoir) / pore, 0.0, 1.0)
+
+
+def _mechanism_channels(theta: np.ndarray, x: np.ndarray, model: Mapping[str, Any]) -> np.ndarray:
+    """Five Faraday-equivalent increments in mAh, then loss of accessible fraction."""
+    d, v, gamma, k, beta_p, beta_n, k_cr = (10.0 ** (theta - LEDGER_LOG10_REFERENCE)).T
+    area, planar, combined, rpt, fraction, pore, reservoir, reference, _ = x.T
+    fit = model["ledger_parameters"]
+    flat = _sei_channel(d / v, planar, area, rpt, fit["planar_sei"])
+    # Linearize the Paris-law stress exposure about the starting crack length.
+    # The equivalent crack area multiplier is 1 + exposure * k_cr.
+    crack = (
+        _sei_channel(d / v, combined, area, rpt, fit["crack_sei"], 1 + fit["crack_area_gain"] * k_cr)
+        if fit["crack_sei"] is not None else np.zeros_like(flat)
+    )
+    metal = _plating_channel(k, gamma * reference * area / (planar * v), fit["plating_net"])
+    loss_n = fit["lam_n_exposure"] * beta_n
+    loss_p = fit["lam_p_exposure"] * beta_p
+    dryout = _fraction_loss(
+        fraction, pore, reservoir, v * 10.0**LEDGER_LOG10_REFERENCE[1], flat + crack,
+        model["ec_partial_molar_volume_m3_mol"], fit["dryout_exposure"],
+    )
+    return np.stack([flat, crack, metal, loss_n, loss_p, dryout], axis=-1)
+
+
+def _capacity_readout(channels: np.ndarray, q_start_mah: np.ndarray, weights: Sequence[float]) -> np.ndarray:
+    metal_lam_weight, dryout_weight, offset_mah = weights
+    return (
+        channels[..., 0] + channels[..., 1]
+        + metal_lam_weight * np.sum(channels[..., 2:5], axis=-1)
+        + dryout_weight * q_start_mah * channels[..., 5] - offset_mah
+    )
+
+
+def _bounded_robust_fit(residual: Any, initial: Sequence[float], bounds: tuple, scale: float) -> list[float]:
     from scipy.optimize import least_squares
 
-    theta = [np.asarray(row["theta_log10"], dtype=np.float64) for row in rows]
-    contexts = [row["context"] for row in rows]
-    observed = np.asarray([float(row["dq_sim_mah"]) for row in rows], dtype=np.float64)
-
-    def residual(parameters: np.ndarray) -> np.ndarray:
-        predicted = np.asarray(
-            [
-                _physical_response(
-                    t,
-                    context,
-                    parameters,
-                    feature_source=feature_source,
-                    inventory_exponent=inventory_exponent,
-                    v_exponent=v_exponent,
-                )
-                for t, context in zip(theta, contexts, strict=True)
-            ],
-            dtype=np.float64,
-        )
-        return predicted - observed
-
-    fit = least_squares(
-        residual,
-        x0=np.asarray([2.0, 2.0, 0.0, 0.0, 0.0], dtype=np.float64),
-        bounds=(
-            np.asarray([-8.0, -8.0, -4.0, -4.0, -4.0]),
-            np.asarray([8.0, 8.0, 4.0, 4.0, 4.0]),
-        ),
-        loss="soft_l1",
-        f_scale=5.0,
-        max_nfev=2000,
-    )
+    fit = least_squares(residual, initial, bounds=bounds, loss="soft_l1", f_scale=scale, max_nfev=1000)
     if not fit.success or not np.isfinite(fit.x).all():
-        raise ValueError(f"physical SEI response fit failed: {fit.message}")
-    parameters = np.asarray(fit.x, dtype=np.float64)
-    lower = np.asarray([-8.0, -8.0, -4.0, -4.0, -4.0], dtype=np.float64)
-    upper = np.asarray([8.0, 8.0, 4.0, 4.0, 4.0], dtype=np.float64)
+        raise ValueError(f"mechanistic ledger calibration failed: {fit.message}")
+    return fit.x.tolist()
 
-    def objective(candidate: np.ndarray) -> float:
-        scaled = residual(candidate) / 5.0
-        return float(np.sum(np.sqrt(1.0 + scaled * scaled) - 1.0))
 
-    best_loss = objective(parameters)
-    steps = np.full(5, 0.1, dtype=np.float64)
-    while float(np.max(steps)) >= 1e-4:
-        improved = False
-        for index in range(len(parameters)):
-            candidates = []
-            for direction in (-1.0, 1.0):
-                candidate = parameters.copy()
-                candidate[index] = np.clip(candidate[index] + direction * steps[index], lower[index], upper[index])
-                if candidate[index] != parameters[index]:
-                    candidates.append((objective(candidate), candidate[index], candidate))
-            if candidates:
-                candidate_loss, _, candidate = min(candidates, key=lambda item: (item[0], item[1]))
-                if candidate_loss < best_loss - 1e-12:
-                    parameters = candidate
-                    best_loss = candidate_loss
-                    improved = True
-        if not improved:
-            steps *= 0.5
-    return parameters
+def _fit_ledger_response(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    x = np.stack([_ledger_context(row["context"]) for row in rows])
+    theta = np.asarray([row["theta_log10"] for row in rows], dtype=np.float64)
+    observed = np.asarray([float(row["dq_sim_mah"]) for row in rows])
+    ledgers = [row.get("mechanism_ledger") for row in rows]
+    measured = np.asarray([ledger is not None for ledger in ledgers])
+    ec_volume = float(_mscc_ec_molar_volume())
+    model = {
+        "response_kind": LEDGER_RESPONSE,
+        "inventory_exponent": 1.0,
+        "v_exponent": 1.0,
+        "sei_feature_source": "planar_and_crack_sei_mol" if measured.any() else "planar_sei_mol",
+        "ec_partial_molar_volume_m3_mol": ec_volume,
+        "readout_parameters": [0.0, 0.0, 0.0],
+    }
+    scaled_rates = 10.0 ** (theta - LEDGER_LOG10_REFERENCE)
+    d, v, gamma, k, beta_p, beta_n, k_cr = scaled_rates[measured].T
+    area, planar, combined, rpt, fraction, pore, reservoir, reference, _ = x[measured].T
+    sei_bounds = ([-8.0, -8.0, -4.0], [8.0, 8.0, 4.0])
+    if not measured.any():
+        # Summary-only fixtures can support the planar capacity scale. Missing
+        # mechanism measurements supply no supervision to the other channels.
+        area, planar, _, rpt, *_ = x.T
+        d_over_v = scaled_rates[:, 0] / scaled_rates[:, 1]
+        flat = _bounded_robust_fit(
+            lambda p: _sei_channel(d_over_v, planar, area, rpt, p) - observed,
+            [1.0, 1.0, 0.0], sei_bounds, 5.0,
+        )
+        model["ledger_parameters"] = {
+            "planar_sei": flat, "crack_sei": None, "crack_area_gain": 0.0,
+            "plating_net": [0.0] * 4, "lam_n_exposure": 0.0, "lam_p_exposure": 0.0,
+            "dryout_exposure": 0.0,
+        }
+        return model
+
+    targets = np.asarray([
+        [ledger[name] for name in REACTION_LOSS_NAMES] for ledger in ledgers if ledger is not None
+    ]) * FARADAY_MAH_PER_MOL
+    measured_fraction_loss = np.asarray([
+        ledger["accessible_fraction_start"] - ledger["accessible_fraction_end"]
+        for ledger in ledgers if ledger is not None
+    ])
+    flat = _bounded_robust_fit(
+        lambda p: _sei_channel(d / v, planar, area, rpt, p) - targets[:, 0],
+        [1.0, 1.0, 0.1], sei_bounds, 1.0,
+    )
+    crack = _bounded_robust_fit(
+        lambda p: _sei_channel(d / v, combined, area, rpt, p[:3], 1 + p[3] * k_cr) - targets[:, 1],
+        [1.0, 1.0, 0.1, 0.003], ([*sei_bounds[0], 1e-6], [*sei_bounds[1], 1.0]), 1.0,
+    )
+    metal = _bounded_robust_fit(
+        lambda p: _plating_channel(k, gamma * reference * area / (planar * v), p) - targets[:, 2],
+        [1.0, 0.5, 0.5, 0.1], ([1e-6, 0.0, 1e-6, 0.0], [100.0, 100.0, 100.0, 20.0]), 1.0,
+    )
+    # The linearized stress integral is cell dependent. The median prevents
+    # the few high-LAM particles from setting the common exposure scale.
+    lam_n = max(0.0, float(np.median(targets[:, 3] / beta_n)))
+    lam_p = max(0.0, float(np.median(targets[:, 4] / beta_p)))
+    sei = (
+        _sei_channel(d / v, planar, area, rpt, flat)
+        + _sei_channel(d / v, combined, area, rpt, crack[:3], 1 + crack[3] * k_cr)
+    )
+    dryout, = _bounded_robust_fit(
+        lambda p: 1000 * (
+            _fraction_loss(fraction, pore, reservoir, v * 10.0**LEDGER_LOG10_REFERENCE[1], sei, ec_volume, p[0])
+            - measured_fraction_loss
+        ),
+        [1.0], ([0.0], [10.0]), 1000.0,
+    )
+    model["ledger_parameters"] = {
+        "planar_sei": flat, "crack_sei": crack[:3], "crack_area_gain": crack[3],
+        "plating_net": metal, "lam_n_exposure": lam_n, "lam_p_exposure": lam_p,
+        "dryout_exposure": dryout,
+    }
+    channels = _mechanism_channels(theta, x, model)
+    model["readout_parameters"] = _bounded_robust_fit(
+        lambda p: _capacity_readout(channels, x[:, -1], p) - observed,
+        [1.0, 1.0, 1.0], ([0.01, 0.0, 0.0], [10.0, 10.0, 20.0]), 4.0,
+    )
+    return model
+
+
+@lru_cache(maxsize=1)
+def _mscc_ec_molar_volume() -> float:
+    config = _read_json(PROJECT_ROOT / "configs/mscc_simulation.json")
+    return float(config["wetted_domain"]["ec_partial_molar_volume_m3_mol"])
+
+
+@lru_cache(maxsize=1)
+def _nominal_pore_volume_m3() -> float:
+    config = _read_json(PROJECT_ROOT / "configs/mscc_simulation.json")
+    return float(config["reservoir_state"]["values"]["jelly_roll_electrolyte_volume_m3"])
 
 
 def _predict_response(model: Mapping[str, Any], theta: Sequence[float], context: Mapping[str, Any]) -> float:
+    if model.get("response_kind") == LEDGER_RESPONSE:
+        x = _ledger_context(context)
+        channels = _mechanism_channels(np.asarray(theta), x, model)
+        return float(_capacity_readout(channels, x[-1], model["readout_parameters"]))
     return _physical_response(
         theta,
         context,
@@ -1058,94 +1233,65 @@ def _predict_response(model: Mapping[str, Any], theta: Sequence[float], context:
 
 
 def _select_response_model(
-    rows: Sequence[Mapping[str, Any]],
-    *,
-    prior: Sequence[Any],
+    rows: Sequence[Mapping[str, Any]], *, prior: Sequence[Any],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     if not rows:
         raise ValueError("no usable development P2D training particles")
-    eligible = [
-        row
-        for row in rows
-        if math.isfinite(float(row["dq_sim_mah"])) and float(row["dq_sim_mah"]) >= 10.0
-    ]
-    if not eligible:
-        eligible = list(rows)
-    cells = sorted({int(row["cell_id"]) for row in eligible})
-    candidates: list[tuple[float, float, float, int]] = []
-    comparisons: list[dict[str, Any]] = []
-    for index, feature_source in enumerate(SEI_FEATURE_SOURCES):
-        errors: list[float] = []
-        for cell in cells:
-            train = [row for row in eligible if int(row["cell_id"]) != cell]
-            held = [row for row in eligible if int(row["cell_id"]) == cell]
-            if not train or not held:
-                continue
-            parameters = _fit_physical_parameters(train, feature_source=feature_source)
-            model = {
-                "parameters": parameters,
-                "inventory_exponent": 1.0,
-                "v_exponent": 1.0,
-                "sei_feature_source": feature_source,
-            }
-            errors.extend(abs(_predict_response(model, row["theta_log10"], row["context"]) - float(row["dq_sim_mah"])) for row in held)
-        hit_rate = float(np.mean(np.asarray(errors) < 5.0)) if errors else 0.0
-        trimmed_mae = _trimmed_mae(errors)
-        cv_mae = float(np.mean(errors)) if errors else float("inf")
-        candidates.append((hit_rate, trimmed_mae, cv_mae, index))
-        comparisons.append(
-            {
-                "sei_feature_source": feature_source,
-                "loo_cv_mae_mah": cv_mae,
-                "loo_cv_trimmed_mae_mah": trimmed_mae,
-                "loo_cv_lt5_hit_rate": hit_rate,
-            }
-        )
-    hit_rate, trimmed_mae, cv_mae, index = min(
-        candidates,
-        key=lambda item: (-item[0], item[1], item[2], item[3]),
-    )
-    feature_source = SEI_FEATURE_SOURCES[index]
-    parameters = _fit_physical_parameters(eligible, feature_source=feature_source)
-    model = {
-        "parameters": parameters.tolist(),
-        "inventory_exponent": 1.0,
-        "v_exponent": 1.0,
-        "sei_feature_source": feature_source,
-    }
-    theta0_support = [float(prior[0].lower), float(prior[0].upper)]
-    theta1_support = [float(prior[1].lower), float(prior[1].upper)]
-    box = {
-        "theta0_log10_support": theta0_support,
-        "theta1_log10_support": theta1_support,
-        "grid_points": INVERSE_GRID_POINTS,
-        "grid_points_per_axis": [INVERSE_GRID_POINTS, INVERSE_GRID_POINTS],
-        "level_set_tolerance_mah": INVERSE_LEVEL_TOLERANCE_MAH,
-        "selection_rule": "nearest standardized L2 distance to the Li2025 prior modes within the min-error + tolerance level set",
-        "auxiliary_coordinates": "registered_prior_modes",
-        "registered_bounds": [[float(item.lower), float(item.upper)] for item in prior],
-    }
+    cells = sorted({int(row["cell_id"]) for row in rows})
+    errors: list[float] = []
+    tail_errors: list[float] = []
+    per_cell = {}
+    for cell in cells:
+        train = [row for row in rows if int(row["cell_id"]) != cell]
+        held = [row for row in rows if int(row["cell_id"]) == cell]
+        if not train:
+            continue
+        model = _fit_ledger_response(train)
+        observed = np.asarray([float(row["dq_sim_mah"]) for row in held])
+        x = np.stack([_ledger_context(row["context"]) for row in held])
+        theta = np.asarray([row["theta_log10"] for row in held])
+        predictions = _capacity_readout(_mechanism_channels(theta, x, model), x[:, -1], model["readout_parameters"])
+        absolute = np.abs(predictions - observed)
+        errors.extend(absolute.tolist())
+        tail_errors.extend(absolute[observed >= 10.0].tolist())
+        per_cell[str(cell)] = _response_error_metrics(absolute)
+    model = _fit_ledger_response(rows)
     return model, {
-        "method": "parabolic_sei_diffusion_growth_native_pde_scale",
-        "fit_method": "soft_l1_least_squares_with_deterministic_coordinate_search",
-        "equation": "eps_s_n/0.64 * 10^log10_A * 10^-V * (sqrt(L0^2 + 10^log10_B * M * 10^D) - L0) with L0 = ratio * 0.64/eps_s_n * 10^V",
+        "method": LEDGER_RESPONSE,
         "inventory_exponent": 1.0,
         "v_exponent": 1.0,
-        "sei_feature_source": feature_source,
-        "sei_feature_source_candidates": comparisons,
-        "sei_concentration_reference_mol_m3": SEI_CONCENTRATION_REFERENCE_MOL_M3,
-        "sei_active_fraction_reference": SEI_ACTIVE_FRACTION_REFERENCE,
-        "fitted_parameter_order": ["log10_A", "log10_B", "c_D", "c_H", "c_rpt"],
-        "fitted_parameters": {name: float(value) for name, value in zip(("log10_A", "log10_B", "c_D", "c_H", "c_rpt"), parameters, strict=True)},
+        "sei_feature_source": model["sei_feature_source"],
+        "fit_method": "separate_robust_mechanism_calibration_then_nonnegative_capacity_readout",
+        "coordinate_log10_reference": list(LEDGER_LOG10_REFERENCE),
+        "ledger_parameters": model["ledger_parameters"],
+        "readout_parameters": dict(zip(
+            ("metal_lam_weight", "dryout_weight", "terminal_rpt_offset_mah"),
+            model["readout_parameters"], strict=True,
+        )),
+        "training_particle_count": len(rows),
+        "mechanism_ledger_particle_count": sum(row.get("mechanism_ledger") is not None for row in rows),
         "loo_grouping": "cell_id",
-        "loo_cell_count": len(cells),
-        "loo_cv_mae_mah": cv_mae,
-        "loo_cv_trimmed_mae_mah": trimmed_mae,
-        "loo_cv_lt5_hit_rate": hit_rate,
-        "training_particle_count": len(eligible),
-        "available_training_particle_count": len(rows),
-        "tail_filter": "dq_sim_mah >= 10.0; all development particles used only when no particle meets threshold",
-        "inverse_box": box,
+        "loo_cell_count": len(per_cell),
+        "loo_all": _response_error_metrics(errors),
+        "loo_dq_sim_ge10_mah": _response_error_metrics(tail_errors),
+        "loo_by_cell": per_cell,
+        "inverse_box": {
+            "sobol_points": 2**INVERSE_SOBOL_POWER,
+            "corner_points": 2**len(prior),
+            "refinement_starts_per_stage": INVERSE_STARTS,
+            "level_set_tolerance_mah": INVERSE_LEVEL_TOLERANCE_MAH,
+            "registered_bounds": [[float(item.lower), float(item.upper)] for item in prior],
+        },
+    }
+
+
+def _response_error_metrics(errors: Sequence[float]) -> dict[str, Any]:
+    values = np.asarray(errors)
+    return {
+        "n": int(values.size),
+        "mae_mah": float(values.mean()) if values.size else None,
+        "trimmed_mae_mah": _trimmed_mae(values) if values.size else None,
+        "lt5_hit_rate": float(np.mean(values < 5.0)) if values.size else None,
     }
 
 
@@ -1162,6 +1308,145 @@ def _triangular_std(spec: Any) -> float:
     return float(math.sqrt(max(variance, 1e-24)))
 
 
+@lru_cache(maxsize=1)
+def _inverse_unit_points() -> np.ndarray:
+    from scipy.stats import qmc
+
+    sobol = qmc.Sobol(d=7, scramble=False).random_base2(m=INVERSE_SOBOL_POWER)
+    corners = list(product((0.0, 1.0), repeat=7))
+    return np.unique(np.vstack([sobol, corners]), axis=0)
+
+
+def _jacobian_diagnostics(theta: np.ndarray, jacobian: np.ndarray, prior: Sequence[Any]) -> dict[str, Any]:
+    lower = np.asarray([item.lower for item in prior])
+    upper = np.asarray([item.upper for item in prior])
+    scaled = jacobian * np.asarray([_triangular_std(item) for item in prior])
+    singular = float(np.linalg.norm(scaled))
+    active = np.where(theta - lower <= 1e-7, "lower", np.where(upper - theta <= 1e-7, "upper", "interior"))
+    sensitive = np.abs(scaled) >= INVERSE_LEVEL_TOLERANCE_MAH
+    return {
+        "jacobian_7d": jacobian.tolist(),
+        "jacobian_scaled_7d": scaled.tolist(),
+        "jacobian_singular_values": [singular],
+        "jacobian_singular_values_units": "mAh per prior standard deviation",
+        "active_bounds": active.tolist(),
+        "identifiable_rank": int(singular > 1e-8),
+        "identifiable_rank_note": (
+            "Numerical rank of the local 1x7 scaled Jacobian (threshold 1e-8 mAh per prior "
+            "standard deviation). A scalar drop constrains at most one local direction, "
+            "even when multiple coordinates have sensitivity. The prior selects a representative "
+            "along the remaining directions and active bounds constrain feasible movement."
+        ),
+        "prior_dominated_coordinates": [name for name, flag in zip(PARAMETER_ORDER, sensitive, strict=True) if not flag],
+        "box_sensitive_coordinates": [name for name, flag in zip(PARAMETER_ORDER, sensitive, strict=True) if flag],
+        "prior_dominated_coordinate_threshold_mah_per_prior_std": INVERSE_LEVEL_TOLERANCE_MAH,
+    }
+
+
+def _invert_ledger_response(
+    model: Mapping[str, Any], context: Mapping[str, Any], target: float, prior: Sequence[Any],
+) -> tuple[list[float], float, dict[str, Any]]:
+    from scipy.optimize import brentq, minimize
+
+    mode = np.asarray([item.mode for item in prior])
+    std = np.asarray([_triangular_std(item) for item in prior])
+    lower = (np.asarray([item.lower for item in prior]) - mode) / std
+    upper = (np.asarray([item.upper for item in prior]) - mode) / std
+    bounds = list(zip(lower, upper, strict=True))
+    x = _ledger_context(context)
+    weights = model["readout_parameters"]
+
+    def response(z: np.ndarray) -> np.ndarray:
+        channels = _mechanism_channels(mode + z * std, x, model)
+        return _capacity_readout(channels, x[-1], weights)
+
+    def value_and_gradient(z: np.ndarray) -> tuple[float, np.ndarray]:
+        step = np.eye(7) * 1e-5
+        low = np.maximum(z - step, lower)
+        high = np.minimum(z + step, upper)
+        channels = _mechanism_channels(mode + np.vstack([z, low, high]) * std, x, model)
+        # Difference the individual channels before summing so tiny LAM
+        # responses aren't lost by subtracting total capacity values.
+        slopes = (channels[8:] - channels[1:8]) / (high.diagonal() - low.diagonal())[:, None]
+        return (
+            float(_capacity_readout(channels[0], x[-1], weights)),
+            _capacity_readout(slopes, x[-1], [weights[0], weights[1], 0.0]),
+        )
+
+    # All channels are increasing in their rate coordinates and decreasing
+    # in V_SEI on the registered box (V_SEI < 2 V_EC). This gives exact
+    # surrogate extrema and a bracket for an attainable response level.
+    lo_corner, hi_corner = lower.copy(), upper.copy()
+    lo_corner[1], hi_corner[1] = upper[1], lower[1]
+    reachable_min, reachable_max = response(np.stack([lo_corner, hi_corner]))
+    level = float(np.clip(target, reachable_min, reachable_max))
+    min_error = abs(level - target)
+    band = INVERSE_LEVEL_TOLERANCE_MAH
+    search = np.vstack([lower + _inverse_unit_points() * (upper - lower), np.zeros(7)])
+
+    def squared_error(z: np.ndarray) -> tuple[float, np.ndarray]:
+        value, gradient = value_and_gradient(z)
+        residual = value - level
+        return residual**2, 2 * residual * gradient
+
+    seed_error = np.abs(response(search) - level)
+    order = np.lexsort((*search.T[::-1], seed_error))
+    refined = [
+        minimize(squared_error, search[index], jac=True, bounds=bounds, method="L-BFGS-B").x
+        for index in order[:INVERSE_STARTS]
+    ]
+    if level == reachable_min:
+        exact = lo_corner
+    elif level == reachable_max:
+        exact = hi_corner
+    else:
+        diagonal = hi_corner - lo_corner
+        root = brentq(lambda t: float(response(lo_corner + t * diagonal)) - level, 0.0, 1.0)
+        exact = lo_corner + root * diagonal
+    search = np.vstack([search, refined, exact])
+    errors = np.abs(response(search) - target)
+    admissible = errors <= min_error + band
+    distance = np.sum(search**2, axis=1)
+    order = np.lexsort((*search.T[::-1], distance, np.maximum(0.0, errors - min_error - band)))
+    best = search[order[0]]
+    if np.any(best):
+        # Use both inequalities to preserve the full tolerance band. A tiny
+        # interior margin keeps numerical optimizer output inside the band.
+        level_low = max(reachable_min, target - min_error - band + 1e-8)
+        level_high = min(reachable_max, target + min_error + band - 1e-8)
+
+        def constraints(z: np.ndarray) -> np.ndarray:
+            value = response(z)
+            return np.asarray([value - level_low, level_high - value])
+
+        def constraint_jac(z: np.ndarray) -> np.ndarray:
+            _, derivative = value_and_gradient(z)
+            return np.stack([derivative, -derivative])
+
+        candidates = [best]
+        for index in order[:INVERSE_STARTS]:
+            fit = minimize(
+                lambda z: (float(z @ z), 2 * z), search[index], jac=True, bounds=bounds, method="SLSQP",
+                constraints={"type": "ineq", "fun": constraints, "jac": constraint_jac},
+                options={"ftol": 1e-11, "maxiter": 100},
+            )
+            if abs(float(response(fit.x)) - target) <= min_error + band:
+                candidates.append(fit.x)
+        best = min(candidates, key=lambda z: (float(z @ z), *z))
+    theta = np.clip(mode + std * best, [item.lower for item in prior], [item.upper for item in prior])
+    value, gradient = value_and_gradient((theta - mode) / std)
+    return theta.tolist(), value, {
+        "reachable_dq_sim_mah_min": float(reachable_min),
+        "reachable_dq_sim_mah_max": float(reachable_max),
+        "inverse_saturated": bool(min_error > 0.0),
+        "inverse_min_abs_error_mah": float(min_error),
+        "inverse_abs_error_mah": abs(value - target),
+        "inverse_prior_distance_squared": float(best @ best),
+        "level_set_point_count": int(admissible.sum()),
+        **_jacobian_diagnostics(theta, gradient / std, prior),
+    }
+
+
 def _invert_response(
     model: Mapping[str, Any],
     context: Mapping[str, Any],
@@ -1169,17 +1454,12 @@ def _invert_response(
     *,
     prior: Sequence[Any],
 ) -> tuple[list[float], float, dict[str, Any]]:
-    """Deterministic 2D SEI-box inverse with explicit reachability diagnostics.
+    """Dispatch to the full v5 inverse or the frozen v4 2D grid.
 
-    The registered theta0/theta1 support rectangle is scanned on a fixed grid
-    with the remaining five coordinates held at their Li2025 prior modes. The
-    response is strictly increasing in theta0 and strictly decreasing in
-    theta1, so the reachable minimum/maximum sit on the supporting rectangle
-    corners ``(theta0_min, theta1_max)`` and ``(theta0_max, theta1_min)``.
-    Among all grid points within ``min_error + tolerance`` of the target the
-    point closest to the prior modes in triangular-standardized L2 distance is
-    returned; ties fall back to the lexicographic grid order.
+    Frozen v4 bundles keep the original grid and five auxiliary prior modes.
     """
+    if model.get("response_kind") == LEDGER_RESPONSE:
+        return _invert_ledger_response(model, context, float(target_dq_mah), prior)
     theta0 = np.linspace(float(prior[0].lower), float(prior[0].upper), INVERSE_GRID_POINTS, dtype=np.float64)
     theta1 = np.linspace(float(prior[1].lower), float(prior[1].upper), INVERSE_GRID_POINTS, dtype=np.float64)
     grid0, grid1 = np.meshgrid(theta0, theta1, indexing="ij")
@@ -1209,6 +1489,15 @@ def _invert_response(
         "inverse_abs_error_mah": float(abs(float(responses[i, j]) - target)),
         "level_set_point_count": int(np.count_nonzero(level)),
     }
+    jacobian = np.zeros(7)
+    for axis in (0, 1):
+        left, right = theta.copy(), theta.copy()
+        left[axis] = max(float(prior[axis].lower), theta[axis] - 1e-5)
+        right[axis] = min(float(prior[axis].upper), theta[axis] + 1e-5)
+        jacobian[axis] = (_predict_response(model, right, context) - _predict_response(model, left, context)) / (
+            right[axis] - left[axis]
+        )
+    diagnostics.update(_jacobian_diagnostics(np.asarray(theta), jacobian, prior))
     return theta, float(responses[i, j]), diagnostics
 
 
@@ -1280,23 +1569,60 @@ def _observed_training_rows(
     return rows
 
 
+def _candidate_mechanism_ledger(candidate_dir: Path, context: Mapping[str, Any]) -> dict[str, Any] | None:
+    summary_path = candidate_dir / "continuation_summary.json"
+    if not summary_path.is_file():
+        return None
+    summary = _read_json(summary_path)
+    cycles = summary["cycles"]
+    if summary["status"] != "completed" or not cycles or any(row["status"] != "completed" for row in cycles):
+        raise ValueError(f"incomplete mechanism ledger for a completed particle: {summary_path}")
+    phase_ledgers = {
+        phase: {
+            name: math.fsum(float(row["degradation"][phase][name]) for row in cycles)
+            for name in REACTION_LOSS_NAMES
+        }
+        for phase in ("mscc_charge", "return_discharge")
+    }
+    preparation_path = candidate_dir / "preparation.json"
+    start_fraction = float(context["accessible_fraction"])
+    preparation_losses = None
+    if preparation_path.is_file():
+        preparation = _read_json(preparation_path)
+        start_fraction = float(preparation["trajectory"][-1]["handoff"]["target_fraction"])
+        preparation_losses = preparation["degradation"]["preparation"]
+    end_fraction = float(summary["final_engine_state"]["boundary_accessible_fraction"])
+    return {
+        **{name: sum(phase[name] for phase in phase_ledgers.values()) for name in REACTION_LOSS_NAMES},
+        "mscc_charge": phase_ledgers["mscc_charge"],
+        "return_discharge": phase_ledgers["return_discharge"],
+        "preparation": preparation_losses,
+        "accessible_fraction_start": start_fraction,
+        "accessible_fraction_end": end_fraction,
+    }
+
+
 def _load_response_training(
     diagnostic_root: Path,
     *,
     endpoint_root: Path,
     reload_rows: Mapping[tuple[int, int], Mapping[str, Any]],
     intervals: Sequence[Mapping[str, Any]],
+    extra_diagnostic_pools_roots: Sequence[Path] = (),
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    pool_paths = sorted(
-        path
-        for path in diagnostic_root.glob("*n8_s44*")
-        if path.is_dir() and (path / "candidate_roster.json").is_file() and (path / "fit_replay_summary.json").is_file()
-    )
+    pool_paths = {path.resolve() for path in diagnostic_root.glob("*n8_s44*") if path.is_dir()}
+    for root in extra_diagnostic_pools_roots:
+        pool_paths.update(path.parent.resolve() for path in root.rglob("candidate_roster.json"))
     training: list[dict[str, Any]] = []
     pool_metadata: list[dict[str, Any]] = []
+    contexts: dict[tuple[int, int], dict[str, Any]] = {}
     excluded = 0
-    for pool_path in pool_paths:
-        candidate_roster = _read_json(pool_path / "candidate_roster.json")
+    for pool_path in sorted(pool_paths):
+        roster_path = pool_path / "candidate_roster.json"
+        summary_path = pool_path / "fit_replay_summary.json"
+        if not roster_path.is_file() or not summary_path.is_file():
+            continue
+        candidate_roster = _read_json(roster_path)
         interval = candidate_roster.get("interval")
         if not isinstance(interval, Mapping):
             continue
@@ -1306,16 +1632,18 @@ def _load_response_training(
         if int(interval["start_rpt_cycle"]) not in START_RPTS:
             continue
         # Canonical cell split is checked before any fit summary is opened.
-        summary = _read_json(pool_path / "fit_replay_summary.json")
+        summary = _read_json(summary_path)
         cell_id = int(interval["cell_id"])
         start = int(interval["start_rpt_cycle"])
         key = (cell_id, start)
-        context = _load_endpoint_context(
-            interval,
-            endpoint_root=endpoint_root,
-            reload_row=reload_rows.get(key),
-            intervals=intervals,
-        )
+        if key not in contexts:
+            contexts[key] = _load_endpoint_context(
+                interval,
+                endpoint_root=endpoint_root,
+                reload_row=reload_rows.get(key),
+                intervals=intervals,
+            )
+        context = contexts[key]
         usable = 0
         for row in summary.get("rows", []):
             q0, q100 = _float_or_nan(row.get("q0_ah")), _float_or_nan(row.get("q100_ah"))
@@ -1330,24 +1658,34 @@ def _load_response_training(
             ):
                 excluded += 1
                 continue
+            candidate_id = int(row["candidate_id"])
+            candidate_dir = pool_path / "candidates" / f"candidate_{candidate_id:04d}"
+            unpadded_dir = pool_path / "candidates" / f"candidate_{candidate_id}"
+            if not candidate_dir.is_dir() and unpadded_dir.is_dir():
+                candidate_dir = unpadded_dir
+            if not candidate_dir.is_dir() and row.get("result_dir"):
+                candidate_dir = _resolve_input(row["result_dir"])
+            ledger = _candidate_mechanism_ledger(candidate_dir, context)
             training.append(
                 {
                     "pool_dir": pool_path.name,
                     "cell_id": cell_id,
                     "start_rpt": start,
-                    "candidate_id": int(row["candidate_id"]),
+                    "candidate_id": candidate_id,
                     "theta_log10": [float(value) for value in theta],
                     "q0_ah": q0,
                     "q100_ah": q100,
                     "dq_sim_mah": (q0 - q100) * 1000.0,
                     "context": context,
-                    "result_dir": row.get("result_dir"),
+                    "result_dir": str(candidate_dir),
+                    "mechanism_ledger": ledger,
                 }
             )
             usable += 1
         pool_metadata.append(
             {
                 "pool_dir": pool_path.name,
+                "pool_path": str(pool_path),
                 "cell_id": cell_id,
                 "start_rpt": start,
                 "candidate_count": len(summary.get("rows", [])),
@@ -1547,6 +1885,8 @@ def _deserialize_obs_model(payload: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _serialize_response_model(model: Mapping[str, Any]) -> dict[str, Any]:
+    if model.get("response_kind") == LEDGER_RESPONSE:
+        return dict(model)
     return {
         "parameters": [float(value) for value in model["parameters"]],
         "inventory_exponent": float(model["inventory_exponent"]),
@@ -1556,12 +1896,7 @@ def _serialize_response_model(model: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _deserialize_response_model(payload: Mapping[str, Any]) -> dict[str, Any]:
-    return {
-        "parameters": [float(value) for value in payload["parameters"]],
-        "inventory_exponent": float(payload["inventory_exponent"]),
-        "v_exponent": float(payload["v_exponent"]),
-        "sei_feature_source": str(payload["sei_feature_source"]),
-    }
+    return _serialize_response_model(payload)
 
 
 def _fit_development_bundle(
@@ -1744,6 +2079,7 @@ def _predict_target(
     if any(value < bound[0] - 1e-12 or value > bound[1] + 1e-12 for value, bound in zip(theta, bounds, strict=True)):
         raise ValueError(f"inverse response left registered support for cell_{cell_id} RPT{start}")
     predicted_q100 = q0_ah - dq_sim_mah / 1000.0
+    ledger_response = response_model.get("response_kind") == LEDGER_RESPONSE
     return {
         "schema_version": 1,
         "purpose": "development_only_zero_leakage_mscc_7d_prediction",
@@ -1754,7 +2090,11 @@ def _predict_target(
         "action": [float(value) for value in interval["action"]],
         "theta_log10": [float(value) for value in theta],
         "parameter_source": "posterior_draw",
-        "posterior_source": "frozen_development_physical_sei_model_continuous_inverse",
+        "posterior_source": (
+            "frozen_development_mechanistic_ledger_7d_inverse" if ledger_response
+            else "frozen_development_physical_sei_model_continuous_inverse"
+        ),
+        **({"model": MODEL_V5} if ledger_response else {}),
         "inference_kind": "holdout_prediction",
         "seven_d_role": "holdout_frozen_prediction_draw",
         "terminal_observation_used": False,
@@ -1769,14 +2109,10 @@ def _predict_target(
         "predicted_delta_q_sim_mah": float(dq_sim_mah),
         "predicted_q100_ah": float(predicted_q100),
         "response_inverse_abs_error_mah": float(inverse["inverse_abs_error_mah"]),
-        "reachable_dq_sim_mah_min": float(inverse["reachable_dq_sim_mah_min"]),
-        "reachable_dq_sim_mah_max": float(inverse["reachable_dq_sim_mah_max"]),
-        "inverse_saturated": bool(inverse["inverse_saturated"]),
+        **{name: value for name, value in inverse.items() if name != "level_set_point_count"},
         "inverse_level_set_point_count": int(inverse["level_set_point_count"]),
-        "planar_sei_mol": float(context["planar_sei_mol"]),
+        **{name: context[name] for name in CONTEXT_AUDIT_FIELDS},
         "negative_sei_concentration_mol_m3": context.get("negative_sei_concentration_mol_m3"),
-        "eps_s_n": float(context["eps_s_n"]),
-        "sei_inventory_source": context["sei_inventory_source"],
         "sei_feature_source": str(response_model["sei_feature_source"]),
         "inventory_exponent": float(response_model["inventory_exponent"]),
         "v_exponent": float(response_model["v_exponent"]),
@@ -1848,6 +2184,7 @@ def fit_and_export(
     target_split: str = "validation",
     cycle0_cache_dirs: Sequence[str | Path] = (),
     retention_csv: str | Path | None = None,
+    extra_diagnostic_pools_roots: Sequence[str | Path] = (),
 ) -> dict[str, Any]:
     if target_split not in ("validation", "development"):
         raise ValueError("target_split must be validation or development")
@@ -1857,20 +2194,16 @@ def fit_and_export(
     reload_summary_path = _resolve_input(endpoint_reload_summary_path)
     endpoint_root = _resolve_input(endpoint_reload_root)
     diagnostic_root = _resolve_input(diagnostic_pools_root)
-    retention_history = None
-    if retention_csv is not None:
-        retention_history = _load_retention_history(_resolve_input(retention_csv))
     intervals, reload_rows = _load_inputs(roster_path, reload_summary_path)
     prior = load_li2025_7d_prior()
 
     observed_rows = _observed_training_rows(intervals)
-    if retention_history is not None:
-        observed_rows = _attach_retention_features(observed_rows, retention_history)
     response_rows, pool_info = _load_response_training(
         diagnostic_root,
         endpoint_root=endpoint_root,
         reload_rows=reload_rows,
         intervals=intervals,
+        extra_diagnostic_pools_roots=[_resolve_input(path) for path in extra_diagnostic_pools_roots],
     )
     cycle0_rows = _cycle0_training_rows(
         response_rows,
@@ -1887,6 +2220,12 @@ def fit_and_export(
     )
     if not targets:
         raise ValueError(f"no accepted start endpoints for target split {target_split!r}")
+    retention_history = None
+    if retention_csv is not None:
+        retention_history = _retention_history_for_rows(
+            retention_csv, [*observed_rows, *(target["interval"] for target in targets)],
+        )
+        observed_rows = _attach_retention_features(observed_rows, retention_history)
 
     excluded_cells = sorted(
         {
@@ -1926,13 +2265,14 @@ def fit_and_export(
             "q0_ah": row["q0_ah"],
             "q100_ah": row["q100_ah"],
             "dq_sim_mah": row["dq_sim_mah"],
+            "mechanism_ledger": row["mechanism_ledger"],
         }
         for row in response_rows
     ]
     manifest = {
         "schema_version": 1,
         "source_split": "development",
-        "training_rule": "all terminal completed development n8_s44 candidates with finite theta_log10, q0_ah, and q100_ah; no capacity-error or acceptance filtering",
+        "training_rule": "all terminal completed development candidates from n8_s44 and optional diagnostic pools with finite theta_log10, q0_ah, and q100_ah; no capacity-error or acceptance filtering",
         "training_particles": manifest_rows,
         "training_particle_count": len(manifest_rows),
         "pool_summary": pool_info,
@@ -1943,7 +2283,7 @@ def fit_and_export(
     )
     spec = {
         "schema_version": 1,
-        "model": "joule_mj1_mscc_7d_conditional_predictor_v4",
+        "model": MODEL_V5,
         "target_split": target_split,
         "training_split": "development",
         "terminal_observation_used": False,
@@ -1957,6 +2297,14 @@ def fit_and_export(
         "q0_source_by_target_interval": q0_specs,
         "observed_delta_model_by_target_interval": obs_specs,
         "response_model_by_target_interval": response_specs,
+        "context_by_training_interval": {
+            f'{row["cell_id"]}:{row["start_rpt"]}': {name: row["context"][name] for name in CONTEXT_AUDIT_FIELDS}
+            for row in response_rows
+        },
+        "context_by_target_interval": {
+            f'{row["cell_id"]}:{row["start_rpt_cycle"]}': {name: row[name] for name in CONTEXT_AUDIT_FIELDS}
+            for row in output_posteriors
+        },
         "target_interval_count": len(output_posteriors),
         "target_interval_keys": [
             [int(row["cell_id"]), int(row["start_rpt_cycle"]), int(row["end_rpt_cycle"])]
@@ -1970,9 +2318,9 @@ def fit_and_export(
         "retention_cutoff_rule": "cycle <= start_rpt_cycle",
         "retention_future_cycles_excluded": True,
         "protocol_history_note": "previous protocol is read from the same-cell roster row whose end_rpt_cycle equals target start_rpt_cycle; source_protocol_history is not indexed",
-        "sei_inventory_source": "native checkpoint pending_handoff.target_solid_lithium and the volume-averaged native 'Negative SEI concentration [mol.m-3]'; synthetic tests without native_state.pkl use the registered 0.0007 mol reference plus planar handoff delta",
+        "sei_inventory_source": "native checkpoint pending_handoff.target_solid_lithium and accessible boundary; synthetic fixtures without native_state.pkl use 0.0007 mol plus planar handoff delta and unit accessible fraction",
         "sei_concentration_reference_mol_m3": SEI_CONCENTRATION_REFERENCE_MOL_M3,
-        "inverse_rule": "registered theta0/theta1 support rectangle scanned on a 201x201 grid with theta2..theta6 at their registered prior modes; nearest standardized-L2 point to the prior modes inside the min-error + 0.05 mAh level set; explicit reachable min/max and saturation flag",
+        "inverse_rule": "registered 7D box, unscrambled Sobol 2^12 plus all corners and prior mode; deterministic 16-start L-BFGS-B and SLSQP with lexicographic tie-breaking; minimize absolute surrogate error, then standardized squared distance to prior modes within min-error + 0.05 mAh",
         "parameter_order": list(PARAMETER_ORDER),
         "registered_7d_bounds": [
             {"name": item.name, "lower": float(item.lower), "mode": float(item.mode), "upper": float(item.upper)}
@@ -2027,9 +2375,6 @@ def export_frozen(
     if not isinstance(frozen_models, list) or not frozen_models:
         raise ValueError("frozen predictor spec lacks serialized development models")
     posterior_dir = _validate_output_dir(posterior_output_dir, label="posterior-output-dir")
-    retention_history = None
-    if retention_csv is not None:
-        retention_history = _load_retention_history(_resolve_input(retention_csv))
     intervals, reload_rows = _load_inputs(_resolve_input(roster_path), _resolve_input(endpoint_reload_summary_path))
     prior = load_li2025_7d_prior()
     endpoint_root = _resolve_input(endpoint_reload_root)
@@ -2041,6 +2386,10 @@ def export_frozen(
     )
     if not targets:
         raise ValueError(f"no accepted start endpoints for target split {target_split!r}")
+    retention_history = (
+        _retention_history_for_rows(retention_csv, [target["interval"] for target in targets])
+        if retention_csv is not None else None
+    )
     bundles: dict[int | None, dict[str, Any]] = {}
     for payload in frozen_models:
         bundle = _deserialize_bundle(payload)
@@ -2074,6 +2423,7 @@ def _build_parser() -> argparse.ArgumentParser:
     fit.add_argument("--endpoint-reload-summary", type=Path, required=True)
     fit.add_argument("--endpoint-reload-root", type=Path, required=True)
     fit.add_argument("--diagnostic-pools-root", type=Path, required=True)
+    fit.add_argument("--extra-diagnostic-pools-roots", type=Path, nargs="*", action="extend", default=[])
     fit.add_argument("--cycle0-cache-dirs", type=Path, nargs="*", default=[])
     fit.add_argument("--model-output-dir", type=Path, required=True)
     fit.add_argument("--posterior-output-dir", type=Path, required=True)
@@ -2107,6 +2457,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             posterior_output_dir=args.posterior_output_dir,
             target_split=args.target_split,
             retention_csv=args.retention_csv,
+            extra_diagnostic_pools_roots=args.extra_diagnostic_pools_roots,
         )
         predictions = result["posteriors"]
         summary = {

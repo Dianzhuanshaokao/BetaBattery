@@ -1032,14 +1032,14 @@ def test_conditional_predictor_export_is_development_only_and_deterministic(tmp_
     assert posterior["planar_sei_mol"] == pytest.approx(0.0007 + 5e-8)
     assert posterior["negative_sei_concentration_mol_m3"] is None
     assert posterior["eps_s_n"] == pytest.approx(0.55 + 0.05)
-    assert posterior["sei_feature_source"] in {"c_sei", "planar_sei_mol"}
+    assert posterior["sei_feature_source"] == "planar_sei_mol"
     assert posterior["reachable_dq_sim_mah_min"] < posterior["reachable_dq_sim_mah_max"]
     assert isinstance(posterior["inverse_saturated"], bool)
     assert posterior["obs_feature_mode"] == "rpt_only"
     assert posterior["retention_cutoff_cycle"] == 200
     assert posterior["retention_future_cycles_excluded"] is True
     spec = results[0]["predictor_spec"]
-    assert spec["model"] == "joule_mj1_mscc_7d_conditional_predictor_v4"
+    assert spec["model"] == "joule_mj1_mscc_7d_conditional_predictor_v5"
     assert spec["observed_feature_modes"] == ["rpt_only"]
     assert spec["development_training"]["p2d_response"]["loo_grouping"] == "cell_id"
     assert spec["development_training"]["p2d_response"]["inventory_exponent"] == 1.0
@@ -1056,6 +1056,12 @@ def test_conditional_predictor_export_is_development_only_and_deterministic(tmp_
     assert all(row["q0_ah"] > row["q100_ah"] for row in manifest["training_particles"])
     for row in results[0]["posteriors"]:
         assert np.allclose(np.asarray(row["theta_log10"])[2:], [item.mode for item in prior[2:]])
+        assert len(row["jacobian_7d"]) == len(row["active_bounds"]) == 7
+        assert row["identifiable_rank"] in {0, 1}
+        assert row["prior_dominated_coordinates"][-5:] == list(predictor.PARAMETER_ORDER[2:])
+        assert row["parameter_truth_available"] is row["verdict_emitted"] is False
+        context_audit = spec["context_by_target_interval"]["5:200"]
+        assert all(row[name] == value for name, value in context_audit.items())
 
     for filename in ("predictor_spec.json", "training_particles_manifest.json"):
         assert (tmp_path / "model_first" / filename).read_bytes() == (tmp_path / "model_second" / filename).read_bytes()
@@ -1371,6 +1377,107 @@ def test_predictor_inverse_searches_registered_box_and_flags_saturation() -> Non
     assert dq_again == dq_mid
 
 
+def test_predictor_v5_inverse_refines_all_seven_coordinates() -> None:
+    from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
+
+    prior = load_li2025_7d_prior()
+    mode = np.asarray([item.mode for item in prior])
+    model = {
+        "response_kind": predictor.LEDGER_RESPONSE,
+        "ec_partial_molar_volume_m3_mol": 6.667e-5,
+        "ledger_parameters": {
+            "planar_sei": [1.0, 0.1, 0.0],
+            "crack_sei": [1.2, 0.1, 0.0],
+            "crack_area_gain": 0.5,
+            "plating_net": [1.0, 0.2, 0.5, 0.01],
+            "lam_n_exposure": 2.0,
+            "lam_p_exposure": 2.0,
+            "dryout_exposure": 0.8,
+        },
+        "readout_parameters": [1.0, 1.0, 1.0],
+    }
+    context = {
+        "planar_sei_mol": 0.0007,
+        "crack_sei_mol": 0.0011,
+        "eps_s_n": 0.64,
+        "accessible_fraction": 0.98,
+        "pore_volume_m3": 4e-6,
+        "reservoir_volume_m3": 0.0,
+        "q_start_ah": 3.1,
+        "start_rpt_cycle": 300,
+    }
+
+    def predict(theta):
+        return predictor._predict_response(model, theta, context)
+
+    center, _, interior = predictor._invert_response(model, context, predict(mode), prior=prior)
+    assert center == mode.tolist()
+    assert interior["active_bounds"] == ["interior"] * 7
+    assert interior["identifiable_rank"] == 1
+    step = np.eye(7) * 1e-5
+    numerical = np.array([(predict(mode + h) - predict(mode - h)) / 2e-5 for h in step])
+    assert np.all(numerical != 0)
+    assert interior["jacobian_7d"] == pytest.approx(numerical, rel=1e-5, abs=1e-9)
+    assert interior["jacobian_singular_values"] == pytest.approx([np.linalg.norm(interior["jacobian_scaled_7d"])])
+
+    corner = [item.lower if index == 1 else item.upper for index, item in enumerate(prior)]
+    max_drop = predict(corner)
+    target = max_drop + 10.0
+    result = predictor._invert_response(model, context, target, prior=prior)
+    theta, drop, diagnostics = result
+    assert set(diagnostics["active_bounds"]) - {"interior"}
+    assert diagnostics["inverse_saturated"] is True
+    assert diagnostics["reachable_dq_sim_mah_max"] == pytest.approx(max_drop)
+    assert drop == pytest.approx(predict(theta))
+    assert 10.0 <= diagnostics["inverse_abs_error_mah"] <= 10.05
+    assert any(theta[i] != mode[i] for i in range(2, 7))
+    assert result == predictor._invert_response(model, context, target, prior=prior)
+
+
+def test_predictor_v5_extra_pools_load_signed_mechanism_ledger(tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
+
+    fixture = _build_predictor_fixture(tmp_path)
+    main_pool = next(fixture["diagnostic_root"].glob("cell_1_*"))
+    pool = tmp_path / "orthogonal" / "cell_1_rpt_200_300"
+    candidate = pool / "candidates" / "candidate_9"
+    candidate.mkdir(parents=True)
+    (pool / "candidate_roster.json").write_bytes((main_pool / "candidate_roster.json").read_bytes())
+    particles = json.loads((main_pool / "fit_replay_summary.json").read_text())["rows"]
+    (pool / "fit_replay_summary.json").write_text(json.dumps({"rows": [{**particles[0], "candidate_id": 9}]}))
+    charge = dict.fromkeys(predictor.REACTION_LOSS_NAMES, 2e-6)
+    discharge = dict.fromkeys(predictor.REACTION_LOSS_NAMES, 1e-6)
+    discharge["plating_lithium_loss_mol"] = -1.5e-6
+    (candidate / "preparation.json").write_text(json.dumps({
+        "trajectory": [{"handoff": {"target_fraction": 0.98}}],
+        "degradation": {"preparation": charge},
+    }))
+    (candidate / "continuation_summary.json").write_text(json.dumps({
+        "status": "completed",
+        "cycles": [{"status": "completed", "degradation": {"mscc_charge": charge, "return_discharge": discharge}}],
+        "final_engine_state": {"boundary_accessible_fraction": 0.97},
+    }))
+    blocked_pool = pool.parent / "holdout"
+    blocked_pool.mkdir()
+    (blocked_pool / "candidate_roster.json").write_text(json.dumps({
+        "cell_split": "validation", "interval": fixture["validation_interval"],
+    }))
+    (blocked_pool / "fit_replay_summary.json").write_text("this file must not be opened")
+    intervals, reload = predictor._load_inputs(fixture["roster_path"], fixture["reload_path"])
+    rows, metadata = predictor._load_response_training(
+        fixture["diagnostic_root"], endpoint_root=fixture["endpoint_root"], reload_rows=reload,
+        intervals=intervals, extra_diagnostic_pools_roots=(pool.parent, pool),
+    )
+    assert len(rows) == 10
+    assert metadata["development_pool_count"] == 4
+    ledger, = [row["mechanism_ledger"] for row in rows if row["mechanism_ledger"] is not None]
+    assert ledger["plating_lithium_loss_mol"] == pytest.approx(0.5e-6)
+    assert ledger["positive_lam_lithium_loss_mol"] == pytest.approx(3e-6)
+    assert ledger["preparation"] == charge
+    assert ledger["accessible_fraction_start"] == pytest.approx(0.98)
+    assert ledger["accessible_fraction_end"] == pytest.approx(0.97)
+
+
 def test_retention_strict_cutoff_features_and_model_selection() -> None:
     from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
 
@@ -1462,6 +1569,11 @@ def test_retention_csv_strict_cutoff_is_poison_proof(tmp_path: Path) -> None:
     clean_features = predictor._retention_features(clean_history, cell_id=1, cutoff_cycle=200)
     assert max(clean_history[1]) == 300
     assert clean_features["retention_window_max_cycle"] == 200
+    lines = poisoned_csv.read_text().splitlines()
+    for index in range(202, len(lines)):
+        cycle, *values = lines[index].split(",")
+        lines[index] = ",".join([cycle, *["forbidden_future"] * len(values)])
+    poisoned_csv.write_text("\n".join(lines) + "\n")
 
     outputs = []
     for run in ("clean", "poisoned"):
@@ -1501,7 +1613,9 @@ def test_retention_csv_strict_cutoff_is_poison_proof(tmp_path: Path) -> None:
     assert outputs[0]["predictor_spec"]["development_training"]["observed_delta_q"].get("retention_comparison")
 
 
-def test_export_frozen_matches_fit_and_export_and_passes_acceptance_loader(tmp_path: Path) -> None:
+def test_export_frozen_matches_fit_and_export_and_passes_acceptance_loader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
     from scripts.joule_mj1_mscc_capacity_acceptance import _load_interval_seven_d_posterior
 
@@ -1516,8 +1630,12 @@ def test_export_frozen_matches_fit_and_export_and_passes_acceptance_loader(tmp_p
         target_split="validation",
     )
     spec_path = tmp_path / "model_fit" / "predictor_spec.json"
-    assert fitted["predictor_spec"]["model"] == "joule_mj1_mscc_7d_conditional_predictor_v4"
+    assert fitted["predictor_spec"]["model"] == "joule_mj1_mscc_7d_conditional_predictor_v5"
 
+    def forbidden_fit(*args, **kwargs):
+        pytest.fail("frozen export re-fit the response")
+
+    monkeypatch.setattr(predictor, "_fit_ledger_response", forbidden_fit)
     frozen_validation = predictor.export_frozen(
         model_spec_path=spec_path,
         roster_path=fixture["roster_path"],
@@ -1544,6 +1662,27 @@ def test_export_frozen_matches_fit_and_export_and_passes_acceptance_loader(tmp_p
     assert metadata["terminal_observation_used"] is False
     assert metadata["fit_replay_only"] is False
     assert metadata["draw_index"] == 0
+
+    legacy = json.loads(spec_path.read_text(encoding="utf-8"))
+    legacy["model"] = "joule_mj1_mscc_7d_conditional_predictor_v4"
+    legacy["frozen_models"][0]["response_model"] = {
+        "parameters": [2.0, 1.0, 0.0, 0.0, 0.0],
+        "inventory_exponent": 1.0,
+        "v_exponent": 1.0,
+        "sei_feature_source": "planar_sei_mol",
+    }
+    legacy_path = tmp_path / "legacy_spec.json"
+    legacy_path.write_text(json.dumps(legacy), encoding="utf-8")
+    legacy_posterior, = predictor.export_frozen(
+        model_spec_path=legacy_path,
+        roster_path=fixture["roster_path"],
+        endpoint_reload_summary_path=fixture["reload_path"],
+        endpoint_reload_root=fixture["endpoint_root"],
+        target_split="validation",
+        posterior_output_dir=tmp_path / "posterior_v4",
+    )["posteriors"]
+    assert legacy_posterior["theta_log10"][2:] == [item.mode for item in load_li2025_7d_prior()[2:]]
+    assert legacy_posterior["jacobian_7d"][2:] == [0.0] * 5
 
     # Whole-cell test export is pure inference from the same frozen spec.
     test_export = predictor.export_frozen(
