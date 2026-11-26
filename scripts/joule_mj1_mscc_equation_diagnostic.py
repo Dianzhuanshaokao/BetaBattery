@@ -1280,12 +1280,17 @@ def aggregate_track(args: argparse.Namespace) -> dict[str, Any]:
                 for item in records
                 if item.get("status") != "completed"
             ]
+            missing_audit_count = max(0, 100 - len(records))
             vk_stability.append({
                 "candidate_id": candidate["candidate_id"],
                 "audited_cycle_count": len(records),
                 "expected_cycle_count": 100,
-                "candidate_failure": bool(failures),
-                "failed_or_unaudited_cycle_count": 100 - len(records) + len(failures),
+                "candidate_failure": bool(
+                    failures
+                    or missing_audit_count
+                    or candidate.get("candidate_status") != "completed"
+                ),
+                "failed_or_unaudited_cycle_count": missing_audit_count + len(failures),
                 "failure_cycles": failures,
                 "pass": len(records) == 100 and not failures,
             })
@@ -1353,6 +1358,19 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
         cycles = continuation.get("cycles")
         cycles = cycles if isinstance(cycles, list) else []
         first_cycle = cycles[0] if cycles and isinstance(cycles[0], Mapping) else {}
+        run_dir = Path(candidate.get("run_dir", task_dir / "run"))
+        cycle_path = run_dir / str(first_cycle.get("result_path", ""))
+        cycle_detail = _load_json(cycle_path) if cycle_path.is_file() else {}
+        engine_result = cycle_detail.get("result") if isinstance(cycle_detail.get("result"), Mapping) else {}
+        trajectory = engine_result.get("trajectory") if isinstance(engine_result.get("trajectory"), list) else []
+        named_events = [
+            isinstance(trace, Mapping)
+            and isinstance(trace.get("termination_event_name"), str)
+            and bool(trace.get("termination_event_name"))
+            and trace.get("forward_status") == "completed"
+            for trace in trajectory
+        ]
+        named_event_pass = bool(len(named_events) == 6 and all(named_events))
         ok = (
             candidate.get("status") == "completed"
             and continuation.get("status") == "completed"
@@ -1363,8 +1381,9 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
             "status": candidate.get("status"),
             "completed_cycles": continuation.get("completed_cycles"),
             "named_event_terminal_reason": first_cycle.get("terminal_reason"),
-            "named_event_pass": first_cycle.get("terminal_reason") == "named_termination_event_reached",
-            "pass": bool(ok and first_cycle.get("terminal_reason") == "named_termination_event_reached"),
+            "named_event_count": len(named_events),
+            "named_event_pass": named_event_pass,
+            "pass": bool(ok and named_event_pass),
         }
         if row.get("candidate_id") in {"B0_B_D_r0_default", "B0_B_D_r0_diagnostic_noop"}:
             series = continuation.get("capacity_measurement_series", [])
