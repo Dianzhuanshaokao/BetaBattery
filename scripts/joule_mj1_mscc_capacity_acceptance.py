@@ -90,7 +90,13 @@ def results_root(value: str | Path | None = None) -> Path:
 
 def _rooted(path: str | Path) -> Path:
     candidate = Path(path).expanduser()
-    return candidate.resolve() if candidate.is_absolute() else (PROJECT_ROOT / candidate).resolve()
+    if candidate.is_absolute():
+        return candidate.resolve()
+    if candidate.parts and candidate.parts[0] == "results" and os.environ.get("BETABATTERY_RESULTS_DIR"):
+        return results_root().joinpath(*candidate.parts[1:]).resolve()
+    if candidate.parts and candidate.parts[0] == "data" and os.environ.get("BETABATTERY_DATA_DIR"):
+        return data_root().joinpath(*candidate.parts[1:]).resolve()
+    return (PROJECT_ROOT / candidate).resolve()
 
 
 def _portable_path(path: Path) -> str:
@@ -1184,6 +1190,64 @@ def _aggregate_interval_model_dir(
     return None
 
 
+def _normalize_selector_identity(value: Any) -> dict[str, Any] | None:
+    if not isinstance(value, Mapping):
+        return None
+    mode = value.get("eleven_d_mode")
+    if not isinstance(mode, str) or not mode:
+        return None
+    raw_path = value.get("surrogate_path")
+    resolved_path = None if raw_path is None else str(_rooted(str(raw_path)))
+    return {
+        "eleven_d_mode": mode,
+        "feature_schema": value.get("feature_schema"),
+        "surrogate_sha256": value.get("surrogate_sha256"),
+        "surrogate_path": resolved_path,
+    }
+
+
+def _selector_identities_match(first: Any, second: Any) -> bool:
+    norm_a = _normalize_selector_identity(first)
+    norm_b = _normalize_selector_identity(second)
+    if norm_a is None or norm_b is None:
+        return False
+    return (
+        norm_a["eleven_d_mode"] == norm_b["eleven_d_mode"]
+        and norm_a["feature_schema"] == norm_b["feature_schema"]
+        and norm_a["surrogate_sha256"] == norm_b["surrogate_sha256"]
+        and norm_a["surrogate_path"] == norm_b["surrogate_path"]
+    )
+
+
+def _selector_identity_for_run(
+    eleven_d_mode: str,
+    eleven_d_capacity_surrogate: str | Path | None = None,
+) -> dict[str, Any]:
+    from identification_11d.endpoint_shared import (
+        build_selector_identity,
+        load_validated_capacity_surrogate,
+    )
+
+    mode = str(eleven_d_mode)
+    if mode == "capacity_weighted_medoid":
+        if eleven_d_capacity_surrogate is None:
+            raise ValueError(
+                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_capacity_surrogate"
+            )
+        bundle = load_validated_capacity_surrogate(_rooted(eleven_d_capacity_surrogate))
+        return build_selector_identity(
+            eleven_d_mode=mode,
+            feature_schema=bundle["feature_schema"],
+            surrogate_sha256=bundle["surrogate_sha256"],
+            surrogate_path=bundle["surrogate_path"],
+        )
+    if eleven_d_capacity_surrogate is not None:
+        raise ValueError(
+            "eleven_d_capacity_surrogate is only supported with eleven_d_mode='capacity_weighted_medoid'"
+        )
+    return build_selector_identity(eleven_d_mode=mode)
+
+
 def aggregate_acceptance(
     *,
     roster: Sequence[Mapping[str, Any]],
@@ -1193,7 +1257,20 @@ def aggregate_acceptance(
     model_dir: str | Path | None = None,
     diagnostic: bool = False,
     project_cell_split: str | None = None,
+    eleven_d_mode: str | None = None,
+    eleven_d_capacity_surrogate: str | Path | None = None,
 ) -> dict[str, Any]:
+    if eleven_d_mode is not None:
+        expected_selector = _selector_identity_for_run(
+            eleven_d_mode, eleven_d_capacity_surrogate
+        )
+    elif eleven_d_capacity_surrogate is not None:
+        raise ValueError(
+            "eleven_d_capacity_surrogate requires eleven_d_mode='capacity_weighted_medoid'"
+        )
+    else:
+        expected_selector = None
+
     split = str(roster[0]["split"]) if roster else "unknown"
     interval_keys = {
         (int(row["cell_id"]), int(row["start_rpt_cycle"]), int(row["end_rpt_cycle"]))
@@ -1242,8 +1319,13 @@ def aggregate_acceptance(
     if split == "test" or "test" in cell_splits:
         if diagnostic:
             raise RuntimeError("diagnostic mode is allowed for validation only")
-        _require_test_release_artifacts(release_artifacts=release_artifacts, model_dir=model_dir)
+        _require_test_release_artifacts(
+            release_artifacts=release_artifacts,
+            model_dir=model_dir,
+            selector_identity=expected_selector,
+        )
     rows: list[dict[str, Any]] = []
+    attempted_selectors: list[dict[str, Any] | None] = []
     for entry in roster:
         result_dir = entry.get("result_dir") or (Path(results_root) / str(entry["slug"]))
         scored = score_capacity_series(
@@ -1267,6 +1349,23 @@ def aggregate_acceptance(
             checkpoint_ref
         )
         scored["selected_model_dir"] = _aggregate_interval_model_dir(scored, validated_inputs)
+        meta_path = _rooted(result_dir) / "acceptance_metadata.json"
+        row_selector: dict[str, Any] | None = None
+        if meta_path.is_file():
+            row_selector = _normalize_selector_identity(_load_json(meta_path).get("selector_identity"))
+        if row_selector is None and validated_inputs is not None:
+            row_selector = _normalize_selector_identity(validated_inputs.get("selector_identity"))
+        scored["selector_identity"] = row_selector
+        has_artifact = meta_path.is_file() or validated_inputs is not None
+        if has_artifact:
+            attempted_selectors.append(row_selector)
+            if expected_selector is not None and not _selector_identities_match(
+                row_selector, expected_selector
+            ):
+                raise ValueError(
+                    f"interval {entry.get('slug')} selector_identity {row_selector!r} "
+                    f"does not match requested {expected_selector!r}"
+                )
         rows.append(scored)
     accepted = [row for row in rows if row.get("accepted") is True]
     accepted_keys = {
@@ -1283,6 +1382,23 @@ def aggregate_acceptance(
         model_attribution_verified = mismatched_model_rows == 0
     else:
         model_attribution_verified = True
+    if expected_selector is not None:
+        selected_selector_identity: dict[str, Any] | None = expected_selector
+        selector_attribution_verified = True
+    else:
+        non_null_selectors = [item for item in attempted_selectors if item is not None]
+        if not non_null_selectors:
+            selected_selector_identity = None
+            selector_attribution_verified = True
+        elif len(non_null_selectors) == len(attempted_selectors) and all(
+            _selector_identities_match(item, non_null_selectors[0])
+            for item in non_null_selectors[1:]
+        ):
+            selected_selector_identity = non_null_selectors[0]
+            selector_attribution_verified = True
+        else:
+            selected_selector_identity = None
+            selector_attribution_verified = False
     by_source = {
         source: {
             "total": sum(row["protocol_source"] == source for row in rows),
@@ -1296,6 +1412,7 @@ def aggregate_acceptance(
         key_coverage_complete
         and accepted_keys == expected_keys
         and model_attribution_verified
+        and selector_attribution_verified
     )
     return {
         "schema_version": 1,
@@ -1309,6 +1426,8 @@ def aggregate_acceptance(
         "release_ready": bool(release_ready),
         "model_attribution_verified": bool(model_attribution_verified),
         "mismatched_model_rows": int(mismatched_model_rows),
+        "selector_attribution_verified": bool(selector_attribution_verified),
+        "selected_selector_identity": selected_selector_identity,
         "capacity_tolerance_ah": CAPACITY_TOLERANCE_AH,
         "resolution_ah": float(resolution_ah),
         "selected_model_dir": None if resolved_requested_model is None else str(resolved_requested_model),
@@ -1326,6 +1445,7 @@ def _require_test_release_artifacts(
     *,
     release_artifacts: Mapping[str, str | Path] | None,
     model_dir: str | Path | None,
+    selector_identity: Mapping[str, Any] | None = None,
 ) -> None:
     """Check validation summaries against the registered whole-cell key sets."""
     if release_artifacts is None:
@@ -1428,6 +1548,15 @@ def _require_test_release_artifacts(
     if not (resolved_model / "estimator.pt").is_file() or not (resolved_model / "estimator_spec.json").is_file():
         raise RuntimeError(f"test run model artifact is incomplete: {resolved_model}")
     expected_model = str(resolved_model)
+    expected_selector = (
+        _normalize_selector_identity(selector_identity)
+        if selector_identity is not None
+        else None
+    )
+    if selector_identity is not None and expected_selector is None:
+        raise RuntimeError("requested selector_identity is malformed")
+
+    observed_selectors: list[dict[str, Any]] = []
     for name, payload in artifact_payloads.items():
         if payload.get("model_attribution_verified") is not True:
             raise RuntimeError(f"{name} artifact lacks verified per-row model attribution")
@@ -1440,6 +1569,28 @@ def _require_test_release_artifacts(
             raise RuntimeError(f"{name} artifact lacks selected model identity")
         if any(Path(str(recorded)).expanduser().resolve() != resolved_model for recorded in top_models):
             raise RuntimeError(f"{name} artifact selected model does not match {expected_model}")
+        if payload.get("selector_attribution_verified") is False:
+            raise RuntimeError(f"{name} artifact has unverified selector_identity attribution")
+        recorded_selector = _normalize_selector_identity(payload.get("selected_selector_identity"))
+        if expected_selector is not None:
+            if payload.get("selector_attribution_verified") is not True:
+                raise RuntimeError(
+                    f"{name} artifact lacks verified per-row selector_identity attribution"
+                )
+            if recorded_selector is None or not _selector_identities_match(
+                recorded_selector, expected_selector
+            ):
+                raise RuntimeError(
+                    f"{name} artifact selected_selector_identity {payload.get('selected_selector_identity')!r} "
+                    f"does not match requested {expected_selector!r}"
+                )
+        elif recorded_selector is not None:
+            if payload.get("selector_attribution_verified") is not True:
+                raise RuntimeError(
+                    f"{name} artifact records selected_selector_identity without selector_attribution_verified=true"
+                )
+            observed_selectors.append(recorded_selector)
+        row_required_selector = expected_selector if expected_selector is not None else recorded_selector
         for row in _rows(payload, label=name):
             row_models = [
                 row.get(key)
@@ -1452,6 +1603,27 @@ def _require_test_release_artifacts(
                 raise RuntimeError(
                     f"{name} artifact row model {row_models!r} does not match {expected_model}"
                 )
+            raw_row_sel = row.get("selector_identity")
+            if row_required_selector is not None:
+                if raw_row_sel is None:
+                    raise RuntimeError(
+                        f"{name} artifact row lacks per-row selector_identity required for {row_required_selector!r}"
+                    )
+                row_sel = _normalize_selector_identity(raw_row_sel)
+                if not _selector_identities_match(row_sel, row_required_selector):
+                    raise RuntimeError(
+                        f"{name} artifact row selector_identity {row_sel!r} "
+                        f"does not match required {row_required_selector!r}"
+                    )
+            elif raw_row_sel is not None:
+                raise RuntimeError(
+                    f"{name} artifact row has selector_identity {raw_row_sel!r} without top-level selected_selector_identity"
+                )
+    if len(observed_selectors) > 1 and any(
+        not _selector_identities_match(item, observed_selectors[0])
+        for item in observed_selectors[1:]
+    ):
+        raise RuntimeError("release artifacts record conflicting selected_selector_identity values")
 
 
 def _load_interval_seven_d_posterior(
@@ -1618,6 +1790,7 @@ def run_one_interval(
     eleven_d_draw_count: int = 1,
     eleven_d_seed: int = 0,
     eleven_d_seed_mode: str = "fixed",
+    eleven_d_capacity_surrogate: str | Path | None = None,
     checkpoint_path_override: str | Path | None = None,
     seven_d_posterior_path: str | Path | None = None,
     fit_replay_prior_candidate_path: str | Path | None = None,
@@ -1639,6 +1812,10 @@ def run_one_interval(
         raise FileExistsError(f"refusing existing interval output: {output_path}")
     from mscc_simulation.arbitrary_rpt_runner import run_mscc_from_rpt
 
+    selector_identity = _selector_identity_for_run(eleven_d_mode, eleven_d_capacity_surrogate)
+    resolved_surrogate = (
+        None if eleven_d_capacity_surrogate is None else _rooted(eleven_d_capacity_surrogate)
+    )
     if cell_split == "test" and diagnostic:
         raise ValueError("diagnostic mode is allowed for validation only")
     split = str(roster_entry.get("split"))
@@ -1646,6 +1823,7 @@ def run_one_interval(
         _require_test_release_artifacts(
             release_artifacts=release_artifacts,
             model_dir=eleven_d_model_dir,
+            selector_identity=selector_identity,
         )
     start_rpt = int(roster_entry["start_rpt_cycle"])
     end_rpt = int(roster_entry["end_rpt_cycle"])
@@ -1730,6 +1908,11 @@ def run_one_interval(
         "eleven_d_draw_index": 0,
         "eleven_d_seed": int(eleven_d_seed),
         "eleven_d_seed_mode": str(eleven_d_seed_mode),
+        **(
+            {"eleven_d_capacity_surrogate": resolved_surrogate}
+            if resolved_surrogate is not None
+            else {}
+        ),
         "start_observation_qv": start_qv,
         "seven_d_source": "explicit",
         "seven_d_mode": seven_d_info["seven_d_mode"],
@@ -1789,6 +1972,7 @@ def run_one_interval(
                         if eleven_d_model_dir is not None
                         else PROJECT_ROOT / "model/11D/endpoint_sbi_multi_rpt_deepened"
                     ),
+                    "selector_identity": selector_identity,
                     "source_matched": False,
                     "parameter_truth_available": False,
                     "verdict_emitted": False,
@@ -1810,6 +1994,7 @@ def run_one_interval(
                     if eleven_d_model_dir is not None
                     else PROJECT_ROOT / "model/11D/endpoint_sbi_multi_rpt_deepened"
                 ),
+                "selector_identity": selector_identity,
                 "schedule_source": roster_entry.get(
                     "schedule_source",
                     "mdh_protocol_rewrite"
@@ -2288,12 +2473,18 @@ def run_one_endpoint_reload(
     eleven_d_draw_count: int = 1,
     eleven_d_seed: int = 0,
     eleven_d_seed_mode: str = "fixed",
+    eleven_d_capacity_surrogate: str | Path | None = None,
     checkpoint_path_override: str | Path | None = None,
     dry_run: bool = False,
     release_artifacts: Mapping[str, str | Path] | None = None,
 ) -> dict[str, Any]:
     """Run the fixed 11D reload check for one endpoint, without MSCC ageing."""
     from mscc_simulation.arbitrary_rpt_runner import run_mscc_from_rpt, resolve_endpoint_checkpoint_path
+
+    selector_identity = _selector_identity_for_run(eleven_d_mode, eleven_d_capacity_surrogate)
+    resolved_surrogate = (
+        None if eleven_d_capacity_surrogate is None else _rooted(eleven_d_capacity_surrogate)
+    )
 
     cell_id = int(roster_entry["cell_id"])
     rpt_cycle = int(roster_entry["rpt_cycle"])
@@ -2325,6 +2516,7 @@ def run_one_endpoint_reload(
             "rpt_cycle": rpt_cycle,
             "checkpoint_path": None,
             "observation_qv_path": str(observation_path),
+            "selector_identity": selector_identity,
             "capacity_tolerance_ah": CAPACITY_TOLERANCE_AH,
             "parameter_truth_available": False,
             "verdict_emitted": False,
@@ -2336,6 +2528,7 @@ def run_one_endpoint_reload(
         _require_test_release_artifacts(
             release_artifacts=release_artifacts,
             model_dir=eleven_d_model_dir,
+            selector_identity=selector_identity,
         )
 
     resolved_checkpoint = _rooted(str(checkpoint_path))
@@ -2374,6 +2567,11 @@ def run_one_endpoint_reload(
                 eleven_d_draw_index=0,
                 eleven_d_seed=int(eleven_d_seed),
                 eleven_d_seed_mode=str(eleven_d_seed_mode),
+                **(
+                    {"eleven_d_capacity_surrogate": resolved_surrogate}
+                    if resolved_surrogate is not None
+                    else {}
+                ),
                 start_observation_qv=start_qv,
                 seven_d_source="explicit",
                 seven_d_mode="explicit_vector",
@@ -2400,6 +2598,7 @@ def run_one_endpoint_reload(
             "rpt_cycle": rpt_cycle,
             "checkpoint_path": str(resolved_checkpoint),
             "observation_qv_path": str(observation_path),
+            "selector_identity": selector_identity,
             "parameter_truth_available": False,
             "verdict_emitted": False,
         }
@@ -2420,6 +2619,10 @@ def run_one_endpoint_reload(
         result_status = "dry_run_ready"
     else:
         result_status = "execution_failed"
+    runner_selector = _normalize_selector_identity(runner_result.get("selector_identity"))
+    final_selector = runner_selector if runner_selector is not None else selector_identity
+    draw_start = runner_result.get("draw_start_11d")
+    draw_start = draw_start if isinstance(draw_start, Mapping) else {}
     result = {
         "schema_version": 1,
         "status": result_status,
@@ -2439,6 +2642,28 @@ def run_one_endpoint_reload(
             if eleven_d_model_dir is not None
             else PROJECT_ROOT / "model/11D/endpoint_sbi_multi_rpt_deepened"
         ),
+        "eleven_d_mode": str(eleven_d_mode),
+        "selector_identity": final_selector,
+        **(
+            {"eleven_d_capacity_surrogate": str(resolved_surrogate)}
+            if resolved_surrogate is not None
+            else {}
+        ),
+        **(
+            {"selected_q_eq_bounded_ah": _number(draw_start.get("selected_q_eq_bounded_ah"))}
+            if draw_start.get("selected_q_eq_bounded_ah") is not None
+            else {}
+        ),
+        **(
+            {"selected_predicted_capacity_ah": _number(draw_start.get("selected_predicted_capacity_ah"))}
+            if draw_start.get("selected_predicted_capacity_ah") is not None
+            else {}
+        ),
+        **(
+            {"selected_draw_index": int(draw_start["draw_index"])}
+            if draw_start.get("draw_index") is not None
+            else {}
+        ),
         "source_protocol_code": str(roster_entry.get("source_protocol_code", "")),
         "source_matched": False,
         "parameter_truth_available": False,
@@ -2455,10 +2680,23 @@ def aggregate_endpoint_acceptance(
     results_root: str | Path,
     model_dir: str | Path | None = None,
     split: str = "all",
+    eleven_d_mode: str | None = None,
+    eleven_d_capacity_surrogate: str | Path | None = None,
 ) -> dict[str, Any]:
     """Score the 405 endpoint reload keys, or project exactly the 60 validation keys."""
     if split not in ("all", "validation"):
         raise ValueError(f"split must be 'all' or 'validation', got {split!r}")
+    if eleven_d_mode is not None:
+        expected_selector = _selector_identity_for_run(
+            eleven_d_mode, eleven_d_capacity_surrogate
+        )
+    elif eleven_d_capacity_surrogate is not None:
+        raise ValueError(
+            "eleven_d_capacity_surrogate requires eleven_d_mode='capacity_weighted_medoid'"
+        )
+    else:
+        expected_selector = None
+
     if split == "validation":
         validation_cells = _registered_cells_for_split("validation")
         expected_keys = {(cell, rpt) for cell in validation_cells for rpt in RPT_CYCLES}
@@ -2478,6 +2716,7 @@ def aggregate_endpoint_acceptance(
     else:
         expected_keys = _full_endpoint_keyset()
     rows: list[dict[str, Any]] = []
+    attempted_selectors: list[dict[str, Any] | None] = []
     for entry in roster:
         result_path = _rooted(
             Path(results_root) / str(entry["slug"]) / "endpoint_reload_result.json"
@@ -2501,6 +2740,18 @@ def aggregate_endpoint_acceptance(
             if result is None
             else (result.get("model_dir") or result.get("selected_model_dir"))
         )
+        row_selector = (
+            None if result is None else _normalize_selector_identity(result.get("selector_identity"))
+        )
+        if result is not None:
+            attempted_selectors.append(row_selector)
+            if expected_selector is not None and not _selector_identities_match(
+                row_selector, expected_selector
+            ):
+                raise ValueError(
+                    f"endpoint ({entry['cell_id']}, {entry['rpt_cycle']}) selector_identity "
+                    f"{row_selector!r} does not match requested {expected_selector!r}"
+                )
         accepted = bool(
             result is not None
             and result.get("accepted") is True
@@ -2517,6 +2768,7 @@ def aggregate_endpoint_acceptance(
                 "diagnostic_result_paths": list(entry.get("diagnostic_result_paths", ())),
                 "checkpoint_provenance_class": _classify_checkpoint_provenance(checkpoint_path),
                 "model_dir": None if row_model_dir is None else str(row_model_dir),
+                "selector_identity": row_selector,
                 "reload_capacity_error_ah": error,
                 "accepted": accepted,
                 "parameter_truth_available": False,
@@ -2550,6 +2802,23 @@ def aggregate_endpoint_acceptance(
         model_attribution_verified = mismatched_model_rows == 0
     else:
         model_attribution_verified = True
+    if expected_selector is not None:
+        selected_selector_identity: dict[str, Any] | None = expected_selector
+        selector_attribution_verified = True
+    else:
+        non_null_selectors = [item for item in attempted_selectors if item is not None]
+        if not non_null_selectors:
+            selected_selector_identity = None
+            selector_attribution_verified = True
+        elif len(non_null_selectors) == len(attempted_selectors) and all(
+            _selector_identities_match(item, non_null_selectors[0])
+            for item in non_null_selectors[1:]
+        ):
+            selected_selector_identity = non_null_selectors[0]
+            selector_attribution_verified = True
+        else:
+            selected_selector_identity = None
+            selector_attribution_verified = False
     all_attempted = all(
         row["status"] not in {"not_attempted", "unavailable_checkpoint", "unavailable_observation"}
         for row in rows
@@ -2576,9 +2845,15 @@ def aggregate_endpoint_acceptance(
         "total": len(rows),
         "expected_key_count": len(expected_keys),
         "accepted": accepted_count,
-        "release_ready": accepted_count == len(expected_keys) and model_attribution_verified,
+        "release_ready": (
+            accepted_count == len(expected_keys)
+            and model_attribution_verified
+            and selector_attribution_verified
+        ),
         "model_attribution_verified": bool(model_attribution_verified),
         "mismatched_model_rows": int(mismatched_model_rows),
+        "selector_attribution_verified": bool(selector_attribution_verified),
+        "selected_selector_identity": selected_selector_identity,
         "capacity_tolerance_ah": CAPACITY_TOLERANCE_AH,
         "selected_model_dir": None if resolved_requested_model is None else str(resolved_requested_model),
         "by_status": dict(sorted(counts.items())),
@@ -2632,6 +2907,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     aggregate.add_argument("--reload-test-summary", type=Path, default=None)
     aggregate.add_argument("--diagnostic", action="store_true")
     aggregate.add_argument("--project-cell-split", choices=("validation",), default=None)
+    aggregate.add_argument(
+        "--eleven-d-mode",
+        choices=("draw", "posterior_mean", "in_domain_medoid", "capacity_weighted_medoid"),
+        default=None,
+    )
+    aggregate.add_argument("--eleven-d-capacity-surrogate", type=Path, default=None)
 
     run_one = sub.add_parser("run-one")
     run_one.add_argument("--roster", type=Path, required=True)
@@ -2641,7 +2922,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run_one.add_argument("--eleven-d-model-dir", type=Path, default=None)
     run_one.add_argument(
         "--eleven-d-mode",
-        choices=("draw", "posterior_mean", "in_domain_medoid"),
+        choices=("draw", "posterior_mean", "in_domain_medoid", "capacity_weighted_medoid"),
         default="draw",
     )
     run_one.add_argument("--eleven-d-draw-count", type=int, default=1)
@@ -2651,6 +2932,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         choices=("fixed", "per_endpoint_hash"),
         default="fixed",
     )
+    run_one.add_argument("--eleven-d-capacity-surrogate", type=Path, default=None)
     run_one.add_argument("--checkpoint-path", type=Path, default=None)
     run_one.add_argument("--seven-d-posterior", type=Path, default=None)
     run_one.add_argument("--n-particles", type=int, default=16)
@@ -2669,7 +2951,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run_endpoint.add_argument("--eleven-d-model-dir", type=Path, default=None)
     run_endpoint.add_argument(
         "--eleven-d-mode",
-        choices=("draw", "posterior_mean", "in_domain_medoid"),
+        choices=("draw", "posterior_mean", "in_domain_medoid", "capacity_weighted_medoid"),
         default="draw",
     )
     run_endpoint.add_argument("--eleven-d-draw-count", type=int, default=1)
@@ -2679,6 +2961,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         choices=("fixed", "per_endpoint_hash"),
         default="fixed",
     )
+    run_endpoint.add_argument("--eleven-d-capacity-surrogate", type=Path, default=None)
     run_endpoint.add_argument("--checkpoint-path", type=Path, default=None)
     run_endpoint.add_argument("--forward-validation-summary", type=Path, default=None)
     run_endpoint.add_argument("--reload-validation-summary", type=Path, default=None)
@@ -2691,6 +2974,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     aggregate_endpoints.add_argument("--model-dir", type=Path, default=None)
     aggregate_endpoints.add_argument("--output", type=Path, required=True)
     aggregate_endpoints.add_argument("--split", choices=("all", "validation"), default="all")
+    aggregate_endpoints.add_argument(
+        "--eleven-d-mode",
+        choices=("draw", "posterior_mean", "in_domain_medoid", "capacity_weighted_medoid"),
+        default=None,
+    )
+    aggregate_endpoints.add_argument("--eleven-d-capacity-surrogate", type=Path, default=None)
 
     prepare_fit_replay = sub.add_parser("prepare-fit-replay")
     prepare_fit_replay.add_argument("--roster", type=Path, required=True)
@@ -2788,9 +3077,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             results_root=args.results_root,
             model_dir=args.model_dir,
             split=args.split,
+            eleven_d_mode=args.eleven_d_mode,
+            eleven_d_capacity_surrogate=args.eleven_d_capacity_surrogate,
         )
         _write_json(args.output, summary)
-        print(json.dumps({key: summary[key] for key in ("split", "status", "total", "accepted", "release_ready", "by_status")}, indent=2))
+        print(
+            json.dumps(
+                {
+                    key: summary[key]
+                    for key in (
+                        "split",
+                        "status",
+                        "total",
+                        "accepted",
+                        "release_ready",
+                        "selected_selector_identity",
+                        "by_status",
+                    )
+                },
+                indent=2,
+            )
+        )
         return 0
     if args.command == "prepare-fit-replay":
         roster_payload = _load_json(args.roster)
@@ -2858,11 +3165,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             eleven_d_draw_count=args.eleven_d_draw_count,
             eleven_d_seed=args.eleven_d_seed,
             eleven_d_seed_mode=args.eleven_d_seed_mode,
+            eleven_d_capacity_surrogate=args.eleven_d_capacity_surrogate,
             checkpoint_path_override=args.checkpoint_path,
             dry_run=args.dry_run,
             release_artifacts=release_artifacts or None,
         )
-        print(json.dumps({"slug": entry["slug"], "status": result.get("status"), "output_dir": str(_rooted(args.output_dir))}, indent=2))
+        print(
+            json.dumps(
+                {
+                    "slug": entry["slug"],
+                    "status": result.get("status"),
+                    "selector_identity": result.get("selector_identity"),
+                    "output_dir": str(_rooted(args.output_dir)),
+                },
+                indent=2,
+            )
+        )
         return 1 if result.get("status") == "execution_failed" else 0
     if args.command == "run-one":
         roster_payload = _load_json(args.roster)
@@ -2891,6 +3209,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             eleven_d_draw_count=args.eleven_d_draw_count,
             eleven_d_seed=args.eleven_d_seed,
             eleven_d_seed_mode=args.eleven_d_seed_mode,
+            eleven_d_capacity_surrogate=args.eleven_d_capacity_surrogate,
             checkpoint_path_override=args.checkpoint_path,
             seven_d_posterior_path=args.seven_d_posterior,
             n_particles=args.n_particles,
@@ -2969,6 +3288,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         model_dir=args.model_dir,
         diagnostic=args.diagnostic,
         project_cell_split=args.project_cell_split,
+        eleven_d_mode=args.eleven_d_mode,
+        eleven_d_capacity_surrogate=args.eleven_d_capacity_surrogate,
     )
     _write_json(args.output, summary)
     print(json.dumps({k: summary[k] for k in ("split", "status", "total", "accepted", "release_ready", "by_protocol_source")}, indent=2))

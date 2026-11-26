@@ -1519,6 +1519,107 @@ def test_run_one_endpoint_reload_forwards_d1b_medoid_and_seed_mode(
     assert captured["eleven_d_seed_mode"] == "per_endpoint_hash"
 
 
+def test_run_one_endpoint_reload_forwards_capacity_weighted_medoid_and_surrogate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+    import joblib
+    from sklearn.ensemble import HistGradientBoostingRegressor
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    import mscc_simulation.arbitrary_rpt_runner as runner_mod
+    from scripts.joule_mj1_mscc_capacity_acceptance import run_one_endpoint_reload
+
+    obs_path = tmp_path / "obs.npy"
+    np.save(obs_path, np.full((100, 2), 0.5, dtype=np.float32))
+    ckpt_path = tmp_path / "endpoint_checkpoint.json"
+    ckpt_path.write_text(
+        json.dumps({"seven_d_log10_values": [-18.0, -4.3, -7.0, -10.0, -17.5, -8.5, -24.2]}),
+        encoding="utf-8",
+    )
+    est = make_pipeline(
+        StandardScaler(),
+        HistGradientBoostingRegressor(max_iter=5, min_samples_leaf=1, random_state=0),
+    )
+    est.fit(np.random.default_rng(0).normal(size=(4, 41)), np.zeros(4))
+    surrogate_path = tmp_path / "dev24_layer2_qeq_local_phys_cell_equal.joblib"
+    joblib.dump(est, surrogate_path)
+    sha256 = hashlib.sha256(surrogate_path.read_bytes()).hexdigest()
+    surrogate_path.with_suffix(".json").write_text(
+        json.dumps(
+            {
+                "train_cells": [1, 2],
+                "feature_schema": "qeq_local_phys",
+                "feature_dim": 41,
+                "prediction_target": "Q_P2D - Q_eq_bounded",
+                "zero_validation_leakage": True,
+                "zero_test_leakage": True,
+                "validation_overlap_count": 0,
+                "test_overlap_count": 0,
+                "surrogate_sha256": sha256,
+            }
+        ),
+        encoding="utf-8",
+    )
+    captured: dict[str, object] = {}
+
+    def _fake_runner(**kwargs: object) -> dict[str, object]:
+        captured.update(kwargs)
+        return {
+            "status": "hot_load_only_completed",
+            "continuation": {
+                "reload_capacity_observed_ah": 3.100,
+                "reload_capacity_model_ah": 3.102,
+                "reload_capacity_error_ah": 0.002,
+            },
+        }
+
+    monkeypatch.setattr(runner_mod, "run_mscc_from_rpt", _fake_runner)
+    entry = {
+        "slug": "joule_mj1_cell_1_rpt_200",
+        "cell_id": 1,
+        "cell_split": "development",
+        "rpt_cycle": 200,
+        "protocol_history": "DMMMM",
+        "source_protocol_code": "M",
+        "checkpoint_path": str(ckpt_path),
+        "observation_qv_path": str(obs_path),
+    }
+    with pytest.raises(ValueError, match="eleven_d_capacity_surrogate"):
+        run_one_endpoint_reload(
+            roster_entry=entry,
+            output_dir=tmp_path / "missing_surr",
+            eleven_d_mode="capacity_weighted_medoid",
+            eleven_d_draw_count=64,
+            eleven_d_seed=0,
+            eleven_d_seed_mode="per_endpoint_hash",
+        )
+
+    res = run_one_endpoint_reload(
+        roster_entry=entry,
+        output_dir=tmp_path / "out_capmedoid",
+        eleven_d_mode="capacity_weighted_medoid",
+        eleven_d_draw_count=64,
+        eleven_d_seed=0,
+        eleven_d_seed_mode="per_endpoint_hash",
+        eleven_d_capacity_surrogate=surrogate_path,
+    )
+    assert res["accepted"] is True
+    assert res["eleven_d_mode"] == "capacity_weighted_medoid"
+    assert res["eleven_d_capacity_surrogate"] == str(surrogate_path.resolve())
+    assert res["selector_identity"] == {
+        "eleven_d_mode": "capacity_weighted_medoid",
+        "feature_schema": "qeq_local_phys",
+        "surrogate_sha256": sha256,
+        "surrogate_path": str(surrogate_path.resolve()),
+    }
+    assert captured["eleven_d_mode"] == "capacity_weighted_medoid"
+    assert captured["eleven_d_draw_count"] == 64
+    assert captured["eleven_d_seed_mode"] == "per_endpoint_hash"
+    assert captured["eleven_d_capacity_surrogate"] == surrogate_path.resolve()
+
+
 def test_aggregate_acceptance_reads_checkpoint_provenance_from_inputs_json_fallback(
     tmp_path: Path,
 ) -> None:
@@ -1715,3 +1816,177 @@ def test_aggregate_model_attribution_blocks_mismatched_release_ready(
     assert ep_mismatched["model_attribution_verified"] is False
     assert ep_mismatched["mismatched_model_rows"] == 60
     assert ep_mismatched["release_ready"] is False
+
+
+def test_selector_identity_release_gate_blocks_cross_mode_and_surrogate_mismatch(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+    import joblib
+    from sklearn.ensemble import HistGradientBoostingRegressor
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    from scripts.joule_mj1_mscc_capacity_acceptance import (
+        _require_test_release_artifacts,
+        aggregate_acceptance,
+        aggregate_endpoint_acceptance,
+    )
+
+    validation_cells = _registered_validation_cells()
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "estimator.pt").write_bytes(b"model")
+    (model / "estimator_spec.json").write_text("{}", encoding="utf-8")
+
+    est = make_pipeline(
+        StandardScaler(),
+        HistGradientBoostingRegressor(max_iter=5, min_samples_leaf=1, random_state=0),
+    )
+    est.fit(np.random.default_rng(0).normal(size=(4, 41)), np.zeros(4))
+    surr_path = tmp_path / "dev24_layer2_qeq_local_phys_cell_equal.joblib"
+    joblib.dump(est, surr_path)
+    sha256 = hashlib.sha256(surr_path.read_bytes()).hexdigest()
+    surr_path.with_suffix(".json").write_text(
+        json.dumps(
+            {
+                "train_cells": [1, 2],
+                "feature_schema": "qeq_local_phys",
+                "feature_dim": 41,
+                "prediction_target": "Q_P2D - Q_eq_bounded",
+                "zero_validation_leakage": True,
+                "zero_test_leakage": True,
+                "validation_overlap_count": 0,
+                "test_overlap_count": 0,
+                "surrogate_sha256": sha256,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    in_domain_sel = {
+        "eleven_d_mode": "in_domain_medoid",
+        "feature_schema": None,
+        "surrogate_sha256": None,
+        "surrogate_path": None,
+    }
+    cap_sel = {
+        "eleven_d_mode": "capacity_weighted_medoid",
+        "feature_schema": "qeq_local_phys",
+        "surrogate_sha256": sha256,
+        "surrogate_path": str(surr_path.resolve()),
+    }
+
+    results = tmp_path / "results"
+    endpoint_roster = _synthetic_endpoint_roster(checkpointed_cells=validation_cells)
+    _write_endpoint_results(results, endpoint_roster, cells=validation_cells, model_dir=model)
+    for row in endpoint_roster:
+        p = results / row["slug"] / "endpoint_reload_result.json"
+        if p.is_file():
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            doc["selector_identity"] = in_domain_sel
+            p.write_text(json.dumps(doc), encoding="utf-8")
+
+    interval_roster = _synthetic_interval_roster(tmp_path)
+    _write_interval_results(results, interval_roster, cells=validation_cells, model_dir=model)
+    for row in interval_roster:
+        p = results / row["slug"] / "acceptance_metadata.json"
+        if p.is_file():
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            doc["selector_identity"] = in_domain_sel
+            p.write_text(json.dumps(doc), encoding="utf-8")
+
+    reload_summary = aggregate_endpoint_acceptance(
+        roster=endpoint_roster,
+        results_root=results,
+        model_dir=model,
+        split="validation",
+        eleven_d_mode="in_domain_medoid",
+    )
+    assert reload_summary["selected_selector_identity"] == in_domain_sel
+    forward_summary = aggregate_acceptance(
+        roster=interval_roster,
+        results_root=results,
+        resolution_ah=0.0,
+        model_dir=model,
+        project_cell_split="validation",
+        eleven_d_mode="in_domain_medoid",
+    )
+    assert forward_summary["selected_selector_identity"] == in_domain_sel
+
+    rel_path = tmp_path / "reload_val.json"
+    fwd_path = tmp_path / "fwd_val.json"
+    rel_path.write_text(json.dumps(reload_summary), encoding="utf-8")
+    fwd_path.write_text(json.dumps(forward_summary), encoding="utf-8")
+    paths = {"forward_validation": fwd_path, "reload_validation": rel_path}
+
+    # Same selector passes
+    _require_test_release_artifacts(
+        release_artifacts=paths, model_dir=model, selector_identity=in_domain_sel
+    )
+    # Cross-mode release attempt (in_domain_medoid summary releasing capacity_weighted_medoid) MUST fail!
+    with pytest.raises(RuntimeError, match="selector_identity"):
+        _require_test_release_artifacts(
+            release_artifacts=paths, model_dir=model, selector_identity=cap_sel
+        )
+
+    # Wrong surrogate SHA-256 must also fail!
+    wrong_sha_sel = {**cap_sel, "surrogate_sha256": "f" * 64}
+    cap_rel = copy.deepcopy(reload_summary)
+    cap_fwd = copy.deepcopy(forward_summary)
+    cap_rel["selected_selector_identity"] = cap_sel
+    cap_fwd["selected_selector_identity"] = cap_sel
+    (tmp_path / "cap_rel.json").write_text(json.dumps(cap_rel), encoding="utf-8")
+    (tmp_path / "cap_fwd.json").write_text(json.dumps(cap_fwd), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="selector_identity"):
+        _require_test_release_artifacts(
+            release_artifacts={
+                "forward_validation": tmp_path / "cap_fwd.json",
+                "reload_validation": tmp_path / "cap_rel.json",
+            },
+            model_dir=model,
+            selector_identity=wrong_sha_sel,
+        )
+
+    # aggregate_endpoint_acceptance with explicit --eleven-d-mode rejects mixed/mismatched rows
+    with pytest.raises(ValueError, match="selector_identity"):
+        aggregate_endpoint_acceptance(
+            roster=endpoint_roster,
+            results_root=results,
+            model_dir=model,
+            split="validation",
+            eleven_d_mode="capacity_weighted_medoid",
+            eleven_d_capacity_surrogate=surr_path,
+        )
+
+    # Probe A: deleting one row's selector_identity while keeping top-level verified=True must fail!
+    missing_one_rel = copy.deepcopy(reload_summary)
+    missing_one_rel["rows"][0].pop("selector_identity", None)
+    missing_one_path = tmp_path / "missing_one_row_sel.json"
+    missing_one_path.write_text(json.dumps(missing_one_rel), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="selector_identity"):
+        _require_test_release_artifacts(
+            release_artifacts={"forward_validation": fwd_path, "reload_validation": missing_one_path},
+            model_dir=model,
+            selector_identity=in_domain_sel,
+        )
+
+    # Probe B: swapping top-level selected_selector_identity to target and deleting all per-row
+    # identities & top-level selector_attribution_verified must also fail!
+    stripped_rel = copy.deepcopy(reload_summary)
+    stripped_fwd = copy.deepcopy(forward_summary)
+    for doc in (stripped_rel, stripped_fwd):
+        doc["selected_selector_identity"] = cap_sel
+        doc.pop("selector_attribution_verified", None)
+        for r in doc["rows"]:
+            r.pop("selector_identity", None)
+    stripped_rel_p = tmp_path / "stripped_rel.json"
+    stripped_fwd_p = tmp_path / "stripped_fwd.json"
+    stripped_rel_p.write_text(json.dumps(stripped_rel), encoding="utf-8")
+    stripped_fwd_p.write_text(json.dumps(stripped_fwd), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="selector_identity"):
+        _require_test_release_artifacts(
+            release_artifacts={"forward_validation": stripped_fwd_p, "reload_validation": stripped_rel_p},
+            model_dir=model,
+            selector_identity=cap_sel,
+        )

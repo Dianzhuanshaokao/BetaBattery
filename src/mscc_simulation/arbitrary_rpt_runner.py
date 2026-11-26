@@ -65,7 +65,12 @@ DEFAULT_INTERVAL_INDEX_RELATIVE = Path(
 )
 DEFAULT_QUERY_RESULTS_RELATIVE = Path("7D/interval_posterior/formal_seed7_corrected")
 VALID_ELEVEN_D_SOURCES = ("conditional_sbi", "snapshot_0p1c", "legacy_posterior_summary")
-VALID_ELEVEN_D_MODES = ("draw", "posterior_mean", "in_domain_medoid")
+VALID_ELEVEN_D_MODES = (
+    "draw",
+    "posterior_mean",
+    "in_domain_medoid",
+    "capacity_weighted_medoid",
+)
 VALID_ELEVEN_D_SEED_MODES = ("fixed", "per_endpoint_hash")
 VALID_SEVEN_D_SOURCES = ("track_a", "prior_mode", "explicit")
 VALID_INITIALIZATION_MODES = ("auto", "native_checkpoint", "cold_qv")
@@ -460,6 +465,34 @@ def _resolve_rpt_reference(
         )
 
 
+def _resolve_selector_identity(
+    *,
+    eleven_d_mode: str,
+    eleven_d_capacity_surrogate: str | Path | None,
+    eleven_d_info: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    from identification_11d.endpoint_shared import (
+        build_selector_identity,
+        load_validated_capacity_surrogate,
+    )
+
+    if eleven_d_info is not None and isinstance(eleven_d_info.get("selector_identity"), Mapping):
+        return dict(eleven_d_info["selector_identity"])
+    if eleven_d_mode == "capacity_weighted_medoid":
+        if eleven_d_capacity_surrogate is None:
+            raise ValueError(
+                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_capacity_surrogate"
+            )
+        bundle = load_validated_capacity_surrogate(eleven_d_capacity_surrogate)
+        return build_selector_identity(
+            eleven_d_mode=eleven_d_mode,
+            feature_schema=bundle["feature_schema"],
+            surrogate_sha256=bundle["surrogate_sha256"],
+            surrogate_path=bundle["surrogate_path"],
+        )
+    return build_selector_identity(eleven_d_mode=eleven_d_mode)
+
+
 def _build_default_target_assembler(
     *,
     root: Path,
@@ -479,6 +512,7 @@ def _build_default_target_assembler(
     eleven_d_draw_index: int = 0,
     eleven_d_seed: int = 1106,
     eleven_d_seed_mode: str = "fixed",
+    eleven_d_capacity_surrogate: str | Path | None = None,
     eleven_d_device: str = "cpu",
     eleven_d_inferer: Callable[..., Mapping[str, Any]] | None = None,
     eleven_d_info: Mapping[str, Any] | None = None,
@@ -508,6 +542,22 @@ def _build_default_target_assembler(
         raise ValueError(
             f"eleven_d_mode must be one of {VALID_ELEVEN_D_MODES}, got {eleven_d_mode!r}"
         )
+    if eleven_d_mode == "capacity_weighted_medoid" and eleven_d_info is None:
+        if eleven_d_source != "conditional_sbi":
+            raise ValueError(
+                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_source='conditional_sbi'"
+            )
+        if eleven_d_capacity_surrogate is None:
+            raise ValueError(
+                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_capacity_surrogate"
+            )
+    resolved_capacity_surrogate = (
+        None
+        if eleven_d_capacity_surrogate is None
+        else Path(eleven_d_capacity_surrogate).expanduser().resolve()
+    )
+    if resolved_capacity_surrogate is not None and not resolved_capacity_surrogate.is_file():
+        raise FileNotFoundError(f"capacity surrogate not found: {resolved_capacity_surrogate}")
     if eleven_d_seed_mode not in VALID_ELEVEN_D_SEED_MODES:
         raise ValueError(
             f"eleven_d_seed_mode must be one of {VALID_ELEVEN_D_SEED_MODES}, got {eleven_d_seed_mode!r}"
@@ -633,6 +683,11 @@ def _build_default_target_assembler(
                 **(
                     {"seed_mode": eleven_d_seed_mode}
                     if eleven_d_seed_mode != "fixed"
+                    else {}
+                ),
+                **(
+                    {"capacity_surrogate_path": resolved_capacity_surrogate}
+                    if resolved_capacity_surrogate is not None
                     else {}
                 ),
             )
@@ -1132,6 +1187,7 @@ def run_mscc_from_rpt(
     eleven_d_draw_index: int = 0,
     eleven_d_seed: int = 1106,
     eleven_d_seed_mode: str = "fixed",
+    eleven_d_capacity_surrogate: str | Path | None = None,
     eleven_d_device: str = "cpu",
     eleven_d_inferer: Callable[..., Mapping[str, Any]] | None = None,
     eleven_d_info: Mapping[str, Any] | None = None,
@@ -1234,6 +1290,24 @@ def run_mscc_from_rpt(
     if eleven_d_seed_mode not in VALID_ELEVEN_D_SEED_MODES:
         raise ValueError(
             f"eleven_d_seed_mode must be one of {VALID_ELEVEN_D_SEED_MODES}, got {eleven_d_seed_mode!r}"
+        )
+    resolved_capacity_surrogate: Path | None = (
+        None
+        if eleven_d_capacity_surrogate is None
+        else Path(eleven_d_capacity_surrogate).expanduser().resolve()
+    )
+    if resolved_capacity_surrogate is not None and not resolved_capacity_surrogate.is_file():
+        raise FileNotFoundError(f"capacity surrogate not found: {resolved_capacity_surrogate}")
+    if eleven_d_mode != "capacity_weighted_medoid" and resolved_capacity_surrogate is not None:
+        raise ValueError(
+            "eleven_d_capacity_surrogate is only supported with eleven_d_mode='capacity_weighted_medoid'"
+        )
+    resolved_selector_identity: dict[str, Any] | None = None
+    if eleven_d_mode != "capacity_weighted_medoid" or eleven_d_info is None:
+        resolved_selector_identity = _resolve_selector_identity(
+            eleven_d_mode=eleven_d_mode,
+            eleven_d_capacity_surrogate=resolved_capacity_surrogate,
+            eleven_d_info=eleven_d_info,
         )
 
     if action_schedule is not None and len(action_schedule) == 0:
@@ -1338,6 +1412,15 @@ def run_mscc_from_rpt(
         raise ValueError(
             f"eleven_d_source must be one of {VALID_ELEVEN_D_SOURCES}, got {resolved_11d_source!r}"
         )
+    if eleven_d_mode == "capacity_weighted_medoid" and eleven_d_info is None:
+        if resolved_11d_source != "conditional_sbi":
+            raise ValueError(
+                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_source='conditional_sbi'"
+            )
+        if resolved_capacity_surrogate is None:
+            raise ValueError(
+                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_capacity_surrogate"
+            )
 
     meta_fn = metadata_loader or _load_protocol_metadata_without_mdh_feature
     metadata_kwargs = {
@@ -1458,6 +1541,11 @@ def run_mscc_from_rpt(
                     if eleven_d_seed_mode != "fixed"
                     else {}
                 ),
+                **(
+                    {"eleven_d_capacity_surrogate": resolved_capacity_surrogate}
+                    if resolved_capacity_surrogate is not None
+                    else {}
+                ),
                 eleven_d_device=eleven_d_device,
                 eleven_d_inferer=eleven_d_inferer,
                 eleven_d_info=eleven_d_info,
@@ -1493,6 +1581,17 @@ def run_mscc_from_rpt(
             "action_first": list(schedule[0]),
             "external_qv_meta": external_qv_meta,
             "eleven_d_source": resolved_11d_source,
+            "eleven_d_mode": eleven_d_mode,
+            "selector_identity": (
+                target_meta["draw_start_11d"].get("selector_identity", resolved_selector_identity)
+                if isinstance(target_meta.get("draw_start_11d"), Mapping)
+                else resolved_selector_identity
+            ),
+            **(
+                {"eleven_d_capacity_surrogate": str(resolved_capacity_surrogate)}
+                if resolved_capacity_surrogate is not None
+                else {}
+            ),
             "draw_start_11d": target_meta["draw_start_11d"],
             "seven_d_source": seven_d_info.get("seven_d_source", seven_d_source),
             "seven_d_inference": dict(seven_d_info),
@@ -1632,6 +1731,8 @@ def run_mscc_from_rpt(
         "action_first": list(schedule[0]),
         "external_qv_meta": external_qv_meta,
         "eleven_d_source": resolved_11d_source,
+        "eleven_d_mode": eleven_d_mode,
+        "selector_identity": resolved_selector_identity,
         "draw_start_11d": meta_11d,
         "seven_d_source": seven_d_info.get("seven_d_source", seven_d_source),
         "seven_d_inference": dict(seven_d_info),

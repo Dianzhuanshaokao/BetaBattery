@@ -746,6 +746,26 @@ def select_density_top_half_medoid(
     return selected, index, report
 
 
+def capacity_features(theta: np.ndarray, accessible_fraction: float) -> np.ndarray:
+    """Candidate coordinates, accessible liquid fraction and electrode capacity terms."""
+    coordinates = np.asarray(theta, dtype=np.float64)
+    if coordinates.ndim != 2 or coordinates.shape[1] != 11:
+        raise ValueError(f"theta must have shape (K, 11), got {coordinates.shape}")
+    fraction = float(accessible_fraction)
+    if not math.isfinite(fraction) or not (0.0 < fraction <= 1.0):
+        raise ValueError(
+            f"accessible_fraction must lie in (0, 1], got {accessible_fraction!r}"
+        )
+    return np.column_stack(
+        (
+            coordinates,
+            np.full(len(coordinates), fraction, dtype=np.float64),
+            coordinates[:, 7] * coordinates[:, 9],
+            coordinates[:, 8] * (1.0 - coordinates[:, 10]),
+        )
+    )
+
+
 def select_capacity_weighted_medoid(
     draws: np.ndarray,
     predicted_capacity_ah: np.ndarray,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict
+import hashlib
 import json
 import math
 import os
@@ -3348,6 +3349,220 @@ def finetune_endpoint_posterior_on_target_cell(
     return report
 
 
+SUPPORTED_CAPACITY_SURROGATE_SCHEMAS = ("baseline_14d", "qeq_local_phys")
+_LEGACY_14D_SURROGATE_SCHEMA = (
+    "theta_11d + accessible_fraction + eps_s_n*theta_n + eps_s_p*(1-theta_p)"
+)
+
+
+def compute_file_sha256(path: str | Path) -> str:
+    """Compute lowercase SHA-256 hex digest of a file."""
+    resolved = Path(path).expanduser().resolve()
+    digest = hashlib.sha256()
+    with resolved.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _load_canonical_real_split() -> tuple[set[int], set[int], set[int]]:
+    split_path = (PROJECT_ROOT / "configs/internal/sbi_0p1c_real_split.json").resolve()
+    split_doc = json.loads(split_path.read_text(encoding="utf-8"))
+    groups = split_doc.get("cell_ids")
+    if not isinstance(groups, Mapping):
+        raise ValueError("canonical split config lacks cell_ids")
+    dev = {int(c) for c in groups.get("development", ())}
+    val = {int(c) for c in groups.get("validation", ())}
+    test = {int(c) for c in groups.get("test", ())}
+    if not dev or not val or not test or (dev & val) or (dev & test) or (val & test):
+        raise ValueError("canonical split cell groups are invalid or overlapping")
+    return dev, val, test
+
+
+def _assert_not_dummy_regressor(estimator: Any) -> None:
+    from sklearn.dummy import DummyRegressor
+    from sklearn.pipeline import Pipeline
+
+    if isinstance(estimator, DummyRegressor):
+        raise ValueError("bare or wrapped DummyRegressor surrogates are forbidden")
+    if isinstance(estimator, Pipeline):
+        for _, step in estimator.steps:
+            _assert_not_dummy_regressor(step)
+
+
+def build_selector_identity(
+    *,
+    eleven_d_mode: str,
+    feature_schema: str | None = None,
+    surrogate_sha256: str | None = None,
+    surrogate_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Construct canonical frozen selector_identity metadata."""
+    mode = str(eleven_d_mode)
+    if mode != "capacity_weighted_medoid":
+        return {
+            "eleven_d_mode": mode,
+            "feature_schema": None,
+            "surrogate_sha256": None,
+            "surrogate_path": None,
+        }
+    if feature_schema not in SUPPORTED_CAPACITY_SURROGATE_SCHEMAS:
+        raise ValueError(
+            f"capacity_weighted_medoid selector_identity requires feature_schema in "
+            f"{SUPPORTED_CAPACITY_SURROGATE_SCHEMAS}, got {feature_schema!r}"
+        )
+    if not isinstance(surrogate_sha256, str) or len(surrogate_sha256) != 64:
+        raise ValueError("capacity_weighted_medoid selector_identity requires valid surrogate_sha256")
+    resolved_path = None if surrogate_path is None else str(Path(surrogate_path).expanduser().resolve())
+    return {
+        "eleven_d_mode": mode,
+        "feature_schema": str(feature_schema),
+        "surrogate_sha256": str(surrogate_sha256),
+        "surrogate_path": resolved_path,
+    }
+
+
+def load_validated_capacity_surrogate(surrogate_path: str | Path) -> dict[str, Any]:
+    """Load a capacity surrogate bundle or sidecar-verified joblib with fail-closed provenance checks."""
+    import joblib
+
+    resolved = Path(surrogate_path).expanduser().resolve()
+    if not resolved.is_file():
+        raise FileNotFoundError(f"capacity surrogate not found: {resolved}")
+    actual_sha256 = compute_file_sha256(resolved)
+    try:
+        loaded = joblib.load(resolved)
+    except Exception as exc:
+        raise ValueError(f"failed to load capacity surrogate joblib {resolved}: {exc}") from exc
+
+    sidecar_path = resolved.with_suffix(".json")
+    sidecar_meta: dict[str, Any] | None = None
+    if sidecar_path.is_file():
+        raw_sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+        if not isinstance(raw_sidecar, Mapping):
+            raise ValueError(f"capacity surrogate sidecar must be a JSON object: {sidecar_path}")
+        sidecar_meta = dict(raw_sidecar)
+
+    if isinstance(loaded, Mapping):
+        if "estimator" not in loaded:
+            raise ValueError(f"structured surrogate bundle lacks 'estimator': {resolved}")
+        estimator = loaded["estimator"]
+        meta = dict(loaded)
+        if sidecar_meta is not None:
+            sidecar_sha = sidecar_meta.get("surrogate_sha256")
+            if not isinstance(sidecar_sha, str) or sidecar_sha != actual_sha256:
+                raise ValueError(
+                    f"surrogate sidecar SHA-256 mismatch for {resolved}: "
+                    f"expected {actual_sha256}, got {sidecar_sha!r}"
+                )
+            for key in ("feature_schema", "train_cells", "zero_validation_leakage", "zero_test_leakage"):
+                if key in sidecar_meta and key in meta and sidecar_meta[key] != meta[key]:
+                    raise ValueError(f"surrogate bundle and sidecar disagree at {key!r}")
+            meta = {**meta, **sidecar_meta}
+        is_legacy_14d = False
+    else:
+        if sidecar_meta is None:
+            raise ValueError(
+                f"capacity surrogate lacks paired provenance sidecar JSON: {sidecar_path}"
+            )
+        estimator = loaded
+        meta = sidecar_meta
+        raw_schema = meta.get("feature_schema")
+        is_legacy_14d = (
+            raw_schema == _LEGACY_14D_SURROGATE_SCHEMA
+            and meta.get("feature_dim") == 14
+            and isinstance(meta.get("estimator"), str)
+            and "HistGradientBoostingRegressor" in meta["estimator"]
+        )
+        recorded_sha = meta.get("surrogate_sha256")
+        if is_legacy_14d:
+            if recorded_sha is not None and recorded_sha != actual_sha256:
+                raise ValueError(
+                    f"legacy surrogate sidecar SHA-256 mismatch for {resolved}"
+                )
+        else:
+            if not isinstance(recorded_sha, str) or recorded_sha != actual_sha256:
+                raise ValueError(
+                    f"capacity surrogate SHA-256 missing or mismatched in {sidecar_path}: "
+                    f"expected {actual_sha256}, got {recorded_sha!r}"
+                )
+
+    if not hasattr(estimator, "predict"):
+        raise ValueError(f"capacity surrogate estimator lacks .predict(): {resolved}")
+    _assert_not_dummy_regressor(estimator)
+
+    raw_schema = meta.get("feature_schema")
+    feature_schema = "baseline_14d" if is_legacy_14d else raw_schema
+    if feature_schema not in SUPPORTED_CAPACITY_SURROGATE_SCHEMAS:
+        raise ValueError(
+            f"unsupported surrogate feature_schema {raw_schema!r}; "
+            f"expected one of {SUPPORTED_CAPACITY_SURROGATE_SCHEMAS}"
+        )
+
+    if meta.get("zero_validation_leakage") is not True:
+        raise ValueError("capacity surrogate must explicitly certify zero_validation_leakage=true")
+    if meta.get("zero_test_leakage") is not True:
+        raise ValueError("capacity surrogate must explicitly certify zero_test_leakage=true")
+    if meta.get("validation_overlap_count", 0) != 0 or meta.get("test_overlap_count", 0) != 0:
+        raise ValueError("capacity surrogate reports non-zero validation or test overlap")
+
+    raw_cells = meta.get("train_cells")
+    if (
+        not isinstance(raw_cells, Sequence)
+        or isinstance(raw_cells, (str, bytes))
+        or len(raw_cells) == 0
+        or any(isinstance(c, bool) or not isinstance(c, int) for c in raw_cells)
+    ):
+        raise ValueError("capacity surrogate must declare non-empty integer train_cells")
+    train_cells = {int(c) for c in raw_cells}
+    canonical_dev, canonical_val, canonical_test = _load_canonical_real_split()
+    if (
+        not train_cells.issubset(canonical_dev)
+        or not train_cells.isdisjoint(canonical_val)
+        or not train_cells.isdisjoint(canonical_test)
+    ):
+        raise ValueError(
+            "capacity surrogate train_cells must be a strict subset of canonical development cells "
+            "with zero validation/test intersection"
+        )
+
+    expected_dim = 14 if feature_schema == "baseline_14d" else 41
+    declared_dim = meta.get("feature_dim")
+    if declared_dim is not None:
+        if isinstance(declared_dim, bool) or not isinstance(declared_dim, int) or int(declared_dim) != expected_dim:
+            raise ValueError(
+                f"capacity surrogate declares feature_dim={declared_dim!r}, "
+                f"but schema {feature_schema!r} requires {expected_dim}"
+            )
+    declared_target = meta.get("prediction_target")
+    if feature_schema == "qeq_local_phys":
+        if declared_target != "Q_P2D - Q_eq_bounded":
+            raise ValueError(
+                f"qeq_local_phys surrogate must declare prediction_target='Q_P2D - Q_eq_bounded', "
+                f"got {declared_target!r}"
+            )
+    elif declared_target is not None and declared_target not in {"Q_P2D", "q_p2d", "q_p2d_ah"}:
+        raise ValueError(
+            f"baseline_14d surrogate declares incompatible prediction_target={declared_target!r}"
+        )
+
+    n_features = getattr(estimator, "n_features_in_", None)
+    if n_features is not None and int(n_features) != expected_dim:
+        raise ValueError(
+            f"capacity surrogate estimator expects {n_features} features, "
+            f"but schema {feature_schema!r} produces {expected_dim}"
+        )
+
+    return {
+        "estimator": estimator,
+        "feature_schema": str(feature_schema),
+        "surrogate_sha256": actual_sha256,
+        "surrogate_path": str(resolved),
+        "train_cells": sorted(train_cells),
+        "metadata": meta,
+    }
+
+
 def infer_endpoint_conditional_11d(
     *,
     context: Any,
@@ -3365,21 +3580,38 @@ def infer_endpoint_conditional_11d(
     allow_any_full_charge_cycle: bool = False,
     posterior_loader: Any | None = None,
     draw_sampler: Any | None = None,
+    capacity_surrogate_path: str | Path | None = None,
+    capacity_scale_ah: float = 0.005,
 ) -> dict[str, Any]:
     """Infer 11D parameters conditioned on live NativeEndpointContext + 0.1C Q-V."""
     from identification_11d.endpoint_sbi import decode_endpoint_11d_candidate
     from identification_11d.endpoint_evaluation import (
         _CountingPosterior,
         bounded_posterior_draws,
+        capacity_features,
         deterministic_endpoint_seed,
+        select_capacity_weighted_medoid,
         select_in_domain_medoid,
+    )
+    from identification_11d.layer2_qeq import (
+        build_layer2_feature_matrix,
+        compute_quasi_static_capacity_window,
+        extract_context_local_summary,
     )
     from data_processing.mj1_raw_qv import load_config as load_prior_config
 
-    if mode not in {"draw", "posterior_mean", "in_domain_medoid"}:
+    if mode not in {"draw", "posterior_mean", "in_domain_medoid", "capacity_weighted_medoid"}:
         raise ValueError(
-            f"eleven_d_mode must be 'draw', 'posterior_mean', or 'in_domain_medoid', got {mode!r}"
+            "eleven_d_mode must be 'draw', 'posterior_mean', 'in_domain_medoid', "
+            f"or 'capacity_weighted_medoid', got {mode!r}"
         )
+    surrogate_path: Path | None = None
+    surrogate_bundle: dict[str, Any] | None = None
+    if mode == "capacity_weighted_medoid":
+        if capacity_surrogate_path is None:
+            raise ValueError("capacity_weighted_medoid requires capacity_surrogate_path")
+        surrogate_path = Path(capacity_surrogate_path).expanduser().resolve()
+        surrogate_bundle = load_validated_capacity_surrogate(surrogate_path)
     if seed_mode not in ("fixed", "per_endpoint_hash"):
         raise ValueError(f"seed_mode must be 'fixed' or 'per_endpoint_hash', got {seed_mode!r}")
     if isinstance(draw_count, bool) or not isinstance(draw_count, int) or draw_count < 1:
@@ -3459,17 +3691,66 @@ def infer_endpoint_conditional_11d(
 
     selected_index = None
     medoid_report = None
+    predicted_capacity_ah: np.ndarray | None = None
+    qeq_window: dict[str, np.ndarray] | None = None
     if mode == "draw":
         coords = draws_arr[int(draw_index)]
         summary_role = "bounded_posterior_draw"
+        selector_identity = build_selector_identity(eleven_d_mode=mode)
     elif mode == "posterior_mean":
         coords = np.mean(draws_arr, axis=0)
         summary_role = "bounded_posterior_sample_mean"
-    else:
+        selector_identity = build_selector_identity(eleven_d_mode=mode)
+    elif mode == "in_domain_medoid":
         coords, selected_index, medoid_report = select_in_domain_medoid(
             draws_arr, prior_config=prior_cfg
         )
         summary_role = "bounded_posterior_in_domain_medoid"
+        selector_identity = build_selector_identity(eleven_d_mode=mode)
+    else:
+        assert surrogate_path is not None and surrogate_bundle is not None
+        feature_schema = surrogate_bundle["feature_schema"]
+        surrogate_sha256 = surrogate_bundle["surrogate_sha256"]
+        predictor = surrogate_bundle["estimator"]
+        if feature_schema == "baseline_14d":
+            accessible_fraction = float(context.boundary.accessible_fraction)
+            predicted_capacity_ah = np.asarray(
+                predictor.predict(capacity_features(draws_arr, accessible_fraction)),
+                dtype=np.float64,
+            )
+        else:
+            ckpt_summary = extract_context_local_summary(context)
+            qeq_window = compute_quasi_static_capacity_window(
+                draws_arr, ckpt_summary["accessible_fraction"]
+            )
+            features_41d = build_layer2_feature_matrix(
+                draws_arr,
+                ckpt_summary,
+                feature_set="qeq_local_phys",
+                qeq_window=qeq_window,
+            )
+            pred_residual_ah = np.asarray(predictor.predict(features_41d), dtype=np.float64)
+            predicted_capacity_ah = (
+                np.asarray(qeq_window["q_eq_bounded_ah"], dtype=np.float64) + pred_residual_ah
+            )
+        if (
+            predicted_capacity_ah.shape != (len(draws_arr),)
+            or not np.isfinite(predicted_capacity_ah).all()
+        ):
+            raise ValueError("capacity surrogate produced malformed or non-finite predictions")
+        coords, selected_index, medoid_report = select_capacity_weighted_medoid(
+            draws_arr,
+            predicted_capacity_ah,
+            prior_config=prior_cfg,
+            capacity_scale_ah=float(capacity_scale_ah),
+        )
+        summary_role = "bounded_posterior_capacity_weighted_medoid"
+        selector_identity = build_selector_identity(
+            eleven_d_mode=mode,
+            feature_schema=feature_schema,
+            surrogate_sha256=surrogate_sha256,
+            surrogate_path=surrogate_path,
+        )
 
     decoded = decode_endpoint_11d_candidate(coords, prior_config=prior_cfg)
     reported_draw_index = int(draw_index) if mode == "draw" else selected_index
@@ -3477,6 +3758,7 @@ def infer_endpoint_conditional_11d(
         "eleven_d_source": "conditional_sbi",
         "eleven_d_mode": mode,
         "summary_role": summary_role,
+        "selector_identity": selector_identity,
         "model_dir": str(model_path),
         "condition_dim": int(cond_vec.shape[0]),
         "allowed_source_phases": list(allowed_phases) if allowed_phases is not None else None,
@@ -3495,13 +3777,29 @@ def infer_endpoint_conditional_11d(
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }
-    if mode == "in_domain_medoid":
+    if mode in {"in_domain_medoid", "capacity_weighted_medoid"}:
         result["medoid_report"] = medoid_report
         result["effective_seed"] = int(effective_seed)
         result["seed_mode"] = seed_mode
     elif seed_mode == "per_endpoint_hash":
         result["effective_seed"] = int(effective_seed)
         result["seed_mode"] = seed_mode
+    if mode == "capacity_weighted_medoid":
+        assert (
+            surrogate_path is not None
+            and surrogate_bundle is not None
+            and predicted_capacity_ah is not None
+            and selected_index is not None
+        )
+        result["capacity_surrogate_path"] = str(surrogate_path)
+        result["capacity_surrogate_feature_schema"] = surrogate_bundle["feature_schema"]
+        result["capacity_surrogate_sha256"] = surrogate_bundle["surrogate_sha256"]
+        result["capacity_scale_ah"] = float(capacity_scale_ah)
+        result["selected_predicted_capacity_ah"] = float(predicted_capacity_ah[selected_index])
+        if qeq_window is not None:
+            result["selected_q_eq_bounded_ah"] = float(
+                qeq_window["q_eq_bounded_ah"][selected_index]
+            )
     return result
 
 
