@@ -553,6 +553,19 @@ def test_equation_option_migration_rejects_renamed_differential_state():
         transfer_differential_physical_state(source, target_model)
 
 
+def test_equation_state_migration_resolves_mesh_from_discretisation():
+    from mscc_simulation.equation_diagnostic import _state_model_mesh
+
+    mesh = {"negative electrode": SimpleNamespace(nodes=np.arange(2, dtype=np.float64))}
+    model = SimpleNamespace(
+        mesh=None,
+        symbol_processor=SimpleNamespace(
+            discretisation=SimpleNamespace(mesh=mesh)
+        ),
+    )
+    assert _state_model_mesh(model) is mesh
+
+
 def test_equation_candidate_rebind_checks_mass_volume_and_preserves_lam(monkeypatch):
     import mscc_simulation.endpoint_initial_state as endpoint
     from mscc_simulation.dryout_bridge import DryoutBoundary

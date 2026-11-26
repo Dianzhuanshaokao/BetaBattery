@@ -250,6 +250,16 @@ def _state_groups(model: Any, state: np.ndarray) -> dict[str, tuple[Any, np.ndar
     return groups
 
 
+def _state_model_mesh(model: Any) -> Any:
+    mesh = getattr(model, "mesh", None)
+    if mesh is None:
+        discretisation = getattr(
+            getattr(model, "symbol_processor", None), "discretisation", None
+        )
+        mesh = getattr(discretisation, "mesh", None)
+    return mesh
+
+
 def transfer_differential_physical_state(
     source_solution: Any,
     target_model: Any,
@@ -346,8 +356,8 @@ def audit_differential_physical_state_transfer(
         maximum_absolute_error = max(maximum_absolute_error, error)
         per_variable.append({"name": name, "length": int(expected.size), "max_abs_error": error})
 
-    source_mesh = getattr(source_model, "mesh", None)
-    target_mesh = getattr(target_model, "mesh", None)
+    source_mesh = _state_model_mesh(source_model)
+    target_mesh = _state_model_mesh(target_model)
     if source_mesh is None or target_mesh is None:
         raise ValueError("RPT/MSCC state migration requires source and target meshes")
     mesh_domains = sorted({
