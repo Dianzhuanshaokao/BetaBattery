@@ -256,6 +256,7 @@ def orthogonal_design_rows() -> list[dict[str, Any]]:
 def rollover_tasks() -> list[dict[str, Any]]:
     tasks: list[dict[str, Any]] = []
     for anchor_index, anchor in enumerate(ROLLOVER_ANCHORS):
+        _assert_canonical_development_cell(int(anchor["cell_id"]))
         state = _start_state(anchor)
         observed = _observation_delta_mah(
             int(anchor["cell_id"]), int(anchor["start_rpt_cycle"]), int(anchor["end_rpt_cycle"])
@@ -295,6 +296,7 @@ def orthogonal_tasks() -> list[dict[str, Any]]:
     design = orthogonal_design_rows()
     tasks: list[dict[str, Any]] = []
     for anchor_index, anchor in enumerate(ORTHOGONAL_ANCHORS):
+        _assert_canonical_development_cell(int(anchor["cell_id"]))
         state = _start_state(anchor)
         template = _load_json(_results_path(anchor["roster_template"]))
         interval = dict(template["interval"])
@@ -953,12 +955,18 @@ def aggregate_orthogonal() -> dict[str, Any]:
     ]
     if missing:
         raise FileNotFoundError(f"{len(missing)} orthogonal runs are not terminal yet, e.g. {missing[:3]}")
+    # Validate every candidate's run identity BEFORE invoking the registered
+    # aggregator so a misplaced result can never overwrite fit_replay_summary.json.
+    rows_by_anchor = [
+        _orthogonal_rows_for_anchor(anchor_index)
+        for anchor_index in range(len(ORTHOGONAL_ANCHORS))
+    ]
     contrasts = _orthogonal_contrasts()
     anchors: list[dict[str, Any]] = []
     for anchor_index, anchor in enumerate(ORTHOGONAL_ANCHORS):
         pool_dir = root / anchor["label"]
         summary = _run_registered_fit_replay_aggregator(pool_dir)
-        rows = _orthogonal_rows_for_anchor(anchor_index)
+        rows = rows_by_anchor[anchor_index]
         rows.sort(key=lambda item: item["design_index"])
         completed = [row for row in rows if row["runner_status"] == "completed" and row["dq_sim_mah"] is not None]
         anchor_payload: dict[str, Any] = {

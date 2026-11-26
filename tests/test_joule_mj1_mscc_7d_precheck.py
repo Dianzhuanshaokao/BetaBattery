@@ -1736,3 +1736,42 @@ def test_export_frozen_matches_fit_and_export_and_passes_acceptance_loader(
         )
     assert not (tmp_path / "posterior_leaked").exists()
     assert not (tmp_path / "posterior_missing").exists()
+
+    # Mutating source_protocol_code on a same-split frozen export must be rejected.
+    mutated_roster = json.loads(fixture["roster_path"].read_text(encoding="utf-8"))
+    for row in mutated_roster["intervals"]:
+        if int(row["cell_id"]) == 5 and int(row["start_rpt_cycle"]) == 200:
+            row["source_protocol_code"] = "H"
+    mutated_roster_path = tmp_path / "mutated_roster.json"
+    mutated_roster_path.write_text(json.dumps(mutated_roster), encoding="utf-8")
+    with pytest.raises(ValueError, match="roster input mismatch"):
+        predictor.export_frozen(
+            model_spec_path=spec_path,
+            roster_path=mutated_roster_path,
+            endpoint_reload_summary_path=fixture["reload_path"],
+            endpoint_reload_root=fixture["endpoint_root"],
+            target_split="validation",
+            posterior_output_dir=tmp_path / "posterior_mutated_proto",
+        )
+    assert not (tmp_path / "posterior_mutated_proto").exists()
+
+    # Mismatched candidate inputs.json theta_log10 must be rejected by _load_response_training.
+    cand_dir = tmp_path / "mismatched_cand"
+    cand_dir.mkdir()
+    (cand_dir / "inputs.json").write_text(
+        json.dumps(
+            {
+                "cell_id": 1,
+                "start_rpt_cycle": 200,
+                "target_interval_seven_d_log10": [item.lower for item in load_li2025_7d_prior()],
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="does not match summary theta_log10"):
+        predictor._validate_candidate_run_identity(
+            cand_dir,
+            cell_id=1,
+            start_rpt=200,
+            theta_log10=[item.upper for item in load_li2025_7d_prior()],
+        )

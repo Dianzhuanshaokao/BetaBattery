@@ -1569,6 +1569,66 @@ def _observed_training_rows(
     return rows
 
 
+def _validate_candidate_run_identity(
+    candidate_dir: Path,
+    *,
+    cell_id: int,
+    start_rpt: int,
+    theta_log10: Sequence[float],
+) -> None:
+    """Verify on-disk candidate artifacts match the summary row's cell/RPT/7D vector."""
+    expected_theta = np.asarray(theta_log10, dtype=np.float64)
+    inputs_path = candidate_dir / "inputs.json"
+    if inputs_path.is_file():
+        inputs = _read_json(inputs_path)
+        if int(inputs.get("cell_id", -1)) != int(cell_id) or int(inputs.get("start_rpt_cycle", -1)) != int(start_rpt):
+            raise ValueError(
+                f"candidate inputs.json identity ({inputs.get('cell_id')}, {inputs.get('start_rpt_cycle')}) "
+                f"does not match ({cell_id}, {start_rpt}): {inputs_path}"
+            )
+        recorded = inputs.get("target_interval_seven_d_log10")
+        if recorded is not None:
+            actual = np.asarray(recorded, dtype=np.float64)
+            if actual.shape != (7,) or not np.allclose(actual, expected_theta, atol=1e-9, rtol=0.0):
+                raise ValueError(
+                    f"candidate inputs.json target_interval_seven_d_log10 {actual.tolist()} does not match "
+                    f"summary theta_log10 {expected_theta.tolist()}: {inputs_path}"
+                )
+    summary_path = candidate_dir / "adjacent_rpt_mscc_summary.json"
+    if summary_path.is_file():
+        run_summary = _read_json(summary_path)
+        seven_d_inf = run_summary.get("seven_d_inference")
+        if isinstance(seven_d_inf, Mapping) and "seven_d_log10" in seven_d_inf:
+            actual = np.asarray(seven_d_inf["seven_d_log10"], dtype=np.float64)
+            if actual.shape != (7,) or not np.allclose(actual, expected_theta, atol=1e-9, rtol=0.0):
+                raise ValueError(
+                    f"candidate summary seven_d_log10 {actual.tolist()} does not match "
+                    f"summary theta_log10 {expected_theta.tolist()}: {summary_path}"
+                )
+
+
+def _target_roster_inputs(
+    target: Mapping[str, Any],
+    intervals: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    interval = target["interval"]
+    context = target["context"]
+    prev = _previous_interval(interval, intervals)
+    q_prev: float | None = None
+    if prev is not None:
+        try:
+            q_prev = float(_capacity_ah(prev["start_observation_qv_path"]))
+        except (OSError, ValueError, KeyError):
+            q_prev = None
+    return {
+        "source_protocol_code": str(interval.get("source_protocol_code", "")),
+        "previous_protocol_code": "" if prev is None else str(prev.get("source_protocol_code", "")),
+        "action": [float(value) for value in interval["action"]],
+        "q_start_ah": float(context["q_start_ah"]),
+        "q_prev_ah": q_prev,
+    }
+
+
 def _candidate_mechanism_ledger(candidate_dir: Path, context: Mapping[str, Any]) -> dict[str, Any] | None:
     summary_path = candidate_dir / "continuation_summary.json"
     if not summary_path.is_file():
@@ -1665,6 +1725,12 @@ def _load_response_training(
                 candidate_dir = unpadded_dir
             if not candidate_dir.is_dir() and row.get("result_dir"):
                 candidate_dir = _resolve_input(row["result_dir"])
+            _validate_candidate_run_identity(
+                candidate_dir,
+                cell_id=cell_id,
+                start_rpt=start,
+                theta_log10=theta,
+            )
             ledger = _candidate_mechanism_ledger(candidate_dir, context)
             training.append(
                 {
@@ -2311,6 +2377,12 @@ def fit_and_export(
             )
             for target in targets
         },
+        "target_roster_inputs_by_interval": {
+            f'{int(target["interval"]["cell_id"])}:{int(target["interval"]["start_rpt_cycle"])}': _target_roster_inputs(
+                target, intervals
+            )
+            for target in targets
+        },
         "target_interval_count": len(output_posteriors),
         "target_interval_keys": [
             [int(row["cell_id"]), int(row["start_rpt_cycle"]), int(row["end_rpt_cycle"])]
@@ -2394,6 +2466,7 @@ def export_frozen(
         raise ValueError(f"no accepted start endpoints for target split {target_split!r}")
     recorded_contexts = spec.get("context_by_target_interval")
     recorded_q_start = spec.get("q_start_ah_by_target_interval")
+    recorded_roster_inputs = spec.get("target_roster_inputs_by_interval")
     if target_split == spec.get("target_split") and isinstance(recorded_contexts, Mapping):
         actual_keys = {
             f'{int(t["interval"]["cell_id"])}:{int(t["interval"]["start_rpt_cycle"])}'
@@ -2430,6 +2503,33 @@ def export_frozen(
                         f"export-frozen q_start_ah mismatch for {key}: "
                         f"expected {exp_q!r}, got {act_q!r} (check --roster observation paths)"
                     )
+            if isinstance(recorded_roster_inputs, Mapping) and key in recorded_roster_inputs:
+                exp_inputs = recorded_roster_inputs[key]
+                act_inputs = _target_roster_inputs(target, intervals)
+                for field, exp_val in exp_inputs.items():
+                    act_val = act_inputs.get(field)
+                    if isinstance(exp_val, list):
+                        if not isinstance(act_val, list) or len(act_val) != len(exp_val) or not np.allclose(
+                            np.asarray(act_val, dtype=np.float64),
+                            np.asarray(exp_val, dtype=np.float64),
+                            rtol=1e-9,
+                            atol=1e-9,
+                        ):
+                            raise ValueError(
+                                f"export-frozen roster input mismatch for {key} field {field!r}: "
+                                f"expected {exp_val!r}, got {act_val!r}"
+                            )
+                    elif isinstance(exp_val, (int, float)):
+                        if act_val is None or not math.isclose(float(act_val), float(exp_val), rel_tol=1e-9, abs_tol=1e-9):
+                            raise ValueError(
+                                f"export-frozen roster input mismatch for {key} field {field!r}: "
+                                f"expected {exp_val!r}, got {act_val!r}"
+                            )
+                    elif act_val != exp_val:
+                        raise ValueError(
+                            f"export-frozen roster input mismatch for {key} field {field!r}: "
+                            f"expected {exp_val!r}, got {act_val!r}"
+                        )
     retention_history = (
         _retention_history_for_rows(retention_csv, [target["interval"] for target in targets])
         if retention_csv is not None else None
