@@ -20,6 +20,7 @@ via :mod:`mscc_simulation.mscc_protocol`.
 
 from __future__ import annotations
 
+import functools
 import json
 import math
 from collections.abc import Callable, Mapping, Sequence
@@ -1086,6 +1087,26 @@ def _create_new_output_dir(output_dir: Path) -> Path:
     return output_dir
 
 
+def _outside_registered_prior_scope(method: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    """Enter the labelled outside-prior scope only when the caller opted in.
+
+    The scope is process-local and always restored. Callers that omit the flag
+    keep the byte-identical strict registered-prior behaviour.
+    """
+
+    @functools.wraps(method)
+    def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        if kwargs.get("allow_outside_registered_7d_prior", False):
+            from identification_7d.prior import outside_registered_7d_prior_diagnostic
+
+            with outside_registered_7d_prior_diagnostic():
+                return method(*args, **kwargs)
+        return method(*args, **kwargs)
+
+    return wrapper
+
+
+@_outside_registered_prior_scope
 def run_mscc_from_rpt(
     *,
     cell_id: int = 1,
@@ -1153,6 +1174,7 @@ def run_mscc_from_rpt(
     interval_index_path: str | Path | None = None,
     draw_index: int = 0,
     protocol_metadata_only: bool = False,
+    allow_outside_registered_7d_prior: bool = False,
 ) -> dict[str, Any]:
     """Run arbitrary-RPT -> N-cycle MSCC -> terminal RPT pipeline (Mode A or Mode B).
 
@@ -1179,6 +1201,8 @@ def run_mscc_from_rpt(
         raise ValueError("run_start_only_capacity_measurement must be boolean")
     if not isinstance(stop_after_reload_capacity_check, bool):
         raise ValueError("stop_after_reload_capacity_check must be boolean")
+    if not isinstance(allow_outside_registered_7d_prior, bool):
+        raise ValueError("allow_outside_registered_7d_prior must be boolean")
     if run_start_only_capacity_measurement and run_per_cycle_capacity_measurement:
         raise ValueError("start-only and per-cycle capacity measurements are mutually exclusive")
     if run_start_only_capacity_measurement and not term_nominal:
@@ -1459,6 +1483,8 @@ def run_mscc_from_rpt(
             "terminal_rpt_cycle": term_rpt_cycle if term_nominal else None,
             "terminal_checkpoint_dir": None if term_ckpt_dir is None else str(term_ckpt_dir),
             "source_matched": False,
+            "diagnostic": bool(allow_outside_registered_7d_prior),
+            "outside_registered_li2025_prior": bool(allow_outside_registered_7d_prior),
             "parameter_truth_available": False,
             "verdict_emitted": False,
         }
@@ -1596,6 +1622,8 @@ def run_mscc_from_rpt(
         "terminal_rpt_cycle": term_rpt_cycle if term_nominal else None,
         "terminal_checkpoint_dir": None if term_ckpt_dir is None else str(term_ckpt_dir),
         "source_matched": False,
+        "diagnostic": bool(allow_outside_registered_7d_prior),
+        "outside_registered_li2025_prior": bool(allow_outside_registered_7d_prior),
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }

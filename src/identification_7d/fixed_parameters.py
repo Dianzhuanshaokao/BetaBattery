@@ -554,6 +554,7 @@ def _load_seven_d_vector(
 ) -> tuple[np.ndarray, dict[str, float], tuple[Any, ...]]:
     from identification_7d.prior import (
         PARAMETER_ORDER,
+        Li2025SevenDParameterError,
         decode_li2025_7d,
         load_li2025_7d_prior,
     )
@@ -575,11 +576,13 @@ def _load_seven_d_vector(
     specs = load_li2025_7d_prior()
     if vector.shape != (7,) or not np.isfinite(vector).all():
         raise JouleMJ17DFixedParameterError("an explicit finite seven-coordinate log10 vector is required")
-    if np.any(vector < np.asarray([spec.lower for spec in specs])) or np.any(
-        vector > np.asarray([spec.upper for spec in specs])
-    ):
-        raise JouleMJ17DFixedParameterError("the explicit 7D vector is outside the registered prior")
-    decoded = decode_li2025_7d(vector)
+    # ``decode_li2025_7d`` owns the registered-support check: strict by
+    # default, and permissive only inside an explicit outside-prior
+    # diagnostic scope entered by a labelled probe entry point.
+    try:
+        decoded = decode_li2025_7d(vector)
+    except Li2025SevenDParameterError as exc:
+        raise JouleMJ17DFixedParameterError(str(exc)) from exc
     return vector, decoded, specs
 
 

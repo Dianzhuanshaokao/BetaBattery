@@ -247,3 +247,89 @@ def test_sbi_process_prior_accepts_distribution_and_reports_float32_boundary_rou
     assert torch.all(prior.support.check(upper))
     assert not torch.all(prior.support.check(lower.float().double()))
     assert not torch.all(prior.support.check(upper.float().double()))
+
+
+_OUTSIDE_DSEI_VECTOR = [-16.5, -4.522879, -5.60206, -8.60206, -8.0, -8.0, -20.0]
+
+
+def test_default_decode_and_apply_still_reject_outside_registered_prior():
+    from identification_7d.prior import Li2025SevenDParameterError
+    from identification_7d.prior import apply_li2025_7d_parameters
+    from identification_7d.prior import decode_li2025_7d
+
+    with pytest.raises(Li2025SevenDParameterError, match="outside the registered prior"):
+        decode_li2025_7d(_OUTSIDE_DSEI_VECTOR)
+    with pytest.raises(Li2025SevenDParameterError, match="outside the registered prior"):
+        apply_li2025_7d_parameters(
+            _complete_parameter_mapping(), _OUTSIDE_DSEI_VECTOR
+        )
+
+
+def test_keyword_opt_in_decodes_finite_positive_values_for_labelled_probe():
+    from identification_7d.prior import decode_li2025_7d
+
+    decoded = decode_li2025_7d(
+        _OUTSIDE_DSEI_VECTOR, allow_outside_registered_prior=True
+    )
+
+    assert set(decoded) == set(prior_module.PARAMETER_ORDER)
+    assert all(np.isfinite(value) and value > 0 for value in decoded.values())
+    assert decoded["sei_lithium_diffusivity"] == pytest.approx(10.0**-16.5)
+
+
+def test_keyword_opt_in_still_rejects_nonfinite_and_unrepresentable_values():
+    from identification_7d.prior import Li2025SevenDParameterError
+    from identification_7d.prior import decode_li2025_7d
+
+    with pytest.raises(Li2025SevenDParameterError, match="finite log10"):
+        decode_li2025_7d([float("nan")] * 7, allow_outside_registered_prior=True)
+    overflow = list(_OUTSIDE_DSEI_VECTOR)
+    overflow[0] = 400.0
+    with pytest.raises(Li2025SevenDParameterError, match="finite and positive"):
+        decode_li2025_7d(overflow, allow_outside_registered_prior=True)
+
+
+def test_outside_prior_scope_allows_then_restores_strict_decoding():
+    from identification_7d.prior import Li2025SevenDParameterError
+    from identification_7d.prior import decode_li2025_7d
+    from identification_7d.prior import outside_registered_7d_prior_diagnostic
+    from identification_7d.prior import outside_registered_7d_prior_diagnostic_active
+
+    assert outside_registered_7d_prior_diagnostic_active() is False
+    with outside_registered_7d_prior_diagnostic():
+        assert outside_registered_7d_prior_diagnostic_active() is True
+        decode_li2025_7d(_OUTSIDE_DSEI_VECTOR)
+        with pytest.raises(RuntimeError, match="probe failure"):
+            with outside_registered_7d_prior_diagnostic():
+                raise RuntimeError("probe failure")
+    assert outside_registered_7d_prior_diagnostic_active() is False
+    with pytest.raises(Li2025SevenDParameterError, match="outside the registered prior"):
+        decode_li2025_7d(_OUTSIDE_DSEI_VECTOR)
+
+
+def test_fixed_parameter_vector_loader_keeps_default_out_of_box_error_type():
+    from identification_7d.fixed_parameters import JouleMJ17DFixedParameterError
+    from identification_7d.fixed_parameters import _load_seven_d_vector
+
+    with pytest.raises(
+        JouleMJ17DFixedParameterError, match="outside the registered prior"
+    ):
+        _load_seven_d_vector(_OUTSIDE_DSEI_VECTOR, "feasibility_seed")
+
+
+def _complete_parameter_mapping():
+    """Minimal in-box parameter mapping with the keys the strict mapper requires."""
+    return {
+        "SEI lithium interstitial diffusivity [m2.s-1]": 1.0,
+        "Inner SEI partial molar volume [m3.mol-1]": 1.0,
+        "Dead lithium decay constant [s-1]": 1.0,
+        "Lithium plating kinetic rate constant [m.s-1]": 1.0,
+        "Positive electrode LAM constant proportional term [s-1]": 1.0,
+        "Negative electrode LAM constant proportional term [s-1]": 1.0,
+        "Negative electrode cracking rate": 1.0,
+        "Dead lithium decay rate [s-1]": 1.0,
+        "Exchange-current density for plating [A.m-2]": 1.0,
+        "Exchange-current density for stripping [A.m-2]": 1.0,
+        "Initial SEI thickness [m]": 5e-9,
+        "Ambient temperature [K]": 298.15,
+    }

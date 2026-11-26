@@ -8,9 +8,10 @@ the module does not select or fill missing cell/mechanics parameters.
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterator, Mapping, Sequence
 
 import numpy as np
 import torch
@@ -50,6 +51,35 @@ FROZEN_PARAMETER_ALIASES: Mapping[str, tuple[str, ...]] = {
 
 class Li2025SevenDParameterError(ValueError):
     """Raised when the registered 7D parameter contract is malformed."""
+
+
+# Explicit, process-local scope for outside-prior *diagnostic* probes. Nothing
+# registers a prior coordinate outside the frozen margins; this only lets a
+# caller that opted in at the simulation entry run one labelled feasibility
+# probe instead of silently clipping. Every consumer must still reject
+# non-finite or non-positive physical values.
+_OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH = 0
+
+
+@contextmanager
+def outside_registered_7d_prior_diagnostic() -> Iterator[None]:
+    """Allow finite out-of-box log10 coordinates for one explicit diagnostic probe.
+
+    The registered prior, production posterior sampling, and every default
+    call path stay strict. Use only from an entry point that records
+    ``outside_registered_li2025_prior=True`` in its outputs.
+    """
+    global _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH
+    _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH += 1
+    try:
+        yield
+    finally:
+        _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH -= 1
+
+
+def outside_registered_7d_prior_diagnostic_active() -> bool:
+    """Report whether an outside-prior diagnostic scope is currently active."""
+    return _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH > 0
 
 
 @dataclass(frozen=True)
@@ -140,6 +170,8 @@ def _load_frozen_activation_energies(
 def _ordered_log10_vector(
     values: Sequence[float] | Mapping[str, float],
     specs: tuple[TriangularLogParameter, ...],
+    *,
+    allow_outside_registered_prior: bool = False,
 ) -> np.ndarray:
     if isinstance(values, Mapping):
         expected = set(PARAMETER_ORDER)
@@ -156,6 +188,8 @@ def _ordered_log10_vector(
         raise Li2025SevenDParameterError(
             f"expected {len(specs)} finite log10 coordinates, got shape {array.shape}"
         )
+    if allow_outside_registered_prior or outside_registered_7d_prior_diagnostic_active():
+        return array
     lower = np.asarray([spec.lower for spec in specs])
     upper = np.asarray([spec.upper for spec in specs])
     if np.any(array < lower) or np.any(array > upper):
@@ -176,14 +210,30 @@ def encode_li2025_7d(physical_values: Mapping[str, float]) -> np.ndarray:
 
 def decode_li2025_7d(
     log10_values: Sequence[float] | Mapping[str, float],
+    *,
+    allow_outside_registered_prior: bool = False,
 ) -> dict[str, float]:
-    """Decode registered log10 coordinates to positive physical parameter values."""
+    """Decode registered log10 coordinates to positive physical parameter values.
+
+    ``allow_outside_registered_prior`` is a keyword-only diagnostic opt-in; it
+    grants no new support to the registered prior and still requires finite,
+    positive physical values.
+    """
     specs = load_li2025_7d_prior()
-    coordinates = _ordered_log10_vector(log10_values, specs)
-    return {
-        spec.name: float(10.0**coordinate)
-        for spec, coordinate in zip(specs, coordinates, strict=True)
-    }
+    coordinates = _ordered_log10_vector(
+        log10_values, specs, allow_outside_registered_prior=allow_outside_registered_prior
+    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        decoded = {
+            spec.name: float(10.0**coordinate)
+            for spec, coordinate in zip(specs, coordinates, strict=True)
+        }
+    physical = np.asarray(list(decoded.values()), dtype=float)
+    if not np.isfinite(physical).all() or np.any(physical <= 0):
+        raise Li2025SevenDParameterError(
+            "decoded 7D physical values must be finite and positive"
+        )
+    return decoded
 
 
 def sample_li2025_7d_log10(
@@ -279,6 +329,7 @@ def build_li2025_7d_parameter_updates(
     log10_values: Sequence[float] | Mapping[str, float],
     *,
     source_audit_path: str | Path | None = None,
+    allow_outside_registered_prior: bool = False,
 ) -> dict[str, Any]:
     """Build strict, existing-key-only PyBaMM updates for a 7D vector.
 
@@ -289,8 +340,12 @@ def build_li2025_7d_parameter_updates(
     fixed/mechanics parameter set and will fail here.
     """
     specs = load_li2025_7d_prior()
-    coordinates = _ordered_log10_vector(log10_values, specs)
-    physical = decode_li2025_7d(coordinates)
+    coordinates = _ordered_log10_vector(
+        log10_values, specs, allow_outside_registered_prior=allow_outside_registered_prior
+    )
+    physical = decode_li2025_7d(
+        coordinates, allow_outside_registered_prior=allow_outside_registered_prior
+    )
     available = set(parameter_values.keys())
     updates: dict[str, Any] = {}
 
@@ -368,10 +423,14 @@ def apply_li2025_7d_parameters(
     log10_values: Sequence[float] | Mapping[str, float],
     *,
     source_audit_path: str | Path | None = None,
+    allow_outside_registered_prior: bool = False,
 ):
     """Return a copied parameter set with the seven values and fixed context applied."""
     updates = build_li2025_7d_parameter_updates(
-        parameter_values, log10_values, source_audit_path=source_audit_path
+        parameter_values,
+        log10_values,
+        source_audit_path=source_audit_path,
+        allow_outside_registered_prior=allow_outside_registered_prior,
     )
     if isinstance(parameter_values, dict):
         updated = dict(parameter_values)
@@ -389,6 +448,7 @@ def build_li2025_7d_dfn(
     log10_values: Sequence[float] | Mapping[str, float],
     *,
     source_audit_path: str | Path | None = None,
+    allow_outside_registered_prior: bool = False,
 ):
     """Build the degradation-enabled DFN structure and copied parameter values.
 
@@ -403,7 +463,10 @@ def build_li2025_7d_dfn(
     import pybamm
 
     updated_values = apply_li2025_7d_parameters(
-        parameter_values, log10_values, source_audit_path=source_audit_path
+        parameter_values,
+        log10_values,
+        source_audit_path=source_audit_path,
+        allow_outside_registered_prior=allow_outside_registered_prior,
     )
     model = pybamm.lithium_ion.DFN(options=li2025_7d_model_options())
     canonical_values = (
