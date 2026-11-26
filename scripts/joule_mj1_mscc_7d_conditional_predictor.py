@@ -1575,6 +1575,7 @@ def _validate_candidate_run_identity(
     cell_id: int,
     start_rpt: int,
     theta_log10: Sequence[float],
+    end_rpt: int | None = None,
 ) -> None:
     """Verify on-disk candidate artifacts match the summary row's cell/RPT/7D vector."""
     expected_theta = np.asarray(theta_log10, dtype=np.float64)
@@ -1585,6 +1586,11 @@ def _validate_candidate_run_identity(
             raise ValueError(
                 f"candidate inputs.json identity ({inputs.get('cell_id')}, {inputs.get('start_rpt_cycle')}) "
                 f"does not match ({cell_id}, {start_rpt}): {inputs_path}"
+            )
+        if end_rpt is not None and "end_rpt_cycle" in inputs and int(inputs["end_rpt_cycle"]) != int(end_rpt):
+            raise ValueError(
+                f"candidate inputs.json end_rpt_cycle {inputs.get('end_rpt_cycle')} "
+                f"does not match {end_rpt}: {inputs_path}"
             )
         recorded = inputs.get("target_interval_seven_d_log10")
         if recorded is not None:
@@ -1597,6 +1603,19 @@ def _validate_candidate_run_identity(
     summary_path = candidate_dir / "adjacent_rpt_mscc_summary.json"
     if summary_path.is_file():
         run_summary = _read_json(summary_path)
+        if (
+            int(run_summary.get("cell_id", -1)) != int(cell_id)
+            or int(run_summary.get("start_rpt_cycle", -1)) != int(start_rpt)
+        ):
+            raise ValueError(
+                f"candidate summary identity ({run_summary.get('cell_id')}, {run_summary.get('start_rpt_cycle')}) "
+                f"does not match ({cell_id}, {start_rpt}): {summary_path}"
+            )
+        if end_rpt is not None and "end_rpt_cycle" in run_summary and int(run_summary["end_rpt_cycle"]) != int(end_rpt):
+            raise ValueError(
+                f"candidate summary end_rpt_cycle {run_summary.get('end_rpt_cycle')} "
+                f"does not match {end_rpt}: {summary_path}"
+            )
         seven_d_inf = run_summary.get("seven_d_inference")
         if isinstance(seven_d_inf, Mapping) and "seven_d_log10" in seven_d_inf:
             actual = np.asarray(seven_d_inf["seven_d_log10"], dtype=np.float64)
@@ -1604,6 +1623,16 @@ def _validate_candidate_run_identity(
                 raise ValueError(
                     f"candidate summary seven_d_log10 {actual.tolist()} does not match "
                     f"summary theta_log10 {expected_theta.tolist()}: {summary_path}"
+                )
+    cont_path = candidate_dir / "continuation_summary.json"
+    if cont_path.is_file():
+        cont_summary = _read_json(cont_path)
+        ckpt = cont_summary.get("checkpoint")
+        if isinstance(ckpt, Mapping) and ("cell_id" in ckpt or "rpt_cycle" in ckpt):
+            if int(ckpt.get("cell_id", -1)) != int(cell_id) or int(ckpt.get("rpt_cycle", -1)) != int(start_rpt):
+                raise ValueError(
+                    f"candidate continuation_summary.json checkpoint ({ckpt.get('cell_id')}, {ckpt.get('rpt_cycle')}) "
+                    f"does not match ({cell_id}, {start_rpt}): {cont_path}"
                 )
 
 
@@ -1729,6 +1758,7 @@ def _load_response_training(
                 candidate_dir,
                 cell_id=cell_id,
                 start_rpt=start,
+                end_rpt=int(interval["end_rpt_cycle"]) if "end_rpt_cycle" in interval else None,
                 theta_log10=theta,
             )
             ledger = _candidate_mechanism_ledger(candidate_dir, context)

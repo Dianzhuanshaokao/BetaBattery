@@ -1775,3 +1775,82 @@ def test_export_frozen_matches_fit_and_export_and_passes_acceptance_loader(
             start_rpt=200,
             theta_log10=[item.upper for item in load_li2025_7d_prior()],
         )
+
+    # Matching inputs.json and 7D vector, but adjacent_rpt_mscc_summary.json from a different cell/RPT must be rejected.
+    same_theta = [item.lower for item in load_li2025_7d_prior()]
+    cross_cell_dir = tmp_path / "cross_cell_summary_cand"
+    cross_cell_dir.mkdir()
+    (cross_cell_dir / "inputs.json").write_text(
+        json.dumps(
+            {
+                "cell_id": 8,
+                "start_rpt_cycle": 400,
+                "end_rpt_cycle": 500,
+                "target_interval_seven_d_log10": same_theta,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (cross_cell_dir / "adjacent_rpt_mscc_summary.json").write_text(
+        json.dumps(
+            {
+                "cell_id": 18,
+                "start_rpt_cycle": 300,
+                "end_rpt_cycle": 400,
+                "seven_d_inference": {"seven_d_log10": same_theta},
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="candidate summary identity"):
+        predictor._validate_candidate_run_identity(
+            cross_cell_dir,
+            cell_id=8,
+            start_rpt=400,
+            end_rpt=500,
+            theta_log10=same_theta,
+        )
+
+    # Matching inputs.json and summary cell/start_rpt, but wrong end_rpt_cycle or continuation checkpoint must be rejected.
+    (cross_cell_dir / "adjacent_rpt_mscc_summary.json").write_text(
+        json.dumps(
+            {
+                "cell_id": 8,
+                "start_rpt_cycle": 400,
+                "end_rpt_cycle": 450,
+                "seven_d_inference": {"seven_d_log10": same_theta},
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="candidate summary end_rpt_cycle"):
+        predictor._validate_candidate_run_identity(
+            cross_cell_dir,
+            cell_id=8,
+            start_rpt=400,
+            end_rpt=500,
+            theta_log10=same_theta,
+        )
+    (cross_cell_dir / "adjacent_rpt_mscc_summary.json").write_text(
+        json.dumps(
+            {
+                "cell_id": 8,
+                "start_rpt_cycle": 400,
+                "end_rpt_cycle": 500,
+                "seven_d_inference": {"seven_d_log10": same_theta},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (cross_cell_dir / "continuation_summary.json").write_text(
+        json.dumps({"checkpoint": {"cell_id": 18, "rpt_cycle": 300}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="candidate continuation_summary.json checkpoint"):
+        predictor._validate_candidate_run_identity(
+            cross_cell_dir,
+            cell_id=8,
+            start_rpt=400,
+            end_rpt=500,
+            theta_log10=same_theta,
+        )
