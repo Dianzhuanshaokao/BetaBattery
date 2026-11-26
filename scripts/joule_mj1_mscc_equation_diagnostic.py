@@ -837,6 +837,80 @@ def _metric_row(
         run_dir,
         initial_reservoir_volume_m3=initial_reservoir_volume,
     )
+    rebind_report = rpt_tail.get("engine_candidate_handoff_rebind")
+    initial_state_audit = (
+        rebind_report.get("candidate_initial_state_audit")
+        if isinstance(rebind_report, Mapping)
+        else None
+    )
+    migration_applicable = bool(row.get("model_option_overrides"))
+    migration_pass = None
+    if migration_applicable:
+        solid_deltas = (
+            initial_state_audit.get("solid_lithium_delta_mol")
+            if isinstance(initial_state_audit, Mapping)
+            else None
+        )
+        pore_delta = (
+            _number(initial_state_audit.get("pore_volume_delta_m3"))
+            if isinstance(initial_state_audit, Mapping)
+            else None
+        )
+        li_delta = (
+            _number(initial_state_audit.get("electrolyte_lithium_delta_mol"))
+            if isinstance(initial_state_audit, Mapping)
+            else None
+        )
+        migration_pass = bool(
+            isinstance(initial_state_audit, Mapping)
+            and isinstance(rebind_report, Mapping)
+            and rebind_report.get("status") == "completed"
+            and pore_delta is not None
+            and abs(pore_delta) <= VOLUME_TOLERANCE_M3
+            and li_delta is not None
+            and abs(li_delta) <= AMOUNT_TOLERANCE_MOL
+            and isinstance(solid_deltas, Mapping)
+            and len(solid_deltas) == 6
+            and all(
+                _number(value) is not None
+                and abs(float(value)) <= AMOUNT_TOLERANCE_MOL
+                for value in solid_deltas.values()
+            )
+            and initial_state_audit.get("dry_pore_volume_preserved") is True
+            and initial_state_audit.get("dry_solid_inventory_preserved") is True
+            and initial_state_audit.get("mechanical_lam_increment_mol_before")
+            == initial_state_audit.get("mechanical_lam_increment_mol_after")
+            and all(
+                _number(initial_state_audit.get(name)) is not None
+                for name in (
+                    "external_jelly_roll_lithium_mol_preserved",
+                    "external_jelly_roll_ec_mol_preserved",
+                    "external_reservoir_lithium_mol_preserved",
+                    "external_reservoir_ec_mol_preserved",
+                )
+            )
+        )
+    injection_applicable = float(row.get("extra_external_reservoir_ul", 0.0)) > 0.0
+    injection_pass = None
+    if injection_applicable:
+        expected_volume = float(row["extra_external_reservoir_ul"]) * 1e-9
+        expected_li = expected_volume * 1000.0
+        expected_ec = expected_volume * 4541.0
+        before = reservoir_injection.get("before") if isinstance(reservoir_injection, Mapping) else None
+        after = reservoir_injection.get("after") if isinstance(reservoir_injection, Mapping) else None
+        try:
+            injection_pass = bool(
+                isinstance(before, Mapping)
+                and isinstance(after, Mapping)
+                and abs(float(reservoir_injection["added_volume_m3"]) - expected_volume) <= 1e-20
+                and abs(float(reservoir_injection["added_lithium_mol"]) - expected_li) <= 1e-16
+                and abs(float(reservoir_injection["added_ec_mol"]) - expected_ec) <= 1e-16
+                and abs(float(after["reservoir_volume_m3"]) - float(before["reservoir_volume_m3"]) - expected_volume) <= 1e-20
+                and abs(float(after["reservoir_lithium_mol"]) - float(before["reservoir_lithium_mol"]) - expected_li) <= 1e-16
+                and abs(float(after["reservoir_ec_mol"]) - float(before["reservoir_ec_mol"]) - expected_ec) <= 1e-16
+            )
+        except (KeyError, TypeError, ValueError):
+            injection_pass = False
     second_by_cycle = {
         int(item["cycle"]): float(item["delta2_q_mAh"])
         for item in curve["per_cycle_second_differences"]
@@ -955,10 +1029,14 @@ def _metric_row(
         "cycle_diagnostics": cycle_info,
         "initial_candidate_handoff_rebind": rpt_tail.get("engine_candidate_handoff_rebind"),
         "initial_candidate_state_audit": (
-            (rpt_tail.get("engine_candidate_handoff_rebind") or {}).get("candidate_initial_state_audit")
-            if isinstance(rpt_tail.get("engine_candidate_handoff_rebind"), Mapping)
-            else None
+            initial_state_audit
         ),
+        "initial_conservation_checks": {
+            "cross_option_migration_applicable": migration_applicable,
+            "cross_option_migration_pass": migration_pass,
+            "reservoir_injection_applicable": injection_applicable,
+            "reservoir_injection_pass": injection_pass,
+        },
         "initial_external_reservoir_injection": reservoir_injection,
         "equation_diagnostic": rpt_tail.get("equation_diagnostic"),
         "dryout_kink_curvature": kink_curvature,
@@ -991,13 +1069,20 @@ def _metric_row(
         },
         "start_drift_and_conservation": {
             "applicable": True,
-            "pass": drift_gate and cycle_info["ledger_tolerance_pass"],
+            "pass": bool(
+                drift_gate
+                and cycle_info["ledger_tolerance_pass"]
+                and migration_pass is not False
+                and injection_pass is not False
+            ),
             "d_mAh": d_mAh,
             "d_B0_mAh": None,
             "d_within_B0_plus_2mAh": None,
             "same_candidate_MDH_range_mAh": None,
             "strict_start_error_pass": bool(start_error is not None and abs(start_error) < 5.0),
             "ledger_tolerance_pass": cycle_info["ledger_tolerance_pass"],
+            "cross_option_migration_pass": migration_pass,
+            "reservoir_injection_pass": injection_pass,
         },
     }
     return row_result
