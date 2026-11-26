@@ -50,6 +50,10 @@ def resolve_input(value):
 
 
 def dev_entries(template):
+    split_doc = read(results_root().parent / "configs/internal/sbi_0p1c_real_split.json")
+    canonical_dev = {int(c) for c in split_doc["cell_ids"]["development"]}
+    if not DEV.issubset(canonical_dev):
+        raise ValueError("DEV cohort contains cells outside canonical development split")
     if set(template["cell_groups"]["train"]) != DEV:
         raise ValueError("expected the registered 24 development cells")
     rows = []
@@ -418,11 +422,20 @@ def aggregate():
                         or replay["model_dir"] != pool["model_dir"]
                     ):
                         raise ValueError("reload does not match its model and selected particle")
+                    from mscc_simulation.capacity_metrics import passes_capacity_tolerance
+
                     error = replay.get("abs_capacity_err_ah")
                     if (replay["status"] == "completed") != (
                         error is not None and np.isfinite(error)
                     ):
                         raise ValueError("unexpected reload status or capacity error")
+                    q_rel = replay.get("q_reload_ah")
+                    q_obs = replay.get("q_obs_ah")
+                    passed = (
+                        bool(passes_capacity_tolerance(q_rel, q_obs))
+                        if replay["status"] == "completed" and q_rel is not None and q_obs is not None
+                        else (bool(passes_capacity_tolerance(error, 0.0)) if replay["status"] == "completed" else False)
+                    )
                     rows.append(
                         dict(
                             rank=rank,
@@ -434,7 +447,7 @@ def aggregate():
                             ],
                             residual=pool["off_subspace_l2"],
                             err=None if error is None else error * 1000,
-                            **{"pass": replay["pass_5mah"]},
+                            **{"pass": passed},
                         )
                     )
     table = []
@@ -475,6 +488,7 @@ def aggregate():
             table=table,
             synthetic_surrogates=[read(root() / "surrogates" / f"fold_{k}.json") for k in range(4)],
             selection_criterion="most strict 5 mAh passes, then fewest crashes, then lowest finite MAE",
+            evaluation_semantics="registered_endpoint_conditional_0p1c_reload_consistency",
             development_recommendation=[winner["rank"], winner["selector"]],
             rows=rows,
             parameter_truth_available=False,

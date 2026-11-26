@@ -464,11 +464,22 @@ def _seven_d_info(task: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _assert_canonical_development_cell(cell_id: int) -> None:
+    split_path = PROJECT_ROOT / "configs/internal/sbi_0p1c_real_split.json"
+    split_doc = _load_json(split_path)
+    dev_cells = {int(value) for value in split_doc["cell_ids"]["development"]}
+    if int(cell_id) not in dev_cells:
+        raise ValueError(
+            f"C1-B diagnostic probe is development-only; canonical split rejects cell_{int(cell_id)}"
+        )
+
+
 def run_task(batch: str, task_index: int, *, dry_run: bool = False) -> dict[str, Any]:
     tasks = batch_tasks(batch)
     if not 0 <= int(task_index) < len(tasks):
         raise IndexError(f"task index {task_index} is outside 0..{len(tasks) - 1}")
     task = tasks[int(task_index)]
+    _assert_canonical_development_cell(int(task["cell_id"]))
     root = _batch_root(batch)
     output_dir = root / task["output_subdir"]
 
@@ -574,6 +585,8 @@ def _mechanism_budget(continuation: Mapping[str, Any]) -> dict[str, Any]:
     totals = {key: 0.0 for key in _MECHANISM_KEYS}
     completed = 0
     for cycle in continuation.get("cycles", ()):
+        if cycle.get("status") != "completed":
+            continue
         degradation = cycle.get("degradation")
         if not isinstance(degradation, Mapping):
             continue
@@ -597,6 +610,55 @@ def _mechanism_budget(continuation: Mapping[str, Any]) -> dict[str, Any]:
     # A truncated continuum is a partial harvest, never a 100-cycle budget.
     budget["complete_100_cycles"] = completed == 100
     return budget
+
+
+def _validate_run_identity(
+    output_dir: Path,
+    task: Mapping[str, Any],
+    summary: Mapping[str, Any],
+) -> None:
+    expected_key = (
+        int(task["cell_id"]),
+        int(task["start_rpt_cycle"]),
+        int(task["end_rpt_cycle"]),
+    )
+    expected_theta = np.asarray(task["theta_log10"], dtype=np.float64)
+    summary_key = (
+        int(summary["cell_id"]),
+        int(summary["start_rpt_cycle"]),
+        int(summary["end_rpt_cycle"]),
+    )
+    if summary_key != expected_key:
+        raise ValueError(
+            f"run summary interval key {summary_key} does not match expected {expected_key}: {output_dir}"
+        )
+    seven_d_inf = summary.get("seven_d_inference")
+    if not isinstance(seven_d_inf, Mapping) or "seven_d_log10" not in seven_d_inf:
+        raise ValueError(f"run summary lacks seven_d_inference.seven_d_log10: {output_dir}")
+    summary_theta = np.asarray(seven_d_inf["seven_d_log10"], dtype=np.float64)
+    if summary_theta.shape != (7,) or not np.allclose(summary_theta, expected_theta, atol=1e-9, rtol=0.0):
+        raise ValueError(
+            f"run summary seven_d_log10 {summary_theta.tolist()} does not match expected "
+            f"{expected_theta.tolist()}: {output_dir}"
+        )
+    inputs_path = output_dir / "inputs.json"
+    if inputs_path.is_file():
+        inputs = _load_json(inputs_path)
+        inputs_key = (
+            int(inputs["cell_id"]),
+            int(inputs["start_rpt_cycle"]),
+            int(inputs["end_rpt_cycle"]),
+        )
+        if inputs_key != expected_key:
+            raise ValueError(
+                f"inputs.json interval key {inputs_key} does not match expected {expected_key}: {inputs_path}"
+            )
+        inputs_theta = np.asarray(inputs["target_interval_seven_d_log10"], dtype=np.float64)
+        if inputs_theta.shape != (7,) or not np.allclose(inputs_theta, expected_theta, atol=1e-9, rtol=0.0):
+            raise ValueError(
+                f"inputs.json target_interval_seven_d_log10 {inputs_theta.tolist()} does not match "
+                f"expected {expected_theta.tolist()}: {inputs_path}"
+            )
 
 
 def _capacity_by_cycle(continuation: Mapping[str, Any]) -> dict[int, float | None]:
@@ -667,6 +729,7 @@ def _rollover_row(task: Mapping[str, Any], output_dir: Path) -> dict[str, Any]:
         row["runner_status"] = "missing_summary"
         return row
     summary = _load_json(summary_path)
+    _validate_run_identity(output_dir, task, summary)
     continuation = summary.get("continuation", {})
     row["runner_status"] = summary.get("status")
     by_cycle = _capacity_by_cycle(continuation)
@@ -803,6 +866,7 @@ def _orthogonal_rows_for_anchor(anchor_index: int) -> list[dict[str, Any]]:
         summary_path = output_dir / "adjacent_rpt_mscc_summary.json"
         if summary_path.is_file():
             summary = _load_json(summary_path)
+            _validate_run_identity(output_dir, task, summary)
             continuation = summary.get("continuation", {})
             row["runner_status"] = summary.get("status")
             by_cycle = _capacity_by_cycle(continuation)
@@ -861,6 +925,7 @@ def _run_registered_fit_replay_aggregator(pool_dir: Path) -> dict[str, Any]:
         posterior = _load_json(posterior_path)
         posterior.update(
             {
+                "posterior_source": "diagnostic_orthogonal_design_artifact",
                 "diagnostic": True,
                 "orthogonal_design_artifact": True,
                 "not_a_calibrated_posterior": True,

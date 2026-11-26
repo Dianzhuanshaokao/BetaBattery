@@ -1090,18 +1090,23 @@ def _create_new_output_dir(output_dir: Path) -> Path:
 def _outside_registered_prior_scope(method: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
     """Enter the labelled outside-prior scope only when the caller opted in.
 
-    The scope is process-local and always restored. Callers that omit the flag
-    keep the byte-identical strict registered-prior behaviour.
+    The scope is context-local (thread-isolated) and always restored. Callers
+    that omit the flag enter ``strict_registered_7d_prior()`` so they cannot
+    accidentally inherit an ambient diagnostic scope from an outer frame.
     """
 
     @functools.wraps(method)
     def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
-        if kwargs.get("allow_outside_registered_7d_prior", False):
-            from identification_7d.prior import outside_registered_7d_prior_diagnostic
+        from identification_7d.prior import (
+            outside_registered_7d_prior_diagnostic,
+            strict_registered_7d_prior,
+        )
 
+        if kwargs.get("allow_outside_registered_7d_prior", False):
             with outside_registered_7d_prior_diagnostic():
                 return method(*args, **kwargs)
-        return method(*args, **kwargs)
+        with strict_registered_7d_prior():
+            return method(*args, **kwargs)
 
     return wrapper
 
@@ -1360,6 +1365,30 @@ def run_mscc_from_rpt(
         seed=seed,
         seven_d_inferer=seven_d_inferer,
     )
+    from identification_7d.fixed_parameters import JouleMJ17DFixedParameterError
+    from identification_7d.prior import (
+        Li2025SevenDParameterError,
+        decode_li2025_7d,
+        is_outside_registered_li2025_7d_prior,
+    )
+
+    try:
+        actual_outside_prior = is_outside_registered_li2025_7d_prior(
+            seven_d_info["seven_d_log10"]
+        )
+        decode_li2025_7d(
+            seven_d_info["seven_d_log10"],
+            allow_outside_registered_prior=bool(allow_outside_registered_7d_prior),
+        )
+    except Li2025SevenDParameterError as exc:
+        raise JouleMJ17DFixedParameterError(str(exc)) from exc
+    seven_d_info = {
+        **dict(seven_d_info),
+        "outside_registered_li2025_prior": bool(actual_outside_prior),
+    }
+    if actual_outside_prior:
+        seven_d_info["diagnostic"] = True
+    is_diagnostic_run = bool(actual_outside_prior or seven_d_info.get("diagnostic", False))
 
     from mscc_simulation.rpt_protocol import load_nominal_rpt_method_contract
 
@@ -1483,8 +1512,8 @@ def run_mscc_from_rpt(
             "terminal_rpt_cycle": term_rpt_cycle if term_nominal else None,
             "terminal_checkpoint_dir": None if term_ckpt_dir is None else str(term_ckpt_dir),
             "source_matched": False,
-            "diagnostic": bool(allow_outside_registered_7d_prior),
-            "outside_registered_li2025_prior": bool(allow_outside_registered_7d_prior),
+            "diagnostic": is_diagnostic_run,
+            "outside_registered_li2025_prior": bool(actual_outside_prior),
             "parameter_truth_available": False,
             "verdict_emitted": False,
         }
@@ -1622,8 +1651,8 @@ def run_mscc_from_rpt(
         "terminal_rpt_cycle": term_rpt_cycle if term_nominal else None,
         "terminal_checkpoint_dir": None if term_ckpt_dir is None else str(term_ckpt_dir),
         "source_matched": False,
-        "diagnostic": bool(allow_outside_registered_7d_prior),
-        "outside_registered_li2025_prior": bool(allow_outside_registered_7d_prior),
+        "diagnostic": is_diagnostic_run,
+        "outside_registered_li2025_prior": bool(actual_outside_prior),
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }

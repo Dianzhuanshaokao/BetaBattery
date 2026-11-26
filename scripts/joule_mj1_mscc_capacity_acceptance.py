@@ -1501,6 +1501,11 @@ def _load_interval_seven_d_posterior(
     )
     if seven_d_role != expected_role:
         raise ValueError(f"7D posterior role must be {expected_role!r}, got {seven_d_role!r}")
+    if payload.get("not_a_calibrated_posterior") is True or payload.get("orthogonal_design_artifact") is True:
+        raise ValueError(
+            "7D artifact is marked as a diagnostic orthogonal design artifact / not_a_calibrated_posterior "
+            "and cannot be loaded as a calibrated 7D posterior"
+        )
     if payload.get("parameter_source") != "posterior_draw":
         raise ValueError("7D artifact must contain a posterior draw; prior or feasibility seeds are not accepted")
     terminal_used = payload.get("terminal_observation_used")

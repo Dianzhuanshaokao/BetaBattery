@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator, Mapping, Sequence
@@ -53,33 +54,66 @@ class Li2025SevenDParameterError(ValueError):
     """Raised when the registered 7D parameter contract is malformed."""
 
 
-# Explicit, process-local scope for outside-prior *diagnostic* probes. Nothing
-# registers a prior coordinate outside the frozen margins; this only lets a
-# caller that opted in at the simulation entry run one labelled feasibility
-# probe instead of silently clipping. Every consumer must still reject
-# non-finite or non-positive physical values.
-_OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH = 0
+# Explicit, context-local (thread- and task-isolated) scope for outside-prior
+# *diagnostic* probes. Nothing registers a prior coordinate outside the frozen
+# margins; this only lets a caller that opted in at the simulation entry run one
+# labelled feasibility probe instead of silently clipping. Every consumer must
+# still reject non-finite or non-positive physical values.
+_OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH: ContextVar[int] = ContextVar(
+    "_outside_registered_prior_diagnostic_depth", default=0
+)
 
 
 @contextmanager
 def outside_registered_7d_prior_diagnostic() -> Iterator[None]:
     """Allow finite out-of-box log10 coordinates for one explicit diagnostic probe.
 
-    The registered prior, production posterior sampling, and every default
-    call path stay strict. Use only from an entry point that records
-    ``outside_registered_li2025_prior=True`` in its outputs.
+    The scope is stored in a ``ContextVar`` so concurrent threads never inherit
+    a diagnostic exemption. The registered prior, production posterior sampling,
+    and every default call path stay strict. Use only from an entry point that
+    records ``outside_registered_li2025_prior=True`` in its outputs.
     """
-    global _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH
-    _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH += 1
+    token = _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH.set(
+        _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH.get() + 1
+    )
     try:
         yield
     finally:
-        _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH -= 1
+        _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH.reset(token)
+
+
+@contextmanager
+def strict_registered_7d_prior() -> Iterator[None]:
+    """Enforce registered Li2025 bounds even inside an ambient diagnostic scope."""
+    token = _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH.set(0)
+    try:
+        yield
+    finally:
+        _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH.reset(token)
 
 
 def outside_registered_7d_prior_diagnostic_active() -> bool:
     """Report whether an outside-prior diagnostic scope is currently active."""
-    return _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH > 0
+    return _OUTSIDE_REGISTERED_PRIOR_DIAGNOSTIC_DEPTH.get() > 0
+
+
+def is_outside_registered_li2025_7d_prior(
+    log10_values: Sequence[float] | Mapping[str, float],
+    *,
+    prior_path: str | Path = DEFAULT_PRIOR_PATH,
+) -> bool:
+    """Return True iff finite 7D log10 coordinates lie outside the registered box.
+
+    This check is independent of any active diagnostic scope so callers can
+    always record provenance truthfully from the actual parameter vector.
+    """
+    specs = load_li2025_7d_prior(prior_path)
+    array = _ordered_log10_vector(
+        log10_values, specs, allow_outside_registered_prior=True
+    )
+    lower = np.asarray([spec.lower for spec in specs], dtype=float)
+    upper = np.asarray([spec.upper for spec in specs], dtype=float)
+    return bool(np.any(array < lower) or np.any(array > upper))
 
 
 @dataclass(frozen=True)

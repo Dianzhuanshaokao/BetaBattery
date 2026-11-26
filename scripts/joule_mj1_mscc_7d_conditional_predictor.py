@@ -2305,6 +2305,12 @@ def fit_and_export(
             f'{row["cell_id"]}:{row["start_rpt_cycle"]}': {name: row[name] for name in CONTEXT_AUDIT_FIELDS}
             for row in output_posteriors
         },
+        "q_start_ah_by_target_interval": {
+            f'{int(target["interval"]["cell_id"])}:{int(target["interval"]["start_rpt_cycle"])}': float(
+                target["context"]["q_start_ah"]
+            )
+            for target in targets
+        },
         "target_interval_count": len(output_posteriors),
         "target_interval_keys": [
             [int(row["cell_id"]), int(row["start_rpt_cycle"]), int(row["end_rpt_cycle"])]
@@ -2320,7 +2326,7 @@ def fit_and_export(
         "protocol_history_note": "previous protocol is read from the same-cell roster row whose end_rpt_cycle equals target start_rpt_cycle; source_protocol_history is not indexed",
         "sei_inventory_source": "native checkpoint pending_handoff.target_solid_lithium and accessible boundary; synthetic fixtures without native_state.pkl use 0.0007 mol plus planar handoff delta and unit accessible fraction",
         "sei_concentration_reference_mol_m3": SEI_CONCENTRATION_REFERENCE_MOL_M3,
-        "inverse_rule": "registered 7D box, unscrambled Sobol 2^12 plus all corners and prior mode; deterministic 16-start L-BFGS-B and SLSQP with lexicographic tie-breaking; minimize absolute surrogate error, then standardized squared distance to prior modes within min-error + 0.05 mAh",
+        "inverse_rule": "registered 7D box, unscrambled Sobol 2^12 plus all corners and prior mode; deterministic 16-start L-BFGS-B and SLSQP with lexicographic tie-breaking; minimize absolute surrogate error, then standardized squared distance to prior modes within min-error + 0.05 mAh (the 0.05 mAh level-set band acts as the tolerance boundary toward the prior mode)",
         "parameter_order": list(PARAMETER_ORDER),
         "registered_7d_bounds": [
             {"name": item.name, "lower": float(item.lower), "mode": float(item.mode), "upper": float(item.upper)}
@@ -2386,6 +2392,44 @@ def export_frozen(
     )
     if not targets:
         raise ValueError(f"no accepted start endpoints for target split {target_split!r}")
+    recorded_contexts = spec.get("context_by_target_interval")
+    recorded_q_start = spec.get("q_start_ah_by_target_interval")
+    if target_split == spec.get("target_split") and isinstance(recorded_contexts, Mapping):
+        actual_keys = {
+            f'{int(t["interval"]["cell_id"])}:{int(t["interval"]["start_rpt_cycle"])}'
+            for t in targets
+        }
+        expected_keys = set(recorded_contexts.keys())
+        if actual_keys != expected_keys:
+            raise ValueError(
+                f"export-frozen target interval keys {sorted(actual_keys)} do not match "
+                f"frozen spec context_by_target_interval keys {sorted(expected_keys)}"
+            )
+        for target in targets:
+            key = f'{int(target["interval"]["cell_id"])}:{int(target["interval"]["start_rpt_cycle"])}'
+            expected = recorded_contexts[key]
+            ctx = target["context"]
+            for field, exp_val in expected.items():
+                act_val = ctx.get(field)
+                if isinstance(exp_val, (int, float)):
+                    if act_val is None or not math.isclose(float(act_val), float(exp_val), rel_tol=1e-9, abs_tol=1e-9):
+                        raise ValueError(
+                            f"export-frozen input mismatch for {key} field {field!r}: "
+                            f"expected {exp_val!r}, got {act_val!r} (check --roster / --endpoint-reload-root)"
+                        )
+                elif act_val != exp_val:
+                    raise ValueError(
+                        f"export-frozen input mismatch for {key} field {field!r}: "
+                        f"expected {exp_val!r}, got {act_val!r}"
+                    )
+            if isinstance(recorded_q_start, Mapping) and key in recorded_q_start:
+                exp_q = float(recorded_q_start[key])
+                act_q = float(ctx["q_start_ah"])
+                if not math.isclose(act_q, exp_q, rel_tol=1e-9, abs_tol=1e-9):
+                    raise ValueError(
+                        f"export-frozen q_start_ah mismatch for {key}: "
+                        f"expected {exp_q!r}, got {act_q!r} (check --roster observation paths)"
+                    )
     retention_history = (
         _retention_history_for_rows(retention_csv, [target["interval"] for target in targets])
         if retention_csv is not None else None
