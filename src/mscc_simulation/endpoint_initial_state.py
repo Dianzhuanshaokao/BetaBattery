@@ -968,11 +968,17 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
     lithium_delta = candidate_liquid_lithium - float(handoff.target_liquid_lithium_mol)
     if not math.isfinite(pore_delta) or abs(pore_delta) > volume_tolerance:
         raise ValueError(
-            "candidate model pore-volume difference exceeds the registered tolerance"
+            "candidate model pore-volume difference exceeds the registered tolerance: "
+            f"candidate={candidate_pore:.12g} m3, "
+            f"handoff={float(handoff.target_pore_volume_m3):.12g} m3, "
+            f"delta={pore_delta:.12g} m3, tolerance={volume_tolerance:.12g} m3"
         )
     if not math.isfinite(lithium_delta) or abs(lithium_delta) > amount_tolerance:
         raise ValueError(
-            "candidate model electrolyte-lithium difference exceeds the registered tolerance"
+            "candidate model electrolyte-lithium difference exceeds the registered tolerance: "
+            f"candidate={candidate_liquid_lithium:.12g} mol, "
+            f"handoff={float(handoff.target_liquid_lithium_mol):.12g} mol, "
+            f"delta={lithium_delta:.12g} mol, tolerance={amount_tolerance:.12g} mol"
         )
     candidate_solid_values = dict(audit["solid_lithium_mol"])
     source_solid_values = {
@@ -984,7 +990,10 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
         for name in source_solid_values
     }
     if any(not math.isfinite(value) or abs(value) > amount_tolerance for value in solid_deltas.values()):
-        raise ValueError("candidate model solid-lithium inventory difference exceeds the registered tolerance")
+        raise ValueError(
+            "candidate model solid-lithium inventory difference exceeds the registered tolerance: "
+            f"deltas={solid_deltas}, tolerance={amount_tolerance:.12g} mol"
+        )
     mechanical_lam = float(mechanical_lam_increment_mol)
     if not math.isfinite(mechanical_lam) or mechanical_lam < 0:
         raise ValueError("cumulative mechanical LAM must be finite and nonnegative")
