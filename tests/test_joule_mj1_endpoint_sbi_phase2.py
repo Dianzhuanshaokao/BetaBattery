@@ -13,6 +13,7 @@ import pytest
 import torch
 
 from data_processing.mj1_raw_qv import load_config
+from project_paths import results_root
 from identification_11d.endpoint_condition import (
     EXPECTED_ALGEBRAIC_STATE_DIMENSION,
     EXPECTED_CONDITION_DIMENSION,
@@ -252,7 +253,7 @@ def test_targeted_phase2_configs_change_one_factor_from_model_i(tmp_path):
     )
 
     base = json.loads(
-        (ROOT / "results/MSCC/joule_mj1_phase2_ablation/configs/model_i_r1r2_pcv16_vdrop05.json")
+        (results_root() / "MSCC/joule_mj1_phase2_ablation/configs/model_i_r1r2_pcv16_vdrop05.json")
         .read_text(encoding="utf-8")
     )
     variants = build_targeted_variant_configs(base)
@@ -273,7 +274,7 @@ def test_targeted_phase2_configs_change_one_factor_from_model_i(tmp_path):
 
     output_dir = tmp_path / "targeted"
     paths = write_targeted_variant_configs(
-        base_config_path=ROOT / "results/MSCC/joule_mj1_phase2_ablation/configs/model_i_r1r2_pcv16_vdrop05.json",
+        base_config_path=results_root() / "MSCC/joule_mj1_phase2_ablation/configs/model_i_r1r2_pcv16_vdrop05.json",
         output_dir=output_dir,
     )
     assert tuple(paths) == ("importance_weighted", "r2_only", "v_dropout_015")
@@ -814,7 +815,7 @@ def test_shard_merge_and_shared_mixture_config_checks(tmp_path):
 
     ckpt_file = tmp_path / "endpoint_checkpoint.json"
     ckpt_file.write_text("{}", encoding="utf-8")
-    spec_7d_path = ROOT / "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_1_rpt_100_200_draw_0.json"
+    spec_7d_path = results_root() / "7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_1_rpt_100_200_draw_0.json"
     spec_7d = json.loads(spec_7d_path.read_text(encoding="utf-8"))
     manifest = {"num_shards": 2, "mixture_tiers": [[None, 0.2], [4.14, 0.3], [4.175, 0.5]]}
     entry = {
@@ -1281,3 +1282,191 @@ def test_snapshot_11d_medoid_selects_only_a_bounded_particle(tmp_path):
     assert out["effective_seed"] == 23
     assert out["seed_mode"] == "fixed"
 
+
+def test_development_cv_partitions_whole_cells_and_preserves_n8():
+    from scripts import joule_mj1_phase2_dev_cv as cv
+
+    template = cv.read(cv.root().parent / "configs" / cv.TEMPLATE)
+    rows = cv.dev_entries(template)
+    folds = cv.make_folds(rows)
+    assert cv.make_folds(list(reversed(rows))) == folds
+    assert sorted(c for fold in folds for c in fold["outer"]) == sorted(cv.DEV)
+    counts, mdh_counts = [], []
+    for k, fold in enumerate(folds):
+        tr, es, ev = map(set, (fold["train"], fold["stopping"], fold["outer"]))
+        assert (len(tr), len(es), len(ev)) == (14, 4, 6)
+        assert not (tr & es or tr & ev or es & ev)
+        outer = [e for e in rows if e["cell_id"] in ev]
+        counts.append(len(outer))
+        mdh_counts.append(len({e["cell_id"] for e in outer if e["protocol_source"] == "mdh"}))
+        for rank in cv.RANKS:
+            cfg = cv.config_for(template, rows, fold, rank, k)
+            assert cfg["cell_groups"] == dict(
+                train=sorted(tr), validation=sorted(es), test=[], group_key="cell_id"
+            )
+            assert {e["cell_id"] for e in cfg["cell_endpoints"]} == tr | es == cv.DEV - ev
+            for entry in cfg["cell_endpoints"]:
+                assert entry["group"] == ("train" if entry["cell_id"] in tr else "validation")
+                assert all(
+                    Path(entry[key]).is_absolute()
+                    for key in (
+                        "pool_dir",
+                        "checkpoint_path",
+                        "source_7d_spec_path",
+                        "observation_qv_path",
+                        "observation_report_path",
+                    )
+                )
+                assert all(Path(p["pool_dir"]).is_absolute() for p in entry["extra_pools"])
+            assert cfg["cv_internal_early_stopping_only"]
+            assert cfg["flow"] == template["flow"] and cfg["training"] == template["training"]
+            assert cfg["condition_projection"] == dict(template["condition_projection"], rank=rank)
+    assert sorted(counts) == [22, 22, 23, 23]
+    assert sorted(mdh_counts) == [1, 1, 2, 2]
+
+
+def test_development_selectors_match_candidate_distances_and_reject_invalid_tail():
+    from identification_11d.endpoint_evaluation import (
+        select_capacity_weighted_medoid,
+        select_density_top_half_medoid,
+        select_in_domain_medoid,
+    )
+    from identification_11d.sbi_0p1c_prior import sample_prior
+
+    prior = load_config(ROOT / "configs/sbi_0p1c_prior.json")
+    draws, _ = sample_prior(prior, 64, seed=1)
+    scores = np.tile([2.0, 1.0], 32)
+    expected = 2 * select_in_domain_medoid(draws[::2], prior_config=prior)[1]
+    widths = np.array([p["high"] - p["low"] for p in prior["prior"]["parameters"]])
+    qhat = np.linspace(2, 3, 64) ** 2 / 3
+    combined = np.column_stack((draws / widths, qhat / 0.005))
+    q_index = np.argmin([np.linalg.norm(combined - row, axis=1).sum() for row in combined])
+    for selector, values, idx in (
+        (select_density_top_half_medoid, scores, expected),
+        (select_capacity_weighted_medoid, qhat, q_index),
+    ):
+        for _ in range(2):
+            point, actual, report = selector(draws, values, prior_config=prior)
+            assert actual == report["selected_index"] == idx
+            np.testing.assert_array_equal(point, draws[idx])
+        invalid = draws.copy()
+        invalid[-1, -1] = 99
+        with pytest.raises(ValueError, match="physical domain"):
+            selector(invalid, values, prior_config=prior)
+
+
+def test_capacity_surrogate_uses_only_outer_train_synthetic_rows(tmp_path):
+    from scripts import joule_mj1_phase2_dev_cv as cv
+
+    cells = sorted(cv.DEV)
+    fold = dict(outer=cells[:6], train=cells[6:20], stopping=cells[20:])
+    data = []
+    for cell in cells[6:]:
+        pools = []
+        for stage in range(2):
+            path = tmp_path / f"cell_{cell}_pool_{stage}"
+            path.mkdir()
+            (path / "native_condition.json").write_text(
+                json.dumps(dict(cell_id=cell, rpt_cycle=200, accessible_fraction=0.9))
+            )
+            np.savez(
+                path / "completed_samples.npz",
+                theta=np.ones((2, 11)),
+                observations=np.full((2, 100, 2), cell + stage, dtype="float32"),
+            )
+            pools.append(dict(pool_dir=str(path)))
+        data.append(dict(cell_id=cell, target_rpt_cycle=200, **pools[0], extra_pools=pools[1:]))
+    cfg = dict(cell_endpoints=data)
+    x, y, group = cv.synthetic_training_rows(cfg, fold)
+    assert set(group) == set(cells[6:]) and len(x) == 72
+    for cell in cells[6:]:
+        np.testing.assert_array_equal(
+            y[group == cell], 3.5 * np.array([cell, cell, cell + 1, cell + 1])
+        )
+    cfg["cell_endpoints"].append(dict(cell_id=cells[0], pool_dir="forbidden"))
+    with pytest.raises(ValueError, match="roster"):
+        cv.synthetic_training_rows(cfg, fold)
+
+
+def test_development_cv_shares_pool_and_resumes_only_missing_reloads(tmp_path, monkeypatch):
+    from scripts import joule_mj1_phase2_dev_cv as cv
+
+    template = cv.read(cv.root().parent / "configs" / cv.TEMPLATE)
+    rows = cv.dev_entries(template)
+    folds = cv.make_folds(rows)
+    cell = rows[0]["cell_id"]
+    (k,) = [i for i, fold in enumerate(folds) if cell in fold["outer"]]
+    monkeypatch.setattr(cv, "root", lambda: tmp_path)
+    cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows))
+    cfg = cv.config_for(template, rows, folds[k], 10, k)
+    cv.publish(tmp_path / "configs" / f"fold_{k}_svd10.json", cfg)
+    pools, solves = [], []
+
+    def draw_pool(entry, config, fold, rank):
+        pools.append((entry["cell_id"], fold, rank))
+        return {"selected": dict(zip(cv.SELECTORS, [9, 12, 9]))}
+
+    def solve(entry, pool, idx, directory):
+        solves.append(idx)
+        if len(solves) == 2:
+            raise OSError("interrupted")
+        return {"particle_index": idx}
+
+    monkeypatch.setattr(cv, "make_pool", draw_pool)
+    monkeypatch.setattr(cv, "reload_particle", solve)
+    with pytest.raises(OSError, match="interrupted"):
+        cv.eval_endpoint(0, 10)
+    cv.eval_endpoint(0, 10)
+    cv.eval_endpoint(0, 10)
+    assert pools == [(cell, k, 10)]
+    assert solves == [9, 12, 12]
+
+
+def test_paired_cv_aggregate_counts_shared_failures_in_every_denominator(tmp_path, monkeypatch):
+    from scripts import joule_mj1_phase2_dev_cv as cv
+
+    rows = cv.dev_entries(cv.read(cv.root().parent / "configs" / cv.TEMPLATE))
+    folds = cv.make_folds(rows)
+    monkeypatch.setattr(cv, "root", lambda: tmp_path)
+    cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows))
+    for k, fold in enumerate(folds):
+        cv.publish(
+            tmp_path / "surrogates" / f"fold_{k}.json",
+            {"train_cells": fold["train"] + fold["stopping"]},
+        )
+        for entry in (e for e in rows if e["cell_id"] in fold["outer"]):
+            for rank in cv.RANKS:
+                directory = tmp_path / "reloads" / f"fold_{k}_svd{rank}" / entry["slug"]
+                pool = dict(
+                    fold=k,
+                    rank=rank,
+                    cell_id=entry["cell_id"],
+                    rpt=entry["target_rpt_cycle"],
+                    selected=dict(zip(cv.SELECTORS, (0, 0, 1))),
+                    draws=[[0] * 11, [1] * 11],
+                    off_subspace_l2=2.0,
+                    model_dir=str(tmp_path / f"fold_{k}_svd{rank}"),
+                )
+                cv.publish(directory / "pool.json", pool)
+                for idx in (0, 1):
+                    failed = entry["cell_id"] == 1 and idx == 0
+                    cv.publish(
+                        directory / f"particle_{idx}.json",
+                        dict(
+                            status="execution_failed" if failed else "completed",
+                            abs_capacity_err_ah=None if failed else 0.004,
+                            pass_5mah=not failed,
+                            particle_index=idx,
+                            coordinates=pool["draws"][idx],
+                            model_dir=pool["model_dir"],
+                        ),
+                    )
+    cv.aggregate()
+    report = cv.read(tmp_path / "c2_dev_4fold_cv_summary.json")
+    assert report["unique_reloads"] == 360
+    assert len(report["rows"]) == 540
+    assert report["development_recommendation"] == [10, "capacity_weighted_medoid"]
+    for row in report["table"]:
+        assert row["overall"]["n"] == 90 and row["by_rpt"]["300"]["n"] == 24
+        assert row["overall"]["crashes"] == (0 if row["selector"] == cv.SELECTORS[2] else 4)
+        assert row["overall"]["mae_mah"] == 4

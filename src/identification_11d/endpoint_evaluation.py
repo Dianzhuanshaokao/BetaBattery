@@ -711,6 +711,87 @@ def select_in_domain_medoid(
     return coordinates[selected_index].copy(), selected_index, report
 
 
+def select_density_top_half_medoid(
+    draws: np.ndarray, log_prob: np.ndarray, *, prior_config: Mapping[str, Any]
+) -> tuple[np.ndarray, int, dict[str, Any]]:
+    """Select the prior-standardized medoid among the highest-density half.
+
+    Stable sorting makes ties deterministic and preserves the original particle
+    index as the final tie breaker.
+    """
+    coordinates = np.asarray(draws)
+    scores = np.asarray(log_prob, dtype=np.float64)
+    if coordinates.ndim != 2 or coordinates.shape[1] != 11 or coordinates.shape[0] < 2:
+        raise ValueError("draws must have shape (K, 11) with K >= 2")
+    if scores.shape != (len(coordinates),) or not np.isfinite(scores).all():
+        raise ValueError("log_prob must contain one finite score per draw")
+    if (
+        not np.isfinite(coordinates).all()
+        or not physical_domain_mask(coordinates, prior_config).all()
+    ):
+        raise ValueError("draws must be finite and inside the joint physical domain")
+    order = np.argsort(-scores, kind="stable")
+    top = order[: (len(order) + 1) // 2]
+    selected, local_index, report = select_in_domain_medoid(
+        coordinates[top], prior_config=prior_config
+    )
+    index = int(top[local_index])
+    report.update(
+        selection_rule="density_top_half_prior_box_standardized_l2_medoid",
+        selected_index=index,
+        candidate_count=len(draws),
+        density_subset_count=len(top),
+        selected_log_prob=float(scores[index]),
+    )
+    return selected, index, report
+
+
+def select_capacity_weighted_medoid(
+    draws: np.ndarray,
+    predicted_capacity_ah: np.ndarray,
+    *,
+    prior_config: Mapping[str, Any],
+    capacity_scale_ah: float = 0.005,
+) -> tuple[np.ndarray, int, dict[str, Any]]:
+    """Select a medoid combining standardized parameter and predicted-capacity distance."""
+    coordinates = np.asarray(draws)
+    capacity = np.asarray(predicted_capacity_ah, dtype=np.float64)
+    if coordinates.ndim != 2 or coordinates.shape[1] != 11 or coordinates.shape[0] < 1:
+        raise ValueError("draws must have shape (K, 11) with K >= 1")
+    if capacity.shape != (len(coordinates),) or not np.isfinite(capacity).all():
+        raise ValueError("predicted_capacity_ah must contain one finite value per draw")
+    if not np.isfinite(capacity_scale_ah) or capacity_scale_ah <= 0:
+        raise ValueError("capacity_scale_ah must be finite and positive")
+    params = prior_config["prior"]["parameters"]
+    lows = np.asarray([float(p["low"]) for p in params])
+    widths = np.asarray([float(p["high"]) - float(p["low"]) for p in params])
+    if (
+        len(params) != 11
+        or not np.isfinite(coordinates).all()
+        or not np.isfinite(widths).all()
+        or np.any(widths <= 0)
+    ):
+        raise ValueError("invalid coordinates or prior box")
+    if not np.asarray(physical_domain_mask(coordinates, prior_config), dtype=bool).all():
+        raise ValueError("draws contain coordinates outside the joint physical domain")
+    normalized = (coordinates - lows) / widths
+    dp = normalized[:, None, :] - normalized[None, :, :]
+    dq = (capacity[:, None] - capacity[None, :]) / capacity_scale_ah
+    distances = np.sqrt(np.sum(dp * dp, axis=2) + dq * dq)
+    index = int(np.argmin(distances.sum(axis=1)))
+    return (
+        coordinates[index].copy(),
+        index,
+        {
+            "selection_rule": "prior_box_standardized_l2_plus_capacity_l2_medoid",
+            "candidate_count": int(len(coordinates)),
+            "selected_index": index,
+            "capacity_scale_ah": float(capacity_scale_ah),
+            "mean_combined_distance": float(distances[index].mean()),
+        },
+    )
+
+
 def build_draw0_candidate_document(theta: Any, *, prior_config: dict[str, Any],
                                    selected_model: dict[str, Any],
                                    query_provenance: dict[str, Any]) -> dict[str, Any]:
