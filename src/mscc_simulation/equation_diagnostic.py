@@ -360,16 +360,27 @@ def audit_differential_physical_state_transfer(
     target_mesh = _state_model_mesh(target_model)
     if source_mesh is None or target_mesh is None:
         raise ValueError("RPT/MSCC state migration requires source and target meshes")
-    mesh_domains = sorted({
-        domain
-        for variable, _, _ in source_groups.values()
-        for domain in (getattr(variable, "domains", {}) or {}).values()
-        if isinstance(domain, str) and domain
-    })
+    mesh_domains_set: set[str] = set()
+    for variable, _, _ in source_groups.values():
+        for domain_value in (getattr(variable, "domains", {}) or {}).values():
+            if isinstance(domain_value, str) and domain_value:
+                mesh_domains_set.add(domain_value)
+            elif isinstance(domain_value, Sequence) and not isinstance(domain_value, (str, bytes)):
+                mesh_domains_set.update(
+                    value for value in domain_value if isinstance(value, str) and value
+                )
+    mesh_domains = sorted(mesh_domains_set)
     mesh_checks = []
     for domain in mesh_domains:
         if domain not in source_mesh or domain not in target_mesh:
-            raise ValueError(f"RPT/MSCC mesh lacks differential domain {domain!r}")
+            if (domain in source_mesh) != (domain in target_mesh):
+                raise ValueError(f"RPT/MSCC mesh domain availability differs for {domain!r}")
+            mesh_checks.append({
+                "domain": domain,
+                "exact_match": None,
+                "reason": "domain has no mesh in either source or candidate model",
+            })
+            continue
         source_nodes = np.asarray(source_mesh[domain].nodes, dtype=np.float64)
         target_nodes = np.asarray(target_mesh[domain].nodes, dtype=np.float64)
         if source_nodes.shape != target_nodes.shape or not np.array_equal(source_nodes, target_nodes):

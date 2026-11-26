@@ -486,6 +486,31 @@ def _number(value: Any) -> float | None:
     return result if math.isfinite(result) else None
 
 
+def _required_differential_meshes_verified(audit: Any) -> bool:
+    if not isinstance(audit, Mapping):
+        return False
+    checks = audit.get("mesh_checks")
+    if not isinstance(checks, list):
+        return False
+    by_domain = {
+        str(item.get("domain")): item
+        for item in checks
+        if isinstance(item, Mapping)
+    }
+    required = (
+        "negative electrode",
+        "separator",
+        "positive electrode",
+        "negative particle",
+        "positive particle",
+    )
+    return all(
+        isinstance(by_domain.get(domain), Mapping)
+        and by_domain[domain].get("exact_match") is True
+        for domain in required
+    )
+
+
 def _read_task_output(task_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     candidate_path = _candidate_result_path(task_dir)
     if not candidate_path.is_file():
@@ -843,6 +868,17 @@ def _metric_row(
         if isinstance(rebind_report, Mapping)
         else None
     )
+    differential_transfer = (
+        rebind_report.get("differential_field_transfer")
+        if isinstance(rebind_report, Mapping)
+        else None
+    )
+    differential_audit = (
+        differential_transfer.get("post_consistency_audit")
+        if isinstance(differential_transfer, Mapping)
+        else None
+    )
+    migration_mesh_pass = _required_differential_meshes_verified(differential_audit)
     migration_applicable = bool(row.get("model_option_overrides"))
     migration_pass = None
     if migration_applicable:
@@ -865,6 +901,7 @@ def _metric_row(
             isinstance(initial_state_audit, Mapping)
             and isinstance(rebind_report, Mapping)
             and rebind_report.get("status") == "completed"
+            and migration_mesh_pass
             and pore_delta is not None
             and abs(pore_delta) <= VOLUME_TOLERANCE_M3
             and li_delta is not None
@@ -1034,6 +1071,7 @@ def _metric_row(
         "initial_conservation_checks": {
             "cross_option_migration_applicable": migration_applicable,
             "cross_option_migration_pass": migration_pass,
+            "cross_option_mesh_pass": migration_mesh_pass if migration_applicable else None,
             "reservoir_injection_applicable": injection_applicable,
             "reservoir_injection_pass": injection_pass,
         },
@@ -1082,6 +1120,7 @@ def _metric_row(
             "strict_start_error_pass": bool(start_error is not None and abs(start_error) < 5.0),
             "ledger_tolerance_pass": cycle_info["ledger_tolerance_pass"],
             "cross_option_migration_pass": migration_pass,
+            "cross_option_mesh_pass": migration_mesh_pass if migration_applicable else None,
             "reservoir_injection_pass": injection_pass,
         },
     }
@@ -1405,11 +1444,13 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
             transfer = transfer if isinstance(transfer, Mapping) else {}
             post = transfer.get("post_consistency_audit")
             post = post if isinstance(post, Mapping) else {}
+            mesh_pass = _required_differential_meshes_verified(post)
             entry["cross_option_migration"] = {
                 "status": rebind.get("status"),
                 "group_count": post.get("differential_variable_group_count"),
                 "differential_state_count": post.get("differential_state_count"),
                 "post_consistency_status": post.get("status"),
+                "required_meshes_exact_match": mesh_pass,
             }
             entry["pass"] = bool(
                 entry["pass"]
@@ -1417,6 +1458,7 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
                 and post.get("status") == "verified"
                 and post.get("differential_variable_group_count") == 14
                 and post.get("differential_state_count") == 152
+                and mesh_pass
             )
         if (row.get("model_option_overrides") or {}).get("SEI") == "VonKolzenberg2020":
             run_dir = Path(candidate.get("run_dir", task_dir / "run"))

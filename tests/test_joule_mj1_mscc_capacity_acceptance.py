@@ -136,7 +136,10 @@ def test_equation_diagnostic_rosters_and_curve_rules_are_fixed():
         LAM_CASES,
         build_equation_diagnostic_roster,
     )
-    from scripts.joule_mj1_mscc_equation_diagnostic import _capacity_curve_metrics
+    from scripts.joule_mj1_mscc_equation_diagnostic import (
+        _capacity_curve_metrics,
+        _required_differential_meshes_verified,
+    )
 
     e1 = build_equation_diagnostic_roster("e1_intermediate_lam")
     e3 = build_equation_diagnostic_roster("e3_mixed_sei_reservoir")
@@ -174,6 +177,21 @@ def test_equation_diagnostic_rosters_and_curve_rules_are_fixed():
     assert metrics["curve_screen_applies"] is True
     assert metrics["curve_screen_pass"] is True
     assert len(metrics["per_cycle_second_differences"]) == 99
+    mesh_audit = {
+        "mesh_checks": [
+            {"domain": domain, "exact_match": True}
+            for domain in (
+                "negative electrode",
+                "separator",
+                "positive electrode",
+                "negative particle",
+                "positive particle",
+            )
+        ]
+    }
+    assert _required_differential_meshes_verified(mesh_audit) is True
+    mesh_audit["mesh_checks"][0]["exact_match"] = None
+    assert _required_differential_meshes_verified(mesh_audit) is False
 
 
 def test_equation_diagnostic_run_task_builds_candidate_metadata_before_call(
