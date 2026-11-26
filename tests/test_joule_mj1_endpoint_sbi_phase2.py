@@ -1715,10 +1715,20 @@ def test_layer2_eval_missing_never_overwrites_cached_and_aggregate_checks_gate(t
     from scripts import joule_mj1_phase2_dev_cv as cv
 
     rows = cv.dev_entries(cv.read(cv.root().parent / "configs" / cv.TEMPLATE))
-    obs_npy = tmp_path / "obs_3p1.npy"
-    np.save(obs_npy, np.full((100, 2), 3.100 / 3.5, dtype=np.float32))
-    auth_q_obs = float(np.asarray(np.load(obs_npy), dtype=np.float64)[-1, 0] * 3.5)
-    rows = [{**row, "observation_qv_path": str(obs_npy)} for row in rows]
+    fake_data_root = tmp_path / "data"
+    fake_results_root = tmp_path / "results_obs"
+    monkeypatch.setattr(cv, "data_root", lambda: fake_data_root)
+    monkeypatch.setattr(cv, "results_root", lambda: fake_results_root)
+    canonical_rows = []
+    auth_q_obs = None
+    for row in rows:
+        obs_npy = cv._registered_observation_qv_path(row)
+        obs_npy.parent.mkdir(parents=True, exist_ok=True)
+        np.save(obs_npy, np.full((100, 2), 3.100 / 3.5, dtype=np.float32))
+        if auth_q_obs is None:
+            auth_q_obs = float(np.asarray(np.load(obs_npy), dtype=np.float64)[-1, 0] * 3.5)
+        canonical_rows.append({**row, "observation_qv_path": str(obs_npy)})
+    rows = canonical_rows
     folds = cv.make_folds(rows)
     monkeypatch.setattr(cv, "root", lambda: tmp_path)
     cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows))
@@ -1896,6 +1906,8 @@ def test_surrogate_loader_rejects_bare_dummy_missing_sidecar_sha_mismatch_and_le
     base_meta = {
         "train_cells": [8, 9],
         "feature_schema": "qeq_local_phys",
+        "feature_dim": 41,
+        "prediction_target": "Q_P2D - Q_eq_bounded",
         "zero_validation_leakage": True,
         "zero_test_leakage": True,
         "validation_overlap_count": 0,
@@ -1906,6 +1918,9 @@ def test_surrogate_loader_rejects_bare_dummy_missing_sidecar_sha_mismatch_and_le
         ("sha_mismatch", {**base_meta, "surrogate_sha256": "0" * 64}),
         ("missing_sha", {k: v for k, v in base_meta.items() if k != "surrogate_sha256"}),
         ("unknown_schema", {**base_meta, "feature_schema": "mystery_99d"}),
+        ("wrong_feature_dim", {**base_meta, "feature_dim": 14}),
+        ("wrong_prediction_target", {**base_meta, "prediction_target": "Q_P2D"}),
+        ("missing_prediction_target", {k: v for k, v in base_meta.items() if k != "prediction_target"}),
         ("val_leakage_flag", {**base_meta, "zero_validation_leakage": False}),
         ("val_cell_in_train", {**base_meta, "train_cells": [5, 8, 9]}),
         ("test_cell_in_train", {**base_meta, "train_cells": [8, 9, 22]}),
@@ -1914,6 +1929,34 @@ def test_surrogate_loader_rejects_bare_dummy_missing_sidecar_sha_mismatch_and_le
         valid_path.with_suffix(".json").write_text(json.dumps(meta), encoding="utf-8")
         with pytest.raises(ValueError):
             load_validated_capacity_surrogate(valid_path)
+
+    # Also verify baseline_14d rejects residual prediction_target declaration.
+    est14 = make_pipeline(
+        StandardScaler(),
+        HistGradientBoostingRegressor(max_iter=5, min_samples_leaf=1, random_state=0),
+    )
+    est14.fit(np.random.default_rng(2).normal(size=(4, 14)), np.zeros(4))
+    p14 = tmp_path / "model14.joblib"
+    joblib.dump(est14, p14)
+    sha14 = hashlib.sha256(p14.read_bytes()).hexdigest()
+    p14.with_suffix(".json").write_text(
+        json.dumps(
+            {
+                "train_cells": [8, 9],
+                "feature_schema": "baseline_14d",
+                "feature_dim": 14,
+                "prediction_target": "Q_P2D - Q_eq_bounded",
+                "zero_validation_leakage": True,
+                "zero_test_leakage": True,
+                "validation_overlap_count": 0,
+                "test_overlap_count": 0,
+                "surrogate_sha256": sha14,
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="prediction_target"):
+        load_validated_capacity_surrogate(p14)
 
     # Also verify infer_endpoint_conditional_11d rejects bare DummyRegressor before sampling.
     prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
@@ -2042,6 +2085,7 @@ def test_conditional_11d_qeq_local_phys_residual_inference_and_selector_identity
                 "train_cells": [8, 9],
                 "feature_schema": "qeq_local_phys",
                 "feature_dim": 41,
+                "prediction_target": "Q_P2D - Q_eq_bounded",
                 "weighting": "cell_equal",
                 "zero_validation_leakage": True,
                 "zero_test_leakage": True,
@@ -2273,10 +2317,20 @@ def test_layer2_eval_one_and_aggregate_adversarial_identity_and_qobs_checks(tmp_
     from scripts import joule_mj1_phase2_dev_cv as cv
 
     rows = cv.dev_entries(cv.read(cv.root().parent / "configs" / cv.TEMPLATE))
-    obs_npy = tmp_path / "obs_3p1.npy"
-    np.save(obs_npy, np.full((100, 2), 3.100 / 3.5, dtype=np.float32))
-    auth_q_obs = float(np.asarray(np.load(obs_npy), dtype=np.float64)[-1, 0] * 3.5)
-    rows = [{**row, "observation_qv_path": str(obs_npy)} for row in rows]
+    fake_data_root = tmp_path / "data"
+    fake_results_root = tmp_path / "results_obs"
+    monkeypatch.setattr(cv, "data_root", lambda: fake_data_root)
+    monkeypatch.setattr(cv, "results_root", lambda: fake_results_root)
+    canonical_rows = []
+    auth_q_obs = None
+    for row in rows:
+        obs_npy = cv._registered_observation_qv_path(row)
+        obs_npy.parent.mkdir(parents=True, exist_ok=True)
+        np.save(obs_npy, np.full((100, 2), 3.100 / 3.5, dtype=np.float32))
+        if auth_q_obs is None:
+            auth_q_obs = float(np.asarray(np.load(obs_npy), dtype=np.float64)[-1, 0] * 3.5)
+        canonical_rows.append({**row, "observation_qv_path": str(obs_npy)})
+    rows = canonical_rows
     folds = cv.make_folds(rows)
     monkeypatch.setattr(cv, "root", lambda: tmp_path)
     cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows))
@@ -2419,3 +2473,39 @@ def test_layer2_eval_one_and_aggregate_adversarial_identity_and_qobs_checks(tmp_
         p0_path.write_text(json.dumps(tampered), encoding="utf-8")
         with pytest.raises(ValueError):
             cv.layer2_aggregate()
+
+    # Probe C: swapping manifest observation_qv_path to a temp Q-V and syncing replay values must fail!
+    p0_path.write_text(json.dumps(valid_p0), encoding="utf-8")
+    rogue_obs = tmp_path / "rogue_obs.npy"
+    np.save(rogue_obs, np.full((100, 2), 2.900 / 3.5, dtype=np.float32))
+    rogue_q = float(np.asarray(np.load(rogue_obs), dtype=np.float64)[-1, 0] * 3.5)
+    rogue_manifest = cv.read(tmp_path / "manifest.json")
+    rogue_manifest["endpoints"][0]["observation_qv_path"] = str(rogue_obs)
+    (tmp_path / "manifest.json").write_text(json.dumps(rogue_manifest), encoding="utf-8")
+    p0_path.write_text(
+        json.dumps(
+            {
+                **valid_p0,
+                "q_obs_ah": rogue_q,
+                "q_reload_ah": rogue_q + 0.001,
+                "abs_capacity_err_ah": 0.001,
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="registered observation"):
+        cv.layer2_aggregate()
+
+    # Restore valid manifest & particle_0, then Probe D: negative particle_index (-1) must be rejected!
+    (tmp_path / "manifest.json").write_text(json.dumps(dict(folds=folds, endpoints=rows)), encoding="utf-8")
+    p0_path.write_text(json.dumps(valid_p0), encoding="utf-8")
+    neg_ablation = json.loads(json.dumps(ablation_doc))
+    neg_ablation["selections"][0]["selected_particle_index"] = -1
+    (cv.layer2_root() / "ablation_and_selection.json").write_text(json.dumps(neg_ablation), encoding="utf-8")
+    neg_p = tmp_path / "reloads" / f"fold_{k0}_svd10" / rows[0]["slug"] / "particle_-1.json"
+    neg_p.write_text(
+        json.dumps({**valid_p0, "particle_index": -1, "coordinates": [1.0] * 11}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="out of valid range"):
+        cv.layer2_aggregate()

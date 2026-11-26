@@ -1043,12 +1043,67 @@ def layer2_ablate():
     )
 
 
+def _registered_observation_qv_path(entry: Mapping[str, Any]) -> Path:
+    source = str(entry.get("protocol_source", ""))
+    cell_id = int(entry["cell_id"])
+    rpt_cycle = int(entry["target_rpt_cycle"])
+    if source == "mdh":
+        return (
+            data_root()
+            / "LG_MJ1"
+            / "observations"
+            / f"cell_{cell_id}"
+            / f"rpt_{rpt_cycle}"
+            / "observation_qv.npy"
+        ).resolve()
+    if source == "mscc":
+        start_rpt = int(entry.get("start_rpt_cycle", rpt_cycle - 100))
+        if start_rpt != rpt_cycle - 100:
+            raise ValueError(
+                f"unexpected mscc interval ({start_rpt}->{rpt_cycle}) for cell_{cell_id}"
+            )
+        return (
+            results_root()
+            / "MSCC"
+            / "joule_mj1_phase2_mscc_chains"
+            / f"cell_{cell_id}"
+            / f"interval_{start_rpt}_{rpt_cycle}"
+            / "observation_qv.npy"
+        ).resolve()
+    raise ValueError(f"unsupported protocol_source {source!r} for registered observation key")
+
+
+def _validated_particle_index(raw_value: Any, draw_count: int, *, label: str) -> int:
+    if isinstance(raw_value, bool) or not isinstance(raw_value, (int, np.integer)):
+        raise ValueError(f"{label} must be an integer, got {raw_value!r}")
+    idx = int(raw_value)
+    if not (0 <= idx < int(draw_count)):
+        raise ValueError(f"{label} {idx} out of valid range [0, {draw_count})")
+    return idx
+
+
 def _authoritative_q_obs_ah(entry) -> float:
-    obs_path = Path(resolve_input(entry["observation_qv_path"]))
-    qv = np.asarray(np.load(obs_path, allow_pickle=False), dtype=np.float64).reshape(100, 2)
-    if not np.isfinite(qv).all():
-        raise ValueError(f"non-finite authoritative observation Q-V at {obs_path}")
-    return float(qv[-1, 0] * 3.5)
+    cell_id = int(entry["cell_id"])
+    rpt_cycle = int(entry["target_rpt_cycle"])
+    canonical_obs = _registered_observation_qv_path(entry)
+    if not canonical_obs.is_file():
+        raise FileNotFoundError(
+            f"missing registered observation Q-V for ({entry.get('protocol_source')}, cell_{cell_id}, RPT{rpt_cycle}): {canonical_obs}"
+        )
+    declared = entry.get("observation_qv_path")
+    if declared is not None:
+        declared_path = Path(resolve_input(declared)).resolve()
+        if declared_path != canonical_obs:
+            raise ValueError(
+                f"manifest observation_qv_path {declared_path} does not match "
+                f"registered observation {canonical_obs} for (cell_{cell_id}, RPT{rpt_cycle})"
+            )
+    canonical_qv = np.asarray(
+        np.load(canonical_obs, allow_pickle=False), dtype=np.float64
+    ).reshape(100, 2)
+    if not np.isfinite(canonical_qv).all():
+        raise ValueError(f"non-finite authoritative observation Q-V at {canonical_obs}")
+    return float(canonical_qv[-1, 0] * 3.5)
 
 
 def layer2_eval_one(task_index: int):
@@ -1091,13 +1146,22 @@ def layer2_eval_one(task_index: int):
     if len(matching_selections) != 1:
         raise ValueError(f"expected unique selection for endpoint_index={endpoint_idx}")
     sel = matching_selections[0]
-    particle_idx = int(task["particle_index"])
+    raw_task_particle = task["particle_index"]
+    raw_sel_particle = sel["selected_particle_index"]
+    if (
+        isinstance(raw_task_particle, bool)
+        or not isinstance(raw_task_particle, (int, np.integer))
+        or isinstance(raw_sel_particle, bool)
+        or not isinstance(raw_sel_particle, (int, np.integer))
+    ):
+        raise ValueError("backfill or selection particle_index must be an integer")
+    particle_idx = int(raw_task_particle)
     if (
         int(sel["fold"]) != k
         or int(sel["cell_id"]) != cell_id
         or int(sel["rpt"]) != int(entry["target_rpt_cycle"])
         or sel["slug"] != entry["slug"]
-        or int(sel["selected_particle_index"]) != particle_idx
+        or int(raw_sel_particle) != particle_idx
     ):
         raise ValueError(
             "backfill task fold, endpoint identity, or particle_index disagrees with frozen selection"
@@ -1112,8 +1176,9 @@ def layer2_eval_one(task_index: int):
         int(entry["target_rpt_cycle"]),
     ):
         raise ValueError("pool.json identity disagrees with manifest/fold")
-    if not (0 <= particle_idx < len(pool["draws"])):
-        raise ValueError(f"selected particle_index {particle_idx} out of pool draws range")
+    particle_idx = _validated_particle_index(
+        particle_idx, len(pool["draws"]), label="selected particle_index"
+    )
 
     out = directory / f"particle_{particle_idx}.json"
     with (directory / ".lock").open("a") as lock:
@@ -1163,15 +1228,20 @@ def layer2_aggregate():
         ):
             raise ValueError("pool.json identity disagrees with manifest/selection")
 
-        idx = int(sel["selected_particle_index"])
+        idx = _validated_particle_index(
+            sel["selected_particle_index"], len(pool["draws"]), label="selected_particle_index"
+        )
         replay_path = directory / f"particle_{idx}.json"
         if not replay_path.is_file():
             raise FileNotFoundError(f"missing Layer-2 replay result: {replay_path}")
         replay = read(replay_path)
+        replay_idx = _validated_particle_index(
+            replay.get("particle_index"), len(pool["draws"]), label="replay particle_index"
+        )
         if (
             int(replay.get("cell_id", -1)) != cell_id
             or int(replay.get("target_rpt_cycle", -1)) != rpt_cycle
-            or int(replay.get("particle_index", -1)) != idx
+            or replay_idx != idx
             or replay.get("model_dir") != pool["model_dir"]
             or not np.array_equal(
                 np.asarray(replay.get("coordinates"), dtype=np.float64),

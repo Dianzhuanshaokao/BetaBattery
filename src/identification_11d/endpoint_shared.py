@@ -3527,6 +3527,25 @@ def load_validated_capacity_surrogate(surrogate_path: str | Path) -> dict[str, A
         )
 
     expected_dim = 14 if feature_schema == "baseline_14d" else 41
+    declared_dim = meta.get("feature_dim")
+    if declared_dim is not None:
+        if isinstance(declared_dim, bool) or not isinstance(declared_dim, int) or int(declared_dim) != expected_dim:
+            raise ValueError(
+                f"capacity surrogate declares feature_dim={declared_dim!r}, "
+                f"but schema {feature_schema!r} requires {expected_dim}"
+            )
+    declared_target = meta.get("prediction_target")
+    if feature_schema == "qeq_local_phys":
+        if declared_target != "Q_P2D - Q_eq_bounded":
+            raise ValueError(
+                f"qeq_local_phys surrogate must declare prediction_target='Q_P2D - Q_eq_bounded', "
+                f"got {declared_target!r}"
+            )
+    elif declared_target is not None and declared_target not in {"Q_P2D", "q_p2d", "q_p2d_ah"}:
+        raise ValueError(
+            f"baseline_14d surrogate declares incompatible prediction_target={declared_target!r}"
+        )
+
     n_features = getattr(estimator, "n_features_in_", None)
     if n_features is not None and int(n_features) != expected_dim:
         raise ValueError(

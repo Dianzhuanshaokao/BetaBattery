@@ -1573,6 +1573,10 @@ def _require_test_release_artifacts(
             raise RuntimeError(f"{name} artifact has unverified selector_identity attribution")
         recorded_selector = _normalize_selector_identity(payload.get("selected_selector_identity"))
         if expected_selector is not None:
+            if payload.get("selector_attribution_verified") is not True:
+                raise RuntimeError(
+                    f"{name} artifact lacks verified per-row selector_identity attribution"
+                )
             if recorded_selector is None or not _selector_identities_match(
                 recorded_selector, expected_selector
             ):
@@ -1581,7 +1585,12 @@ def _require_test_release_artifacts(
                     f"does not match requested {expected_selector!r}"
                 )
         elif recorded_selector is not None:
+            if payload.get("selector_attribution_verified") is not True:
+                raise RuntimeError(
+                    f"{name} artifact records selected_selector_identity without selector_attribution_verified=true"
+                )
             observed_selectors.append(recorded_selector)
+        row_required_selector = expected_selector if expected_selector is not None else recorded_selector
         for row in _rows(payload, label=name):
             row_models = [
                 row.get(key)
@@ -1594,15 +1603,22 @@ def _require_test_release_artifacts(
                 raise RuntimeError(
                     f"{name} artifact row model {row_models!r} does not match {expected_model}"
                 )
-            if "selector_identity" in row and row.get("selector_identity") is not None:
-                row_sel = _normalize_selector_identity(row.get("selector_identity"))
-                if expected_selector is not None and not _selector_identities_match(
-                    row_sel, expected_selector
-                ):
+            raw_row_sel = row.get("selector_identity")
+            if row_required_selector is not None:
+                if raw_row_sel is None:
+                    raise RuntimeError(
+                        f"{name} artifact row lacks per-row selector_identity required for {row_required_selector!r}"
+                    )
+                row_sel = _normalize_selector_identity(raw_row_sel)
+                if not _selector_identities_match(row_sel, row_required_selector):
                     raise RuntimeError(
                         f"{name} artifact row selector_identity {row_sel!r} "
-                        f"does not match requested {expected_selector!r}"
+                        f"does not match required {row_required_selector!r}"
                     )
+            elif raw_row_sel is not None:
+                raise RuntimeError(
+                    f"{name} artifact row has selector_identity {raw_row_sel!r} without top-level selected_selector_identity"
+                )
     if len(observed_selectors) > 1 and any(
         not _selector_identities_match(item, observed_selectors[0])
         for item in observed_selectors[1:]

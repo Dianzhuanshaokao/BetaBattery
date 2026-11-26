@@ -1551,6 +1551,8 @@ def test_run_one_endpoint_reload_forwards_capacity_weighted_medoid_and_surrogate
             {
                 "train_cells": [1, 2],
                 "feature_schema": "qeq_local_phys",
+                "feature_dim": 41,
+                "prediction_target": "Q_P2D - Q_eq_bounded",
                 "zero_validation_leakage": True,
                 "zero_test_leakage": True,
                 "validation_overlap_count": 0,
@@ -1850,6 +1852,8 @@ def test_selector_identity_release_gate_blocks_cross_mode_and_surrogate_mismatch
             {
                 "train_cells": [1, 2],
                 "feature_schema": "qeq_local_phys",
+                "feature_dim": 41,
+                "prediction_target": "Q_P2D - Q_eq_bounded",
                 "zero_validation_leakage": True,
                 "zero_test_leakage": True,
                 "validation_overlap_count": 0,
@@ -1953,4 +1957,36 @@ def test_selector_identity_release_gate_blocks_cross_mode_and_surrogate_mismatch
             split="validation",
             eleven_d_mode="capacity_weighted_medoid",
             eleven_d_capacity_surrogate=surr_path,
+        )
+
+    # Probe A: deleting one row's selector_identity while keeping top-level verified=True must fail!
+    missing_one_rel = copy.deepcopy(reload_summary)
+    missing_one_rel["rows"][0].pop("selector_identity", None)
+    missing_one_path = tmp_path / "missing_one_row_sel.json"
+    missing_one_path.write_text(json.dumps(missing_one_rel), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="selector_identity"):
+        _require_test_release_artifacts(
+            release_artifacts={"forward_validation": fwd_path, "reload_validation": missing_one_path},
+            model_dir=model,
+            selector_identity=in_domain_sel,
+        )
+
+    # Probe B: swapping top-level selected_selector_identity to target and deleting all per-row
+    # identities & top-level selector_attribution_verified must also fail!
+    stripped_rel = copy.deepcopy(reload_summary)
+    stripped_fwd = copy.deepcopy(forward_summary)
+    for doc in (stripped_rel, stripped_fwd):
+        doc["selected_selector_identity"] = cap_sel
+        doc.pop("selector_attribution_verified", None)
+        for r in doc["rows"]:
+            r.pop("selector_identity", None)
+    stripped_rel_p = tmp_path / "stripped_rel.json"
+    stripped_fwd_p = tmp_path / "stripped_fwd.json"
+    stripped_rel_p.write_text(json.dumps(stripped_rel), encoding="utf-8")
+    stripped_fwd_p.write_text(json.dumps(stripped_fwd), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="selector_identity"):
+        _require_test_release_artifacts(
+            release_artifacts={"forward_validation": stripped_fwd_p, "reload_validation": stripped_rel_p},
+            model_dir=model,
+            selector_identity=cap_sel,
         )
