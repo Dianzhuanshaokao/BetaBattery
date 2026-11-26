@@ -326,6 +326,37 @@ def test_material_volume_porosity_candidate_combines_with_positive_current_candi
     assert model.is_discretised is False
 
 
+def test_equation_submodel_hook_runs_after_candidates_before_model_build(monkeypatch):
+    wetted_domain, events = _install_fake_wetted_builder_for_porosity(monkeypatch)
+    import mscc_simulation.positive_current as positive_current
+
+    def replace_positive(model):
+        model.submodels["positive primary interface"] = SimpleNamespace(kind="positive")
+        events.append("positive-current candidate")
+
+    monkeypatch.setattr(positive_current, "replace_positive_current_submodel", replace_positive)
+
+    def replace_porosity(model):
+        model.submodels["porosity"] = SimpleNamespace(kind="material-volume candidate")
+        events.append("material-volume candidate")
+
+    _fake_material_porosity_module(monkeypatch, replace_porosity)
+
+    def hook(model):
+        assert model.submodels["positive primary interface"].kind == "positive"
+        assert model.submodels["porosity"].kind == "material-volume candidate"
+        events.append("submodel hook")
+
+    wetted_domain.build_joule_mj1_wetted_domain_dfn(
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+        submodel_hook=hook,
+    )
+    assert events.index("positive-current candidate") < events.index("material-volume candidate")
+    assert events.index("material-volume candidate") < events.index("submodel hook")
+    assert events.index("submodel hook") < events.index("build_model")
+
+
 def test_domain_handoff_preserves_solid_states_and_maps_liquid_amount():
     from mscc_simulation.state_transfer import cache_physical_state
 

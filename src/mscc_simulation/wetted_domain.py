@@ -248,8 +248,6 @@ def build_joule_mj1_wetted_domain_dfn(
                 model.param, submodel.domain, submodel.x_average,
                 model.options, submodel.phase,
             )
-    if submodel_hook is not None:
-        submodel_hook(model)
     if positive_current_candidate:
         from mscc_simulation.positive_current import (
             replace_positive_current_submodel,
@@ -269,6 +267,8 @@ def build_joule_mj1_wetted_domain_dfn(
                 metal_porosity_lambda=metal_lambda,
                 metal_porosity_reference_profile=metal_porosity_reference_profile,
             )
+    if submodel_hook is not None:
+        submodel_hook(model)
     model.build_model()
     model.variables.update({
         "Joule MJ1 physical electrode area [m2]": model.param.physical_electrode_area,
