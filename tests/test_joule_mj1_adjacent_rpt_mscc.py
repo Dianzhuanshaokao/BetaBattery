@@ -14,6 +14,7 @@ import pytest
 from data_processing.mj1_raw_qv import load_external_rpt_qv
 from identification_11d.endpoint_condition import EndpointConditionUnsupported
 from mscc_simulation.mscc_protocol import mdh_to_mscc_action, resolve_mscc_action
+from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -214,11 +215,13 @@ def test_run_mscc_mode_a_arbitrary_rpt_and_terminal_rpt_export(tmp_path):
         continuation_runner=fake_cont,
     )
     assert summary["status"] == "completed"
+    assert "equation_diagnostic" not in summary
     assert summary["initialization_mode"] == "native_checkpoint"
     assert summary["start_rpt_cycle"] == 150
     assert summary["end_rpt_cycle"] == 250
     assert captured["cont_kwargs"]["run_terminal_nominal_rpt"] is True
     assert captured["cont_kwargs"]["terminal_rpt_cycle"] == 250
+    assert "equation_diagnostic" not in captured["cont_kwargs"]
     assert Path(captured["cont_kwargs"]["terminal_checkpoint_dir"]) == (out_dir / "rpt_250_checkpoint").resolve()
 
     with pytest.raises(FileExistsError):
@@ -300,7 +303,10 @@ def test_run_mscc_mode_b_cold_external_qv_and_mdh_rewrite(tmp_path):
 def test_build_default_target_assembler_conditional_11d_and_strict_rejection(monkeypatch, tmp_path):
     module = _module()
     import mscc_simulation.wetted_domain_forward as wetted_mod
-    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from data_processing.mj1_raw_qv import (
+        build_custom_rpt_reference_proxy,
+        load_config as load_prior_config,
+    )
     from identification_11d.sbi_0p1c_prior import sample_prior
     from mscc_simulation.endpoint_state import NativeEndpointContext
 
@@ -334,7 +340,7 @@ def test_build_default_target_assembler_conditional_11d_and_strict_rejection(mon
         pending_handoff=object(),
         soc_zero_anchor_discharge_capacity_ah=None,
         model_time_s=95000.0,
-        seven_d_log10_values=(-18.0,) * 7,
+        seven_d_log10_values=(-17.0, -4.522879, -5.60206, -8.60206, -8.0, -8.0, -20.0),
         sei_reference_thickness_m=4.867060575855003e-09,
         source_state_provenance={"material_volume_porosity_candidate": True, "positive_current_candidate": True},
         source_input_metadata={},
@@ -346,6 +352,14 @@ def test_build_default_target_assembler_conditional_11d_and_strict_rejection(mon
     qv = np.stack(
         [np.linspace(0.0, 0.9, 100), np.linspace(1.0, 0.0, 100)], axis=1
     ).astype(np.float32)
+    reference = build_custom_rpt_reference_proxy(
+        cell_id=8,
+        protocol_code="MSCC",
+        reference_voltage_v=np.vstack([
+            np.linspace(3.55, 4.08, 17),
+            np.linspace(3.60, 4.12, 17),
+        ]),
+    )
 
     assemble, meta = module._build_default_target_assembler(
         root=ROOT,
@@ -369,6 +383,7 @@ def test_build_default_target_assembler_conditional_11d_and_strict_rejection(mon
         eleven_d_inferer=fake_11d_inferer,
         start_observation_qv=qv,
         context=ctx,
+        rpt_reference=reference,
     )
     target = assemble(ckpt, ctx)
     assert called["11d"] is True
@@ -391,6 +406,7 @@ def test_build_default_target_assembler_conditional_11d_and_strict_rejection(mon
             eleven_d_inferer=lambda **kw: (_ for _ in ()).throw(EndpointConditionUnsupported("bad phase")),
             start_observation_qv=qv,
             context=ctx,
+            rpt_reference=reference,
         )
 
 
@@ -547,4 +563,51 @@ def test_run_mscc_from_rpt_allows_preflight_cycles_shorter_than_rpt_span(tmp_pat
             dry_run=True,
             data_dir=tmp_path / "data",
             results_dir=tmp_path / "results",
+        )
+
+
+@pytest.mark.parametrize("split", ["validation", "test"])
+def test_equation_diagnostic_rejects_non_development_split(tmp_path, split):
+    module = _module()
+    from data_processing.mj1_raw_qv import build_custom_rpt_reference_proxy
+
+    reference = build_custom_rpt_reference_proxy(
+        cell_id=31,
+        protocol_code="D",
+        reference_voltage_v=np.vstack([
+            np.linspace(3.55, 4.08, 17),
+            np.linspace(3.60, 4.12, 17),
+        ]),
+    )
+    diagnostic = EquationDiagnosticSpec(
+        track="e1_intermediate_lam",
+        candidate_id=f"split-gate-{split}",
+        allow_outside_registered_7d_prior=True,
+    )
+    with pytest.raises(ValueError, match="development split"):
+        module.run_mscc_from_rpt(
+            cell_id=31,
+            start_rpt_cycle=200,
+            cycles=1,
+            action=(0.5, 0.5, 0.5, 0.5),
+            initialization_mode="cold_qv",
+            start_observation_qv=np.column_stack((np.linspace(0, 0.02, 100), np.linspace(1, 0, 100))),
+            rpt_reference=reference,
+            eleven_d_source="snapshot_0p1c",
+            eleven_d_info={
+                "eleven_d_source": "snapshot_0p1c",
+                "eleven_d_mode": "draw",
+                "sampling_coordinates_11d": [0.0] * 11,
+            },
+            seven_d_source="prior_mode",
+            output_dir=tmp_path / f"split_{split}",
+            data_dir=tmp_path / "data",
+            results_dir=tmp_path / "results",
+            metadata_loader=lambda **kwargs: {
+                "split": split,
+                "protocol_history": "D",
+                "protocol_code": "D",
+                "source_protocol": "D",
+            },
+            equation_diagnostic=diagnostic,
         )

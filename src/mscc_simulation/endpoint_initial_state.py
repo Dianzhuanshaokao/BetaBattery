@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from copy import deepcopy
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 import math
 from types import MappingProxyType
 from typing import Any, ClassVar
@@ -921,6 +921,140 @@ def _rebind_engine_handoff_to_candidate(
     }
 
 
+def _rebind_engine_handoff_to_equation_diagnostic_candidate(
+    boundary: AccessibleDomainBoundary,
+    handoff: WettedDomainHandoff,
+    *,
+    candidate_forward: Any,
+    source_solution: Any,
+    mechanical_lam_increment_mol: float,
+) -> tuple[AccessibleDomainBoundary, WettedDomainHandoff, dict[str, Any], Any]:
+    """Transfer native physical differential fields into an explicit option candidate."""
+    from mscc_simulation.equation_diagnostic import (
+        audit_differential_physical_state_transfer,
+        transfer_differential_physical_state,
+    )
+
+    if not isinstance(boundary, AccessibleDomainBoundary):
+        raise TypeError("candidate engine boundary must be an AccessibleDomainBoundary")
+    if not isinstance(handoff, WettedDomainHandoff):
+        raise TypeError("candidate engine handoff must be a WettedDomainHandoff")
+    transfer = transfer_differential_physical_state(source_solution, candidate_forward.model)
+    with corrected_spatial_averages():
+        candidate_solution = build_consistent_endpoint_solution(
+            candidate_forward.model,
+            parameter_values=candidate_forward.parameter_values,
+            solver=candidate_forward.solver,
+            var_pts=candidate_forward.var_pts,
+            inputs={ACCESSIBLE_DOMAIN_INPUT: float(handoff.target_fraction)},
+        )
+        audit = evaluate_wetted_initial_state(
+            candidate_forward.model,
+            candidate_forward.parameter_values,
+            candidate_forward.solver,
+            candidate_forward.var_pts,
+            fraction=float(handoff.target_fraction),
+        )
+    field_audit = audit_differential_physical_state_transfer(
+        source_solution,
+        candidate_solution,
+        transfer["expected_physical_values"],
+    )
+    volume_tolerance = float(candidate_forward.volume_tolerance_m3)
+    amount_tolerance = float(candidate_forward.amount_tolerance_mol)
+    candidate_pore = float(audit["accessible_pore_volume_m3"])
+    candidate_liquid_lithium = float(audit["electrolyte_lithium_mol"])
+    pore_delta = candidate_pore - float(handoff.target_pore_volume_m3)
+    lithium_delta = candidate_liquid_lithium - float(handoff.target_liquid_lithium_mol)
+    if not math.isfinite(pore_delta) or abs(pore_delta) > volume_tolerance:
+        raise ValueError(
+            "candidate model pore-volume difference exceeds the registered tolerance"
+        )
+    if not math.isfinite(lithium_delta) or abs(lithium_delta) > amount_tolerance:
+        raise ValueError(
+            "candidate model electrolyte-lithium difference exceeds the registered tolerance"
+        )
+    candidate_solid_values = dict(audit["solid_lithium_mol"])
+    source_solid_values = {
+        field.name: float(getattr(handoff.target_solid_lithium, field.name))
+        for field in fields(handoff.target_solid_lithium)
+    }
+    solid_deltas = {
+        name: float(candidate_solid_values[name]) - source_solid_values[name]
+        for name in source_solid_values
+    }
+    if any(not math.isfinite(value) or abs(value) > amount_tolerance for value in solid_deltas.values()):
+        raise ValueError("candidate model solid-lithium inventory difference exceeds the registered tolerance")
+    mechanical_lam = float(mechanical_lam_increment_mol)
+    if not math.isfinite(mechanical_lam) or mechanical_lam < 0:
+        raise ValueError("cumulative mechanical LAM must be finite and nonnegative")
+
+    # Candidate-state differences are checked before normalising the explicit boundary.
+    candidate_boundary = replace(
+        boundary,
+        local=replace(
+            boundary.local,
+            pore_volume_m3=candidate_pore,
+            jelly_roll_liquid_volume_m3=candidate_pore,
+        ),
+    )
+    target_handoff = WettedDomainHandoff(
+        source_fraction=float(handoff.source_fraction),
+        target_fraction=float(handoff.target_fraction),
+        source_liquid_lithium_mol=float(handoff.source_liquid_lithium_mol),
+        target_liquid_lithium_mol=candidate_liquid_lithium,
+        target_pore_volume_m3=candidate_pore,
+        target_solid_lithium=SolidLithiumInventory(**candidate_solid_values),
+    )
+    report = {
+        "status": "completed",
+        "source": "explicit_RPT_to_MSCC_equation_diagnostic_physical_field_migration",
+        "candidate_state_kind": "candidate_model_consistent_initial_solution",
+        "differential_field_transfer": {
+            **{key: value for key, value in transfer.items() if key != "expected_physical_values"},
+            "post_consistency_audit": field_audit,
+        },
+        "candidate_initial_state_audit": {
+            "accessible_pore_volume_m3": candidate_pore,
+            "pore_volume_delta_m3": pore_delta,
+            "electrolyte_lithium_mol": candidate_liquid_lithium,
+            "electrolyte_lithium_delta_mol": lithium_delta,
+            "solid_lithium_mol": candidate_solid_values,
+            "solid_lithium_delta_mol": solid_deltas,
+            "dry_pore_volume_m3_before": float(boundary.dry_pore_volume_m3),
+            "dry_pore_volume_m3_after": float(candidate_boundary.dry_pore_volume_m3),
+            "dry_pore_volume_preserved": (
+                float(boundary.dry_pore_volume_m3)
+                == float(candidate_boundary.dry_pore_volume_m3)
+            ),
+            "dry_solid_inventory_before": {
+                field.name: float(getattr(boundary.dry_solid_increment, field.name))
+                for field in fields(boundary.dry_solid_increment)
+            },
+            "dry_solid_inventory_after": {
+                field.name: float(getattr(candidate_boundary.dry_solid_increment, field.name))
+                for field in fields(candidate_boundary.dry_solid_increment)
+            },
+            "dry_solid_inventory_preserved": (
+                boundary.dry_solid_increment == candidate_boundary.dry_solid_increment
+            ),
+            "external_jelly_roll_lithium_mol_preserved": float(
+                boundary.local.jelly_roll_lithium_mol
+            ),
+            "external_jelly_roll_ec_mol_preserved": float(boundary.local.jelly_roll_ec_mol),
+            "external_reservoir_lithium_mol_preserved": float(boundary.local.reservoir_lithium_mol),
+            "external_reservoir_ec_mol_preserved": float(boundary.local.reservoir_ec_mol),
+            "mechanical_lam_increment_mol_before": mechanical_lam,
+            "mechanical_lam_increment_mol_after": mechanical_lam,
+            "amount_tolerance_mol": amount_tolerance,
+            "volume_tolerance_m3": volume_tolerance,
+        },
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    return candidate_boundary, target_handoff, report, candidate_solution
+
+
 def run_endpoint_rpt_and_prepare(
     request: EndpointStateMappingRequest,
     *,
@@ -941,6 +1075,7 @@ def run_endpoint_rpt_and_prepare(
     target_candidate_forward_factory = engine_kwargs.pop(
         "_target_candidate_forward_factory", None
     )
+    equation_diagnostic = engine_kwargs.pop("equation_diagnostic", None)
     rpt_kwargs = dict(rpt_run_kwargs)
     rpt_tail_seven_d_role = rpt_kwargs.pop("_endpoint_rpt_tail_seven_d_role", None)
     corrected = build_endpoint_corrected_state(
@@ -1020,26 +1155,75 @@ def run_endpoint_rpt_and_prepare(
     engine_boundary = rpt["final_boundary"]
     engine_handoff = rpt["final_handoff"]
     engine_candidate_handoff_rebind = None
+    candidate_engine_state = None
     if target_candidate_forward_factory is not None:
         if not callable(target_candidate_forward_factory):
             raise TypeError("target candidate forward factory must be callable")
         target_candidate_forward = target_candidate_forward_factory()
-        engine_boundary, engine_handoff, engine_candidate_handoff_rebind = (
-            _rebind_engine_handoff_to_candidate(
+        if (
+            equation_diagnostic is not None
+            and equation_diagnostic.requires_cross_option_state_migration
+        ):
+            (
+                engine_boundary,
+                engine_handoff,
+                engine_candidate_handoff_rebind,
+                candidate_engine_state,
+            ) = _rebind_engine_handoff_to_equation_diagnostic_candidate(
                 engine_boundary,
                 engine_handoff,
                 candidate_forward=target_candidate_forward,
                 source_solution=rpt["continuation_solution"],
+                mechanical_lam_increment_mol=rpt["mechanical_lam_increment_mol"],
             )
+        else:
+            engine_boundary, engine_handoff, engine_candidate_handoff_rebind = (
+                _rebind_engine_handoff_to_candidate(
+                    engine_boundary,
+                    engine_handoff,
+                    candidate_forward=target_candidate_forward,
+                    source_solution=rpt["continuation_solution"],
+                )
+            )
+    elif equation_diagnostic is not None and equation_diagnostic.requires_cross_option_state_migration:
+        raise ValueError("equation-diagnostic model options require a post-RPT candidate forward factory")
+
+    reservoir_injection = None
+    if equation_diagnostic is not None:
+        from mscc_simulation.equation_diagnostic import add_external_reservoir_increment
+
+        engine_boundary, reservoir_injection = add_external_reservoir_increment(
+            engine_boundary, equation_diagnostic
         )
+    if candidate_engine_state is not None:
+        engine_state_provenance = dict(rpt["continuation_state_provenance"])
+        engine_state_provenance.update({
+            "equation_diagnostic_candidate_id": equation_diagnostic.candidate_id,
+            "equation_diagnostic_model_option_overrides": dict(
+                equation_diagnostic.model_option_overrides
+            ),
+            "equation_diagnostic_state_migration": "candidate_model_consistent_initial_solution",
+        })
+    else:
+        engine_state_provenance = rpt["continuation_state_provenance"]
+    engine_diagnostic_kwargs = (
+        {"equation_diagnostic": equation_diagnostic}
+        if equation_diagnostic is not None
+        else {}
+    )
     engine = JouleMj1MSCCEngine.from_rpt_endpoint(
-        native_state=rpt["continuation_solution"],
+        native_state=(
+            candidate_engine_state
+            if candidate_engine_state is not None
+            else rpt["continuation_solution"]
+        ),
         boundary=engine_boundary,
         mechanical_lam_increment_mol=rpt["mechanical_lam_increment_mol"],
         pending_handoff=engine_handoff,
         zero_anchor_discharge_capacity_ah=anchor,
         model_time_s=model_time_s,
-        state_provenance=rpt["continuation_state_provenance"],
+        state_provenance=engine_state_provenance,
+        **engine_diagnostic_kwargs,
         **dict(engine_kwargs),
     )
     qv_diagnostic = _endpoint_qv_diagnostic(
@@ -1053,7 +1237,7 @@ def run_endpoint_rpt_and_prepare(
     )
     if hasattr(engine, "__dict__") or hasattr(type(engine), "_baseline_0p1c_discharge_capacity_ah"):
         engine._baseline_0p1c_discharge_capacity_ah = baseline_cap
-    return {
+    workflow = {
         "status": "completed",
         "corrected": corrected,
         "rpt": rpt,
@@ -1068,6 +1252,12 @@ def run_endpoint_rpt_and_prepare(
         "corrected_handoff_delta": candidate_projection_delta,
         "engine_candidate_handoff_rebind": engine_candidate_handoff_rebind,
     }
+    if equation_diagnostic is not None:
+        workflow.update({
+            "equation_diagnostic_reservoir_injection": reservoir_injection,
+            "equation_diagnostic": equation_diagnostic.as_record(),
+        })
+    return workflow
 
 
 def run_bol_rpt_and_prepare(

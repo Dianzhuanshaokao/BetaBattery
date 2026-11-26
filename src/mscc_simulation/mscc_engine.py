@@ -259,6 +259,7 @@ class JouleMj1MSCCEngine:
         max_step_duration: str | float = "48 hours",
         seven_d_source: Mapping[str, Any] | None = None,
         progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
+        equation_diagnostic: Any | None = None,
     ) -> None:
         if not isinstance(boundary, AccessibleDomainBoundary):
             raise TypeError("an explicit MJ1 accessible-domain boundary is required")
@@ -297,6 +298,19 @@ class JouleMj1MSCCEngine:
             raise ValueError("mechanical_lam_increment_mol must be finite and nonnegative")
         if progress_callback is not None and not callable(progress_callback):
             raise TypeError("progress_callback must be callable")
+        if equation_diagnostic is not None:
+            from mscc_simulation.equation_diagnostic import (
+                EquationDiagnosticSpec,
+                apply_diagnostic_parameter_overrides,
+            )
+
+            if not isinstance(equation_diagnostic, EquationDiagnosticSpec):
+                raise TypeError("equation_diagnostic must be an EquationDiagnosticSpec or None")
+            self.parameter_values = apply_diagnostic_parameter_overrides(
+                self.parameter_values, equation_diagnostic
+            )
+        if equation_diagnostic is not None:
+            self.equation_diagnostic = equation_diagnostic
 
         self.boundary = boundary
         self.mechanical_lam_increment_mol = lam
@@ -345,6 +359,7 @@ class JouleMj1MSCCEngine:
         max_step_duration: str | float = "48 hours",
         seven_d_source: Mapping[str, Any] | None = None,
         progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
+        equation_diagnostic: Any | None = None,
     ) -> "JouleMj1MSCCEngine":
         """Create an engine from an existing, explicitly assembled 11D/7D candidate."""
         required = (
@@ -373,6 +388,7 @@ class JouleMj1MSCCEngine:
             max_step_duration=max_step_duration,
             seven_d_source=seven_d_source,
             progress_callback=progress_callback,
+            equation_diagnostic=equation_diagnostic,
         )
         engine.input_source = {
             "cell_id": candidate.rpt100_conditioning_state.get("cell_id"),
@@ -412,6 +428,7 @@ class JouleMj1MSCCEngine:
         max_step_duration: str | float = "48 hours",
         seven_d_source: Mapping[str, Any] | None = None,
         progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
+        equation_diagnostic: Any | None = None,
     ) -> "JouleMj1MSCCEngine":
         """Start from a completed RPT protocol endpoint without re-preparing.
 
@@ -452,6 +469,7 @@ class JouleMj1MSCCEngine:
             max_step_duration=max_step_duration,
             seven_d_source=seven_d_source,
             progress_callback=progress_callback,
+            equation_diagnostic=equation_diagnostic,
         )
         cell_id = cls._require_positive_int(
             state_provenance.get("cell_id"),
@@ -632,7 +650,7 @@ class JouleMj1MSCCEngine:
             from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
             from mscc_simulation.rpt_protocol import _initial_handoff
 
-            return _initial_handoff(
+            kwargs = dict(
                 full_parameter_values=self.parameter_values,
                 log10_7d_parameters=self.log10_7d_parameters,
                 solver_factory=self.solver_factory,
@@ -644,6 +662,10 @@ class JouleMj1MSCCEngine:
                 positive_current_candidate=True,
                 material_volume_porosity_candidate=True,
             )
+            equation_diagnostic = getattr(self, "equation_diagnostic", None)
+            if equation_diagnostic is not None:
+                kwargs["equation_diagnostic"] = equation_diagnostic
+            return _initial_handoff(**kwargs)
         if self._pending_handoff is None:
             raise RuntimeError("accepted boundary update did not provide the next native-state handoff")
         return self._pending_handoff
@@ -759,6 +781,11 @@ class JouleMj1MSCCEngine:
                     negative_jtot_atol_a_m2=NEGATIVE_JTOT_ATOL_A_M2,
                     negative_jtot_atol_allow_cv=True,
                     material_volume_porosity_candidate=True,
+                    **(
+                        {"equation_diagnostic": getattr(self, "equation_diagnostic")}
+                        if getattr(self, "equation_diagnostic", None) is not None
+                        else {}
+                    ),
                 )
                 if self._state is None:
                     runner._parameter_anchor_active = True
@@ -790,6 +817,18 @@ class JouleMj1MSCCEngine:
 
         forward = coupled.get("forward", {})
         step_results = list(forward.get("step_results", []))
+        equation_cycle_diagnostic = None
+        if (
+            getattr(self, "equation_diagnostic", None) is not None
+            and getattr(self, "equation_diagnostic").model_option_overrides.get("SEI")
+            == "VonKolzenberg2020"
+            and forward.get("continuation_solution") is not None
+        ):
+            from mscc_simulation.equation_diagnostic import summarize_vonkolzenberg_cycle
+
+            equation_cycle_diagnostic = summarize_vonkolzenberg_cycle(
+                forward["continuation_solution"], self.parameter_values
+            )
         traces = []
         batch_ledger_keys = (
             "dryout_observables",
@@ -816,6 +855,8 @@ class JouleMj1MSCCEngine:
                     "solver_error_event": self._plain_record(forward.get("solver_error_event")),
                 }
             )
+            if index == len(step_results) - 1 and equation_cycle_diagnostic is not None:
+                trace["equation_diagnostic"] = equation_cycle_diagnostic
             traces.append((trace, one_step))
         returned = step_results if specs is not None else (step_results[0] if len(step_results) == 1 else None)
         if coupled.get("status") != "completed" or len(step_results) != len(spec_list):
@@ -1622,6 +1663,11 @@ class JouleMj1MSCCEngine:
             observed=observed,
             mode_c_rates=(0.1,),
             on_full_charge_state=None,
+            **(
+                {"equation_diagnostic": getattr(self, "equation_diagnostic")}
+                if getattr(self, "equation_diagnostic", None) is not None
+                else {}
+            ),
         )
         if rpt.get("status") != "completed" or rpt.get("full_rpt_protocol_complete") is not False:
             return {
@@ -1803,6 +1849,11 @@ class JouleMj1MSCCEngine:
             method_contract=method_contract,
             observed=observed,
             on_full_charge_state=_stage_full_charge,
+            **(
+                {"equation_diagnostic": getattr(self, "equation_diagnostic")}
+                if getattr(self, "equation_diagnostic", None) is not None
+                else {}
+            ),
         )
 
         if (

@@ -1042,3 +1042,60 @@ def test_build_registered_idaklu_solver_uses_tight_casadi_algebraic_root_toleran
     assert isinstance(solver.root_method, pybamm.CasadiAlgebraicSolver)
     assert solver.root_method.tol == pytest.approx(1e-10)
     assert solver.root_method.step_tol == pytest.approx(1e-12)
+
+
+def _fake_vonkolzenberg_solution(*, j_sei= -1e-5):
+    values = {
+        "Negative electrode surface potential difference [V]": np.full((1, 2), 0.1),
+        "Negative electrode interfacial current density [A.m-2]": np.full((1, 2), 10.0),
+        "Negative SEI thickness [m]": np.full((1, 2), 5e-9),
+        "Negative SEI on cracks thickness [m]": np.full((1, 2), 4e-9),
+        "Negative electrode SEI interfacial current density [A.m-2]": np.full((1, 2), j_sei),
+        "Negative electrode SEI on cracks interfacial current density [A.m-2]": np.full((1, 2), -1e-5),
+    }
+
+    class FakeVariable:
+        def __init__(self, entries):
+            self.entries = entries
+
+    class FakeSolution:
+        cycles = None
+
+        def __getitem__(self, name):
+            return FakeVariable(values[name])
+
+    params = {
+        "Ambient temperature [K]": 298.15,
+        "SEI lithium interstitial diffusivity [m2.s-1]": 1e-20,
+        "Lithium interstitial reference concentration [mol.m-3]": 1e10,
+        "SEI reaction exchange current density [A.m-2]": 8.61e-4,
+        "SEI lithium ion conductivity [S.m-1]": 1.95e-6,
+        "Tunneling distance for electrons [m]": 2.4e-9,
+    }
+    return FakeSolution(), params
+
+
+def test_vonkolzenberg_audit_records_local_growth_and_positive_denominator():
+    from mscc_simulation.equation_diagnostic import summarize_vonkolzenberg_cycle
+
+    solution, parameters = _fake_vonkolzenberg_solution()
+    result = summarize_vonkolzenberg_cycle(solution, parameters)
+    assert result["status"] == "completed"
+    assert result["model_option"] == "VonKolzenberg2020"
+    assert len(result["domains"]) == 2
+    assert all(item["migration_numerator_min"] > 0 for item in result["domains"])
+    assert all(item["migration_denominator_min"] > 0 for item in result["domains"])
+    assert all(item["j_sei_local_max_a_m2"] < 0 for item in result["domains"])
+
+
+def test_vonkolzenberg_audit_marks_nonpositive_denominator_and_reverse_growth():
+    from mscc_simulation.equation_diagnostic import summarize_vonkolzenberg_cycle
+
+    solution, parameters = _fake_vonkolzenberg_solution(j_sei=1e-5)
+    parameters["SEI lithium ion conductivity [S.m-1]"] = 1e-10
+    result = summarize_vonkolzenberg_cycle(solution, parameters)
+    assert result["status"] == "candidate_failure"
+    assert result["domains"][0]["nonpositive_migration_denominator"] is True
+    assert result["domains"][0]["reverse_sei_growth"] is True
+    assert "migration_denominator_min" in result["domains"][0]
+    assert "j_sei_local_min_a_m2" in result["domains"][0]

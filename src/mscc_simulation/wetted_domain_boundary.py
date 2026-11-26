@@ -120,6 +120,8 @@ def advance_accessible_domain_boundary(
     amount_tolerance_mol: float,
     volume_tolerance_m3: float,
     reaction_lithium_identity_policy: str = "reject",
+    metal_porosity_lambda: float = 1.0,
+    metal_porosity_reference_profile: Any | None = None,
 ) -> AccessibleDomainBoundaryUpdate:
     """Advance one explicit boundary without rescaling its domain ledger twice.
 
@@ -132,6 +134,12 @@ def advance_accessible_domain_boundary(
 
     try:
         # This ledger is authoritative for reaction losses and reservoir mixing.
+        dryout_kwargs = {}
+        if float(metal_porosity_lambda) != 1.0 or metal_porosity_reference_profile is not None:
+            dryout_kwargs = {
+                "metal_porosity_lambda": float(metal_porosity_lambda),
+                "metal_porosity_reference_profile": metal_porosity_reference_profile,
+            }
         batch, update = advance_dryout_boundary(
             boundary.local,
             observables,
@@ -143,6 +151,7 @@ def advance_accessible_domain_boundary(
             amount_tolerance_mol=amount_tolerance_mol,
             volume_tolerance_m3=volume_tolerance_m3,
             reaction_lithium_identity_policy=reaction_lithium_identity_policy,
+            **dryout_kwargs,
         )
     except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
         source_li = _source_end_liquid_lithium(observables)

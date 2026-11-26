@@ -1,0 +1,1417 @@
+#!/usr/bin/env python
+"""Prepare, run, and aggregate the development-only MSCC equation diagnostics."""
+
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+import json
+import math
+import os
+from pathlib import Path
+import traceback
+from typing import Any, Mapping
+
+import numpy as np
+
+from mscc_simulation.equation_diagnostic import (
+    ACTION_BY_CODE,
+    B0_LOG10,
+    EquationDiagnosticSpec,
+    build_equation_diagnostic_roster,
+    equation_diagnostic_from_row,
+)
+from project_paths import PROJECT_ROOT, data_root, results_root
+
+
+DIAGNOSTIC_RELATIVE = Path("MSCC/joule_mj1_mscc_capacity_acceptance/diagnostic")
+TRACK_DIRECTORIES = {
+    "e1_intermediate_lam": Path("e1_intermediate_lam"),
+    "e3_mixed_sei_reservoir": Path("e3_mixed_sei_reservoir"),
+}
+ANCHOR_INPUTS = {
+    "A": Path(
+        "MSCC/joule_mj1_mscc_capacity_acceptance/diagnostic/"
+        "d1b_dev_11d_benchmark/n8_medoid64_s0_hash/joule_mj1_cell_9_rpt_200/inputs.json"
+    ),
+    "B": Path(
+        "MSCC/joule_mj1_mscc_capacity_acceptance/diagnostic/"
+        "d1b_dev_11d_benchmark/n8_medoid64_s0_hash/joule_mj1_cell_17_rpt_400/inputs.json"
+    ),
+    "C": Path(
+        "MSCC/joule_mj1_mscc_capacity_acceptance/diagnostic/"
+        "d1b_dev_11d_benchmark/n8_medoid64_s0_hash/joule_mj1_cell_23_rpt_200/inputs.json"
+    ),
+}
+B0_CROSS_SUMMARY = Path(
+    "MSCC/joule_mj1_mscc_capacity_acceptance/diagnostic/"
+    "c1b_mechanistic_audit/b0_mdh_cross_summary.json"
+)
+OBSERVED_INTERVAL_LOSS_MAH = {"A": 95.485, "B": 106.729, "C": 95.642}
+AMOUNT_TOLERANCE_MOL = 2e-9
+VOLUME_TOLERANCE_M3 = 1e-11
+
+
+def _load_json(path: str | Path) -> dict[str, Any]:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _write_json(path: str | Path, payload: Any, *, exclusive: bool = False) -> None:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    mode = "x" if exclusive else "w"
+    with target.open(mode, encoding="utf-8") as stream:
+        json.dump(payload, stream, indent=2, sort_keys=True, allow_nan=False)
+        stream.write("\n")
+
+
+def _results_root(override: str | Path | None = None) -> Path:
+    selected = override or os.environ.get("BETABATTERY_RESULTS_DIR")
+    if selected is None:
+        selected = results_root()
+    path = Path(selected).expanduser().resolve()
+    if not path.is_dir():
+        raise FileNotFoundError(f"BETABATTERY_RESULTS_DIR is not a directory: {path}")
+    return path
+
+
+def _data_root(override: str | Path | None = None) -> Path:
+    selected = override or os.environ.get("BETABATTERY_DATA_DIR")
+    path = Path(selected).expanduser().resolve() if selected else Path(data_root()).resolve()
+    if not path.is_dir():
+        raise FileNotFoundError(f"BETABATTERY_DATA_DIR is not a directory: {path}")
+    return path
+
+
+def _track_root(results_path: Path, track: str) -> Path:
+    try:
+        subdirectory = TRACK_DIRECTORIES[track]
+    except KeyError as exc:
+        raise ValueError(f"unknown equation diagnostic track {track!r}") from exc
+    return results_path / DIAGNOSTIC_RELATIVE / subdirectory
+
+
+def _anchor_source(
+    *, anchor: str, results_path: Path, data_path: Path
+) -> dict[str, Any]:
+    inputs_path = results_path / ANCHOR_INPUTS[anchor]
+    if not inputs_path.is_file():
+        raise FileNotFoundError(f"development anchor inputs are unavailable: {inputs_path}")
+    inputs = _load_json(inputs_path)
+    if inputs.get("split") != "development":
+        raise ValueError(f"equation diagnostic anchor {anchor} is not in development")
+    expected = {"A": (9, 200), "B": (17, 400), "C": (23, 200)}[anchor]
+    if (int(inputs.get("cell_id", -1)), int(inputs.get("start_rpt_cycle", -1))) != expected:
+        raise ValueError(f"anchor {anchor} identity differs from the frozen experiment specification")
+    checkpoint = inputs.get("checkpoint_path")
+    if not checkpoint or not Path(checkpoint).is_file():
+        raise FileNotFoundError(f"native RPT checkpoint from {inputs_path} is unavailable: {checkpoint}")
+    qv_path = data_path / "LG_MJ1" / "observations" / f"cell_{expected[0]}" / f"rpt_{expected[1]}" / "observation_qv.npy"
+    if not qv_path.is_file():
+        raise FileNotFoundError(f"source observation Q-V is unavailable: {qv_path}")
+    qv = np.asarray(np.load(qv_path, allow_pickle=False), dtype=np.float64)
+    if qv.shape != (100, 2) or not np.isfinite(qv).all():
+        raise ValueError(f"anchor observation Q-V is invalid: {qv_path}")
+    report_path = qv_path.with_name("report.json")
+    report = _load_json(report_path)
+    endpoint_capacity = float(qv[-1, 0] * 3.5)
+    reported_endpoint_capacity = _number(report.get("endpoint_capacity_ah"))
+    if reported_endpoint_capacity is None or abs(reported_endpoint_capacity - endpoint_capacity) > 2e-6:
+        raise ValueError(f"encoded Q-V endpoint differs from its source report: {report_path}")
+    eleven_info = inputs.get("draw_start_11d")
+    if not isinstance(eleven_info, Mapping) or len(eleven_info.get("sampling_coordinates_11d", ())) != 11:
+        raise ValueError(f"anchor {anchor} does not retain its frozen 11D coordinates")
+    return {
+        "anchor": anchor,
+        "cell_id": expected[0],
+        "start_rpt_cycle": expected[1],
+        "end_rpt_cycle": expected[1] + 100,
+        "source_protocol": {"A": "M", "B": "D", "C": "H"}[anchor],
+        "source_inputs_path": str(inputs_path),
+        "checkpoint_path": str(Path(checkpoint).resolve()),
+        "observation_qv_path": str(qv_path.resolve()),
+        "observation_report_path": str(report_path.resolve()),
+        "qv_endpoint_capacity_ah": endpoint_capacity,
+        "source_report_endpoint_capacity_ah": reported_endpoint_capacity,
+        "observed_interval_capacity_loss_mAh": OBSERVED_INTERVAL_LOSS_MAH[anchor],
+        "source_member": report.get("source_member"),
+        "source_observation_sha256": report.get("observation_sha256"),
+        "native_protocol_history": inputs.get("protocol_history"),
+        "eleven_d_info": dict(eleven_info),
+        "source_split": "development",
+    }
+
+
+def _enrich_rows(
+    rows: list[dict[str, Any]], *, results_path: Path, data_path: Path
+) -> list[dict[str, Any]]:
+    anchors = {
+        label: _anchor_source(anchor=label, results_path=results_path, data_path=data_path)
+        for label in sorted({str(row["anchor"]) for row in rows})
+    }
+    enriched = []
+    for row in rows:
+        enriched.append({**row, "anchor_source": anchors[str(row["anchor"])]})
+    return enriched
+
+
+def prepare_track(args: argparse.Namespace) -> Path:
+    results_path = _results_root(args.results_dir)
+    data_path = _data_root(args.data_dir)
+    rows = _enrich_rows(
+        build_equation_diagnostic_roster(args.track),
+        results_path=results_path,
+        data_path=data_path,
+    )
+    output_dir = _track_root(results_path, args.track)
+    manifest_path = output_dir / "experiment_manifest.json"
+    payload = {
+        "schema_version": 1,
+        "purpose": "development_only_mscc_equation_diagnostic_experiment_matrix",
+        "track": args.track,
+        "candidate_count": 24,
+        "split": "development",
+        "fixed_denominator": 24,
+        "capacity_rules": {
+            "rate_order": "L100_H-L100_D > 1 mAh and L100_D-L100_M > 1 mAh",
+            "curve_screen": {
+                "minimum_L100_mAh": 66.0,
+                "b4_minus_b1_minimum_mAh": 2.0,
+                "b4_minus_b1_fraction_of_b1": 0.15,
+                "minimum_adjacent_block_change_mAh": -0.1,
+            },
+            "strict_monotonic_points": 101,
+            "baseline_start_error_limit_mAh_exclusive": 5.0,
+            "branch_drift_allowance_over_B0_mAh": 2.0,
+            "same_candidate_mdh_drift_range_limit_mAh": 0.5,
+        },
+        "ledger_tolerances": {
+            "lithium_amount_mol": AMOUNT_TOLERANCE_MOL,
+            "ec_and_mixing_mol": AMOUNT_TOLERANCE_MOL,
+            "pore_and_volume_m3": VOLUME_TOLERANCE_M3,
+        },
+        "anchors": list({row["anchor"]: row["anchor_source"] for row in rows}.values()),
+        "rows": rows,
+        "source_matched": False,
+        "parameter_truth_available": False,
+        "scientific_acceptance": False,
+        "verdict_emitted": False,
+    }
+    _write_json(manifest_path, payload, exclusive=True)
+    return manifest_path
+
+
+def _preflight_rows(track: str) -> list[dict[str, Any]]:
+    e1_rows = build_equation_diagnostic_roster("e1_intermediate_lam")
+    e3_rows = build_equation_diagnostic_roster("e3_mixed_sei_reservoir")
+    b0_probe = {
+        "candidate_id": "B0_B_D_r0_default",
+        "anchor": "B",
+        "cell_id": 17,
+        "start_rpt_cycle": 400,
+        "source_protocol": "D",
+        "action_code": "D",
+        "action": list(ACTION_BY_CODE["D"]),
+        "seven_d_log10": list(B0_LOG10),
+        "extra_external_reservoir_ul": 0.0,
+        "model_option_overrides": {},
+        "parameter_overrides": {},
+        "track": "e1_intermediate_lam",
+        "split": "development",
+        "exact_waveform_match": False,
+        "preflight_capacity_measurement": True,
+        "default_path": True,
+    }
+    b0_noop = {**b0_probe, "candidate_id": "B0_B_D_r0_diagnostic_noop"}
+    b0_noop["default_path"] = False
+    b0_noop["equation_diagnostic"] = EquationDiagnosticSpec(
+        track="e1_intermediate_lam",
+        candidate_id=b0_noop["candidate_id"],
+        allow_outside_registered_7d_prior=True,
+    ).as_record()
+    if track == "e1_intermediate_lam":
+        lam_probe = next(
+            row for row in e1_rows
+            if row["anchor"] == "B" and row["action_code"] == "D" and row["seven_d_log10"][5] == -6.56
+        )
+        selected = [b0_probe, b0_noop, {**lam_probe, "candidate_id": "preflight_E1_B_D_bn-6.56"}]
+    else:
+        ec_probe = next(row for row in e3_rows if row["candidate_id"] == "EC_A_M_r0")
+        vk_probe = next(row for row in e3_rows if row["candidate_id"] == "VK_B_D_r0")
+        reservoir_probe = next(row for row in e3_rows if row["candidate_id"] == "B0_B_D_r25")
+        selected = [
+            {**ec_probe, "candidate_id": "preflight_EC_A_M_r0"},
+            {**vk_probe, "candidate_id": "preflight_VK_B_D_r0"},
+            {**reservoir_probe, "candidate_id": "preflight_B0_B_D_r25"},
+        ]
+    for row in selected:
+        row.setdefault("preflight_capacity_measurement", False)
+        row["cycles"] = 1
+        if "equation_diagnostic" not in row and (row["model_option_overrides"] or row["extra_external_reservoir_ul"]):
+            row["equation_diagnostic"] = equation_diagnostic_from_row(row).as_record()
+    return selected
+
+
+def prepare_preflight(args: argparse.Namespace) -> Path:
+    results_path = _results_root(args.results_dir)
+    data_path = _data_root(args.data_dir)
+    rows = _enrich_rows(_preflight_rows(args.track), results_path=results_path, data_path=data_path)
+    for row in rows:
+        if isinstance(row.get("equation_diagnostic"), Mapping):
+            row["equation_diagnostic"] = {
+                **dict(row["equation_diagnostic"]),
+                "candidate_id": row["candidate_id"],
+            }
+    output_dir = _track_root(results_path, args.track) / "preflight"
+    manifest_path = output_dir / "preflight_manifest.json"
+    payload = {
+        "schema_version": 1,
+        "purpose": "equation_diagnostic_preflight",
+        "track": args.track,
+        "expected_tasks": len(rows),
+        "split": "development",
+        "rows": rows,
+        "source_matched": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    _write_json(manifest_path, payload, exclusive=True)
+    return manifest_path
+
+
+def _spec_for_task(row: Mapping[str, Any]) -> EquationDiagnosticSpec | None:
+    if row.get("default_path") is True:
+        return None
+    stored = row.get("equation_diagnostic")
+    if isinstance(stored, Mapping):
+        return EquationDiagnosticSpec(
+            track=str(stored["track"]),
+            candidate_id=str(row["candidate_id"]),
+            model_option_overrides=stored.get("model_option_overrides", {}),
+            parameter_overrides=stored.get("parameter_overrides", {}),
+            extra_external_reservoir_ul=float(stored.get("extra_external_reservoir_ul", 0.0)),
+            metal_porosity_lambda=float(stored.get("metal_porosity_lambda", 1.0)),
+            graphite_volume_stress_mode=stored.get("graphite_volume_stress_mode"),
+            allow_outside_registered_7d_prior=bool(stored.get("allow_outside_registered_7d_prior", False)),
+        )
+    if row.get("track") in TRACK_DIRECTORIES:
+        return equation_diagnostic_from_row(row)
+    return None
+
+
+def _candidate_result_path(task_dir: Path) -> Path:
+    return task_dir / "candidate_result.json"
+
+
+def _run_candidate(
+    *,
+    row: Mapping[str, Any],
+    task_dir: Path,
+    project_root: Path,
+    results_path: Path,
+    data_path: Path,
+    cycles: int,
+    full_acceptance: bool,
+) -> dict[str, Any]:
+    from mscc_simulation.arbitrary_rpt_runner import run_mscc_from_rpt
+
+    candidate_id = str(row["candidate_id"])
+    if task_dir.exists():
+        raise FileExistsError(f"refusing to repeat fixed equation-diagnostic candidate {task_dir}")
+    task_dir.mkdir(parents=True)
+    run_dir = task_dir / "run"
+    started = {
+        "schema_version": 1,
+        "status": "running",
+        "candidate_id": candidate_id,
+        "track": row.get("track"),
+        "cycles_requested": cycles,
+        "equation_diagnostic": None,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    spec = _spec_for_task(row)
+    if spec is not None:
+        started["equation_diagnostic"] = spec.as_record()
+    try:
+        anchor = row["anchor_source"]
+        start_qv = np.asarray(np.load(anchor["observation_qv_path"], allow_pickle=False), dtype=np.float32)
+        if start_qv.shape != (100, 2) or not np.isfinite(start_qv).all():
+            raise ValueError("anchor start observation Q-V must be finite with shape (100, 2)")
+        seven_d = tuple(float(value) for value in row["seven_d_log10"])
+        seven_d_info = {
+            "seven_d_log10": list(seven_d),
+            "outside_registered_li2025_prior": runner_result.get("outside_registered_li2025_prior"),
+            "seven_d_role": "explicit_prior_draw",
+            "seven_d_source": "equation_diagnostic_explicit_candidate",
+            "seven_d_mode": "explicit_vector",
+            "diagnostic": bool(spec is not None),
+            "outside_registered_7d_prior": bool(
+                spec.allow_outside_registered_7d_prior if spec is not None else False
+            ),
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+        eleven_info = dict(anchor["eleven_d_info"])
+        measurement = bool(full_acceptance or row.get("preflight_capacity_measurement", False))
+        runner_result = dict(run_mscc_from_rpt(
+            cell_id=int(row["cell_id"]),
+            start_rpt_cycle=int(row["start_rpt_cycle"]),
+            end_rpt_cycle=int(row["start_rpt_cycle"]) + int(cycles),
+            cycles=int(cycles),
+            action_schedule=[list(row["action"]) for _ in range(int(cycles))],
+            checkpoint_path=anchor["checkpoint_path"],
+            initialization_mode="native_checkpoint",
+            eleven_d_source="conditional_sbi",
+            eleven_d_model_dir=eleven_info.get("model_dir"),
+            eleven_d_mode=str(eleven_info.get("eleven_d_mode", "in_domain_medoid")),
+            eleven_d_draw_count=int(eleven_info.get("draw_count", 64)),
+            eleven_d_draw_index=int(eleven_info.get("draw_index", 0)),
+            eleven_d_seed=int(eleven_info.get("effective_seed", eleven_info.get("seed", 0))),
+            eleven_d_seed_mode=str(eleven_info.get("seed_mode", "fixed")),
+            eleven_d_info=eleven_info,
+            start_observation_qv=start_qv,
+            seven_d_source="explicit",
+            seven_d_mode="explicit_vector",
+            seven_d_inferer=lambda: dict(seven_d_info),
+            seed=0,
+            device="cpu",
+            output_dir=run_dir,
+            run_terminal_nominal_rpt=bool(full_acceptance),
+            export_terminal_rpt_checkpoint=False,
+            terminal_rpt_cycle=(int(row["start_rpt_cycle"]) + int(cycles)) if full_acceptance else None,
+            run_per_cycle_capacity_measurement=measurement,
+            capacity_measurement_repeats=1,
+            require_reload_capacity_within_5mah=False,
+            protocol_metadata_only=True,
+            data_dir=data_path,
+            results_dir=results_path,
+            project_root=project_root,
+            allow_outside_registered_7d_prior=bool(
+                spec.allow_outside_registered_7d_prior if spec is not None else False
+            ),
+            equation_diagnostic=spec,
+        ))
+        continuation = runner_result.get("continuation")
+        continuation = continuation if isinstance(continuation, Mapping) else {}
+        result = {
+            **started,
+            "status": str(runner_result.get("status", continuation.get("status", "unknown"))),
+            "runner_status": str(runner_result.get("status", "unknown")),
+            "continuation_status": continuation.get("status"),
+            "cell_id": int(row["cell_id"]),
+            "start_rpt_cycle": int(row["start_rpt_cycle"]),
+            "end_rpt_cycle": int(row["start_rpt_cycle"]) + int(cycles),
+            "action_code": row.get("action_code"),
+            "action": list(row["action"]),
+            "seven_d_log10": list(seven_d),
+            "source_inputs_path": anchor["source_inputs_path"],
+            "checkpoint_path": anchor["checkpoint_path"],
+            "observation_qv_path": anchor["observation_qv_path"],
+            "run_dir": str(run_dir),
+            "cycles_requested": cycles,
+            "completed_cycles": int(continuation.get("completed_cycles", 0)),
+            "capacity_measurement_expected_points": continuation.get("capacity_measurement_expected_points"),
+            "capacity_measurement_completed_points": continuation.get("capacity_measurement_completed_points"),
+            "capacity_measurement_status": continuation.get("capacity_measurement_status"),
+            "terminal_rpt_status": (continuation.get("terminal_nominal_rpt") or {}).get("status"),
+            "full_terminal_rpt_complete": (continuation.get("terminal_nominal_rpt") or {}).get("full_rpt_protocol_complete"),
+            "runner_summary_path": str(run_dir / "adjacent_rpt_mscc_summary.json"),
+            "parameter_truth_available": False,
+            "scientific_acceptance": False,
+            "verdict_emitted": False,
+        }
+        _write_json(_candidate_result_path(task_dir), result, exclusive=True)
+        return result
+    except Exception as exc:
+        result = {
+            **started,
+            "status": "execution_failed",
+            "failure_message": f"{type(exc).__name__}: {exc}",
+            "traceback": traceback.format_exc(),
+            "run_dir": str(run_dir),
+            "cycles_requested": cycles,
+            "parameter_truth_available": False,
+            "scientific_acceptance": False,
+            "verdict_emitted": False,
+        }
+        _write_json(_candidate_result_path(task_dir), result, exclusive=True)
+        return result
+
+
+def run_one(args: argparse.Namespace) -> dict[str, Any]:
+    results_path = _results_root(args.results_dir)
+    manifest_path = Path(args.manifest).expanduser().resolve()
+    manifest = _load_json(manifest_path)
+    rows = manifest.get("rows")
+    if not isinstance(rows, list):
+        raise ValueError(f"manifest lacks rows: {manifest_path}")
+    if args.index < 0 or args.index >= len(rows):
+        raise IndexError(f"task index {args.index} is outside [0, {len(rows)-1}]")
+    row = rows[args.index]
+    track = str(manifest["track"])
+    data_path = _data_root(args.data_dir)
+    project_root = Path(args.project_root or PROJECT_ROOT).expanduser().resolve()
+    if manifest.get("purpose") == "equation_diagnostic_preflight":
+        task_dir = manifest_path.parent / str(row["candidate_id"])
+        return _run_candidate(
+            row=row,
+            task_dir=task_dir,
+            project_root=project_root,
+            results_path=results_path,
+            data_path=data_path,
+            cycles=int(row.get("cycles", 1)),
+            full_acceptance=False,
+        )
+    task_dir = _track_root(results_path, track) / "tasks" / str(row["candidate_id"])
+    return _run_candidate(
+        row=row,
+        task_dir=task_dir,
+        project_root=project_root,
+        results_path=results_path,
+        data_path=data_path,
+        cycles=100,
+        full_acceptance=True,
+    )
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        return None
+    result = float(value)
+    return result if math.isfinite(result) else None
+
+
+def _read_task_output(task_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+    candidate_path = _candidate_result_path(task_dir)
+    if not candidate_path.is_file():
+        return {
+            "status": "not_attempted_missing_candidate_output",
+            "run_dir": str(task_dir / "run"),
+        }, {}
+    candidate = _load_json(candidate_path)
+    summary_path = candidate.get("runner_summary_path")
+    runner = _load_json(summary_path) if summary_path and Path(summary_path).is_file() else {}
+    continuation = runner.get("continuation")
+    return candidate, dict(continuation) if isinstance(continuation, Mapping) else {}
+
+
+def _capacity_measurement_points(
+    continuation: Mapping[str, Any], run_dir: Path
+) -> tuple[list[dict[str, Any]], dict[int, float]]:
+    series = continuation.get("capacity_measurement_series")
+    series = series if isinstance(series, list) else []
+    points: dict[int, float] = {}
+    records: list[dict[str, Any]] = []
+    for item in series:
+        if not isinstance(item, Mapping):
+            continue
+        cycle = item.get("measurement_cycle_number")
+        if isinstance(cycle, bool) or not isinstance(cycle, int):
+            cycle = item.get("cycle_number")
+        if isinstance(cycle, bool) or not isinstance(cycle, int):
+            continue
+        capacity = _number(item.get("discharge_capacity_ah"))
+        path = item.get("result_path")
+        detail = {}
+        if isinstance(path, str) and (run_dir / path).is_file():
+            detail = _load_json(run_dir / path)
+        measurements = detail.get("measurements")
+        measurements = measurements if isinstance(measurements, list) else []
+        independent = bool(measurements) and all(
+            value.get("state_source") == "independent_engine_fork"
+            for value in measurements
+            if isinstance(value, Mapping)
+        )
+        record = {
+            "cycle": cycle,
+            "status": item.get("status"),
+            "discharge_capacity_ah": capacity,
+            "measurement_protocol": item.get("measurement_protocol"),
+            "full_nominal_rpt_complete": item.get("full_nominal_rpt_complete"),
+            "independent_engine_fork": independent,
+            "result_path": path,
+        }
+        records.append(record)
+        if capacity is not None:
+            points[cycle] = capacity
+    return records, points
+
+
+def _cycle_diagnostics(
+    continuation: Mapping[str, Any],
+    run_dir: Path,
+    *,
+    initial_reservoir_volume_m3: float | None = None,
+) -> dict[str, Any]:
+    cycles = continuation.get("cycles")
+    cycles = cycles if isinstance(cycles, list) else []
+    records = []
+    lithium_residuals = []
+    ec_residuals = []
+    mixing_amount_residuals = []
+    volume_residuals = []
+    fractions = []
+    reservoir_volumes = []
+    sei_records = []
+    for cycle in cycles:
+        if not isinstance(cycle, Mapping):
+            continue
+        result_path = cycle.get("result_path")
+        detail = _load_json(run_dir / result_path) if isinstance(result_path, str) and (run_dir / result_path).is_file() else {}
+        result = detail.get("result") if isinstance(detail.get("result"), Mapping) else {}
+        trajectory = result.get("trajectory")
+        trajectory = trajectory if isinstance(trajectory, list) else []
+        final_trace = trajectory[-1] if trajectory and isinstance(trajectory[-1], Mapping) else {}
+        residual = _number(final_trace.get("whole_cell_lithium_balance_residual_mol"))
+        if residual is not None:
+            lithium_residuals.append(abs(residual))
+        boundary = final_trace.get("boundary_update")
+        boundary = boundary if isinstance(boundary, Mapping) else {}
+        diagnostics = boundary.get("diagnostics")
+        diagnostics = diagnostics if isinstance(diagnostics, Mapping) else {}
+        for key in ("reaction_lithium_balance_residual_mol",):
+            value = _number(diagnostics.get(key))
+            if value is not None:
+                lithium_residuals.append(abs(value))
+        for key in (
+            "reaction_ec_balance_residual_mol",
+            "post_reservoir_ec_candidate_residual_mol",
+        ):
+            value = _number(diagnostics.get(key))
+            if value is not None:
+                ec_residuals.append(abs(value))
+        mixed_li_value = _number(diagnostics.get("post_reservoir_lithium_candidate_residual_mol"))
+        if mixed_li_value is not None:
+            lithium_residuals.append(abs(mixed_li_value))
+        for key in (
+            "post_reservoir_volume_candidate_residual_m3",
+            "physical_pore_volume_conservation_residual_m3",
+        ):
+            value = _number(diagnostics.get(key))
+            if value is not None:
+                volume_residuals.append(abs(value))
+        state = boundary.get("state")
+        state = state if isinstance(state, Mapping) else {}
+        fraction = _number(state.get("accessible_fraction"))
+        local = state.get("local") if isinstance(state.get("local"), Mapping) else {}
+        reservoir = _number(local.get("reservoir_volume_m3"))
+        if fraction is not None:
+            fractions.append({"cycle": cycle.get("cycle_number"), "accessible_fraction": fraction})
+        if reservoir is not None:
+            reservoir_volumes.append({"cycle": cycle.get("cycle_number"), "remaining_volume_m3": reservoir})
+        eq_diag = final_trace.get("equation_diagnostic")
+        if isinstance(eq_diag, Mapping):
+            sei_records.append({"cycle": cycle.get("cycle_number"), **dict(eq_diag)})
+        records.append({
+            "cycle": cycle.get("cycle_number"),
+            "status": cycle.get("status"),
+            "whole_cell_lithium_balance_residual_mol": residual,
+            "diagnostics": dict(diagnostics),
+            "accessible_fraction": fraction,
+            "reservoir_volume_m3": reservoir,
+            "equation_diagnostic": eq_diag,
+        })
+    first_fraction_drop = None
+    for record in records:
+        diagnostics = record["diagnostics"]
+        if (
+            _number(diagnostics.get("new_accessible_fraction")) is not None
+            and _number(diagnostics.get("old_accessible_fraction")) is not None
+            and float(diagnostics["new_accessible_fraction"])
+            < float(diagnostics["old_accessible_fraction"]) - 1e-12
+        ):
+            first_fraction_drop = int(record["cycle"])
+            break
+    first_reservoir_depletion = None
+    prior_reservoir = initial_reservoir_volume_m3
+    for record in records:
+        value = record["reservoir_volume_m3"]
+        if value is not None:
+            if value <= 1e-18 and prior_reservoir is not None and prior_reservoir > 1e-18:
+                first_reservoir_depletion = int(record["cycle"])
+                break
+            prior_reservoir = value
+    lithium_ok_cycles = sum(
+        record["whole_cell_lithium_balance_residual_mol"] is not None
+        and _number(record["diagnostics"].get("reaction_lithium_balance_residual_mol")) is not None
+        and _number(record["diagnostics"].get("post_reservoir_lithium_candidate_residual_mol")) is not None
+        for record in records
+    )
+    ec_ok_cycles = sum(
+        _number(record["diagnostics"].get("reaction_ec_balance_residual_mol")) is not None
+        and _number(record["diagnostics"].get("post_reservoir_ec_candidate_residual_mol")) is not None
+        for record in records
+    )
+    volume_ok_cycles = sum(
+        _number(record["diagnostics"].get("post_reservoir_volume_candidate_residual_m3")) is not None
+        and _number(record["diagnostics"].get("physical_pore_volume_conservation_residual_m3")) is not None
+        for record in records
+    )
+    return {
+        "cycles": records,
+        "lithium_balance_max_abs_mol": max(lithium_residuals) if lithium_residuals else None,
+        "ec_mixing_balance_max_abs_mol": max(ec_residuals) if ec_residuals else None,
+        "volume_balance_max_abs_m3": max(volume_residuals) if volume_residuals else None,
+        "lithium_balance_residual_count": len(lithium_residuals),
+        "ec_mixing_balance_residual_count": len(ec_residuals),
+        "volume_balance_residual_count": len(volume_residuals),
+        "lithium_balance_complete_cycles": lithium_ok_cycles,
+        "ec_mixing_balance_complete_cycles": ec_ok_cycles,
+        "volume_balance_complete_cycles": volume_ok_cycles,
+        "ledger_tolerance_pass": bool(
+            lithium_residuals
+            and ec_residuals
+            and volume_residuals
+            and len(records) == 100
+            and lithium_ok_cycles == 100
+            and ec_ok_cycles == 100
+            and volume_ok_cycles == 100
+            and max(lithium_residuals) <= AMOUNT_TOLERANCE_MOL
+            and max(ec_residuals) <= AMOUNT_TOLERANCE_MOL
+            and max(volume_residuals) <= VOLUME_TOLERANCE_M3
+        ),
+        "accessible_fraction_by_cycle": fractions,
+        "reservoir_remaining_by_cycle": reservoir_volumes,
+        "initial_reservoir_volume_m3": initial_reservoir_volume_m3,
+        "first_accessible_fraction_drop_cycle": first_fraction_drop,
+        "first_reservoir_depletion_cycle": first_reservoir_depletion,
+        "vonkolzenberg_by_cycle": sei_records,
+    }
+
+
+def _capacity_curve_metrics(points: Mapping[int, float]) -> dict[str, Any]:
+    expected = list(range(101))
+    finite = all(index in points and math.isfinite(float(points[index])) for index in expected)
+    q = [float(points[index]) for index in expected] if finite else []
+    l100 = (q[0] - q[100]) * 1000.0 if finite else None
+    block_losses = [
+        (q[25 * index] - q[25 * (index + 1)]) * 1000.0
+        for index in range(4)
+    ] if finite else []
+    adjacent_block_changes = [
+        block_losses[index + 1] - block_losses[index]
+        for index in range(3)
+    ] if finite else []
+    second_differences = [
+        {
+            "cycle": index,
+            "delta2_q_mAh": (q[index + 1] - 2.0 * q[index] + q[index - 1]) * 1000.0,
+        }
+        for index in range(1, 100)
+    ] if finite else []
+    curve_applies = bool(finite and l100 is not None and l100 >= 66.0)
+    curve_pass = (
+        bool(
+            block_losses[3] - block_losses[0] >= max(2.0, 0.15 * block_losses[0])
+            and all(value >= -0.1 for value in adjacent_block_changes)
+        )
+        if curve_applies
+        else None
+    )
+    return {
+        "finite_101_points": finite,
+        "Q0_ah": q[0] if finite else _number(points.get(0)),
+        "Q25_ah": q[25] if finite else _number(points.get(25)),
+        "Q50_ah": q[50] if finite else _number(points.get(50)),
+        "Q75_ah": q[75] if finite else _number(points.get(75)),
+        "Q100_ah": q[100] if finite else _number(points.get(100)),
+        "L100_mAh": l100,
+        "block_losses_b1_to_b4_mAh": block_losses,
+        "adjacent_block_changes_mAh": adjacent_block_changes,
+        "b4_minus_b1_mAh": block_losses[3] - block_losses[0] if finite else None,
+        "curve_screen_applies": curve_applies,
+        "curve_screen_pass": curve_pass,
+        "per_cycle_second_differences": second_differences,
+    }
+
+
+def _existing_b0_rows(results_path: Path) -> list[dict[str, Any]]:
+    path = results_path / B0_CROSS_SUMMARY
+    if not path.is_file():
+        raise FileNotFoundError(f"A2 B0 M/D/H baseline summary is unavailable: {path}")
+    summary = _load_json(path)
+    rows = []
+    for source in summary.get("groups", []):
+        if not isinstance(source, Mapping):
+            continue
+        cell = int(source.get("cell_id", -1))
+        anchor = "A" if cell == 9 else "B" if cell == 17 else None
+        action = next((code for code, vector in ACTION_BY_CODE.items() if list(source.get("protocol_action", [])) == list(vector)), None)
+        if anchor is None or action is None:
+            continue
+        rows.append({
+            "candidate_id": f"B0_{anchor}_{action}_r0_existing_A2",
+            "anchor": anchor,
+            "action_code": action,
+            "seven_d_log10": list(source.get("theta_log10", B0_LOG10)),
+            "extra_external_reservoir_ul": 0.0,
+            "model_option_overrides": {},
+            "q0_ah": _number(source.get("q0_ah")),
+            "q100_ah": _number(source.get("q100_ah")),
+            "L100_mAh": _number(source.get("delta_q_sim_mah")),
+            "d_mAh": _number(source.get("cycle0_branch_drift_q0_minus_qreload_mah")),
+            "q_reload_ah": _number(source.get("q_reload_ah_soc_zero_anchor")),
+            "source": "A2_existing_b0_cross_summary",
+            "runner_status": source.get("runner_status"),
+            "capacity_measurement_completed_points": source.get("capacity_measurement_completed_points"),
+            "capacity_measurement_expected_points": source.get("capacity_measurement_expected_points"),
+            "terminal_rpt_status": source.get("terminal_rpt_status"),
+        })
+    return rows
+
+
+def _row_parameters_key(row: Mapping[str, Any]) -> tuple[Any, ...]:
+    option = row.get("model_option_overrides") or {}
+    return (
+        str(row.get("anchor")),
+        tuple(float(value) for value in row.get("seven_d_log10", ())),
+        tuple(sorted((str(k), str(v)) for k, v in option.items())),
+        float(row.get("extra_external_reservoir_ul", 0.0)),
+    )
+
+
+def _group_rate_order(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[tuple[Any, ...], dict[str, dict[str, Any]]] = defaultdict(dict)
+    for row in rows:
+        action = row.get("action_code")
+        if action in ACTION_BY_CODE and row.get("L100_mAh") is not None:
+            grouped[_row_parameters_key(row)][str(action)] = row
+    checks = []
+    for key, actions in grouped.items():
+        if set(actions) != {"M", "D", "H"}:
+            continue
+        loss_m = float(actions["M"]["L100_mAh"])
+        loss_d = float(actions["D"]["L100_mAh"])
+        loss_h = float(actions["H"]["L100_mAh"])
+        checks.append({
+            "group_id": json.dumps(key, separators=(",", ":"), default=str),
+            "anchor": actions["M"].get("anchor"),
+            "candidate_label": actions["M"].get("candidate_id"),
+            "candidate_ids": {action: actions[action].get("candidate_id") for action in ("M", "D", "H")},
+            "L100_mAh": {"M": loss_m, "D": loss_d, "H": loss_h},
+            "L100_H_minus_D_mAh": loss_h - loss_d,
+            "L100_D_minus_M_mAh": loss_d - loss_m,
+            "pass": loss_h - loss_d > 1.0 and loss_d - loss_m > 1.0,
+        })
+    return checks
+
+
+def _metric_row(
+    row: Mapping[str, Any], *, task_root: Path, results_path: Path
+) -> dict[str, Any]:
+    task_dir = task_root / str(row["candidate_id"])
+    candidate, continuation = _read_task_output(task_dir)
+    run_dir = Path(candidate.get("run_dir", task_dir / "run"))
+    measurements, points = _capacity_measurement_points(continuation, run_dir)
+    curve = _capacity_curve_metrics(points)
+    anchor = row["anchor_source"]
+    q_reload = _number(continuation.get("anchor_discharge_capacity_ah"))
+    q0 = _number(points.get(0))
+    d_mAh = (q0 - q_reload) * 1000.0 if q0 is not None and q_reload is not None else None
+    baseline_capacity = _number(continuation.get("baseline_0p1c_discharge_capacity_ah"))
+    observed = float(anchor["qv_endpoint_capacity_ah"])
+    start_error = (baseline_capacity - observed) * 1000.0 if baseline_capacity is not None else None
+    terminal = continuation.get("terminal_nominal_rpt")
+    terminal = terminal if isinstance(terminal, Mapping) else {}
+    terminal_q = _number(terminal.get("discharge_capacity_ah"))
+    rpt_tail_path = run_dir / f"rpt{int(row['start_rpt_cycle'])}_tail.json"
+    rpt_tail = _load_json(rpt_tail_path) if rpt_tail_path.is_file() else {}
+    reservoir_injection = rpt_tail.get("equation_diagnostic_reservoir_injection")
+    reservoir_after = (
+        reservoir_injection.get("after")
+        if isinstance(reservoir_injection, Mapping)
+        else None
+    )
+    initial_reservoir_volume = (
+        _number(reservoir_after.get("reservoir_volume_m3"))
+        if isinstance(reservoir_after, Mapping)
+        else None
+    )
+    cycle_info = _cycle_diagnostics(
+        continuation,
+        run_dir,
+        initial_reservoir_volume_m3=initial_reservoir_volume,
+    )
+    second_by_cycle = {
+        int(item["cycle"]): float(item["delta2_q_mAh"])
+        for item in curve["per_cycle_second_differences"]
+    }
+    f_drop_cycle = cycle_info["first_accessible_fraction_drop_cycle"]
+    kink_curvature = None
+    if f_drop_cycle is not None:
+        before_cycle = int(f_drop_cycle) - 1
+        after_cycle = int(f_drop_cycle)
+        kink_curvature = {
+            "first_fraction_drop_cycle": int(f_drop_cycle),
+            "before_cycle": before_cycle,
+            "before_delta2_q_mAh": second_by_cycle.get(before_cycle),
+            "after_cycle": after_cycle,
+            "after_delta2_q_mAh": second_by_cycle.get(after_cycle),
+        }
+    complete_terminal = terminal.get("full_rpt_protocol_complete") is True and terminal.get("status") == "completed"
+    independent_measurements = len(measurements) == 101 and all(
+        record.get("independent_engine_fork") is True
+        and record.get("status") == "completed"
+        for record in measurements
+    )
+    strict_monotonic = bool(
+        len(points) == 101
+        and independent_measurements
+        and all(index in points for index in range(101))
+        and all(points[index + 1] - points[index] < 0.0 for index in range(100))
+        and continuation.get("completed_cycles") == 100
+        and complete_terminal
+    )
+    max_step = max(
+        (float(points[index + 1] - points[index]) * 1000.0 for index in range(100) if index in points and index + 1 in points),
+        default=None,
+    )
+    upward_steps = [
+        float(points[index + 1] - points[index]) * 1000.0
+        for index in range(100)
+        if index in points and index + 1 in points and points[index + 1] - points[index] > 0.0
+    ]
+    drift_gate = bool(
+        d_mAh is not None
+        and start_error is not None
+        and abs(start_error) < 5.0
+    )
+    row_result = {
+        "candidate_id": row["candidate_id"],
+        "track": row.get("track"),
+        "anchor": row["anchor"],
+        "source_protocol": row.get("source_protocol"),
+        "native_protocol_history": anchor.get("native_protocol_history"),
+        "source_member": anchor.get("source_member"),
+        "cell_id": row["cell_id"],
+        "start_rpt_cycle": row["start_rpt_cycle"],
+        "action_code": row["action_code"],
+        "action": row["action"],
+        "seven_d_log10": row["seven_d_log10"],
+        "outside_registered_7d_prior_diagnostic": bool(
+            row.get("allow_outside_registered_7d_prior", False)
+        ),
+        "outside_registered_li2025_prior": candidate.get("outside_registered_li2025_prior"),
+        "extra_external_reservoir_ul": row["extra_external_reservoir_ul"],
+        "model_option_overrides": row["model_option_overrides"],
+        "parameter_overrides": row["parameter_overrides"],
+        "source_inputs_path": anchor["source_inputs_path"],
+        "source_start_QV_endpoint_capacity_mAh": observed * 1000.0,
+        "baseline_0p1c_discharge_capacity_ah": baseline_capacity,
+        "strict_start_capacity_error_mAh": start_error,
+        "anchor_discharge_capacity_ah": q_reload,
+        "Q0_ah": q0,
+        "Q100_independent_fork_ah": curve["Q100_ah"],
+        "Q100_terminal_RPT_ah": terminal_q,
+        "Q100_terminal_RPT_minus_fork_mAh": (
+            None if terminal_q is None or curve["Q100_ah"] is None
+            else (terminal_q - curve["Q100_ah"]) * 1000.0
+        ),
+        "L100_mAh": curve["L100_mAh"],
+        "observed_interval_capacity_loss_mAh": anchor["observed_interval_capacity_loss_mAh"],
+        "L100_minus_observed_interval_loss_mAh": (
+            None if curve["L100_mAh"] is None
+            else curve["L100_mAh"] - float(anchor["observed_interval_capacity_loss_mAh"])
+        ),
+        "capacity_points": measurements,
+        "capacity_point_count": len(points),
+        "independent_fork_measurement_count": sum(
+            record.get("independent_engine_fork") is True for record in measurements
+        ),
+        "capacity_measurement_status": continuation.get("capacity_measurement_status"),
+        "completed_cycles": continuation.get("completed_cycles"),
+        "terminal_rpt_status": terminal.get("status"),
+        "full_terminal_RPT_complete": complete_terminal,
+        "max_step_delta_mAh": max_step,
+        "max_upjump_mAh": max(upward_steps) if upward_steps else 0.0 if len(points) == 101 else None,
+        "upward_step_count": len(upward_steps),
+        "strictly_monotone_101_points": strict_monotonic,
+        "block_losses_b1_to_b4_mAh": curve["block_losses_b1_to_b4_mAh"],
+        "b4_minus_b1_mAh": curve["b4_minus_b1_mAh"],
+        "adjacent_block_changes_mAh": curve["adjacent_block_changes_mAh"],
+        "curve_screen_applies": curve["curve_screen_applies"],
+        "curve_screen_pass": curve["curve_screen_pass"],
+        "per_cycle_second_differences": curve["per_cycle_second_differences"],
+        "branch_drift_d_mAh": d_mAh,
+        "candidate_status": candidate.get("status"),
+        "runner_status": candidate.get("runner_status"),
+        "ledger": {
+            key: cycle_info[key]
+            for key in (
+                "lithium_balance_max_abs_mol",
+                "ec_mixing_balance_max_abs_mol",
+                "volume_balance_max_abs_m3",
+                "lithium_balance_residual_count",
+                "ec_mixing_balance_residual_count",
+                "volume_balance_residual_count",
+                "ledger_tolerance_pass",
+            )
+        },
+        "cycle_diagnostics": cycle_info,
+        "initial_candidate_handoff_rebind": rpt_tail.get("engine_candidate_handoff_rebind"),
+        "initial_candidate_state_audit": (
+            (rpt_tail.get("engine_candidate_handoff_rebind") or {}).get("candidate_initial_state_audit")
+            if isinstance(rpt_tail.get("engine_candidate_handoff_rebind"), Mapping)
+            else None
+        ),
+        "initial_external_reservoir_injection": reservoir_injection,
+        "equation_diagnostic": rpt_tail.get("equation_diagnostic"),
+        "dryout_kink_curvature": kink_curvature,
+        "reservoir_never_depleted_100c": (
+            None
+            if float(row.get("extra_external_reservoir_ul", 0.0)) <= 0.0
+            else bool(
+                continuation.get("completed_cycles") == 100
+                and cycle_info["first_reservoir_depletion_cycle"] is None
+                and cycle_info["reservoir_remaining_by_cycle"]
+                and cycle_info["reservoir_remaining_by_cycle"][-1]["remaining_volume_m3"] > 1e-18
+            )
+        ),
+        "run_dir": str(run_dir),
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    row_result["gate_results"] = {
+        "rate_order": {"applicable": False, "pass": None, "group_id": None},
+        "acceleration_curve": {
+            "applicable": bool(curve["curve_screen_applies"]),
+            "pass": curve["curve_screen_pass"],
+        },
+        "strict_101_point_monotonicity": {
+            "applicable": True,
+            "pass": strict_monotonic,
+            "finite_point_count": len(points),
+            "independent_fork_measurement_count": row_result["independent_fork_measurement_count"],
+            "complete_terminal_RPT": complete_terminal,
+        },
+        "start_drift_and_conservation": {
+            "applicable": True,
+            "pass": drift_gate and cycle_info["ledger_tolerance_pass"],
+            "d_mAh": d_mAh,
+            "d_B0_mAh": None,
+            "d_within_B0_plus_2mAh": None,
+            "same_candidate_MDH_range_mAh": None,
+            "strict_start_error_pass": bool(start_error is not None and abs(start_error) < 5.0),
+            "ledger_tolerance_pass": cycle_info["ledger_tolerance_pass"],
+        },
+    }
+    return row_result
+
+
+def _assign_gate_groups(
+    candidate_rows: list[dict[str, Any]],
+    *,
+    reference_rows: list[dict[str, Any]],
+    track: str,
+    results_path: Path,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    comparisons: list[dict[str, Any]] = []
+    all_rows: list[dict[str, Any]] = list(candidate_rows)
+    all_rows.extend(reference_rows)
+    if track == "e1_intermediate_lam":
+        # The unmatched C/H B0 control is an E1 task and is included above.
+        pass
+    rate_checks = _group_rate_order(all_rows)
+    for check in rate_checks:
+        for candidate in candidate_rows:
+            if candidate["candidate_id"] in check["candidate_ids"].values():
+                candidate["gate_results"]["rate_order"] = {
+                    "applicable": True,
+                    "pass": check["pass"],
+                    "group_id": check["group_id"],
+                    "L100_H_minus_D_mAh": check["L100_H_minus_D_mAh"],
+                    "L100_D_minus_M_mAh": check["L100_D_minus_M_mAh"],
+                }
+        comparisons.append(check)
+
+    # Branch drift is compared with the exact same anchor/action B0 unless the
+    # third anchor must use the paired E1 C/H B0 run.
+    d_b0: dict[tuple[str, str], float] = {}
+    for ref in reference_rows:
+        if ref.get("anchor") and ref.get("action_code") and ref.get("d_mAh") is not None:
+            d_b0[(str(ref["anchor"]), str(ref["action_code"]))] = float(ref["d_mAh"])
+    if track == "e3_mixed_sei_reservoir":
+        e1_summary_path = _track_root(results_path, "e1_intermediate_lam") / "e1_summary.json"
+        if e1_summary_path.is_file():
+            e1_summary = _load_json(e1_summary_path)
+            for ref in e1_summary.get("candidate_rows", []):
+                if ref.get("anchor") == "C" and ref.get("action_code") == "H" and ref.get("seven_d_log10") == list(B0_LOG10):
+                    value = _number(ref.get("branch_drift_d_mAh"))
+                    if value is not None:
+                        d_b0[("C", "H")] = value
+    elif track == "e1_intermediate_lam":
+        for candidate in candidate_rows:
+            if candidate.get("anchor") == "C" and candidate.get("action_code") == "H" and candidate.get("seven_d_log10") == list(B0_LOG10):
+                value = _number(candidate.get("branch_drift_d_mAh"))
+                if value is not None:
+                    d_b0[("C", "H")] = value
+    for candidate in candidate_rows:
+        key = (str(candidate.get("anchor")), str(candidate.get("action_code")))
+        baseline = d_b0.get(key)
+        drift = _number(candidate.get("branch_drift_d_mAh"))
+        pass_value = None if baseline is None or drift is None else abs(drift) <= abs(baseline) + 2.0
+        candidate["gate_results"]["start_drift_and_conservation"].update({
+            "d_B0_mAh": baseline,
+            "d_within_B0_plus_2mAh": pass_value,
+        })
+        current_pass = candidate["gate_results"]["start_drift_and_conservation"].get("pass")
+        candidate["gate_results"]["start_drift_and_conservation"]["pass"] = bool(
+            current_pass and pass_value is True
+        )
+
+    drift_groups: dict[tuple[Any, ...], list[dict[str, Any]]] = defaultdict(list)
+    for candidate in candidate_rows:
+        drift_groups[_row_parameters_key(candidate)].append(candidate)
+    for group_key, values in drift_groups.items():
+        actions = {item.get("action_code") for item in values}
+        drift_values = [
+            float(item["branch_drift_d_mAh"])
+            for item in values
+            if item.get("branch_drift_d_mAh") is not None
+        ]
+        if actions != {"M", "D", "H"} or len(drift_values) != 3:
+            continue
+        spread = max(drift_values) - min(drift_values)
+        group_id = json.dumps(group_key, separators=(",", ":"), default=str)
+        group_pass = spread <= 0.5
+        comparisons.append({
+            "group_id": group_id,
+            "kind": "same_candidate_MDH_drift_range",
+            "d_mAh_by_action": {
+                str(item["action_code"]): item.get("branch_drift_d_mAh") for item in values
+            },
+            "range_mAh": spread,
+            "pass": group_pass,
+        })
+        for item in values:
+            item["gate_results"]["start_drift_and_conservation"]["same_candidate_MDH_range_mAh"] = spread
+            current = item["gate_results"]["start_drift_and_conservation"].get("pass")
+            item["gate_results"]["start_drift_and_conservation"]["pass"] = bool(current and group_pass)
+    return candidate_rows, comparisons
+
+
+def _e1_reservoir_difference_in_differences(
+    candidate_rows: list[dict[str, Any]], reference_rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    by_vector: dict[tuple[float, ...], dict[float, dict[str, dict[str, Any]]]] = defaultdict(
+        lambda: defaultdict(dict)
+    )
+    for row in [*candidate_rows, *reference_rows]:
+        if row.get("anchor") != "B" or (row.get("model_option_overrides") or {}):
+            continue
+        if row.get("L100_mAh") is None:
+            continue
+        vector = tuple(float(value) for value in row.get("seven_d_log10", ()))
+        reservoir = float(row.get("extra_external_reservoir_ul", 0.0))
+        action = str(row.get("action_code"))
+        if action in ACTION_BY_CODE and reservoir in (0.0, 150.0):
+            by_vector[vector][reservoir][action] = row
+    output = []
+    for vector, by_reservoir in by_vector.items():
+        zero = by_reservoir.get(0.0, {})
+        added = by_reservoir.get(150.0, {})
+        if set(zero) != {"M", "D", "H"} or set(added) != {"M", "D", "H"}:
+            continue
+        effects = {
+            action: float(added[action]["L100_mAh"]) - float(zero[action]["L100_mAh"])
+            for action in ("M", "D", "H")
+        }
+        not_depleted_rows = [
+            added[action].get("reservoir_never_depleted_100c") is True
+            for action in ("M", "D", "H")
+        ]
+        output.append({
+            "anchor": "B",
+            "seven_d_log10": list(vector),
+            "L100_150uL_minus_0uL_mAh_by_action": effects,
+            "difference_in_differences_D_minus_M_mAh": effects["D"] - effects["M"],
+            "difference_in_differences_H_minus_M_mAh": effects["H"] - effects["M"],
+            "reservoir_never_depleted_in_all_three_actions": all(not_depleted_rows),
+            "reservoir_depletion_by_action": {
+                action: added[action].get("cycle_diagnostics", {}).get("first_reservoir_depletion_cycle")
+                for action in ("M", "D", "H")
+            },
+        })
+    return output
+
+
+def aggregate_track(args: argparse.Namespace) -> dict[str, Any]:
+    results_path = _results_root(args.results_dir)
+    manifest_path = Path(args.manifest).expanduser().resolve() if args.manifest else _track_root(results_path, args.track) / "experiment_manifest.json"
+    manifest = _load_json(manifest_path)
+    if str(manifest.get("track")) != args.track or manifest.get("candidate_count") != 24:
+        raise ValueError("aggregate manifest does not match the frozen 24-candidate track")
+    task_root = _track_root(results_path, args.track) / "tasks"
+    rows = manifest.get("rows")
+    if not isinstance(rows, list) or len(rows) != 24:
+        raise ValueError("aggregate requires exactly 24 manifest rows")
+    candidate_rows = [
+        _metric_row(row, task_root=task_root, results_path=results_path)
+        for row in rows
+    ]
+    reference_rows = _existing_b0_rows(results_path)
+    candidate_rows, comparisons = _assign_gate_groups(
+        candidate_rows,
+        reference_rows=reference_rows,
+        track=args.track,
+        results_path=results_path,
+    )
+    missing_or_failed = [
+        row for row in candidate_rows
+        if row.get("candidate_status") != "completed"
+        or row.get("completed_cycles") != 100
+        or row.get("capacity_point_count") != 101
+        or row.get("full_terminal_RPT_complete") is not True
+    ]
+    reference_rate_checks = [
+        item for item in _group_rate_order(reference_rows)
+    ]
+    gate_summaries = {}
+    for key in (
+        "rate_order",
+        "acceleration_curve",
+        "strict_101_point_monotonicity",
+        "start_drift_and_conservation",
+    ):
+        applicable = [row["gate_results"][key] for row in candidate_rows if row["gate_results"][key].get("applicable")]
+        gate_summaries[key] = {
+            "applicable_rows": len(applicable),
+            "passing_rows": sum(bool(item.get("pass")) for item in applicable),
+            "all_applicable_pass": bool(applicable) and all(bool(item.get("pass")) for item in applicable),
+        }
+    vk_stability = []
+    if args.track == "e3_mixed_sei_reservoir":
+        for candidate in candidate_rows:
+            if (candidate.get("model_option_overrides") or {}).get("SEI") != "VonKolzenberg2020":
+                continue
+            records = candidate.get("cycle_diagnostics", {}).get("vonkolzenberg_by_cycle", [])
+            failures = [
+                {"cycle": item.get("cycle"), "status": item.get("status"), "failure_reasons": item.get("failure_reasons", [])}
+                for item in records
+                if item.get("status") != "completed"
+            ]
+            vk_stability.append({
+                "candidate_id": candidate["candidate_id"],
+                "audited_cycle_count": len(records),
+                "expected_cycle_count": 100,
+                "candidate_failure": bool(failures),
+                "failed_or_unaudited_cycle_count": 100 - len(records) + len(failures),
+                "failure_cycles": failures,
+                "pass": len(records) == 100 and not failures,
+            })
+    summary = {
+        "schema_version": 1,
+        "purpose": "development_only_mscc_equation_diagnostic_acceptance_summary",
+        "track": args.track,
+        "split": "development",
+        "expected_candidate_count": 24,
+        "fixed_denominator": 24,
+        "candidate_count": len(candidate_rows),
+        "terminal_candidate_count": 24 - len(missing_or_failed),
+        "failed_or_incomplete_candidate_count": len(missing_or_failed),
+        "gate_summaries": gate_summaries,
+        "observed_interval_capacity_loss_mAh_by_anchor": {
+            str(anchor["anchor"]): float(anchor["observed_interval_capacity_loss_mAh"])
+            for anchor in manifest.get("anchors", [])
+        },
+        "VonKolzenberg2020_stability_audit": vk_stability,
+        "slurm_job_evidence": (
+            _load_json(_track_root(results_path, args.track) / "slurm_jobs.json")
+            if (_track_root(results_path, args.track) / "slurm_jobs.json").is_file()
+            else None
+        ),
+        "rate_order_triplet_comparisons": comparisons,
+        "E1_reservoir_difference_in_differences": (
+            _e1_reservoir_difference_in_differences(candidate_rows, reference_rows)
+            if args.track == "e1_intermediate_lam"
+            else []
+        ),
+        "existing_B0_reference_rate_order_checks": reference_rate_checks,
+        "ledger_tolerances": {
+            "lithium_amount_mol": AMOUNT_TOLERANCE_MOL,
+            "ec_and_mixing_mol": AMOUNT_TOLERANCE_MOL,
+            "pore_and_volume_m3": VOLUME_TOLERANCE_M3,
+        },
+        "candidate_rows": candidate_rows,
+        "failure_or_missing_rows": [
+            {"candidate_id": row["candidate_id"], "status": row.get("candidate_status"), "completed_cycles": row.get("completed_cycles"), "capacity_point_count": row.get("capacity_point_count"), "full_terminal_RPT_complete": row.get("full_terminal_RPT_complete")}
+            for row in missing_or_failed
+        ],
+        "source_matched": False,
+        "parameter_truth_available": False,
+        "scientific_acceptance": False,
+        "verdict_emitted": False,
+    }
+    output_path = _track_root(results_path, args.track) / f"{ 'e1' if args.track == 'e1_intermediate_lam' else 'e3'}_summary.json"
+    _write_json(output_path, summary, exclusive=True)
+    return summary
+
+
+def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
+    results_path = _results_root(args.results_dir)
+    manifest_path = Path(args.manifest).expanduser().resolve() if args.manifest else _track_root(results_path, args.track) / "preflight" / "preflight_manifest.json"
+    manifest = _load_json(manifest_path)
+    rows = manifest.get("rows")
+    if not isinstance(rows, list):
+        raise ValueError("preflight manifest rows are missing")
+    root = manifest_path.parent
+    records = []
+    by_id = {}
+    for row in rows:
+        task_dir = root / str(row["candidate_id"])
+        candidate, continuation = _read_task_output(task_dir)
+        cycles = continuation.get("cycles")
+        cycles = cycles if isinstance(cycles, list) else []
+        first_cycle = cycles[0] if cycles and isinstance(cycles[0], Mapping) else {}
+        ok = (
+            candidate.get("status") == "completed"
+            and continuation.get("status") == "completed"
+            and continuation.get("completed_cycles") == 1
+        )
+        entry = {
+            "candidate_id": row["candidate_id"],
+            "status": candidate.get("status"),
+            "completed_cycles": continuation.get("completed_cycles"),
+            "named_event_terminal_reason": first_cycle.get("terminal_reason"),
+            "named_event_pass": first_cycle.get("terminal_reason") == "named_termination_event_reached",
+            "pass": bool(ok and first_cycle.get("terminal_reason") == "named_termination_event_reached"),
+        }
+        if row.get("candidate_id") in {"B0_B_D_r0_default", "B0_B_D_r0_diagnostic_noop"}:
+            series = continuation.get("capacity_measurement_series", [])
+            entry["capacity_points_ah"] = [
+                _number(item.get("discharge_capacity_ah")) for item in series if isinstance(item, Mapping)
+            ]
+            entry["anchor_discharge_capacity_ah"] = _number(continuation.get("anchor_discharge_capacity_ah"))
+            entry["pass"] = bool(
+                entry["pass"]
+                and len(entry["capacity_points_ah"]) == 2
+                and all(value is not None for value in entry["capacity_points_ah"])
+            )
+        if row.get("model_option_overrides"):
+            rpt_path = Path(candidate.get("run_dir", task_dir / "run")) / "rpt400_tail.json"
+            rpt_tail = _load_json(rpt_path) if rpt_path.is_file() else {}
+            rebind = rpt_tail.get("engine_candidate_handoff_rebind")
+            rebind = rebind if isinstance(rebind, Mapping) else {}
+            transfer = rebind.get("differential_field_transfer")
+            transfer = transfer if isinstance(transfer, Mapping) else {}
+            post = transfer.get("post_consistency_audit")
+            post = post if isinstance(post, Mapping) else {}
+            entry["cross_option_migration"] = {
+                "status": rebind.get("status"),
+                "group_count": post.get("differential_variable_group_count"),
+                "differential_state_count": post.get("differential_state_count"),
+                "post_consistency_status": post.get("status"),
+            }
+            entry["pass"] = bool(
+                entry["pass"]
+                and rebind.get("status") == "completed"
+                and post.get("status") == "verified"
+                and post.get("differential_variable_group_count") == 14
+                and post.get("differential_state_count") == 152
+            )
+        if (row.get("model_option_overrides") or {}).get("SEI") == "VonKolzenberg2020":
+            run_dir = Path(candidate.get("run_dir", task_dir / "run"))
+            cycle_path = run_dir / str(first_cycle.get("result_path", ""))
+            cycle_file = _load_json(cycle_path) if cycle_path.is_file() else {}
+            result = cycle_file.get("result") if isinstance(cycle_file.get("result"), Mapping) else {}
+            trajectory = result.get("trajectory") if isinstance(result.get("trajectory"), list) else []
+            equation_audit = next(
+                (trace.get("equation_diagnostic") for trace in reversed(trajectory)
+                 if isinstance(trace, Mapping) and isinstance(trace.get("equation_diagnostic"), Mapping)),
+                None,
+            )
+            entry["vonkolzenberg_audit"] = equation_audit
+            entry["vonkolzenberg_audit_recorded"] = isinstance(equation_audit, Mapping)
+            entry["pass"] = bool(entry["pass"] and entry["vonkolzenberg_audit_recorded"])
+        spec = _spec_for_task(row)
+        if spec is not None and spec.extra_external_reservoir_ul > 0:
+            rpt_path = Path(candidate.get("run_dir", task_dir / "run")) / f"rpt{row['start_rpt_cycle']}_tail.json"
+            rpt_tail = _load_json(rpt_path) if rpt_path.is_file() else {}
+            injection = rpt_tail.get("equation_diagnostic_reservoir_injection")
+            injection = injection if isinstance(injection, Mapping) else {}
+            entry["reservoir_injection"] = dict(injection)
+            entry["pass"] = bool(entry["pass"] and abs(float(injection.get("added_volume_m3", -1)) - spec.extra_external_reservoir_ul * 1e-9) <= 1e-20)
+        by_id[str(row["candidate_id"])] = entry
+        records.append(entry)
+    comparisons = []
+    base = by_id.get("B0_B_D_r0_default")
+    noop = by_id.get("B0_B_D_r0_diagnostic_noop")
+    if base is not None and noop is not None:
+        pairs = []
+        for index, (left, right) in enumerate(zip(base.get("capacity_points_ah", []), noop.get("capacity_points_ah", []))):
+            delta = None if left is None or right is None else (right - left) * 1000.0
+            pairs.append({"point_index": index, "baseline_ah": left, "diagnostic_noop_ah": right, "delta_mAh": delta})
+        anchor_delta = None
+        if base.get("anchor_discharge_capacity_ah") is not None and noop.get("anchor_discharge_capacity_ah") is not None:
+            anchor_delta = (noop["anchor_discharge_capacity_ah"] - base["anchor_discharge_capacity_ah"]) * 1000.0
+        max_delta = max((abs(item["delta_mAh"]) for item in pairs if item["delta_mAh"] is not None), default=None)
+        comparisons.append({
+            "comparison": "B0_default_vs_explicit_diagnostic_noop",
+            "capacity_measurement_deltas": pairs,
+            "anchor_delta_mAh": anchor_delta,
+            "maximum_capacity_delta_mAh": max_delta,
+            "pass": bool(
+                base["pass"] and noop["pass"] and len(pairs) == 2
+                and max_delta is not None and max_delta <= 1e-6
+                and anchor_delta is not None and abs(anchor_delta) <= 1e-6
+            ),
+        })
+    summary = {
+        "schema_version": 1,
+        "purpose": "equation_diagnostic_preflight_summary",
+        "track": args.track,
+        "expected_tasks": len(rows),
+        "completed_tasks": sum(record["pass"] for record in records),
+        "preflight_pass": len(records) == len(rows) and all(record["pass"] for record in records) and all(item["pass"] for item in comparisons),
+        "comparisons": comparisons,
+        "slurm_job_evidence": (
+            _load_json(root / "slurm_jobs.json") if (root / "slurm_jobs.json").is_file() else None
+        ),
+        "rows": records,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    _write_json(root / "preflight_summary.json", summary, exclusive=True)
+    return summary
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for command in ("prepare", "prepare-preflight"):
+        item = sub.add_parser(command)
+        item.add_argument("--track", choices=tuple(TRACK_DIRECTORIES), required=True)
+        item.add_argument("--results-dir", type=Path, default=None)
+        item.add_argument("--data-dir", type=Path, default=None)
+    for command in ("run-one", "aggregate", "aggregate-preflight"):
+        item = sub.add_parser(command)
+        item.add_argument("--track", choices=tuple(TRACK_DIRECTORIES), required=True)
+        item.add_argument("--results-dir", type=Path, default=None)
+        item.add_argument("--data-dir", type=Path, default=None)
+        item.add_argument("--manifest", type=Path, default=None)
+        if command == "run-one":
+            item.add_argument("--index", type=int, required=True)
+            item.add_argument("--project-root", type=Path, default=None)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "prepare":
+        print(json.dumps({"manifest": str(prepare_track(args))}, indent=2))
+    elif args.command == "prepare-preflight":
+        print(json.dumps({"manifest": str(prepare_preflight(args))}, indent=2))
+    elif args.command == "run-one":
+        print(json.dumps(run_one(args), indent=2, allow_nan=False))
+    elif args.command == "aggregate":
+        summary = aggregate_track(args)
+        print(json.dumps({"track": summary["track"], "candidate_count": summary["candidate_count"], "terminal_candidate_count": summary["terminal_candidate_count"]}, indent=2))
+    else:
+        summary = aggregate_preflight(args)
+        print(json.dumps({"track": summary["track"], "preflight_pass": summary["preflight_pass"], "completed_tasks": summary["completed_tasks"]}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

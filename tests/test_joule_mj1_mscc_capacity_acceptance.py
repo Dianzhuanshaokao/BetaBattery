@@ -129,6 +129,53 @@ def test_endpoint_aggregate_rejects_a_wrong_405_key_set(tmp_path: Path) -> None:
         aggregate_endpoint_acceptance(roster=roster, results_root=tmp_path)
 
 
+def test_equation_diagnostic_rosters_and_curve_rules_are_fixed():
+    from mscc_simulation.equation_diagnostic import (
+        ACTION_BY_CODE,
+        B0_LOG10,
+        LAM_CASES,
+        build_equation_diagnostic_roster,
+    )
+    from scripts.joule_mj1_mscc_equation_diagnostic import _capacity_curve_metrics
+
+    e1 = build_equation_diagnostic_roster("e1_intermediate_lam")
+    e3 = build_equation_diagnostic_roster("e3_mixed_sei_reservoir")
+    assert len(e1) == len({row["candidate_id"] for row in e1}) == 24
+    assert len(e3) == len({row["candidate_id"] for row in e3}) == 24
+    assert ACTION_BY_CODE == {
+        "M": (0.5, 0.5, 0.5, 0.5),
+        "D": (2.0, 2.0, 0.5, 0.5),
+        "H": (2.0, 2.0, 1.5, 0.5),
+    }
+    assert all(row["split"] == "development" for row in e1 + e3)
+    assert all(row["exact_waveform_match"] is False for row in e1 + e3)
+    assert all(row["allow_outside_registered_7d_prior"] for row in e1)
+    for row in e1:
+        beta_n, beta_p = row["seven_d_log10"][5], row["seven_d_log10"][4]
+        assert (beta_n, beta_p) in LAM_CASES or (beta_n, beta_p) == (-8.0, -8.0)
+    assert B0_LOG10[4] == B0_LOG10[5] == -8.0
+    assert {row["model_option_overrides"].get("SEI") for row in e3 if row["model_option_overrides"]} == {
+        "ec reaction limited",
+        "VonKolzenberg2020",
+    }
+
+    q = {0: 3.5}
+    block = (0.010, 0.020, 0.030, 0.040)
+    cursor = q[0]
+    for block_index, loss_ah in enumerate(block):
+        start_cycle = 25 * block_index
+        for offset in range(1, 26):
+            q[start_cycle + offset] = cursor - loss_ah * offset / 25.0
+        cursor -= loss_ah
+    metrics = _capacity_curve_metrics(q)
+    assert metrics["finite_101_points"] is True
+    assert metrics["L100_mAh"] == pytest.approx(100.0)
+    np.testing.assert_allclose(metrics["block_losses_b1_to_b4_mAh"], [10, 20, 30, 40])
+    assert metrics["curve_screen_applies"] is True
+    assert metrics["curve_screen_pass"] is True
+    assert len(metrics["per_cycle_second_differences"]) == 99
+
+
 def test_full_interval_aggregate_rejects_a_wrong_324_key_set(tmp_path: Path) -> None:
     roster = build_full_interval_roster()
     roster[0] = {**roster[0], "cell_id": 999}

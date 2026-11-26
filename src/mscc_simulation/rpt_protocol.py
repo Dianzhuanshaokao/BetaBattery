@@ -79,7 +79,8 @@ def _validate_observed_soc(observed, reference):
 def _initial_handoff(*, full_parameter_values, log10_7d_parameters, solver_factory,
                      max_step_duration, var_pts, boundary, amount_tolerance_mol,
                      volume_tolerance_m3, positive_current_candidate: bool = False,
-                     material_volume_porosity_candidate: bool = False):
+                     material_volume_porosity_candidate: bool = False,
+                     equation_diagnostic=None):
     """Read model initial inventories without solving an ODE or inventing a state."""
     if boundary.accessible_fraction != 1:
         raise ValueError("registered RPT100 effective anchor requires fraction one")
@@ -89,7 +90,22 @@ def _initial_handoff(*, full_parameter_values, log10_7d_parameters, solver_facto
         full_parameter_values=full_parameter_values, log10_7d_parameters=log10_7d_parameters,
         solver=solver_factory(), max_step_duration=max_step_duration, var_pts=var_pts,
     )
-    if material_volume_porosity_candidate:
+    if equation_diagnostic is not None:
+        from mscc_simulation.equation_diagnostic import (
+            apply_diagnostic_parameter_overrides,
+        )
+
+        probe.parameter_values = apply_diagnostic_parameter_overrides(
+            probe.parameter_values, equation_diagnostic
+        )
+        probe.model = build_joule_mj1_wetted_domain_dfn(
+            positive_current_candidate=positive_current_candidate,
+            material_volume_porosity_candidate=material_volume_porosity_candidate,
+            model_option_overrides=equation_diagnostic.model_option_overrides,
+            submodel_hook=equation_diagnostic.submodel_hook,
+            metal_porosity_lambda=equation_diagnostic.metal_porosity_lambda,
+        )
+    elif material_volume_porosity_candidate:
         probe.model = build_joule_mj1_wetted_domain_dfn(
             positive_current_candidate=positive_current_candidate,
             material_volume_porosity_candidate=True,
@@ -337,6 +353,7 @@ def run_nominal_rpt(
     method_contract=None, observed=None,
     on_accepted_batch=None, on_full_charge_state=None, publish_progress=None,
     mode_c_rates: Sequence[float] | None = None,
+    equation_diagnostic=None,
 ):
     """Execute every required batch once; only whole success releases a next M.
 
@@ -357,6 +374,17 @@ def run_nominal_rpt(
         raise ValueError("negative_jtot_atol_a_m2 must be the registered 1e-10 candidate or None")
     if negative_jtot_atol_a_m2 is not None and not positive_current_candidate:
         raise ValueError("negative jtot component atol requires the positive-current candidate")
+    if equation_diagnostic is not None:
+        from mscc_simulation.equation_diagnostic import (
+            EquationDiagnosticSpec,
+            apply_diagnostic_parameter_overrides,
+        )
+
+        if not isinstance(equation_diagnostic, EquationDiagnosticSpec):
+            raise TypeError("equation_diagnostic must be an EquationDiagnosticSpec or None")
+        full_parameter_values = apply_diagnostic_parameter_overrides(
+            full_parameter_values, equation_diagnostic
+        )
     _require_method(method_contract if method_contract is not None else load_nominal_rpt_method_contract())
     plan = nominal_rpt_batch_plan(
         rpt_cycle,
@@ -430,6 +458,8 @@ def run_nominal_rpt(
                 initial_handoff_kwargs["positive_current_candidate"] = True
             if material_volume_porosity_candidate:
                 initial_handoff_kwargs["material_volume_porosity_candidate"] = True
+            if equation_diagnostic is not None:
+                initial_handoff_kwargs["equation_diagnostic"] = equation_diagnostic
             handoff = _initial_handoff(**initial_handoff_kwargs)
         for batch in plan["batches"]:
             result["solver_progress"] = None
@@ -471,6 +501,8 @@ def run_nominal_rpt(
                     runner_kwargs["positive_current_candidate"] = True
                 if material_volume_porosity_candidate:
                     runner_kwargs["material_volume_porosity_candidate"] = True
+                if equation_diagnostic is not None:
+                    runner_kwargs["equation_diagnostic"] = equation_diagnostic
                 if negative_jtot_atol_a_m2 is not None:
                     runner_kwargs["negative_jtot_atol_a_m2"] = negative_jtot_atol_a_m2
                     runner_kwargs["negative_jtot_atol_allow_cv"] = True
