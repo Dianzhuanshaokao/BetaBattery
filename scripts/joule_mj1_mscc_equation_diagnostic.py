@@ -443,6 +443,10 @@ def run_one(args: argparse.Namespace) -> dict[str, Any]:
     results_path = _results_root(args.results_dir)
     manifest_path = Path(args.manifest).expanduser().resolve()
     manifest = _load_json(manifest_path)
+    if str(manifest.get("track")) != args.track:
+        raise ValueError(
+            f"manifest track {manifest.get('track')!r} differs from requested track {args.track!r}"
+        )
     rows = manifest.get("rows")
     if not isinstance(rows, list):
         raise ValueError(f"manifest lacks rows: {manifest_path}")
