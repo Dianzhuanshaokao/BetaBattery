@@ -240,6 +240,8 @@ def fit_surrogate(k):
 
 def fit_dev24_surrogate():
     """Fit the frozen 24-development-cell 14D capacity surrogate with zero val/test leakage."""
+    from identification_11d.endpoint_shared import compute_file_sha256
+
     canonical_dev, canonical_val, canonical_test = _canonical_split_cells()
     if DEV != canonical_dev & DEV or len(DEV) != 24:
         raise ValueError("DEV cohort differs from canonical 24 development cells")
@@ -262,7 +264,8 @@ def fit_dev24_surrogate():
     estimator, cv_mae, splits = _fit_hgb_surrogate(x, y, groups, n_splits=4)
     directory = root() / "surrogates"
     directory.mkdir(parents=True, exist_ok=True)
-    _save_joblib(directory / "dev24_full.joblib", estimator)
+    joblib_path = directory / "dev24_full.joblib"
+    _save_joblib(joblib_path, estimator)
     publish(
         directory / "dev24_full.json",
         dict(
@@ -271,8 +274,9 @@ def fit_dev24_surrogate():
             endpoint_count=len(rows),
             n=len(y),
             feature_dim=int(x.shape[1]),
-            feature_schema="theta_11d + accessible_fraction + eps_s_n*theta_n + eps_s_p*(1-theta_p)",
+            feature_schema="baseline_14d",
             estimator="StandardScaler + HistGradientBoostingRegressor(max_iter=250, early_stopping=False, random_state=0)",
+            surrogate_sha256=compute_file_sha256(joblib_path),
             zero_validation_leakage=True,
             zero_test_leakage=True,
             validation_overlap_count=len(actual_cells & canonical_val),
@@ -281,6 +285,134 @@ def fit_dev24_surrogate():
             splits=splits,
         ),
     )
+
+
+def fit_dev24_layer2_surrogate():
+    """Fit frozen 24-DEV-cell 41D qeq_local_phys + cell_equal residual surrogate."""
+    from sklearn.model_selection import GroupKFold
+
+    from identification_11d.endpoint_shared import compute_file_sha256
+    import identification_11d.layer2_qeq as l2_qeq
+
+    canonical_dev, canonical_val, canonical_test = _canonical_split_cells()
+    if DEV != canonical_dev & DEV or len(DEV) != 24:
+        raise ValueError("DEV cohort differs from canonical 24 development cells")
+    if (DEV & canonical_val) or (DEV & canonical_test):
+        raise ValueError("DEV cohort overlaps validation or test split")
+    template = read(root().parent / "configs" / TEMPLATE)
+    rows = dev_entries(template)
+    entry_cells = {int(e["cell_id"]) for e in rows}
+    if (
+        len(rows) != 90
+        or entry_cells != DEV
+        or not entry_cells.isdisjoint(canonical_val | canonical_test)
+    ):
+        raise ValueError("dev24 Layer-2 surrogate training entries violate canonical DEV=24 split")
+
+    x_parts, y_p2d_parts, q_eq_parts, group_parts = [], [], [], []
+    for entry in rows:
+        ckpt_summary = l2_qeq.extract_checkpoint_local_summary(entry["checkpoint_path"])
+        if (ckpt_summary["cell_id"], ckpt_summary["rpt_cycle"]) != (
+            int(entry["cell_id"]),
+            int(entry["target_rpt_cycle"]),
+        ):
+            raise ValueError(f"checkpoint identity mismatch for {entry.get('slug')}")
+        syn_thetas, syn_q_p2d = [], []
+        for pool in (entry, *entry["extra_pools"]):
+            pdir = Path(pool["pool_dir"])
+            native = read(pdir / "native_condition.json")
+            if (native["cell_id"], native["rpt_cycle"]) != (
+                entry["cell_id"],
+                entry["target_rpt_cycle"],
+            ):
+                raise ValueError("synthetic pool identity differs from training endpoint")
+            if (
+                abs(float(native["accessible_fraction"]) - float(ckpt_summary["accessible_fraction"]))
+                > 1e-9
+            ):
+                raise ValueError("accessible_fraction mismatch between native condition and checkpoint")
+            with np.load(pdir / "completed_samples.npz", allow_pickle=False) as ds:
+                syn_thetas.append(ds["theta"].astype(np.float64))
+                syn_q_p2d.append(ds["observations"][:, -1, 0].astype(np.float64) * 3.5)
+        syn_theta = np.vstack(syn_thetas)
+        syn_y = np.concatenate(syn_q_p2d)
+        qeq_win = l2_qeq.compute_quasi_static_capacity_window(
+            syn_theta, ckpt_summary["accessible_fraction"]
+        )
+        x_ep = l2_qeq.build_layer2_feature_matrix(
+            syn_theta, ckpt_summary, feature_set="qeq_local_phys", qeq_window=qeq_win
+        )
+        if x_ep.shape[1] != 41 or not np.isfinite(x_ep).all():
+            raise ValueError("qeq_local_phys feature matrix must be finite with 41 columns")
+        x_parts.append(x_ep)
+        y_p2d_parts.append(syn_y)
+        q_eq_parts.append(np.asarray(qeq_win["q_eq_bounded_ah"], dtype=np.float64))
+        group_parts.append(np.full(len(syn_y), int(entry["cell_id"]), dtype=np.int64))
+
+    x = np.vstack(x_parts)
+    y_p2d = np.concatenate(y_p2d_parts)
+    q_eq = np.concatenate(q_eq_parts)
+    y_residual = y_p2d - q_eq
+    groups = np.concatenate(group_parts)
+    actual_cells = {int(c) for c in np.unique(groups).tolist()}
+    if (
+        actual_cells != DEV
+        or len(actual_cells) != 24
+        or not actual_cells.issubset(canonical_dev)
+        or not actual_cells.isdisjoint(canonical_val | canonical_test)
+    ):
+        raise ValueError("dev24 Layer-2 surrogate training rows violate strict 24-cell development cohort")
+
+    errors = np.empty(len(y_p2d), dtype=np.float64)
+    splits = []
+    cell_maes_all = []
+    for tr, ev in GroupKFold(4).split(x, y_residual, groups):
+        sw_tr = _cell_equal_weights(groups[tr])
+        fold_est = _fit_hgb_weighted(x[tr], y_residual[tr], sample_weight=sw_tr)
+        pred_q = q_eq[ev] + fold_est.predict(x[ev])
+        fold_err_mah = 1000.0 * np.abs(pred_q - y_p2d[ev])
+        errors[ev] = fold_err_mah
+        eval_cells = sorted(np.unique(groups[ev]).tolist())
+        fold_cell_maes = [float(fold_err_mah[groups[ev] == cid].mean()) for cid in eval_cells]
+        cell_maes_all.extend(fold_cell_maes)
+        splits.append(
+            dict(
+                eval_cells=eval_cells,
+                n=int(len(ev)),
+                mae_mah=float(fold_err_mah.mean()),
+                cell_eq_mae_mah=float(np.mean(fold_cell_maes)),
+            )
+        )
+
+    estimator = _fit_hgb_weighted(x, y_residual, sample_weight=_cell_equal_weights(groups))
+    directory = root() / "surrogates"
+    directory.mkdir(parents=True, exist_ok=True)
+    joblib_path = directory / "dev24_layer2_qeq_local_phys_cell_equal.joblib"
+    json_path = directory / "dev24_layer2_qeq_local_phys_cell_equal.json"
+    _save_joblib(joblib_path, estimator)
+    sha256 = compute_file_sha256(joblib_path)
+    meta = dict(
+        train_cells=sorted(actual_cells),
+        cell_count=len(actual_cells),
+        endpoint_count=len(rows),
+        n=int(len(y_p2d)),
+        feature_dim=int(x.shape[1]),
+        feature_schema="qeq_local_phys",
+        weighting="cell_equal",
+        prediction_target="Q_P2D - Q_eq_bounded",
+        estimator="StandardScaler + HistGradientBoostingRegressor(max_iter=250, early_stopping=False, random_state=0)",
+        surrogate_sha256=sha256,
+        surrogate_path=str(joblib_path.resolve()),
+        zero_validation_leakage=True,
+        zero_test_leakage=True,
+        validation_overlap_count=len(actual_cells & canonical_val),
+        test_overlap_count=len(actual_cells & canonical_test),
+        synthetic_cv_mae_mah=float(errors.mean()),
+        synthetic_cv_cell_eq_mae_mah=float(np.mean(cell_maes_all)),
+        splits=splits,
+    )
+    publish(json_path, meta)
+    print(json.dumps(meta, indent=2))
 
 
 def make_pool(entry, cfg, k, rank):
@@ -911,35 +1043,93 @@ def layer2_ablate():
     )
 
 
-def layer2_eval_missing(task_index: int):
-    """Run real P2D replay for one uncached Layer-2 selected particle without overwriting."""
+def _authoritative_q_obs_ah(entry) -> float:
+    obs_path = Path(resolve_input(entry["observation_qv_path"]))
+    qv = np.asarray(np.load(obs_path, allow_pickle=False), dtype=np.float64).reshape(100, 2)
+    if not np.isfinite(qv).all():
+        raise ValueError(f"non-finite authoritative observation Q-V at {obs_path}")
+    return float(qv[-1, 0] * 3.5)
+
+
+def layer2_eval_one(task_index: int):
+    """Run real P2D replay for one uncached Layer-2 selected particle with independent identity checks."""
     import fcntl
     import torch
 
     torch.set_num_threads(1)
+    canonical_dev, canonical_val, canonical_test = _canonical_split_cells()
     ablation = read(layer2_root() / "ablation_and_selection.json")
     tasks = ablation["missing_backfills"]
     if not (0 <= int(task_index) < len(tasks)):
         raise IndexError(f"task_index {task_index} out of range [0, {len(tasks)})")
     task = tasks[int(task_index)]
     manifest = read(root() / "manifest.json")
-    entry = manifest["endpoints"][int(task["endpoint_index"])]
+    endpoint_idx = int(task["endpoint_index"])
+    if not (0 <= endpoint_idx < len(manifest["endpoints"])):
+        raise IndexError(f"endpoint_index {endpoint_idx} out of range")
+    entry = manifest["endpoints"][endpoint_idx]
+    cell_id = int(entry["cell_id"])
+    if (
+        cell_id not in canonical_dev
+        or cell_id not in DEV
+        or cell_id in canonical_val
+        or cell_id in canonical_test
+    ):
+        raise ValueError(
+            f"layer2-eval-one rejected non-DEV or validation/test cell_id={cell_id}"
+        )
+
     k = int(task["fold"])
-    if entry["slug"] != task["slug"] or entry["cell_id"] not in manifest["folds"][k]["outer"]:
-        raise ValueError("backfill task identity mismatch")
+    if not (0 <= k < len(manifest["folds"])) or cell_id not in manifest["folds"][k]["outer"]:
+        raise ValueError(f"fold {k} outer split does not contain cell_id={cell_id}")
+    if entry["slug"] != task["slug"]:
+        raise ValueError("backfill task slug mismatch")
+
+    matching_selections = [
+        sel for sel in ablation["selections"] if int(sel["index"]) == endpoint_idx
+    ]
+    if len(matching_selections) != 1:
+        raise ValueError(f"expected unique selection for endpoint_index={endpoint_idx}")
+    sel = matching_selections[0]
+    particle_idx = int(task["particle_index"])
+    if (
+        int(sel["fold"]) != k
+        or int(sel["cell_id"]) != cell_id
+        or int(sel["rpt"]) != int(entry["target_rpt_cycle"])
+        or sel["slug"] != entry["slug"]
+        or int(sel["selected_particle_index"]) != particle_idx
+    ):
+        raise ValueError(
+            "backfill task fold, endpoint identity, or particle_index disagrees with frozen selection"
+        )
+
     directory = root() / "reloads" / f"fold_{k}_svd10" / entry["slug"]
-    out = directory / f"particle_{int(task['particle_index'])}.json"
+    pool = read(directory / "pool.json")
+    if (int(pool["fold"]), int(pool["rank"]), int(pool["cell_id"]), int(pool["rpt"])) != (
+        k,
+        10,
+        cell_id,
+        int(entry["target_rpt_cycle"]),
+    ):
+        raise ValueError("pool.json identity disagrees with manifest/fold")
+    if not (0 <= particle_idx < len(pool["draws"])):
+        raise ValueError(f"selected particle_index {particle_idx} out of pool draws range")
+
+    out = directory / f"particle_{particle_idx}.json"
     with (directory / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not out.exists():
-            pool = read(directory / "pool.json")
-            publish(out, reload_particle(entry, pool, int(task["particle_index"]), directory))
+            publish(out, reload_particle(entry, pool, particle_idx, directory))
+
+
+layer2_eval_missing = layer2_eval_one
 
 
 def layer2_aggregate():
     """Aggregate strict 90-endpoint 4-fold development CV results for Layer-2 Q_eq + residual."""
     from mscc_simulation.capacity_metrics import passes_capacity_tolerance
 
+    canonical_dev, canonical_val, canonical_test = _canonical_split_cells()
     manifest = read(root() / "manifest.json")
     ablation = read(layer2_root() / "ablation_and_selection.json")
     c2_summary = read(root() / "c2_dev_4fold_cv_summary.json")
@@ -948,41 +1138,91 @@ def layer2_aggregate():
     rows = []
     for sel in ablation["selections"]:
         entry = endpoints_by_index[int(sel["index"])]
+        cell_id = int(entry["cell_id"])
+        rpt_cycle = int(entry["target_rpt_cycle"])
+        if (
+            cell_id not in canonical_dev
+            or cell_id not in DEV
+            or cell_id in canonical_val
+            or cell_id in canonical_test
+        ):
+            raise ValueError(f"layer2-aggregate rejected non-DEV cell_id={cell_id}")
         k = int(sel["fold"])
+        if cell_id not in manifest["folds"][k]["outer"]:
+            raise ValueError(f"selection fold {k} does not contain cell_id={cell_id}")
+        if (int(sel["cell_id"]), int(sel["rpt"])) != (cell_id, rpt_cycle):
+            raise ValueError("selection identity disagrees with manifest")
+
         directory = root() / "reloads" / f"fold_{k}_svd10" / entry["slug"]
         pool = read(directory / "pool.json")
+        if (int(pool["fold"]), int(pool["rank"]), int(pool["cell_id"]), int(pool["rpt"])) != (
+            k,
+            10,
+            cell_id,
+            rpt_cycle,
+        ):
+            raise ValueError("pool.json identity disagrees with manifest/selection")
+
         idx = int(sel["selected_particle_index"])
         replay_path = directory / f"particle_{idx}.json"
         if not replay_path.is_file():
             raise FileNotFoundError(f"missing Layer-2 replay result: {replay_path}")
         replay = read(replay_path)
         if (
-            replay["particle_index"] != idx
-            or replay["coordinates"] != pool["draws"][idx]
-            or replay["model_dir"] != pool["model_dir"]
+            int(replay.get("cell_id", -1)) != cell_id
+            or int(replay.get("target_rpt_cycle", -1)) != rpt_cycle
+            or int(replay.get("particle_index", -1)) != idx
+            or replay.get("model_dir") != pool["model_dir"]
+            or not np.array_equal(
+                np.asarray(replay.get("coordinates"), dtype=np.float64),
+                np.asarray(pool["draws"][idx], dtype=np.float64),
+            )
         ):
             raise ValueError(f"reload identity mismatch for {replay_path}")
-        error = replay.get("abs_capacity_err_ah")
-        if (replay["status"] == "completed") != (error is not None and np.isfinite(error)):
-            raise ValueError("unexpected reload status or capacity error")
-        q_rel = replay.get("q_reload_ah")
-        q_obs = replay.get("q_obs_ah")
-        passed = (
-            bool(passes_capacity_tolerance(q_rel, q_obs))
-            if replay["status"] == "completed" and q_rel is not None and q_obs is not None
-            else (
-                bool(passes_capacity_tolerance(error, 0.0))
-                if replay["status"] == "completed"
-                else False
-            )
-        )
+
+        auth_q_obs = _authoritative_q_obs_ah(entry)
+        recorded_q_obs = replay.get("q_obs_ah")
+        if recorded_q_obs is not None:
+            if not np.isfinite(recorded_q_obs) or abs(float(recorded_q_obs) - auth_q_obs) > 1e-9:
+                raise ValueError(
+                    f"replay q_obs_ah ({recorded_q_obs}) differs from authoritative {auth_q_obs} at {replay_path}"
+                )
+
+        if replay["status"] == "completed":
+            q_rel = replay.get("q_reload_ah")
+            if q_rel is None or not np.isfinite(q_rel):
+                raise ValueError(f"completed replay lacks finite q_reload_ah at {replay_path}")
+            if recorded_q_obs is None:
+                raise ValueError(f"completed replay lacks q_obs_ah at {replay_path}")
+            recomputed_abs_err = abs(float(q_rel) - auth_q_obs)
+            recorded_err = replay.get("abs_capacity_err_ah")
+            if (
+                recorded_err is None
+                or not np.isfinite(recorded_err)
+                or float(recorded_err) < 0.0
+                or abs(float(recorded_err) - recomputed_abs_err) > 1e-9
+            ):
+                raise ValueError(
+                    f"replay abs_capacity_err_ah ({recorded_err}) is invalid or disagrees with "
+                    f"|q_reload_ah - q_obs_ah| ({recomputed_abs_err}) at {replay_path}"
+                )
+            error = recomputed_abs_err
+            passed = bool(passes_capacity_tolerance(float(q_rel), auth_q_obs))
+        else:
+            recorded_err = replay.get("abs_capacity_err_ah")
+            if recorded_err is not None and np.isfinite(recorded_err):
+                raise ValueError("non-completed replay unexpectedly reports finite capacity error")
+            q_rel = None
+            error = None
+            passed = False
+
         rows.append(
             dict(
                 index=int(sel["index"]),
                 fold=k,
                 rank=10,
-                cell_id=int(pool["cell_id"]),
-                rpt=int(pool["rpt"]),
+                cell_id=cell_id,
+                rpt=rpt_cycle,
                 slug=entry["slug"],
                 provenance={"mdh": "mdh_multi_rpt", "mscc": "phase2_mscc_chain"}[
                     entry["protocol_source"]
@@ -995,8 +1235,8 @@ def layer2_aggregate():
                 q_eq_bounded_ah=float(sel["selected_q_eq_bounded_ah"]),
                 q_eq_raw_ah=sel["selected_q_eq_raw_ah"],
                 both_roots_feasible=bool(sel["selected_both_roots_feasible"]),
-                q_obs_ah=q_obs,
-                q_reload_ah=q_rel,
+                q_obs_ah=auth_q_obs,
+                q_reload_ah=None if q_rel is None else float(q_rel),
                 residual=pool["off_subspace_l2"],
                 err=None if error is None else float(error) * 1000.0,
                 **{"pass": passed},
@@ -1067,11 +1307,14 @@ def main():
         "--fold", type=int, choices=range(4), required=True
     )
     subs.add_parser("fit-dev24-surrogate")
+    subs.add_parser("fit-dev24-layer2-surrogate")
     endpoint = subs.add_parser("eval-endpoint")
     endpoint.add_argument("--index", type=int, choices=range(90), required=True)
     endpoint.add_argument("--rank", type=int, choices=RANKS, required=True)
     subs.add_parser("aggregate")
     subs.add_parser("layer2-ablate")
+    l2_one = subs.add_parser("layer2-eval-one")
+    l2_one.add_argument("--task-index", type=int, required=True)
     l2_backfill = subs.add_parser("layer2-eval-missing")
     l2_backfill.add_argument("--task-index", type=int, required=True)
     subs.add_parser("layer2-aggregate")
@@ -1082,14 +1325,16 @@ def main():
         fit_surrogate(args.fold)
     elif args.command == "fit-dev24-surrogate":
         fit_dev24_surrogate()
+    elif args.command == "fit-dev24-layer2-surrogate":
+        fit_dev24_layer2_surrogate()
     elif args.command == "eval-endpoint":
         eval_endpoint(args.index, args.rank)
     elif args.command == "aggregate":
         aggregate()
     elif args.command == "layer2-ablate":
         layer2_ablate()
-    elif args.command == "layer2-eval-missing":
-        layer2_eval_missing(args.task_index)
+    elif args.command in ("layer2-eval-one", "layer2-eval-missing"):
+        layer2_eval_one(args.task_index)
     elif args.command == "layer2-aggregate":
         layer2_aggregate()
 

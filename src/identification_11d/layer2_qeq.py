@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+import math
 from pathlib import Path
 from typing import Any
 
@@ -73,19 +74,28 @@ def compute_quasi_static_capacity_window(
 ) -> dict[str, np.ndarray]:
     """Compute bipolar quasi-static capacity window Q_eq = q_2.5 - q_4.2 from pre-solve 11D coords."""
     coords = np.asarray(theta, dtype=np.float64)
-    if coords.ndim != 2 or coords.shape[1] != 11:
-        raise ValueError(f"theta must have shape (K, 11), got {coords.shape}")
+    if coords.ndim != 2 or coords.shape[1] != 11 or coords.shape[0] < 1:
+        raise ValueError(f"theta must have shape (K, 11) with K >= 1, got {coords.shape}")
+    if not np.isfinite(coords).all():
+        raise ValueError("theta must contain only finite values")
     n = len(coords)
     frac = np.broadcast_to(np.asarray(accessible_fraction, dtype=np.float64), (n,)).copy()
     if not np.isfinite(frac).all() or np.any((frac <= 0.0) | (frac > 1.0)):
         raise ValueError("accessible_fraction must lie in (0, 1]")
-    if stoich_margin < 0.0 or stoich_margin >= 0.1:
+    if not math.isfinite(float(stoich_margin)) or stoich_margin < 0.0 or stoich_margin >= 0.1:
         raise ValueError("stoich_margin must lie in [0, 0.1)")
 
     eps_n = coords[:, 7]
     eps_p = coords[:, 8]
     tn0 = coords[:, 9]
     tp0 = coords[:, 10]
+    if np.any(eps_n <= 0.0) or np.any(eps_p <= 0.0):
+        raise ValueError("active material volume fractions eps_s_n and eps_s_p must be positive")
+    if np.any((tn0 < 0.0) | (tn0 > 1.0) | (tp0 < 0.0) | (tp0 > 1.0)):
+        raise ValueError("initial stoichiometries theta_n0 and theta_p0 must lie in [0, 1]")
+    r_f_vals = np.power(10.0, coords[:, 6])
+    if not np.isfinite(r_f_vals).all() or np.any(r_f_vals <= 0.0):
+        raise ValueError("R_f = 10**log10_r_f must be finite and strictly positive")
 
     scale_n = float(mj1.FARADAY * mj1.AREA * mj1.L_N * mj1.CS_MAX_N) / 3600.0
     scale_p = float(mj1.FARADAY * mj1.AREA * mj1.L_P * mj1.CS_MAX_P) / 3600.0
@@ -183,38 +193,80 @@ def _electrode_pre_solve_stats(
     *,
     c_s_max: float,
 ) -> dict[str, float]:
-    ax_w = axial_weights / float(axial_weights.sum())
-    rad_w = radial_weights / float(radial_weights.sum())
-    eps_mean = float(np.dot(ax_w, eps_native))
-    eps_w = (ax_w * eps_native) / eps_mean
-    c_rad_mean_x = c_native @ rad_w
-    c_surf_x = c_native[:, -1]
+    eps_arr = np.asarray(eps_native, dtype=np.float64)
+    c_arr = np.asarray(c_native, dtype=np.float64)
+    ax_arr = np.asarray(axial_weights, dtype=np.float64)
+    rad_arr = np.asarray(radial_weights, dtype=np.float64)
+    if (
+        eps_arr.ndim != 1
+        or eps_arr.size < 1
+        or c_arr.ndim != 2
+        or c_arr.shape[0] != eps_arr.size
+        or c_arr.shape[1] < 1
+        or ax_arr.shape != eps_arr.shape
+        or rad_arr.shape != (c_arr.shape[1],)
+    ):
+        raise ValueError("native electrode field shapes are malformed")
+    if (
+        not np.isfinite(eps_arr).all()
+        or not np.isfinite(c_arr).all()
+        or not np.isfinite(ax_arr).all()
+        or not np.isfinite(rad_arr).all()
+        or not math.isfinite(float(c_s_max))
+        or float(c_s_max) <= 0.0
+    ):
+        raise ValueError("native electrode fields and c_s_max must be finite and positive")
+    if np.any(eps_arr <= 0.0) or np.any(eps_arr > 1.0):
+        raise ValueError("native active material volume fraction must lie in (0, 1]")
+    if np.any(ax_arr < 0.0) or float(ax_arr.sum()) <= 0.0:
+        raise ValueError("native axial weights must be nonnegative with positive sum")
+    if np.any(rad_arr < 0.0) or float(rad_arr.sum()) <= 0.0:
+        raise ValueError("native radial weights must be nonnegative with positive sum")
+
+    ax_w = ax_arr / float(ax_arr.sum())
+    rad_w = rad_arr / float(rad_arr.sum())
+    eps_mean = float(np.dot(ax_w, eps_arr))
+    if not math.isfinite(eps_mean) or eps_mean <= 0.0:
+        raise ValueError("native active material volume fraction mean must be positive")
+    eps_w = (ax_w * eps_arr) / eps_mean
+    c_rad_mean_x = c_arr @ rad_w
+    c_surf_x = c_arr[:, -1]
     c_mean = float(np.dot(eps_w, c_rad_mean_x))
     delta_c_surf_mean = float(np.dot(eps_w, c_surf_x - c_rad_mean_x))
     return {
         "eps_native_mean": eps_mean,
-        "eps_native_max": float(eps_native.max()),
+        "eps_native_max": float(eps_arr.max()),
         "c_native_mean": c_mean,
-        "c_native_min": float(c_native.min()),
-        "c_native_max": float(c_native.max()),
+        "c_native_min": float(c_arr.min()),
+        "c_native_max": float(c_arr.max()),
         "delta_c_surf_mean": delta_c_surf_mean,
         "delta_theta_surf_mean": delta_c_surf_mean / float(c_s_max),
         "c_axial_std": float(np.sqrt(np.dot(eps_w, (c_rad_mean_x - c_mean) ** 2))),
     }
 
 
-def extract_checkpoint_local_summary(checkpoint_path: str | Path) -> dict[str, Any]:
-    """Extract strictly pre-solve local fields and boundary scalars from a native checkpoint."""
-    ckpt = load_endpoint_checkpoint(checkpoint_path)
-    ctx = NativeEndpointContext.from_rpt_checkpoint(ckpt)
+def extract_context_local_summary(ctx: NativeEndpointContext) -> dict[str, Any]:
+    """Extract strictly pre-solve local fields and boundary scalars from a live NativeEndpointContext."""
     sol = ctx.native_solution
-    last_state = sol.last_state
+    last_state = getattr(sol, "last_state", None)
+    if last_state is None or not getattr(sol, "all_models", None):
+        raise ValueError("native endpoint context lacks a solved last_state or model")
+    fraction = float(ctx.boundary.accessible_fraction)
+    if not math.isfinite(fraction) or not (0.0 < fraction <= 1.0):
+        raise ValueError(f"native accessible_fraction must lie in (0, 1], got {fraction!r}")
+    sei_ref_m = float(ctx.sei_reference_thickness_m)
+    if not math.isfinite(sei_ref_m) or sei_ref_m <= 0.0:
+        raise ValueError(f"sei_reference_thickness_m must be finite and positive, got {sei_ref_m!r}")
     model = sol.all_models[-1]
     native = extract_native_particle_fields(sol, target_model=model)
 
     l_sei_m = _last_state_scalar(last_state, "X-averaged negative SEI thickness [m]")
     eps_e_n = _last_state_scalar(last_state, "X-averaged negative electrode porosity")
     eps_e_p = _last_state_scalar(last_state, "X-averaged positive electrode porosity")
+    if l_sei_m <= 0.0:
+        raise ValueError(f"native X-averaged negative SEI thickness must be positive, got {l_sei_m!r}")
+    if not (0.0 < eps_e_n <= 1.0) or not (0.0 < eps_e_p <= 1.0):
+        raise ValueError("native electrode porosities must lie in (0, 1]")
 
     n_stats = _electrode_pre_solve_stats(
         native.negative_eps_s,
@@ -233,8 +285,8 @@ def extract_checkpoint_local_summary(checkpoint_path: str | Path) -> dict[str, A
     return {
         "cell_id": int(ctx.cell_id),
         "rpt_cycle": int(ctx.rpt_cycle),
-        "accessible_fraction": float(ctx.boundary.accessible_fraction),
-        "sei_reference_thickness_m": float(ctx.sei_reference_thickness_m),
+        "accessible_fraction": fraction,
+        "sei_reference_thickness_m": sei_ref_m,
         "l_sei_m": l_sei_m,
         "l_sei_ratio_5nm": l_sei_m / 5e-9,
         "eps_e_n": eps_e_n,
@@ -242,6 +294,13 @@ def extract_checkpoint_local_summary(checkpoint_path: str | Path) -> dict[str, A
         "negative": n_stats,
         "positive": p_stats,
     }
+
+
+def extract_checkpoint_local_summary(checkpoint_path: str | Path) -> dict[str, Any]:
+    """Extract strictly pre-solve local fields and boundary scalars from a native checkpoint."""
+    ckpt = load_endpoint_checkpoint(checkpoint_path)
+    ctx = NativeEndpointContext.from_rpt_checkpoint(ckpt)
+    return extract_context_local_summary(ctx)
 
 
 def build_layer2_feature_matrix(
@@ -255,10 +314,23 @@ def build_layer2_feature_matrix(
     if feature_set not in FEATURE_SET_NAMES:
         raise ValueError(f"feature_set must be one of {FEATURE_SET_NAMES}, got {feature_set!r}")
     coords = np.asarray(theta, dtype=np.float64)
-    if coords.ndim != 2 or coords.shape[1] != 11:
-        raise ValueError(f"theta must have shape (K, 11), got {coords.shape}")
+    if coords.ndim != 2 or coords.shape[1] != 11 or coords.shape[0] < 1:
+        raise ValueError(f"theta must have shape (K, 11) with K >= 1, got {coords.shape}")
+    if not np.isfinite(coords).all():
+        raise ValueError("theta must contain only finite values")
+    if np.any(coords[:, 7] <= 0.0) or np.any(coords[:, 8] <= 0.0):
+        raise ValueError("active material volume fractions eps_s_n and eps_s_p must be positive")
+    r_f_vals = np.power(10.0, coords[:, 6])
+    if not np.isfinite(r_f_vals).all() or np.any(r_f_vals <= 0.0):
+        raise ValueError("R_f = 10**log10_r_f must be finite and strictly positive")
     k = len(coords)
     fraction = float(checkpoint_summary["accessible_fraction"])
+    if not math.isfinite(fraction) or not (0.0 < fraction <= 1.0):
+        raise ValueError(f"accessible_fraction must lie in (0, 1], got {fraction!r}")
+    if "r_f_ohm_m2" in checkpoint_summary:
+        r_f_override = float(checkpoint_summary["r_f_ohm_m2"])
+        if not math.isfinite(r_f_override) or r_f_override <= 0.0:
+            raise ValueError(f"r_f_ohm_m2 must be finite and positive, got {r_f_override!r}")
 
     if feature_set == "baseline_14d":
         from identification_11d.endpoint_evaluation import capacity_features
@@ -270,6 +342,8 @@ def build_layer2_feature_matrix(
         if qeq_window is not None
         else compute_quasi_static_capacity_window(coords, fraction)
     )
+    if not np.isfinite(qeq["q_eq_bounded_ah"]).all():
+        raise ValueError("qeq_window contains non-finite q_eq_bounded_ah")
     base_qeq = np.column_stack(
         (
             coords,
@@ -287,16 +361,42 @@ def build_layer2_feature_matrix(
         )
     )
     if feature_set == "qeq_window":
+        if not np.isfinite(base_qeq).all():
+            raise ValueError("base_qeq feature matrix contains non-finite values")
         return base_qeq
 
     n_st = checkpoint_summary["negative"]
     p_st = checkpoint_summary["positive"]
     l_sei_ratio = float(checkpoint_summary["l_sei_ratio_5nm"])
-    l_sei_nm = float(checkpoint_summary["l_sei_m"]) * 1e9
+    l_sei_m = float(checkpoint_summary["l_sei_m"])
     eps_e_n = float(checkpoint_summary["eps_e_n"])
     eps_e_p = float(checkpoint_summary["eps_e_p"])
+    if not math.isfinite(l_sei_m) or l_sei_m <= 0.0:
+        raise ValueError(f"l_sei_m must be finite and positive, got {l_sei_m!r}")
+    if not math.isfinite(l_sei_ratio) or l_sei_ratio <= 0.0:
+        raise ValueError(f"l_sei_ratio_5nm must be finite and positive, got {l_sei_ratio!r}")
+    if not math.isfinite(eps_e_n) or not (0.0 < eps_e_n <= 1.0):
+        raise ValueError(f"eps_e_n must lie in (0, 1], got {eps_e_n!r}")
+    if not math.isfinite(eps_e_p) or not (0.0 < eps_e_p <= 1.0):
+        raise ValueError(f"eps_e_p must lie in (0, 1], got {eps_e_p!r}")
+    for side_name, side_st in (("negative", n_st), ("positive", p_st)):
+        eps_mean_val = float(side_st["eps_native_mean"])
+        if not math.isfinite(eps_mean_val) or eps_mean_val <= 0.0:
+            raise ValueError(f"{side_name}.eps_native_mean must be finite and positive")
+        for stat_key in (
+            "eps_native_max",
+            "c_native_mean",
+            "c_native_min",
+            "c_native_max",
+            "delta_theta_surf_mean",
+            "c_axial_std",
+        ):
+            stat_val = float(side_st[stat_key])
+            if not math.isfinite(stat_val):
+                raise ValueError(f"{side_name}.{stat_key} must be finite")
+    l_sei_nm = l_sei_m * 1e9
 
-    log10_r_f_eff = coords[:, 6] + np.log10(max(l_sei_ratio, 1e-12))
+    log10_r_f_eff = coords[:, 6] + np.log10(l_sei_ratio)
     d_e_eff = coords[:, 4] * (eps_e_n ** float(mj1.BRUGGEMAN))
     sigma_e_eff = coords[:, 5] * (eps_e_n ** float(mj1.BRUGGEMAN))
     d_e_eff_p = coords[:, 4] * (eps_e_p ** float(mj1.BRUGGEMAN))

@@ -1524,6 +1524,7 @@ def test_fit_dev24_surrogate_rejects_val_test_leakage_and_matches_c2_schema(tmp_
 
 
 def test_conditional_11d_capacity_weighted_medoid_matches_selector(tmp_path):
+    import hashlib
     import joblib
     from sklearn.ensemble import HistGradientBoostingRegressor
     from sklearn.pipeline import make_pipeline
@@ -1576,6 +1577,21 @@ def test_conditional_11d_capacity_weighted_medoid_matches_selector(tmp_path):
     est.fit(x_train, y_train)
     surrogate_path = tmp_path / "dev24.joblib"
     joblib.dump(est, surrogate_path)
+    sha256 = hashlib.sha256(surrogate_path.read_bytes()).hexdigest()
+    surrogate_path.with_suffix(".json").write_text(
+        json.dumps(
+            {
+                "train_cells": [8, 9],
+                "feature_schema": "baseline_14d",
+                "zero_validation_leakage": True,
+                "zero_test_leakage": True,
+                "validation_overlap_count": 0,
+                "test_overlap_count": 0,
+                "surrogate_sha256": sha256,
+            }
+        ),
+        encoding="utf-8",
+    )
 
     with pytest.raises(ValueError, match="capacity_surrogate_path"):
         infer_endpoint_conditional_11d(
@@ -1609,6 +1625,12 @@ def test_conditional_11d_capacity_weighted_medoid_matches_selector(tmp_path):
     assert out["medoid_report"] == expected_report
     assert out["effective_seed"] == deterministic_endpoint_seed(cell_id=8, rpt_cycle=200, base_seed=0)
     assert out["capacity_surrogate_path"] == str(surrogate_path.resolve())
+    assert out["selector_identity"] == {
+        "eleven_d_mode": "capacity_weighted_medoid",
+        "feature_schema": "baseline_14d",
+        "surrogate_sha256": sha256,
+        "surrogate_path": str(surrogate_path.resolve()),
+    }
 
 
 def test_layer2_qeq_analytical_window_roots_infeasible_flags_and_features():
@@ -1693,6 +1715,10 @@ def test_layer2_eval_missing_never_overwrites_cached_and_aggregate_checks_gate(t
     from scripts import joule_mj1_phase2_dev_cv as cv
 
     rows = cv.dev_entries(cv.read(cv.root().parent / "configs" / cv.TEMPLATE))
+    obs_npy = tmp_path / "obs_3p1.npy"
+    np.save(obs_npy, np.full((100, 2), 3.100 / 3.5, dtype=np.float32))
+    auth_q_obs = float(np.asarray(np.load(obs_npy), dtype=np.float64)[-1, 0] * 3.5)
+    rows = [{**row, "observation_qv_path": str(obs_npy)} for row in rows]
     folds = cv.make_folds(rows)
     monkeypatch.setattr(cv, "root", lambda: tmp_path)
     cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows))
@@ -1731,8 +1757,10 @@ def test_layer2_eval_missing_never_overwrites_cached_and_aggregate_checks_gate(t
                 p_path,
                 {
                     "status": "completed",
-                    "q_obs_ah": 3.100,
-                    "q_reload_ah": 3.102 if idx < 55 else 3.110,
+                    "cell_id": entry["cell_id"],
+                    "target_rpt_cycle": entry["target_rpt_cycle"],
+                    "q_obs_ah": auth_q_obs,
+                    "q_reload_ah": auth_q_obs + (0.002 if idx < 55 else 0.010),
                     "abs_capacity_err_ah": 0.002 if idx < 55 else 0.010,
                     "particle_index": sel_idx,
                     "coordinates": pool["draws"][sel_idx],
@@ -1788,8 +1816,10 @@ def test_layer2_eval_missing_never_overwrites_cached_and_aggregate_checks_gate(t
         calls.append((entry["slug"], pidx))
         return {
             "status": "completed",
-            "q_obs_ah": 3.100,
-            "q_reload_ah": 3.101,
+            "cell_id": entry["cell_id"],
+            "target_rpt_cycle": entry["target_rpt_cycle"],
+            "q_obs_ah": auth_q_obs,
+            "q_reload_ah": auth_q_obs + 0.001,
             "abs_capacity_err_ah": 0.001,
             "particle_index": pidx,
             "coordinates": pool["draws"][pidx],
@@ -1810,3 +1840,582 @@ def test_layer2_eval_missing_never_overwrites_cached_and_aggregate_checks_gate(t
     assert summary["overall"]["crashes"] == 0
     assert summary["lead_a_promotion_gate"]["passes_met"] is True
     assert summary["lead_a_promotion_gate"]["promoted"] is True
+
+
+def test_surrogate_loader_rejects_bare_dummy_missing_sidecar_sha_mismatch_and_leakage(tmp_path):
+    import hashlib
+    import joblib
+    from sklearn.dummy import DummyRegressor
+    from sklearn.ensemble import HistGradientBoostingRegressor
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    from identification_11d.endpoint_shared import (
+        infer_endpoint_conditional_11d,
+        load_validated_capacity_surrogate,
+    )
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from tests.test_joule_mj1_endpoint_sbi_condition import _context
+
+    # 1. Bare DummyRegressor joblib must be rejected.
+    dummy = DummyRegressor(strategy="mean").fit(np.zeros((4, 14)), np.full(4, 3.1))
+    dummy_path = tmp_path / "bare_dummy.joblib"
+    joblib.dump(dummy, dummy_path)
+    with pytest.raises(ValueError, match="sidecar|DummyRegressor|provenance"):
+        load_validated_capacity_surrogate(dummy_path)
+
+    # Even with a valid-looking sidecar, DummyRegressor itself must be rejected.
+    dummy_sha = hashlib.sha256(dummy_path.read_bytes()).hexdigest()
+    dummy_path.with_suffix(".json").write_text(
+        json.dumps(
+            {
+                "train_cells": [8, 9],
+                "feature_schema": "baseline_14d",
+                "zero_validation_leakage": True,
+                "zero_test_leakage": True,
+                "surrogate_sha256": dummy_sha,
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="DummyRegressor"):
+        load_validated_capacity_surrogate(dummy_path)
+
+    # 2. Missing sidecar / tampered sha256 / unknown schema / val-cell leakage must fail closed.
+    est = make_pipeline(
+        StandardScaler(),
+        HistGradientBoostingRegressor(max_iter=5, min_samples_leaf=1, random_state=0),
+    )
+    est.fit(np.random.default_rng(1).normal(size=(4, 41)), np.zeros(4))
+    valid_path = tmp_path / "model.joblib"
+    joblib.dump(est, valid_path)
+    with pytest.raises(ValueError, match="sidecar"):
+        load_validated_capacity_surrogate(valid_path)
+
+    real_sha = hashlib.sha256(valid_path.read_bytes()).hexdigest()
+    base_meta = {
+        "train_cells": [8, 9],
+        "feature_schema": "qeq_local_phys",
+        "zero_validation_leakage": True,
+        "zero_test_leakage": True,
+        "validation_overlap_count": 0,
+        "test_overlap_count": 0,
+        "surrogate_sha256": real_sha,
+    }
+    bad_cases = [
+        ("sha_mismatch", {**base_meta, "surrogate_sha256": "0" * 64}),
+        ("missing_sha", {k: v for k, v in base_meta.items() if k != "surrogate_sha256"}),
+        ("unknown_schema", {**base_meta, "feature_schema": "mystery_99d"}),
+        ("val_leakage_flag", {**base_meta, "zero_validation_leakage": False}),
+        ("val_cell_in_train", {**base_meta, "train_cells": [5, 8, 9]}),
+        ("test_cell_in_train", {**base_meta, "train_cells": [8, 9, 22]}),
+    ]
+    for _label, meta in bad_cases:
+        valid_path.with_suffix(".json").write_text(json.dumps(meta), encoding="utf-8")
+        with pytest.raises(ValueError):
+            load_validated_capacity_surrogate(valid_path)
+
+    # Also verify infer_endpoint_conditional_11d rejects bare DummyRegressor before sampling.
+    prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
+    contexts = (
+        _context(cell_id=8, rpt_cycle=200, state_offset=0.1),
+        _context(cell_id=9, rpt_cycle=200, state_offset=0.2),
+    )
+    ctx = contexts[0]
+    scaler = fit_endpoint_condition_scaler(
+        [
+            extract_endpoint_native_condition(c, allowed_source_phases=(RPT200_PHASE,))
+            for c in contexts
+        ],
+        training_cell_ids=[8, 9],
+        near_constant_std_threshold=1e-10,
+    )
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    sd = scaler.to_dict()
+    (model_dir / "estimator_spec.json").write_text(
+        json.dumps(
+            {
+                "observation_dim": 200 + int(sd["condition_dimension"]),
+                "condition_dim": int(sd["condition_dimension"]),
+                "condition_scaler": sd,
+            }
+        ),
+        encoding="utf-8",
+    )
+    valid_draws, _ = sample_prior(prior_cfg, 4, seed=11)
+    with pytest.raises(ValueError):
+        infer_endpoint_conditional_11d(
+            context=ctx,
+            observation_qv=np.zeros((100, 2), dtype=np.float32),
+            model_dir=model_dir,
+            prior_config=prior_cfg,
+            mode="capacity_weighted_medoid",
+            draw_count=4,
+            capacity_surrogate_path=dummy_path,
+            posterior_loader=lambda *a, **k: object(),
+            draw_sampler=lambda *a, **k: (valid_draws, {"status": "bounded_rejection_complete"}),
+        )
+
+
+def test_conditional_11d_qeq_local_phys_residual_inference_and_selector_identity(tmp_path):
+    import hashlib
+    import joblib
+    from sklearn.ensemble import HistGradientBoostingRegressor
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    from types import SimpleNamespace
+    from identification_11d.endpoint_evaluation import select_capacity_weighted_medoid
+    from identification_11d.endpoint_shared import infer_endpoint_conditional_11d
+    from identification_11d.layer2_qeq import (
+        build_layer2_feature_matrix,
+        compute_quasi_static_capacity_window,
+        extract_context_local_summary,
+    )
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from tests.test_joule_mj1_endpoint_sbi_condition import _context
+
+    prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
+    valid_draws, _ = sample_prior(prior_cfg, 8, seed=101)
+    contexts = (
+        _context(cell_id=8, rpt_cycle=200, state_offset=0.1),
+        _context(cell_id=9, rpt_cycle=200, state_offset=0.2),
+    )
+    ctx = contexts[0]
+    sol = ctx.native_solution
+    model = sol.all_models[-1]
+    for submesh in model.mesh.values():
+        submesh.d_edges = np.diff(submesh.edges)
+    y0 = sol.all_ys[-1].copy()
+    for var, slices in model.y_slices.items():
+        if var.name == "Negative electrode active material volume fraction":
+            y0[slices[0], 0] = 0.65
+        elif var.name == "Positive electrode active material volume fraction":
+            y0[slices[0], 0] = 0.56
+    sol.all_ys = [y0]
+    sol.last_state = {
+        "X-averaged negative SEI thickness [m]": SimpleNamespace(data=np.array([10e-9])),
+        "X-averaged negative electrode porosity": SimpleNamespace(data=np.array([0.26])),
+        "X-averaged positive electrode porosity": SimpleNamespace(data=np.array([0.36])),
+    }
+    scaler = fit_endpoint_condition_scaler(
+        [
+            extract_endpoint_native_condition(c, allowed_source_phases=(RPT200_PHASE,))
+            for c in contexts
+        ],
+        training_cell_ids=[8, 9],
+        near_constant_std_threshold=1e-10,
+    )
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    sd = scaler.to_dict()
+    (model_dir / "estimator_spec.json").write_text(
+        json.dumps(
+            {
+                "observation_dim": 200 + int(sd["condition_dimension"]),
+                "condition_dim": int(sd["condition_dimension"]),
+                "condition_scaler": sd,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    ckpt_summary = extract_context_local_summary(ctx)
+    qeq_win = compute_quasi_static_capacity_window(valid_draws, ckpt_summary["accessible_fraction"])
+    x41 = build_layer2_feature_matrix(
+        valid_draws, ckpt_summary, feature_set="qeq_local_phys", qeq_window=qeq_win
+    )
+    assert x41.shape == (8, 41)
+    y_res = np.linspace(-0.08, -0.02, 8)
+    est = make_pipeline(
+        StandardScaler(),
+        HistGradientBoostingRegressor(max_iter=10, min_samples_leaf=1, random_state=0),
+    )
+    est.fit(x41, y_res)
+    surr_path = tmp_path / "dev24_layer2_qeq_local_phys_cell_equal.joblib"
+    joblib.dump(est, surr_path)
+    sha256 = hashlib.sha256(surr_path.read_bytes()).hexdigest()
+    surr_path.with_suffix(".json").write_text(
+        json.dumps(
+            {
+                "train_cells": [8, 9],
+                "feature_schema": "qeq_local_phys",
+                "feature_dim": 41,
+                "weighting": "cell_equal",
+                "zero_validation_leakage": True,
+                "zero_test_leakage": True,
+                "validation_overlap_count": 0,
+                "test_overlap_count": 0,
+                "surrogate_sha256": sha256,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out = infer_endpoint_conditional_11d(
+        context=ctx,
+        observation_qv=np.zeros((100, 2), dtype=np.float32),
+        model_dir=model_dir,
+        prior_config=prior_cfg,
+        mode="capacity_weighted_medoid",
+        draw_count=8,
+        seed=0,
+        seed_mode="per_endpoint_hash",
+        capacity_surrogate_path=surr_path,
+        posterior_loader=lambda *a, **k: object(),
+        draw_sampler=lambda *a, **k: (valid_draws, {"status": "bounded_rejection_complete"}),
+    )
+    expected_q_hat = qeq_win["q_eq_bounded_ah"] + est.predict(x41)
+    expected_coords, expected_idx, _ = select_capacity_weighted_medoid(
+        valid_draws, expected_q_hat, prior_config=prior_cfg
+    )
+    assert out["draw_index"] == expected_idx
+    assert out["sampling_coordinates_11d"] == pytest.approx(expected_coords.tolist())
+    assert out["selected_predicted_capacity_ah"] == pytest.approx(float(expected_q_hat[expected_idx]))
+    assert out["selector_identity"] == {
+        "eleven_d_mode": "capacity_weighted_medoid",
+        "feature_schema": "qeq_local_phys",
+        "surrogate_sha256": sha256,
+        "surrogate_path": str(surr_path.resolve()),
+    }
+
+
+def test_fit_dev24_layer2_surrogate_locks_41d_cell_equal_and_sha256(tmp_path, monkeypatch):
+    import hashlib
+    from identification_11d.endpoint_shared import load_validated_capacity_surrogate
+    from scripts import joule_mj1_phase2_dev_cv as cv
+
+    real_rows = cv.dev_entries(cv.read(cv.root().parent / "configs" / cv.TEMPLATE))
+    monkeypatch.setattr(cv, "root", lambda: tmp_path)
+    (tmp_path.parent / "configs").mkdir(parents=True, exist_ok=True)
+    (tmp_path.parent / "configs" / cv.TEMPLATE).write_text("{}", encoding="utf-8")
+    fake_entries = []
+    for idx, orig in enumerate(real_rows):
+        cell = int(orig["cell_id"])
+        rpt = int(orig["target_rpt_cycle"])
+        pool_dir = tmp_path / "pools" / f"cell_{cell}_rpt_{rpt}"
+        pool_dir.mkdir(parents=True, exist_ok=True)
+        (pool_dir / "native_condition.json").write_text(
+            json.dumps({"cell_id": cell, "rpt_cycle": rpt, "accessible_fraction": 0.95}),
+            encoding="utf-8",
+        )
+        rng = np.random.default_rng(1000 + idx)
+        theta = np.column_stack(
+            [
+                rng.uniform(-15, -11, 4),
+                rng.uniform(-15, -11, 4),
+                rng.uniform(-7, -3, 4),
+                rng.uniform(-7, -3, 4),
+                rng.uniform(0.5, 4.0, 4),
+                rng.uniform(0.5, 2.0, 4),
+                rng.uniform(-4.5, -1.5, 4),
+                rng.uniform(0.45, 0.70, 4),
+                rng.uniform(0.42, 0.60, 4),
+                rng.uniform(0.50, 0.85, 4),
+                rng.uniform(0.05, 0.35, 4),
+            ]
+        )
+        obs = np.full((4, 100, 2), 0.9, dtype=np.float32)
+        np.savez(pool_dir / "completed_samples.npz", theta=theta, observations=obs)
+        fake_entries.append(
+            {
+                "cell_id": cell,
+                "target_rpt_cycle": rpt,
+                "group": "train",
+                "slug": orig["slug"],
+                "checkpoint_path": str(tmp_path / f"ckpt_{cell}_{rpt}.json"),
+                "pool_dir": str(pool_dir),
+                "extra_pools": [],
+            }
+        )
+    monkeypatch.setattr(cv, "dev_entries", lambda _tpl: fake_entries)
+
+    def _fake_summary(ckpt_path):
+        parts = Path(ckpt_path).stem.split("_")
+        cid, rpt = int(parts[1]), int(parts[2])
+        return {
+            "cell_id": cid,
+            "rpt_cycle": rpt,
+            "accessible_fraction": 0.95,
+            "sei_reference_thickness_m": 5e-9,
+            "l_sei_m": 10e-9,
+            "l_sei_ratio_5nm": 2.0,
+            "eps_e_n": 0.26,
+            "eps_e_p": 0.36,
+            "negative": {
+                "eps_native_mean": 0.65,
+                "eps_native_max": 0.66,
+                "c_native_mean": 28000.0,
+                "c_native_min": 25000.0,
+                "c_native_max": 32000.0,
+                "delta_theta_surf_mean": 0.005,
+                "c_axial_std": 500.0,
+            },
+            "positive": {
+                "eps_native_mean": 0.56,
+                "eps_native_max": 0.57,
+                "c_native_mean": 9500.0,
+                "c_native_min": 9400.0,
+                "c_native_max": 9600.0,
+                "delta_theta_surf_mean": -0.001,
+                "c_axial_std": 50.0,
+            },
+        }
+
+    import identification_11d.layer2_qeq as l2_mod
+    monkeypatch.setattr(l2_mod, "extract_checkpoint_local_summary", _fake_summary)
+
+    cv.fit_dev24_layer2_surrogate()
+    surr_dir = tmp_path / "surrogates"
+    joblib_path = surr_dir / "dev24_layer2_qeq_local_phys_cell_equal.joblib"
+    json_path = surr_dir / "dev24_layer2_qeq_local_phys_cell_equal.json"
+    assert joblib_path.is_file() and json_path.is_file()
+    meta = cv.read(json_path)
+    assert meta["train_cells"] == sorted(cv.DEV)
+    assert meta["feature_dim"] == 41
+    assert meta["feature_schema"] == "qeq_local_phys"
+    assert meta["weighting"] == "cell_equal"
+    assert meta["zero_validation_leakage"] is True
+    assert meta["zero_test_leakage"] is True
+    assert meta["validation_overlap_count"] == 0
+    assert meta["test_overlap_count"] == 0
+    assert meta["surrogate_sha256"] == hashlib.sha256(joblib_path.read_bytes()).hexdigest()
+    loaded = load_validated_capacity_surrogate(joblib_path)
+    assert loaded["feature_schema"] == "qeq_local_phys"
+    assert loaded["surrogate_sha256"] == meta["surrogate_sha256"]
+
+
+def test_layer2_qeq_fail_closed_on_invalid_physical_inputs():
+    from identification_11d.layer2_qeq import (
+        _electrode_pre_solve_stats,
+        build_layer2_feature_matrix,
+        compute_quasi_static_capacity_window,
+    )
+
+    valid_row = np.array(
+        [[-14.0, -14.0, -5.0, -5.0, 1.0, 1.0, -3.0, 0.65, 0.60, 0.80, 0.20]],
+        dtype=np.float64,
+    )
+    # NaN / Inf in theta
+    nan_row = valid_row.copy()
+    nan_row[0, 0] = np.nan
+    with pytest.raises(ValueError):
+        compute_quasi_static_capacity_window(nan_row, 0.95)
+    # Non-positive eps_s_n or eps_s_p
+    for col in (7, 8):
+        bad_eps = valid_row.copy()
+        bad_eps[0, col] = 0.0
+        with pytest.raises(ValueError):
+            compute_quasi_static_capacity_window(bad_eps, 0.95)
+        bad_eps[0, col] = -0.1
+        with pytest.raises(ValueError):
+            compute_quasi_static_capacity_window(bad_eps, 0.95)
+    # Invalid accessible_fraction
+    for bad_frac in (0.0, -0.2, 1.01, np.nan, np.inf):
+        with pytest.raises(ValueError):
+            compute_quasi_static_capacity_window(valid_row, bad_frac)
+    # Extreme underflowing R_f
+    bad_rf = valid_row.copy()
+    bad_rf[0, 6] = -1000.0
+    with pytest.raises(ValueError):
+        compute_quasi_static_capacity_window(bad_rf, 0.95)
+
+    # build_layer2_feature_matrix must fail closed on non-positive l_sei / eps_e / invalid stats
+    bad_summary = {
+        "accessible_fraction": 0.95,
+        "l_sei_m": 0.0,
+        "l_sei_ratio_5nm": 0.0,
+        "eps_e_n": 0.26,
+        "eps_e_p": 0.36,
+        "negative": {
+            "eps_native_mean": 0.65,
+            "eps_native_max": 0.66,
+            "c_native_mean": 28000.0,
+            "c_native_min": 25000.0,
+            "c_native_max": 32000.0,
+            "delta_theta_surf_mean": 0.005,
+            "c_axial_std": 500.0,
+        },
+        "positive": {
+            "eps_native_mean": 0.56,
+            "eps_native_max": 0.57,
+            "c_native_mean": 9500.0,
+            "c_native_min": 9400.0,
+            "c_native_max": 9600.0,
+            "delta_theta_surf_mean": -0.001,
+            "c_axial_std": 50.0,
+        },
+    }
+    with pytest.raises(ValueError):
+        build_layer2_feature_matrix(valid_row, bad_summary, feature_set="qeq_local_phys")
+
+    # _electrode_pre_solve_stats must fail closed on invalid native fields
+    with pytest.raises(ValueError):
+        _electrode_pre_solve_stats(
+            np.array([0.0, 0.5]),
+            np.array([[1000.0, 1000.0], [1000.0, 1000.0]]),
+            np.array([0.5, 0.5]),
+            np.array([0.5, 0.5]),
+            c_s_max=30000.0,
+        )
+    with pytest.raises(ValueError):
+        _electrode_pre_solve_stats(
+            np.array([0.5, 0.5]),
+            np.array([[np.nan, 1000.0], [1000.0, 1000.0]]),
+            np.array([0.5, 0.5]),
+            np.array([0.5, 0.5]),
+            c_s_max=30000.0,
+        )
+
+
+def test_layer2_eval_one_and_aggregate_adversarial_identity_and_qobs_checks(tmp_path, monkeypatch):
+    from scripts import joule_mj1_phase2_dev_cv as cv
+
+    rows = cv.dev_entries(cv.read(cv.root().parent / "configs" / cv.TEMPLATE))
+    obs_npy = tmp_path / "obs_3p1.npy"
+    np.save(obs_npy, np.full((100, 2), 3.100 / 3.5, dtype=np.float32))
+    auth_q_obs = float(np.asarray(np.load(obs_npy), dtype=np.float64)[-1, 0] * 3.5)
+    rows = [{**row, "observation_qv_path": str(obs_npy)} for row in rows]
+    folds = cv.make_folds(rows)
+    monkeypatch.setattr(cv, "root", lambda: tmp_path)
+    cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows))
+    cv.publish(
+        tmp_path / "c2_dev_4fold_cv_summary.json",
+        {
+            "table": [
+                {
+                    "rank": 10,
+                    "selector": "capacity_weighted_medoid",
+                    "overall": {"n": 90, "passes": 52, "crashes": 0, "mae_mah": 5.372},
+                }
+            ]
+        },
+    )
+
+    selections = []
+    for idx, entry in enumerate(rows):
+        (k,) = [i for i, f in enumerate(folds) if entry["cell_id"] in f["outer"]]
+        d = tmp_path / "reloads" / f"fold_{k}_svd10" / entry["slug"]
+        pool = dict(
+            fold=k,
+            rank=10,
+            cell_id=entry["cell_id"],
+            rpt=entry["target_rpt_cycle"],
+            draws=[[0.0] * 11, [1.0] * 11],
+            off_subspace_l2=2.0,
+            model_dir=str(tmp_path / f"fold_{k}_svd10"),
+        )
+        cv.publish(d / "pool.json", pool)
+        p_path = d / "particle_0.json"
+        if idx > 0:
+            cv.publish(
+                p_path,
+                {
+                    "status": "completed",
+                    "cell_id": entry["cell_id"],
+                    "target_rpt_cycle": entry["target_rpt_cycle"],
+                    "q_obs_ah": auth_q_obs,
+                    "q_reload_ah": auth_q_obs + 0.002,
+                    "abs_capacity_err_ah": 0.002,
+                    "particle_index": 0,
+                    "coordinates": pool["draws"][0],
+                    "model_dir": pool["model_dir"],
+                },
+            )
+        selections.append(
+            {
+                "index": idx,
+                "fold": k,
+                "cell_id": entry["cell_id"],
+                "rpt": entry["target_rpt_cycle"],
+                "slug": entry["slug"],
+                "winning_feature_set": "qeq_local_phys",
+                "winning_weighting": "cell_equal",
+                "selected_particle_index": 0,
+                "selected_predicted_capacity_ah": 3.101,
+                "selected_q_eq_bounded_ah": 3.120,
+                "selected_q_eq_raw_ah": 3.120,
+                "selected_both_roots_feasible": True,
+                "cached_on_disk": idx > 0,
+            }
+        )
+
+    ablation_doc = {
+        "cached_selection_count": 89,
+        "missing_backfill_count": 1,
+        "missing_backfills": [
+            {
+                "task_index": 0,
+                "endpoint_index": 0,
+                "fold": selections[0]["fold"],
+                "slug": rows[0]["slug"],
+                "particle_index": 0,
+                "particle_path": str(
+                    tmp_path / "reloads" / f"fold_{selections[0]['fold']}_svd10" / rows[0]["slug"] / "particle_0.json"
+                ),
+            }
+        ],
+        "selections": selections,
+        "ablation_table": [],
+        "fold_winners": [],
+        "synthetic_qeq_feasibility": {},
+        "outer_pool_qeq_feasibility": {},
+    }
+    cv.publish(cv.layer2_root() / "ablation_and_selection.json", ablation_doc)
+
+    runner_calls = []
+    monkeypatch.setattr(cv, "reload_particle", lambda *a: runner_calls.append(a) or {})
+
+    # Forged manifest injecting a validation cell (cell 5) must be rejected before runner.
+    forged_manifest = cv.read(tmp_path / "manifest.json")
+    forged_manifest["endpoints"][0]["cell_id"] = 5
+    forged_manifest["folds"][selections[0]["fold"]]["outer"].append(5)
+    (tmp_path / "manifest.json").write_text(json.dumps(forged_manifest), encoding="utf-8")
+    with pytest.raises(ValueError):
+        cv.layer2_eval_one(0)
+    assert runner_calls == []
+
+    # Restore valid manifest, then test mismatched particle_index and fold.
+    cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows)) if False else (tmp_path / "manifest.json").write_text(
+        json.dumps(dict(folds=folds, endpoints=rows)), encoding="utf-8"
+    )
+    bad_ablation = json.loads(json.dumps(ablation_doc))
+    bad_ablation["missing_backfills"][0]["particle_index"] = 1
+    (cv.layer2_root() / "ablation_and_selection.json").write_text(json.dumps(bad_ablation), encoding="utf-8")
+    with pytest.raises(ValueError):
+        cv.layer2_eval_one(0)
+    assert runner_calls == []
+
+    bad_ablation = json.loads(json.dumps(ablation_doc))
+    bad_ablation["missing_backfills"][0]["fold"] = (selections[0]["fold"] + 1) % 4
+    (cv.layer2_root() / "ablation_and_selection.json").write_text(json.dumps(bad_ablation), encoding="utf-8")
+    with pytest.raises(ValueError):
+        cv.layer2_eval_one(0)
+    assert runner_calls == []
+
+    # Restore ablation and populate valid particle_0.json for entry 0
+    (cv.layer2_root() / "ablation_and_selection.json").write_text(json.dumps(ablation_doc), encoding="utf-8")
+    k0 = selections[0]["fold"]
+    p0_path = tmp_path / "reloads" / f"fold_{k0}_svd10" / rows[0]["slug"] / "particle_0.json"
+    valid_p0 = {
+        "status": "completed",
+        "cell_id": rows[0]["cell_id"],
+        "target_rpt_cycle": rows[0]["target_rpt_cycle"],
+        "q_obs_ah": auth_q_obs,
+        "q_reload_ah": auth_q_obs + 0.002,
+        "abs_capacity_err_ah": 0.002,
+        "particle_index": 0,
+        "coordinates": [0.0] * 11,
+        "model_dir": str(tmp_path / f"fold_{k0}_svd10"),
+    }
+    for field, bad_val in [
+        ("cell_id", 999),
+        ("abs_capacity_err_ah", -1.0),
+        ("abs_capacity_err_ah", 0.001),
+        ("q_obs_ah", 3.200),
+    ]:
+        tampered = {**valid_p0, field: bad_val}
+        p0_path.write_text(json.dumps(tampered), encoding="utf-8")
+        with pytest.raises(ValueError):
+            cv.layer2_aggregate()

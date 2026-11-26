@@ -465,6 +465,34 @@ def _resolve_rpt_reference(
         )
 
 
+def _resolve_selector_identity(
+    *,
+    eleven_d_mode: str,
+    eleven_d_capacity_surrogate: str | Path | None,
+    eleven_d_info: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    from identification_11d.endpoint_shared import (
+        build_selector_identity,
+        load_validated_capacity_surrogate,
+    )
+
+    if eleven_d_info is not None and isinstance(eleven_d_info.get("selector_identity"), Mapping):
+        return dict(eleven_d_info["selector_identity"])
+    if eleven_d_mode == "capacity_weighted_medoid":
+        if eleven_d_capacity_surrogate is None:
+            raise ValueError(
+                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_capacity_surrogate"
+            )
+        bundle = load_validated_capacity_surrogate(eleven_d_capacity_surrogate)
+        return build_selector_identity(
+            eleven_d_mode=eleven_d_mode,
+            feature_schema=bundle["feature_schema"],
+            surrogate_sha256=bundle["surrogate_sha256"],
+            surrogate_path=bundle["surrogate_path"],
+        )
+    return build_selector_identity(eleven_d_mode=eleven_d_mode)
+
+
 def _build_default_target_assembler(
     *,
     root: Path,
@@ -1270,6 +1298,17 @@ def run_mscc_from_rpt(
     )
     if resolved_capacity_surrogate is not None and not resolved_capacity_surrogate.is_file():
         raise FileNotFoundError(f"capacity surrogate not found: {resolved_capacity_surrogate}")
+    if eleven_d_mode != "capacity_weighted_medoid" and resolved_capacity_surrogate is not None:
+        raise ValueError(
+            "eleven_d_capacity_surrogate is only supported with eleven_d_mode='capacity_weighted_medoid'"
+        )
+    resolved_selector_identity: dict[str, Any] | None = None
+    if eleven_d_mode != "capacity_weighted_medoid" or eleven_d_info is None:
+        resolved_selector_identity = _resolve_selector_identity(
+            eleven_d_mode=eleven_d_mode,
+            eleven_d_capacity_surrogate=resolved_capacity_surrogate,
+            eleven_d_info=eleven_d_info,
+        )
 
     if action_schedule is not None and len(action_schedule) == 0:
         raise ValueError("action_schedule cannot be empty")
@@ -1543,6 +1582,11 @@ def run_mscc_from_rpt(
             "external_qv_meta": external_qv_meta,
             "eleven_d_source": resolved_11d_source,
             "eleven_d_mode": eleven_d_mode,
+            "selector_identity": (
+                target_meta["draw_start_11d"].get("selector_identity", resolved_selector_identity)
+                if isinstance(target_meta.get("draw_start_11d"), Mapping)
+                else resolved_selector_identity
+            ),
             **(
                 {"eleven_d_capacity_surrogate": str(resolved_capacity_surrogate)}
                 if resolved_capacity_surrogate is not None
@@ -1687,6 +1731,8 @@ def run_mscc_from_rpt(
         "action_first": list(schedule[0]),
         "external_qv_meta": external_qv_meta,
         "eleven_d_source": resolved_11d_source,
+        "eleven_d_mode": eleven_d_mode,
+        "selector_identity": resolved_selector_identity,
         "draw_start_11d": meta_11d,
         "seven_d_source": seven_d_info.get("seven_d_source", seven_d_source),
         "seven_d_inference": dict(seven_d_info),
