@@ -1043,10 +1043,46 @@ def layer2_ablate():
     )
 
 
-def _registered_observation_qv_path(entry: Mapping[str, Any]) -> Path:
+def _registered_protocol_source_by_key() -> dict[tuple[int, int], str] | None:
+    tpl_path = root().parent / "configs" / TEMPLATE
+    if not tpl_path.is_file():
+        return None
+    tpl = read(tpl_path)
+    endpoints = tpl.get("cell_endpoints")
+    if not isinstance(endpoints, list) or not endpoints:
+        return None
+    mapping: dict[tuple[int, int], str] = {}
+    for row in endpoints:
+        if int(row["cell_id"]) not in DEV:
+            continue
+        key = (int(row["cell_id"]), int(row["target_rpt_cycle"]))
+        mapping[key] = str(row["protocol_source"])
+    return mapping
+
+
+def _registered_observation_qv_path(
+    entry: Mapping[str, Any],
+    *,
+    registered_sources: Mapping[tuple[int, int], str] | None = None,
+) -> Path:
     source = str(entry.get("protocol_source", ""))
     cell_id = int(entry["cell_id"])
     rpt_cycle = int(entry["target_rpt_cycle"])
+    slug = str(entry.get("slug", ""))
+    expected_slug = f"{source}_cell_{cell_id}_rpt_{rpt_cycle}"
+    if slug and slug != expected_slug:
+        raise ValueError(
+            f"manifest slug {slug!r} disagrees with protocol_source {source!r} "
+            f"for (cell_{cell_id}, RPT{rpt_cycle})"
+        )
+    if registered_sources is not None:
+        key = (cell_id, rpt_cycle)
+        expected_source = registered_sources.get(key)
+        if expected_source is None or expected_source != source:
+            raise ValueError(
+                f"manifest protocol_source {source!r} disagrees with registered template "
+                f"protocol_source {expected_source!r} for (cell_{cell_id}, RPT{rpt_cycle})"
+            )
     if source == "mdh":
         return (
             data_root()
@@ -1082,10 +1118,19 @@ def _validated_particle_index(raw_value: Any, draw_count: int, *, label: str) ->
     return idx
 
 
-def _authoritative_q_obs_ah(entry) -> float:
+def _authoritative_q_obs_ah(
+    entry,
+    *,
+    registered_sources: Mapping[tuple[int, int], str] | None = None,
+) -> float:
     cell_id = int(entry["cell_id"])
     rpt_cycle = int(entry["target_rpt_cycle"])
-    canonical_obs = _registered_observation_qv_path(entry)
+    sources = (
+        registered_sources
+        if registered_sources is not None
+        else _registered_protocol_source_by_key()
+    )
+    canonical_obs = _registered_observation_qv_path(entry, registered_sources=sources)
     if not canonical_obs.is_file():
         raise FileNotFoundError(
             f"missing registered observation Q-V for ({entry.get('protocol_source')}, cell_{cell_id}, RPT{rpt_cycle}): {canonical_obs}"

@@ -2509,3 +2509,35 @@ def test_layer2_eval_one_and_aggregate_adversarial_identity_and_qobs_checks(tmp_
     )
     with pytest.raises(ValueError, match="out of valid range"):
         cv.layer2_aggregate()
+
+    # Probe E: swapping protocol_source + observation_qv_path on same (cell, RPT) key must fail!
+    (cv.layer2_root() / "ablation_and_selection.json").write_text(json.dumps(ablation_doc), encoding="utf-8")
+    swapped_manifest = cv.read(tmp_path / "manifest.json")
+    orig_entry = swapped_manifest["endpoints"][0]
+    alt_source = "mdh" if orig_entry["protocol_source"] == "mscc" else "mscc"
+    alt_obs = cv._registered_observation_qv_path(
+        {
+            **orig_entry,
+            "protocol_source": alt_source,
+            "slug": f"{alt_source}_cell_{orig_entry['cell_id']}_rpt_{orig_entry['target_rpt_cycle']}",
+        }
+    )
+    alt_obs.parent.mkdir(parents=True, exist_ok=True)
+    np.save(alt_obs, np.full((100, 2), 2.850 / 3.5, dtype=np.float32))
+    alt_q = float(np.asarray(np.load(alt_obs), dtype=np.float64)[-1, 0] * 3.5)
+    swapped_manifest["endpoints"][0]["protocol_source"] = alt_source
+    swapped_manifest["endpoints"][0]["observation_qv_path"] = str(alt_obs)
+    (tmp_path / "manifest.json").write_text(json.dumps(swapped_manifest), encoding="utf-8")
+    p0_path.write_text(
+        json.dumps(
+            {
+                **valid_p0,
+                "q_obs_ah": alt_q,
+                "q_reload_ah": alt_q + 0.001,
+                "abs_capacity_err_ah": 0.001,
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="protocol_source"):
+        cv.layer2_aggregate()
