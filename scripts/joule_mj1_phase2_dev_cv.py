@@ -11,6 +11,7 @@ import tempfile
 
 import numpy as np
 
+from identification_11d.endpoint_evaluation import capacity_features
 from project_paths import data_root, results_root
 
 DEV = frozenset(
@@ -138,28 +139,19 @@ def build_configs():
     publish(root() / "manifest.json", dict(folds=folds, endpoints=rows))
 
 
-def capacity_features(theta, fraction):
-    """Candidate coordinates, accessible liquid fraction and electrode capacity terms."""
-    theta = np.asarray(theta, dtype=np.float64)
-    return np.column_stack(
-        (
-            theta,
-            np.full(len(theta), fraction),
-            theta[:, 7] * theta[:, 9],
-            theta[:, 8] * (1 - theta[:, 10]),
-        )
+def _canonical_split_cells():
+    split_doc = read(
+        Path(__file__).resolve().parents[1] / "configs/internal/sbi_0p1c_real_split.json"
+    )
+    groups = split_doc["cell_ids"]
+    return (
+        {int(c) for c in groups["development"]},
+        {int(c) for c in groups["validation"]},
+        {int(c) for c in groups["test"]},
     )
 
 
-def synthetic_training_rows(config, fold):
-    expected = set(fold["train"] + fold["stopping"])
-    entries = config["cell_endpoints"]
-    if (
-        expected != DEV - set(fold["outer"])
-        or len(expected) != 18
-        or {e["cell_id"] for e in entries} != expected
-    ):
-        raise ValueError("surrogate training roster differs from the outer training cells")
+def _collect_synthetic_training_rows(entries):
     features, capacities, groups = [], [], []
     for entry in entries:
         for pool in (entry, *entry["extra_pools"]):
@@ -178,26 +170,31 @@ def synthetic_training_rows(config, fold):
     return np.vstack(features), np.concatenate(capacities), np.concatenate(groups)
 
 
-def fit_surrogate(k):
-    import joblib
-    import os
+def synthetic_training_rows(config, fold):
+    expected = set(fold["train"] + fold["stopping"])
+    entries = config["cell_endpoints"]
+    if (
+        expected != DEV - set(fold["outer"])
+        or len(expected) != 18
+        or {e["cell_id"] for e in entries} != expected
+    ):
+        raise ValueError("surrogate training roster differs from the outer training cells")
+    return _collect_synthetic_training_rows(entries)
+
+
+def _fit_hgb_surrogate(x, y, groups, *, n_splits):
     from sklearn.ensemble import HistGradientBoostingRegressor
     from sklearn.model_selection import GroupKFold
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
 
-    directory = root() / "surrogates"
-    directory.mkdir(parents=True, exist_ok=True)
-    fold = read(root() / "manifest.json")["folds"][k]
-    config = read(root() / "configs" / f"fold_{k}_svd10.json")
-    x, y, groups = synthetic_training_rows(config, fold)
     estimator = make_pipeline(
         StandardScaler(),
         HistGradientBoostingRegressor(max_iter=250, early_stopping=False, random_state=0),
     )
     errors = np.empty(len(y))
     splits = []
-    for tr, ev in GroupKFold(3).split(x, y, groups):
+    for tr, ev in GroupKFold(n_splits).split(x, y, groups):
         estimator.fit(x[tr], y[tr])
         errors[ev] = 1000 * np.abs(estimator.predict(x[ev]) - y[ev])
         splits.append(
@@ -208,16 +205,79 @@ def fit_surrogate(k):
             )
         )
     estimator.fit(x, y)
-    with tempfile.NamedTemporaryFile(dir=directory) as tmp:
+    return estimator, float(errors.mean()), splits
+
+
+def _save_joblib(path, estimator):
+    import joblib
+    import os
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
         joblib.dump(estimator, tmp)
         tmp.flush()
-        os.link(tmp.name, directory / f"fold_{k}.joblib")
+        os.link(tmp.name, path)
+
+
+def fit_surrogate(k):
+    directory = root() / "surrogates"
+    directory.mkdir(parents=True, exist_ok=True)
+    fold = read(root() / "manifest.json")["folds"][k]
+    config = read(root() / "configs" / f"fold_{k}_svd10.json")
+    x, y, groups = synthetic_training_rows(config, fold)
+    estimator, cv_mae, splits = _fit_hgb_surrogate(x, y, groups, n_splits=3)
+    _save_joblib(directory / f"fold_{k}.joblib", estimator)
     publish(
         directory / f"fold_{k}.json",
         dict(
             train_cells=np.unique(groups).tolist(),
             n=len(y),
-            synthetic_cv_mae_mah=float(errors.mean()),
+            synthetic_cv_mae_mah=cv_mae,
+            splits=splits,
+        ),
+    )
+
+
+def fit_dev24_surrogate():
+    """Fit the frozen 24-development-cell 14D capacity surrogate with zero val/test leakage."""
+    canonical_dev, canonical_val, canonical_test = _canonical_split_cells()
+    if DEV != canonical_dev & DEV or len(DEV) != 24:
+        raise ValueError("DEV cohort differs from canonical 24 development cells")
+    if (DEV & canonical_val) or (DEV & canonical_test):
+        raise ValueError("DEV cohort overlaps validation or test split")
+    template = read(root().parent / "configs" / TEMPLATE)
+    rows = dev_entries(template)
+    entry_cells = {int(e["cell_id"]) for e in rows}
+    if entry_cells != DEV or not entry_cells.isdisjoint(canonical_val | canonical_test):
+        raise ValueError("dev24 surrogate training entries violate canonical DEV=24 split")
+    x, y, groups = _collect_synthetic_training_rows(rows)
+    actual_cells = {int(c) for c in np.unique(groups).tolist()}
+    if (
+        actual_cells != DEV
+        or len(actual_cells) != 24
+        or not actual_cells.issubset(canonical_dev)
+        or not actual_cells.isdisjoint(canonical_val | canonical_test)
+    ):
+        raise ValueError("dev24 surrogate training rows violate strict 24-cell development cohort")
+    estimator, cv_mae, splits = _fit_hgb_surrogate(x, y, groups, n_splits=4)
+    directory = root() / "surrogates"
+    directory.mkdir(parents=True, exist_ok=True)
+    _save_joblib(directory / "dev24_full.joblib", estimator)
+    publish(
+        directory / "dev24_full.json",
+        dict(
+            train_cells=sorted(actual_cells),
+            cell_count=len(actual_cells),
+            endpoint_count=len(rows),
+            n=len(y),
+            feature_dim=int(x.shape[1]),
+            feature_schema="theta_11d + accessible_fraction + eps_s_n*theta_n + eps_s_p*(1-theta_p)",
+            estimator="StandardScaler + HistGradientBoostingRegressor(max_iter=250, early_stopping=False, random_state=0)",
+            zero_validation_leakage=True,
+            zero_test_leakage=True,
+            validation_overlap_count=len(actual_cells & canonical_val),
+            test_overlap_count=len(actual_cells & canonical_test),
+            synthetic_cv_mae_mah=cv_mae,
             splits=splits,
         ),
     )
@@ -497,6 +557,508 @@ def aggregate():
     )
 
 
+def layer2_root():
+    return root() / "layer2_qeq_diagnostic"
+
+
+def _fit_hgb_weighted(x, y, sample_weight=None):
+    from sklearn.ensemble import HistGradientBoostingRegressor
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    estimator = make_pipeline(
+        StandardScaler(),
+        HistGradientBoostingRegressor(max_iter=250, early_stopping=False, random_state=0),
+    )
+    if sample_weight is None:
+        estimator.fit(x, y)
+    else:
+        estimator.fit(x, y, histgradientboostingregressor__sample_weight=sample_weight)
+    return estimator
+
+
+def _cell_equal_weights(groups):
+    unique, inverse, counts = np.unique(groups, return_inverse=True, return_counts=True)
+    weights = 1.0 / counts[inverse].astype(np.float64)
+    return weights * (len(weights) / float(weights.sum()))
+
+
+def _pool_qeq_feasibility_summary(qeq_list):
+    n_total = int(sum(len(q["q_eq_bounded_ah"]) for q in qeq_list))
+    n_42 = int(sum(int(q["root_42_feasible"].sum()) for q in qeq_list))
+    n_25 = int(sum(int(q["root_25_feasible"].sum()) for q in qeq_list))
+    n_both = int(sum(int(q["both_roots_feasible"].sum()) for q in qeq_list))
+    m42 = np.concatenate([q["margin_42_v"] for q in qeq_list])
+    m25 = np.concatenate([q["margin_25_v"] for q in qeq_list])
+    return dict(
+        particle_count=n_total,
+        root_42_feasible_count=n_42,
+        root_25_feasible_count=n_25,
+        both_roots_feasible_count=n_both,
+        root_42_infeasible_count=n_total - n_42,
+        root_25_infeasible_count=n_total - n_25,
+        margin_42_v_min=float(m42.min()),
+        margin_42_v_median=float(np.median(m42)),
+        margin_25_v_min=float(m25.min()),
+        margin_25_v_median=float(np.median(m25)),
+    )
+
+
+def layer2_ablate():
+    """Run strictly zero-leakage inner whole-cell CV ablation for Layer-2 Q_eq + residual."""
+    from sklearn.model_selection import GroupKFold
+    from data_processing.mj1_raw_qv import load_config
+    from identification_11d.endpoint_evaluation import select_capacity_weighted_medoid
+    from identification_11d.layer2_qeq import (
+        FEATURE_SET_NAMES,
+        build_layer2_feature_matrix,
+        compute_quasi_static_capacity_window,
+        extract_checkpoint_local_summary,
+    )
+
+    canonical_dev, canonical_val, canonical_test = _canonical_split_cells()
+    manifest = read(root() / "manifest.json")
+    endpoints = manifest["endpoints"]
+    folds = manifest["folds"]
+    if len(endpoints) != 90 or {int(e["cell_id"]) for e in endpoints} != DEV:
+        raise ValueError("manifest endpoints must cover exactly the 24 DEV cells (90 endpoints)")
+    if (DEV & canonical_val) or (DEV & canonical_test) or not DEV.issubset(canonical_dev):
+        raise ValueError("DEV cohort violates canonical split")
+
+    prior_path = Path(__file__).resolve().parents[1] / "configs/sbi_0p1c_prior.json"
+    prior = load_config(prior_path)
+    out_dir = layer2_root()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "surrogates").mkdir(parents=True, exist_ok=True)
+
+    # Precompute pre-solve checkpoint summaries, synthetic pool features, and outer pool features.
+    endpoint_data = []
+    for idx, entry in enumerate(endpoints):
+        (fold_k,) = [k for k, f in enumerate(folds) if entry["cell_id"] in f["outer"]]
+        ckpt_summary = extract_checkpoint_local_summary(entry["checkpoint_path"])
+        if (ckpt_summary["cell_id"], ckpt_summary["rpt_cycle"]) != (
+            int(entry["cell_id"]),
+            int(entry["target_rpt_cycle"]),
+        ):
+            raise ValueError(f"checkpoint identity mismatch for {entry['slug']}")
+
+        syn_thetas, syn_q_p2d = [], []
+        for pool in (entry, *entry["extra_pools"]):
+            pdir = Path(pool["pool_dir"])
+            native = read(pdir / "native_condition.json")
+            if (native["cell_id"], native["rpt_cycle"]) != (
+                entry["cell_id"],
+                entry["target_rpt_cycle"],
+            ):
+                raise ValueError("synthetic pool identity differs from endpoint")
+            if abs(float(native["accessible_fraction"]) - float(ckpt_summary["accessible_fraction"])) > 1e-9:
+                raise ValueError(f"accessible_fraction mismatch for {entry['slug']}")
+            with np.load(pdir / "completed_samples.npz", allow_pickle=False) as ds:
+                syn_thetas.append(ds["theta"].astype(np.float64))
+                syn_q_p2d.append(ds["observations"][:, -1, 0].astype(np.float64) * 3.5)
+        syn_theta = np.vstack(syn_thetas)
+        syn_y = np.concatenate(syn_q_p2d)
+        syn_qeq = compute_quasi_static_capacity_window(
+            syn_theta, ckpt_summary["accessible_fraction"]
+        )
+        syn_x = {
+            fset: build_layer2_feature_matrix(
+                syn_theta, ckpt_summary, feature_set=fset, qeq_window=syn_qeq
+            )
+            for fset in FEATURE_SET_NAMES
+        }
+
+        reloads_dir = root() / "reloads" / f"fold_{fold_k}_svd10" / entry["slug"]
+        pool = read(reloads_dir / "pool.json")
+        draws = np.asarray(pool["draws"], dtype=np.float64)
+        pool_qeq = compute_quasi_static_capacity_window(draws, ckpt_summary["accessible_fraction"])
+        pool_x = {
+            fset: build_layer2_feature_matrix(
+                draws, ckpt_summary, feature_set=fset, qeq_window=pool_qeq
+            )
+            for fset in FEATURE_SET_NAMES
+        }
+        cached_particles = {}
+        for pfile in sorted(reloads_dir.glob("particle_*.json")):
+            pdata = read(pfile)
+            if pdata.get("status") == "completed" and pdata.get("q_reload_ah") is not None:
+                cached_particles[int(pdata["particle_index"])] = float(pdata["q_reload_ah"])
+
+        endpoint_data.append(
+            dict(
+                index=idx,
+                fold=fold_k,
+                entry=entry,
+                ckpt_summary=ckpt_summary,
+                syn_y=syn_y,
+                syn_qeq=syn_qeq,
+                syn_x=syn_x,
+                pool_draws=draws,
+                pool_qeq=pool_qeq,
+                pool_x=pool_x,
+                reloads_dir=str(reloads_dir),
+                cached_particles=cached_particles,
+            )
+        )
+
+    weightings = ("uniform", "cell_equal")
+    strategy_keys = [(fset, wmode) for fset in FEATURE_SET_NAMES for wmode in weightings]
+    strategy_oof_syn = {key: [] for key in strategy_keys}
+    strategy_oof_syn_cells = {key: [] for key in strategy_keys}
+    strategy_cached_abs_err = {key: [] for key in strategy_keys}
+    strategy_pair_abs_err = {key: [] for key in strategy_keys}
+    strategy_pair_dir_match = {key: [] for key in strategy_keys}
+    fold_winners = []
+    selections = []
+    missing_backfills = []
+
+    for k, fold in enumerate(folds):
+        train_cells = set(fold["train"] + fold["stopping"])
+        outer_cells = set(fold["outer"])
+        if train_cells != DEV - outer_cells or len(train_cells) != 18 or (train_cells & outer_cells):
+            raise ValueError(f"fold {k} train/outer split invariant violated")
+        tr_eps = [ep for ep in endpoint_data if ep["entry"]["cell_id"] in train_cells]
+        ev_eps = [ep for ep in endpoint_data if ep["entry"]["cell_id"] in outer_cells]
+
+        y_tr = np.concatenate([ep["syn_y"] for ep in tr_eps])
+        qeq_tr = np.concatenate([ep["syn_qeq"]["q_eq_bounded_ah"] for ep in tr_eps])
+        groups_tr = np.concatenate(
+            [np.full(len(ep["syn_y"]), int(ep["entry"]["cell_id"])) for ep in tr_eps]
+        )
+
+        fold_strategy_scores = []
+        fold_models = {}
+        for fset, wmode in strategy_keys:
+            x_tr = np.vstack([ep["syn_x"][fset] for ep in tr_eps])
+            y_target = y_tr if fset == "baseline_14d" else (y_tr - qeq_tr)
+            oof_pred = np.empty(len(y_tr), dtype=np.float64)
+            for tr_idx, va_idx in GroupKFold(3).split(x_tr, y_target, groups_tr):
+                sw = _cell_equal_weights(groups_tr[tr_idx]) if wmode == "cell_equal" else None
+                est = _fit_hgb_weighted(x_tr[tr_idx], y_target[tr_idx], sample_weight=sw)
+                pred_val = est.predict(x_tr[va_idx])
+                if fset != "baseline_14d":
+                    pred_val = pred_val + qeq_tr[va_idx]
+                oof_pred[va_idx] = pred_val
+
+            abs_err_mah = 1000.0 * np.abs(oof_pred - y_tr)
+            row_mae = float(abs_err_mah.mean())
+            cell_maes = [
+                float(abs_err_mah[groups_tr == cid].mean()) for cid in sorted(train_cells)
+            ]
+            cell_eq_mae = float(np.mean(cell_maes))
+            strategy_oof_syn[(fset, wmode)].append(abs_err_mah)
+            strategy_oof_syn_cells[(fset, wmode)].extend(cell_maes)
+
+            sw_full = _cell_equal_weights(groups_tr) if wmode == "cell_equal" else None
+            full_est = _fit_hgb_weighted(x_tr, y_target, sample_weight=sw_full)
+            fold_models[(fset, wmode)] = full_est
+            fold_strategy_scores.append(
+                dict(
+                    feature_set=fset,
+                    weighting=wmode,
+                    inner_synthetic_row_mae_mah=row_mae,
+                    inner_synthetic_cell_eq_mae_mah=cell_eq_mae,
+                )
+            )
+
+            # Evaluate out-of-fold on cached particles & within-endpoint pairs (diagnostic only)
+            for ep in ev_eps:
+                pred_pool = full_est.predict(ep["pool_x"][fset])
+                if fset != "baseline_14d":
+                    pred_pool = pred_pool + ep["pool_qeq"]["q_eq_bounded_ah"]
+                c_items = sorted(ep["cached_particles"].items())
+                for pidx, q_obs in c_items:
+                    strategy_cached_abs_err[(fset, wmode)].append(
+                        abs(float(pred_pool[pidx]) - q_obs) * 1000.0
+                    )
+                for i_a in range(len(c_items)):
+                    for i_b in range(i_a + 1, len(c_items)):
+                        idx_a, qa = c_items[i_a]
+                        idx_b, qb = c_items[i_b]
+                        dq_obs = qb - qa
+                        dq_pred = float(pred_pool[idx_b] - pred_pool[idx_a])
+                        strategy_pair_abs_err[(fset, wmode)].append(abs(dq_pred - dq_obs) * 1000.0)
+                        strategy_pair_dir_match[(fset, wmode)].append(
+                            int((dq_pred * dq_obs > 0.0) or (dq_pred == 0.0 and dq_obs == 0.0))
+                        )
+
+        # Pick strictly from inner whole-cell CV among Q_eq residual strategies (zero outer contact)
+        qeq_candidates = [s for s in fold_strategy_scores if s["feature_set"] != "baseline_14d"]
+        winner = min(
+            qeq_candidates,
+            key=lambda s: (
+                s["inner_synthetic_cell_eq_mae_mah"],
+                s["inner_synthetic_row_mae_mah"],
+                s["feature_set"],
+                s["weighting"],
+            ),
+        )
+        win_key = (winner["feature_set"], winner["weighting"])
+        win_est = fold_models[win_key]
+        _save_joblib(out_dir / "surrogates" / f"fold_{k}.joblib", win_est)
+        fold_winners.append(
+            dict(
+                fold=k,
+                train_cells=sorted(train_cells),
+                outer_cells=sorted(outer_cells),
+                winning_strategy=winner,
+                all_inner_cv_strategies=fold_strategy_scores,
+            )
+        )
+
+        for ep in ev_eps:
+            pred_q = win_est.predict(ep["pool_x"][winner["feature_set"]]) + ep["pool_qeq"]["q_eq_bounded_ah"]
+            _, selected_idx, medoid_report = select_capacity_weighted_medoid(
+                ep["pool_draws"], pred_q, prior_config=prior
+            )
+            particle_path = Path(ep["reloads_dir"]) / f"particle_{selected_idx}.json"
+            cached = particle_path.is_file()
+            item = dict(
+                index=ep["index"],
+                fold=k,
+                cell_id=int(ep["entry"]["cell_id"]),
+                rpt=int(ep["entry"]["target_rpt_cycle"]),
+                slug=ep["entry"]["slug"],
+                winning_feature_set=winner["feature_set"],
+                winning_weighting=winner["weighting"],
+                selected_particle_index=int(selected_idx),
+                selected_predicted_capacity_ah=float(pred_q[selected_idx]),
+                selected_q_eq_bounded_ah=float(ep["pool_qeq"]["q_eq_bounded_ah"][selected_idx]),
+                selected_q_eq_raw_ah=(
+                    None
+                    if not np.isfinite(ep["pool_qeq"]["q_eq_raw_ah"][selected_idx])
+                    else float(ep["pool_qeq"]["q_eq_raw_ah"][selected_idx])
+                ),
+                selected_both_roots_feasible=bool(ep["pool_qeq"]["both_roots_feasible"][selected_idx]),
+                medoid_report=medoid_report,
+                reloads_dir=ep["reloads_dir"],
+                particle_path=str(particle_path),
+                cached_on_disk=bool(cached),
+            )
+            selections.append(item)
+            if not cached:
+                missing_backfills.append(
+                    dict(
+                        task_index=len(missing_backfills),
+                        endpoint_index=ep["index"],
+                        fold=k,
+                        slug=ep["entry"]["slug"],
+                        particle_index=int(selected_idx),
+                        particle_path=str(particle_path),
+                    )
+                )
+
+    ablation_table = []
+    for fset, wmode in strategy_keys:
+        syn_all = np.concatenate(strategy_oof_syn[(fset, wmode)])
+        cached_errs = np.asarray(strategy_cached_abs_err[(fset, wmode)], dtype=np.float64)
+        pair_errs = np.asarray(strategy_pair_abs_err[(fset, wmode)], dtype=np.float64)
+        pair_dirs = np.asarray(strategy_pair_dir_match[(fset, wmode)], dtype=np.int64)
+        ablation_table.append(
+            dict(
+                feature_set=fset,
+                weighting=wmode,
+                target="Q_P2D" if fset == "baseline_14d" else "Q_P2D - Q_eq_bounded",
+                inner_synthetic_row_mae_mah=float(syn_all.mean()),
+                inner_synthetic_cell_eq_mae_mah=float(np.mean(strategy_oof_syn_cells[(fset, wmode)])),
+                cached_particle_count=int(len(cached_errs)),
+                cached_particle_mae_mah=float(cached_errs.mean()) if len(cached_errs) else None,
+                paired_count=int(len(pair_errs)),
+                paired_relative_diff_mae_mah=float(pair_errs.mean()) if len(pair_errs) else None,
+                paired_direction_agreement_count=int(pair_dirs.sum()),
+                paired_direction_agreement_rate=float(pair_dirs.mean()) if len(pair_dirs) else None,
+            )
+        )
+
+    selections.sort(key=lambda r: r["index"])
+    payload = dict(
+        schema_version=1,
+        zero_validation_leakage=True,
+        zero_test_leakage=True,
+        development_endpoints=len(selections),
+        synthetic_qeq_feasibility=_pool_qeq_feasibility_summary(
+            [ep["syn_qeq"] for ep in endpoint_data]
+        ),
+        outer_pool_qeq_feasibility=_pool_qeq_feasibility_summary(
+            [ep["pool_qeq"] for ep in endpoint_data]
+        ),
+        ablation_table=ablation_table,
+        fold_winners=fold_winners,
+        selections=selections,
+        cached_selection_count=sum(int(s["cached_on_disk"]) for s in selections),
+        missing_backfill_count=len(missing_backfills),
+        missing_backfills=missing_backfills,
+    )
+    publish(out_dir / "ablation_and_selection.json", payload)
+    print(
+        json.dumps(
+            dict(
+                cached_selection_count=payload["cached_selection_count"],
+                missing_backfill_count=payload["missing_backfill_count"],
+                fold_winners=[
+                    dict(
+                        fold=w["fold"],
+                        feature_set=w["winning_strategy"]["feature_set"],
+                        weighting=w["winning_strategy"]["weighting"],
+                        inner_cell_eq_mae_mah=w["winning_strategy"]["inner_synthetic_cell_eq_mae_mah"],
+                    )
+                    for w in fold_winners
+                ],
+                ablation_table=ablation_table,
+            ),
+            indent=2,
+        )
+    )
+
+
+def layer2_eval_missing(task_index: int):
+    """Run real P2D replay for one uncached Layer-2 selected particle without overwriting."""
+    import fcntl
+    import torch
+
+    torch.set_num_threads(1)
+    ablation = read(layer2_root() / "ablation_and_selection.json")
+    tasks = ablation["missing_backfills"]
+    if not (0 <= int(task_index) < len(tasks)):
+        raise IndexError(f"task_index {task_index} out of range [0, {len(tasks)})")
+    task = tasks[int(task_index)]
+    manifest = read(root() / "manifest.json")
+    entry = manifest["endpoints"][int(task["endpoint_index"])]
+    k = int(task["fold"])
+    if entry["slug"] != task["slug"] or entry["cell_id"] not in manifest["folds"][k]["outer"]:
+        raise ValueError("backfill task identity mismatch")
+    directory = root() / "reloads" / f"fold_{k}_svd10" / entry["slug"]
+    out = directory / f"particle_{int(task['particle_index'])}.json"
+    with (directory / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not out.exists():
+            pool = read(directory / "pool.json")
+            publish(out, reload_particle(entry, pool, int(task["particle_index"]), directory))
+
+
+def layer2_aggregate():
+    """Aggregate strict 90-endpoint 4-fold development CV results for Layer-2 Q_eq + residual."""
+    from mscc_simulation.capacity_metrics import passes_capacity_tolerance
+
+    manifest = read(root() / "manifest.json")
+    ablation = read(layer2_root() / "ablation_and_selection.json")
+    c2_summary = read(root() / "c2_dev_4fold_cv_summary.json")
+    endpoints_by_index = {i: e for i, e in enumerate(manifest["endpoints"])}
+
+    rows = []
+    for sel in ablation["selections"]:
+        entry = endpoints_by_index[int(sel["index"])]
+        k = int(sel["fold"])
+        directory = root() / "reloads" / f"fold_{k}_svd10" / entry["slug"]
+        pool = read(directory / "pool.json")
+        idx = int(sel["selected_particle_index"])
+        replay_path = directory / f"particle_{idx}.json"
+        if not replay_path.is_file():
+            raise FileNotFoundError(f"missing Layer-2 replay result: {replay_path}")
+        replay = read(replay_path)
+        if (
+            replay["particle_index"] != idx
+            or replay["coordinates"] != pool["draws"][idx]
+            or replay["model_dir"] != pool["model_dir"]
+        ):
+            raise ValueError(f"reload identity mismatch for {replay_path}")
+        error = replay.get("abs_capacity_err_ah")
+        if (replay["status"] == "completed") != (error is not None and np.isfinite(error)):
+            raise ValueError("unexpected reload status or capacity error")
+        q_rel = replay.get("q_reload_ah")
+        q_obs = replay.get("q_obs_ah")
+        passed = (
+            bool(passes_capacity_tolerance(q_rel, q_obs))
+            if replay["status"] == "completed" and q_rel is not None and q_obs is not None
+            else (
+                bool(passes_capacity_tolerance(error, 0.0))
+                if replay["status"] == "completed"
+                else False
+            )
+        )
+        rows.append(
+            dict(
+                index=int(sel["index"]),
+                fold=k,
+                rank=10,
+                cell_id=int(pool["cell_id"]),
+                rpt=int(pool["rpt"]),
+                slug=entry["slug"],
+                provenance={"mdh": "mdh_multi_rpt", "mscc": "phase2_mscc_chain"}[
+                    entry["protocol_source"]
+                ],
+                winning_feature_set=sel["winning_feature_set"],
+                winning_weighting=sel["winning_weighting"],
+                selected_particle_index=idx,
+                cached_before_backfill=bool(sel["cached_on_disk"]),
+                predicted_capacity_ah=float(sel["selected_predicted_capacity_ah"]),
+                q_eq_bounded_ah=float(sel["selected_q_eq_bounded_ah"]),
+                q_eq_raw_ah=sel["selected_q_eq_raw_ah"],
+                both_roots_feasible=bool(sel["selected_both_roots_feasible"]),
+                q_obs_ah=q_obs,
+                q_reload_ah=q_rel,
+                residual=pool["off_subspace_l2"],
+                err=None if error is None else float(error) * 1000.0,
+                **{"pass": passed},
+            )
+        )
+
+    if len({(r["cell_id"], r["rpt"]) for r in rows}) != 90 or len(rows) != 90:
+        raise ValueError("incomplete 90-endpoint Layer-2 evaluation")
+
+    overall = metrics(rows)
+    by_rpt = {
+        str(rpt): metrics([r for r in rows if r["rpt"] == rpt])
+        for rpt in (200, 300, 400, 500)
+    }
+    by_provenance = {
+        prov: metrics([r for r in rows if r["provenance"] == prov])
+        for prov in ("mdh_multi_rpt", "phase2_mscc_chain")
+    }
+    c2_baseline = next(
+        row for row in c2_summary["table"]
+        if row["rank"] == 10 and row["selector"] == "capacity_weighted_medoid"
+    )
+    lead_a_gate = dict(
+        min_passes=53,
+        max_mae_mah=float(c2_baseline["overall"]["mae_mah"]),
+        max_crashes=0,
+        passes_met=overall["passes"] >= 53,
+        mae_met=overall["mae_mah"] is not None and overall["mae_mah"] < float(c2_baseline["overall"]["mae_mah"]),
+        crashes_met=overall["crashes"] == 0,
+        promoted=(
+            overall["passes"] >= 53
+            and overall["mae_mah"] is not None
+            and overall["mae_mah"] < float(c2_baseline["overall"]["mae_mah"])
+            and overall["crashes"] == 0
+        ),
+    )
+    summary = dict(
+        schema_version=1,
+        development_endpoints=90,
+        rank=10,
+        selector="layer2_qeq_residual_capacity_weighted_medoid",
+        zero_validation_leakage=True,
+        zero_test_leakage=True,
+        cached_reused_count=ablation["cached_selection_count"],
+        newly_computed_p2d_count=ablation["missing_backfill_count"],
+        overall=overall,
+        by_rpt=by_rpt,
+        by_provenance=by_provenance,
+        c2_baseline_svd10_capmedoid=c2_baseline,
+        lead_a_promotion_gate=lead_a_gate,
+        ablation_table=ablation["ablation_table"],
+        fold_winners=ablation["fold_winners"],
+        synthetic_qeq_feasibility=ablation["synthetic_qeq_feasibility"],
+        outer_pool_qeq_feasibility=ablation["outer_pool_qeq_feasibility"],
+        rows=rows,
+        parameter_truth_available=False,
+        verdict_emitted=False,
+    )
+    publish(layer2_root() / "layer2_qeq_dev_4fold_cv_summary.json", summary)
+    print(json.dumps(dict(overall=overall, by_rpt=by_rpt, by_provenance=by_provenance, lead_a_gate=lead_a_gate), indent=2))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
@@ -504,19 +1066,32 @@ def main():
     subs.add_parser("fit-capacity-surrogate").add_argument(
         "--fold", type=int, choices=range(4), required=True
     )
+    subs.add_parser("fit-dev24-surrogate")
     endpoint = subs.add_parser("eval-endpoint")
     endpoint.add_argument("--index", type=int, choices=range(90), required=True)
     endpoint.add_argument("--rank", type=int, choices=RANKS, required=True)
     subs.add_parser("aggregate")
+    subs.add_parser("layer2-ablate")
+    l2_backfill = subs.add_parser("layer2-eval-missing")
+    l2_backfill.add_argument("--task-index", type=int, required=True)
+    subs.add_parser("layer2-aggregate")
     args = parser.parse_args()
     if args.command == "build-configs":
         build_configs()
     elif args.command == "fit-capacity-surrogate":
         fit_surrogate(args.fold)
+    elif args.command == "fit-dev24-surrogate":
+        fit_dev24_surrogate()
     elif args.command == "eval-endpoint":
         eval_endpoint(args.index, args.rank)
-    else:
+    elif args.command == "aggregate":
         aggregate()
+    elif args.command == "layer2-ablate":
+        layer2_ablate()
+    elif args.command == "layer2-eval-missing":
+        layer2_eval_missing(args.task_index)
+    elif args.command == "layer2-aggregate":
+        layer2_aggregate()
 
 
 if __name__ == "__main__":

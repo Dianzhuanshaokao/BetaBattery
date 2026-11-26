@@ -1470,3 +1470,343 @@ def test_paired_cv_aggregate_counts_shared_failures_in_every_denominator(tmp_pat
         assert row["overall"]["n"] == 90 and row["by_rpt"]["300"]["n"] == 24
         assert row["overall"]["crashes"] == (0 if row["selector"] == cv.SELECTORS[2] else 4)
         assert row["overall"]["mae_mah"] == 4
+
+
+def test_fit_dev24_surrogate_rejects_val_test_leakage_and_matches_c2_schema(tmp_path, monkeypatch):
+    import joblib
+    from scripts import joule_mj1_phase2_dev_cv as cv
+
+    monkeypatch.setattr(cv, "root", lambda: tmp_path)
+    (tmp_path.parent / "configs").mkdir(parents=True, exist_ok=True)
+    fake_entries = []
+    for cell in sorted(cv.DEV):
+        pool_dir = tmp_path / "pools" / f"cell_{cell}"
+        pool_dir.mkdir(parents=True, exist_ok=True)
+        (pool_dir / "native_condition.json").write_text(
+            json.dumps({"cell_id": cell, "rpt_cycle": 200, "accessible_fraction": 0.95}),
+            encoding="utf-8",
+        )
+        rng = np.random.default_rng(cell)
+        theta = rng.uniform(0.1, 0.8, size=(6, 11))
+        obs = np.full((6, 100, 2), 0.9, dtype=np.float32)
+        np.savez(pool_dir / "completed_samples.npz", theta=theta, observations=obs)
+        fake_entries.append(
+            {
+                "cell_id": cell,
+                "target_rpt_cycle": 200,
+                "group": "train",
+                "pool_dir": str(pool_dir),
+                "extra_pools": [],
+            }
+        )
+    (tmp_path.parent / "configs" / cv.TEMPLATE).write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(cv, "dev_entries", lambda _tpl: fake_entries)
+
+    cv.fit_dev24_surrogate()
+    meta = cv.read(tmp_path / "surrogates" / "dev24_full.json")
+    assert meta["cell_count"] == 24
+    assert meta["train_cells"] == sorted(cv.DEV)
+    assert meta["feature_dim"] == 14
+    assert meta["zero_validation_leakage"] is True
+    assert meta["zero_test_leakage"] is True
+    assert meta["validation_overlap_count"] == 0
+    assert meta["test_overlap_count"] == 0
+    model = joblib.load(tmp_path / "surrogates" / "dev24_full.joblib")
+    preds = model.predict(cv.capacity_features(np.ones((3, 11)), 0.95))
+    assert preds.shape == (3,)
+
+    # Injecting a validation cell (cell 5) must fail closed.
+    leaked_entries = list(fake_entries)
+    leaked_entries[0] = {**fake_entries[0], "cell_id": 5}
+    monkeypatch.setattr(cv, "dev_entries", lambda _tpl: leaked_entries)
+    with pytest.raises(ValueError, match="DEV=24"):
+        cv.fit_dev24_surrogate()
+
+
+def test_conditional_11d_capacity_weighted_medoid_matches_selector(tmp_path):
+    import joblib
+    from sklearn.ensemble import HistGradientBoostingRegressor
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    from identification_11d.endpoint_evaluation import (
+        capacity_features,
+        deterministic_endpoint_seed,
+        select_capacity_weighted_medoid,
+    )
+    from identification_11d.endpoint_shared import infer_endpoint_conditional_11d
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from tests.test_joule_mj1_endpoint_sbi_condition import _context
+
+    prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
+    valid_draws, _ = sample_prior(prior_cfg, 6, seed=97)
+    contexts = (
+        _context(cell_id=8, rpt_cycle=200, state_offset=0.1),
+        _context(cell_id=9, rpt_cycle=200, state_offset=0.2),
+    )
+    scaler = fit_endpoint_condition_scaler(
+        [
+            extract_endpoint_native_condition(c, allowed_source_phases=(RPT200_PHASE,))
+            for c in contexts
+        ],
+        training_cell_ids=[8, 9],
+        near_constant_std_threshold=1e-10,
+    )
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    scaler_dict = scaler.to_dict()
+    cond_dim = int(scaler_dict["condition_dimension"])
+    (model_dir / "estimator_spec.json").write_text(
+        json.dumps(
+            {
+                "observation_dim": 200 + cond_dim,
+                "condition_dim": cond_dim,
+                "condition_scaler": scaler_dict,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    x_train = capacity_features(valid_draws, contexts[0].boundary.accessible_fraction)
+    y_train = np.linspace(3.0, 3.3, len(valid_draws))
+    est = make_pipeline(
+        StandardScaler(),
+        HistGradientBoostingRegressor(max_iter=10, min_samples_leaf=1, random_state=0),
+    )
+    est.fit(x_train, y_train)
+    surrogate_path = tmp_path / "dev24.joblib"
+    joblib.dump(est, surrogate_path)
+
+    with pytest.raises(ValueError, match="capacity_surrogate_path"):
+        infer_endpoint_conditional_11d(
+            context=contexts[0],
+            observation_qv=np.zeros((100, 2), dtype=np.float32),
+            model_dir=model_dir,
+            prior_config=prior_cfg,
+            mode="capacity_weighted_medoid",
+        )
+
+    out = infer_endpoint_conditional_11d(
+        context=contexts[0],
+        observation_qv=np.zeros((100, 2), dtype=np.float32),
+        model_dir=model_dir,
+        prior_config=prior_cfg,
+        mode="capacity_weighted_medoid",
+        draw_count=6,
+        seed=0,
+        seed_mode="per_endpoint_hash",
+        capacity_surrogate_path=surrogate_path,
+        posterior_loader=lambda *args, **kwargs: object(),
+        draw_sampler=lambda *_a, **_kw: (valid_draws, {"status": "bounded_rejection_complete"}),
+    )
+    predicted = est.predict(capacity_features(valid_draws, contexts[0].boundary.accessible_fraction))
+    expected_coords, expected_idx, expected_report = select_capacity_weighted_medoid(
+        valid_draws, predicted, prior_config=prior_cfg
+    )
+    assert out["summary_role"] == "bounded_posterior_capacity_weighted_medoid"
+    assert out["draw_index"] == expected_idx
+    assert out["sampling_coordinates_11d"] == pytest.approx(expected_coords.tolist())
+    assert out["medoid_report"] == expected_report
+    assert out["effective_seed"] == deterministic_endpoint_seed(cell_id=8, rpt_cycle=200, base_seed=0)
+    assert out["capacity_surrogate_path"] == str(surrogate_path.resolve())
+
+
+def test_layer2_qeq_analytical_window_roots_infeasible_flags_and_features():
+    from configs.cell_specs import lg_mj1_spec as mj1
+    from identification_11d.layer2_qeq import (
+        build_layer2_feature_matrix,
+        compute_quasi_static_capacity_window,
+    )
+
+    # Row 0: nominal feasible particle in [2.5, 4.2] V
+    # Row 1: anode-limited particle (low theta_n_init, hits theta_n=0 before 2.5V)
+    # Row 2: cathode-excess / low-anode-capacity particle (hits theta_n=0 with OCV > 4.2V)
+    theta = np.array(
+        [
+            [-14.0, -14.0, -5.0, -5.0, 1.0, 1.0, -3.0, 0.65, 0.60, 0.80, 0.20],
+            [-14.0, -14.0, -5.0, -5.0, 1.0, 1.0, -3.0, 0.45, 0.70, 0.48, 0.20],
+            [-14.0, -14.0, -5.0, -5.0, 1.0, 1.0, -3.0, 0.15, 0.90, 0.10, 0.02],
+        ],
+        dtype=np.float64,
+    )
+    fraction = 0.95
+    win = compute_quasi_static_capacity_window(theta, fraction)
+    expected_cn = mj1.FARADAY * fraction * mj1.AREA * mj1.L_N * theta[:, 7] * mj1.CS_MAX_N / 3600.0
+    expected_cp = mj1.FARADAY * fraction * mj1.AREA * mj1.L_P * theta[:, 8] * mj1.CS_MAX_P / 3600.0
+    np.testing.assert_allclose(win["c_n_ah"], expected_cn)
+    np.testing.assert_allclose(win["c_p_ah"], expected_cp)
+
+    # Row 0 should have both 4.2V and 2.5V roots inside stoichiometric bounds
+    assert bool(win["both_roots_feasible"][0]) is True
+    assert win["margin_42_v"][0] >= 0.0
+    assert win["margin_25_v"][0] >= 0.0
+    assert np.isfinite(win["q_eq_raw_ah"][0]) and win["q_eq_raw_ah"][0] > 2.5
+
+    # Row 1 has low anode capacity -> anode depletes before OCV drops to 2.5V
+    assert bool(win["root_25_feasible"][1]) is False
+    assert win["margin_25_v"][1] < 0.0
+    assert np.isnan(win["q_25_raw_ah"][1])
+    assert np.isfinite(win["q_eq_bounded_ah"][1])
+
+    # Row 2 hits theta_n=0 while V_OCV > 4.2V -> neither 4.2V nor 2.5V root is feasible
+    assert bool(win["root_42_feasible"][2]) is False
+    assert bool(win["root_25_feasible"][2]) is False
+    assert win["margin_42_v"][2] >= 0.0
+    assert win["margin_25_v"][2] < 0.0
+    assert np.isnan(win["q_42_raw_ah"][2])
+    assert np.isfinite(win["q_eq_bounded_ah"][2])
+
+    summary = {
+        "accessible_fraction": fraction,
+        "l_sei_m": 10e-9,
+        "l_sei_ratio_5nm": 2.0,
+        "eps_e_n": 0.26,
+        "eps_e_p": 0.36,
+        "negative": {
+            "eps_native_mean": 0.65,
+            "eps_native_max": 0.66,
+            "c_native_mean": 28000.0,
+            "c_native_min": 25000.0,
+            "c_native_max": 32000.0,
+            "delta_theta_surf_mean": 0.005,
+            "c_axial_std": 500.0,
+        },
+        "positive": {
+            "eps_native_mean": 0.56,
+            "eps_native_max": 0.57,
+            "c_native_mean": 9500.0,
+            "c_native_min": 9400.0,
+            "c_native_max": 9600.0,
+            "delta_theta_surf_mean": -0.001,
+            "c_axial_std": 50.0,
+        },
+    }
+    x_phys = build_layer2_feature_matrix(theta, summary, feature_set="qeq_local_phys", qeq_window=win)
+    x_comp = build_layer2_feature_matrix(theta, summary, feature_set="qeq_local_compact", qeq_window=win)
+    assert x_phys.shape == (3, 41)
+    assert x_comp.shape == (3, 27)
+    assert np.isfinite(x_phys).all()
+    assert np.isfinite(x_comp).all()
+
+
+def test_layer2_eval_missing_never_overwrites_cached_and_aggregate_checks_gate(tmp_path, monkeypatch):
+    from scripts import joule_mj1_phase2_dev_cv as cv
+
+    rows = cv.dev_entries(cv.read(cv.root().parent / "configs" / cv.TEMPLATE))
+    folds = cv.make_folds(rows)
+    monkeypatch.setattr(cv, "root", lambda: tmp_path)
+    cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows))
+    cv.publish(
+        tmp_path / "c2_dev_4fold_cv_summary.json",
+        {
+            "table": [
+                {
+                    "rank": 10,
+                    "selector": "capacity_weighted_medoid",
+                    "overall": {"n": 90, "passes": 52, "crashes": 0, "mae_mah": 5.372},
+                }
+            ]
+        },
+    )
+
+    selections = []
+    missing_backfills = []
+    for idx, entry in enumerate(rows):
+        (k,) = [i for i, f in enumerate(folds) if entry["cell_id"] in f["outer"]]
+        d = tmp_path / "reloads" / f"fold_{k}_svd10" / entry["slug"]
+        pool = dict(
+            fold=k,
+            rank=10,
+            cell_id=entry["cell_id"],
+            rpt=entry["target_rpt_cycle"],
+            draws=[[0.0] * 11, [1.0] * 11],
+            off_subspace_l2=2.0,
+            model_dir=str(tmp_path / f"fold_{k}_svd10"),
+        )
+        cv.publish(d / "pool.json", pool)
+        sel_idx = 0 if idx > 0 else 1
+        p_path = d / f"particle_{sel_idx}.json"
+        if idx > 0:
+            cv.publish(
+                p_path,
+                {
+                    "status": "completed",
+                    "q_obs_ah": 3.100,
+                    "q_reload_ah": 3.102 if idx < 55 else 3.110,
+                    "abs_capacity_err_ah": 0.002 if idx < 55 else 0.010,
+                    "particle_index": sel_idx,
+                    "coordinates": pool["draws"][sel_idx],
+                    "model_dir": pool["model_dir"],
+                },
+            )
+        else:
+            missing_backfills.append(
+                {
+                    "task_index": 0,
+                    "endpoint_index": 0,
+                    "fold": k,
+                    "slug": entry["slug"],
+                    "particle_index": sel_idx,
+                    "particle_path": str(p_path),
+                }
+            )
+        selections.append(
+            {
+                "index": idx,
+                "fold": k,
+                "cell_id": entry["cell_id"],
+                "rpt": entry["target_rpt_cycle"],
+                "slug": entry["slug"],
+                "winning_feature_set": "qeq_local_phys",
+                "winning_weighting": "cell_equal",
+                "selected_particle_index": sel_idx,
+                "selected_predicted_capacity_ah": 3.101,
+                "selected_q_eq_bounded_ah": 3.120,
+                "selected_q_eq_raw_ah": 3.120,
+                "selected_both_roots_feasible": True,
+                "cached_on_disk": idx > 0,
+            }
+        )
+
+    cv.publish(
+        cv.layer2_root() / "ablation_and_selection.json",
+        {
+            "cached_selection_count": 89,
+            "missing_backfill_count": 1,
+            "missing_backfills": missing_backfills,
+            "selections": selections,
+            "ablation_table": [],
+            "fold_winners": [],
+            "synthetic_qeq_feasibility": {},
+            "outer_pool_qeq_feasibility": {},
+        },
+    )
+
+    calls = []
+
+    def fake_reload(entry, pool, pidx, directory):
+        calls.append((entry["slug"], pidx))
+        return {
+            "status": "completed",
+            "q_obs_ah": 3.100,
+            "q_reload_ah": 3.101,
+            "abs_capacity_err_ah": 0.001,
+            "particle_index": pidx,
+            "coordinates": pool["draws"][pidx],
+            "model_dir": pool["model_dir"],
+        }
+
+    monkeypatch.setattr(cv, "reload_particle", fake_reload)
+    cv.layer2_eval_missing(0)
+    assert len(calls) == 1
+    # Re-running when cached must NOT call reload_particle or overwrite
+    cv.layer2_eval_missing(0)
+    assert len(calls) == 1
+
+    cv.layer2_aggregate()
+    summary = cv.read(cv.layer2_root() / "layer2_qeq_dev_4fold_cv_summary.json")
+    assert summary["overall"]["n"] == 90
+    assert summary["overall"]["passes"] == 55
+    assert summary["overall"]["crashes"] == 0
+    assert summary["lead_a_promotion_gate"]["passes_met"] is True
+    assert summary["lead_a_promotion_gate"]["promoted"] is True

@@ -90,7 +90,13 @@ def results_root(value: str | Path | None = None) -> Path:
 
 def _rooted(path: str | Path) -> Path:
     candidate = Path(path).expanduser()
-    return candidate.resolve() if candidate.is_absolute() else (PROJECT_ROOT / candidate).resolve()
+    if candidate.is_absolute():
+        return candidate.resolve()
+    if candidate.parts and candidate.parts[0] == "results" and os.environ.get("BETABATTERY_RESULTS_DIR"):
+        return results_root().joinpath(*candidate.parts[1:]).resolve()
+    if candidate.parts and candidate.parts[0] == "data" and os.environ.get("BETABATTERY_DATA_DIR"):
+        return data_root().joinpath(*candidate.parts[1:]).resolve()
+    return (PROJECT_ROOT / candidate).resolve()
 
 
 def _portable_path(path: Path) -> str:
@@ -2288,12 +2294,23 @@ def run_one_endpoint_reload(
     eleven_d_draw_count: int = 1,
     eleven_d_seed: int = 0,
     eleven_d_seed_mode: str = "fixed",
+    eleven_d_capacity_surrogate: str | Path | None = None,
     checkpoint_path_override: str | Path | None = None,
     dry_run: bool = False,
     release_artifacts: Mapping[str, str | Path] | None = None,
 ) -> dict[str, Any]:
     """Run the fixed 11D reload check for one endpoint, without MSCC ageing."""
     from mscc_simulation.arbitrary_rpt_runner import run_mscc_from_rpt, resolve_endpoint_checkpoint_path
+
+    if str(eleven_d_mode) == "capacity_weighted_medoid" and eleven_d_capacity_surrogate is None:
+        raise ValueError(
+            "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_capacity_surrogate"
+        )
+    resolved_surrogate = (
+        None if eleven_d_capacity_surrogate is None else _rooted(eleven_d_capacity_surrogate)
+    )
+    if resolved_surrogate is not None and not resolved_surrogate.is_file():
+        raise FileNotFoundError(f"capacity surrogate not found: {resolved_surrogate}")
 
     cell_id = int(roster_entry["cell_id"])
     rpt_cycle = int(roster_entry["rpt_cycle"])
@@ -2374,6 +2391,11 @@ def run_one_endpoint_reload(
                 eleven_d_draw_index=0,
                 eleven_d_seed=int(eleven_d_seed),
                 eleven_d_seed_mode=str(eleven_d_seed_mode),
+                **(
+                    {"eleven_d_capacity_surrogate": resolved_surrogate}
+                    if resolved_surrogate is not None
+                    else {}
+                ),
                 start_observation_qv=start_qv,
                 seven_d_source="explicit",
                 seven_d_mode="explicit_vector",
@@ -2438,6 +2460,12 @@ def run_one_endpoint_reload(
             _rooted(eleven_d_model_dir)
             if eleven_d_model_dir is not None
             else PROJECT_ROOT / "model/11D/endpoint_sbi_multi_rpt_deepened"
+        ),
+        "eleven_d_mode": str(eleven_d_mode),
+        **(
+            {"eleven_d_capacity_surrogate": str(resolved_surrogate)}
+            if resolved_surrogate is not None
+            else {}
         ),
         "source_protocol_code": str(roster_entry.get("source_protocol_code", "")),
         "source_matched": False,
@@ -2669,7 +2697,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run_endpoint.add_argument("--eleven-d-model-dir", type=Path, default=None)
     run_endpoint.add_argument(
         "--eleven-d-mode",
-        choices=("draw", "posterior_mean", "in_domain_medoid"),
+        choices=("draw", "posterior_mean", "in_domain_medoid", "capacity_weighted_medoid"),
         default="draw",
     )
     run_endpoint.add_argument("--eleven-d-draw-count", type=int, default=1)
@@ -2679,6 +2707,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         choices=("fixed", "per_endpoint_hash"),
         default="fixed",
     )
+    run_endpoint.add_argument("--eleven-d-capacity-surrogate", type=Path, default=None)
     run_endpoint.add_argument("--checkpoint-path", type=Path, default=None)
     run_endpoint.add_argument("--forward-validation-summary", type=Path, default=None)
     run_endpoint.add_argument("--reload-validation-summary", type=Path, default=None)
@@ -2858,6 +2887,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             eleven_d_draw_count=args.eleven_d_draw_count,
             eleven_d_seed=args.eleven_d_seed,
             eleven_d_seed_mode=args.eleven_d_seed_mode,
+            eleven_d_capacity_surrogate=args.eleven_d_capacity_surrogate,
             checkpoint_path_override=args.checkpoint_path,
             dry_run=args.dry_run,
             release_artifacts=release_artifacts or None,

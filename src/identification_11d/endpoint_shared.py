@@ -3365,21 +3365,33 @@ def infer_endpoint_conditional_11d(
     allow_any_full_charge_cycle: bool = False,
     posterior_loader: Any | None = None,
     draw_sampler: Any | None = None,
+    capacity_surrogate_path: str | Path | None = None,
+    capacity_scale_ah: float = 0.005,
 ) -> dict[str, Any]:
     """Infer 11D parameters conditioned on live NativeEndpointContext + 0.1C Q-V."""
     from identification_11d.endpoint_sbi import decode_endpoint_11d_candidate
     from identification_11d.endpoint_evaluation import (
         _CountingPosterior,
         bounded_posterior_draws,
+        capacity_features,
         deterministic_endpoint_seed,
+        select_capacity_weighted_medoid,
         select_in_domain_medoid,
     )
     from data_processing.mj1_raw_qv import load_config as load_prior_config
 
-    if mode not in {"draw", "posterior_mean", "in_domain_medoid"}:
+    if mode not in {"draw", "posterior_mean", "in_domain_medoid", "capacity_weighted_medoid"}:
         raise ValueError(
-            f"eleven_d_mode must be 'draw', 'posterior_mean', or 'in_domain_medoid', got {mode!r}"
+            "eleven_d_mode must be 'draw', 'posterior_mean', 'in_domain_medoid', "
+            f"or 'capacity_weighted_medoid', got {mode!r}"
         )
+    surrogate_path: Path | None = None
+    if mode == "capacity_weighted_medoid":
+        if capacity_surrogate_path is None:
+            raise ValueError("capacity_weighted_medoid requires capacity_surrogate_path")
+        surrogate_path = Path(capacity_surrogate_path).expanduser().resolve()
+        if not surrogate_path.is_file():
+            raise FileNotFoundError(f"capacity surrogate not found: {surrogate_path}")
     if seed_mode not in ("fixed", "per_endpoint_hash"):
         raise ValueError(f"seed_mode must be 'fixed' or 'per_endpoint_hash', got {seed_mode!r}")
     if isinstance(draw_count, bool) or not isinstance(draw_count, int) or draw_count < 1:
@@ -3459,17 +3471,35 @@ def infer_endpoint_conditional_11d(
 
     selected_index = None
     medoid_report = None
+    predicted_capacity_ah: np.ndarray | None = None
     if mode == "draw":
         coords = draws_arr[int(draw_index)]
         summary_role = "bounded_posterior_draw"
     elif mode == "posterior_mean":
         coords = np.mean(draws_arr, axis=0)
         summary_role = "bounded_posterior_sample_mean"
-    else:
+    elif mode == "in_domain_medoid":
         coords, selected_index, medoid_report = select_in_domain_medoid(
             draws_arr, prior_config=prior_cfg
         )
         summary_role = "bounded_posterior_in_domain_medoid"
+    else:
+        import joblib
+
+        assert surrogate_path is not None
+        predictor = joblib.load(surrogate_path)
+        accessible_fraction = float(context.boundary.accessible_fraction)
+        predicted_capacity_ah = np.asarray(
+            predictor.predict(capacity_features(draws_arr, accessible_fraction)),
+            dtype=np.float64,
+        )
+        coords, selected_index, medoid_report = select_capacity_weighted_medoid(
+            draws_arr,
+            predicted_capacity_ah,
+            prior_config=prior_cfg,
+            capacity_scale_ah=float(capacity_scale_ah),
+        )
+        summary_role = "bounded_posterior_capacity_weighted_medoid"
 
     decoded = decode_endpoint_11d_candidate(coords, prior_config=prior_cfg)
     reported_draw_index = int(draw_index) if mode == "draw" else selected_index
@@ -3495,13 +3525,18 @@ def infer_endpoint_conditional_11d(
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }
-    if mode == "in_domain_medoid":
+    if mode in {"in_domain_medoid", "capacity_weighted_medoid"}:
         result["medoid_report"] = medoid_report
         result["effective_seed"] = int(effective_seed)
         result["seed_mode"] = seed_mode
     elif seed_mode == "per_endpoint_hash":
         result["effective_seed"] = int(effective_seed)
         result["seed_mode"] = seed_mode
+    if mode == "capacity_weighted_medoid":
+        assert surrogate_path is not None and predicted_capacity_ah is not None and selected_index is not None
+        result["capacity_surrogate_path"] = str(surrogate_path)
+        result["capacity_scale_ah"] = float(capacity_scale_ah)
+        result["selected_predicted_capacity_ah"] = float(predicted_capacity_ah[selected_index])
     return result
 
 
