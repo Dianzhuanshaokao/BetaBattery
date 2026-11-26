@@ -341,7 +341,6 @@ def _run_candidate(
         seven_d = tuple(float(value) for value in row["seven_d_log10"])
         seven_d_info = {
             "seven_d_log10": list(seven_d),
-            "outside_registered_li2025_prior": runner_result.get("outside_registered_li2025_prior"),
             "seven_d_role": "explicit_prior_draw",
             "seven_d_source": "equation_diagnostic_explicit_candidate",
             "seven_d_mode": "explicit_vector",
@@ -405,6 +404,7 @@ def _run_candidate(
             "action_code": row.get("action_code"),
             "action": list(row["action"]),
             "seven_d_log10": list(seven_d),
+            "outside_registered_li2025_prior": runner_result.get("outside_registered_li2025_prior"),
             "source_inputs_path": anchor["source_inputs_path"],
             "checkpoint_path": anchor["checkpoint_path"],
             "observation_qv_path": anchor["observation_qv_path"],

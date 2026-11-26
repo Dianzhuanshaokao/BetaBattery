@@ -176,6 +176,63 @@ def test_equation_diagnostic_rosters_and_curve_rules_are_fixed():
     assert len(metrics["per_cycle_second_differences"]) == 99
 
 
+def test_equation_diagnostic_run_task_builds_candidate_metadata_before_call(
+    monkeypatch, tmp_path: Path
+) -> None:
+    from scripts import joule_mj1_mscc_equation_diagnostic as diagnostic
+
+    qv_path = tmp_path / "observation_qv.npy"
+    np.save(qv_path, np.column_stack((np.linspace(0, 0.9, 100), np.linspace(1, 0, 100))).astype(np.float32))
+    captured = {}
+
+    def fake_runner(**kwargs):
+        captured.update(kwargs)
+        return {"status": "completed", "continuation": {"status": "completed", "completed_cycles": 1}}
+
+    import mscc_simulation.arbitrary_rpt_runner as runner
+    monkeypatch.setattr(runner, "run_mscc_from_rpt", fake_runner)
+    row = {
+        "candidate_id": "unit-e1",
+        "track": "e1_intermediate_lam",
+        "anchor": "A",
+        "cell_id": 9,
+        "start_rpt_cycle": 200,
+        "action_code": "M",
+        "action": [0.5, 0.5, 0.5, 0.5],
+        "seven_d_log10": [-17.0, -4.522879, -5.60206, -8.60206, -8.0, -6.56, -20.0],
+        "anchor_source": {
+            "checkpoint_path": str(tmp_path / "checkpoint.json"),
+            "observation_qv_path": str(qv_path),
+            "source_inputs_path": str(tmp_path / "inputs.json"),
+            "eleven_d_info": {
+                "model_dir": str(tmp_path / "model"),
+                "eleven_d_mode": "in_domain_medoid",
+                "sampling_coordinates_11d": [0.0] * 11,
+                "draw_count": 64,
+                "draw_index": 0,
+                "effective_seed": 3,
+                "seed_mode": "per_endpoint_hash",
+            },
+        },
+        "allow_outside_registered_7d_prior": True,
+    }
+    spec = diagnostic.equation_diagnostic_from_row(row)
+    result = diagnostic._run_candidate(
+        row=row,
+        task_dir=tmp_path / "task",
+        project_root=ROOT,
+        results_path=tmp_path,
+        data_path=tmp_path,
+        cycles=1,
+        full_acceptance=False,
+    )
+    assert result["status"] == "completed"
+    assert captured["equation_diagnostic"].candidate_id == "unit-e1"
+    assert captured["seven_d_inferer"]()["seven_d_log10"] == row["seven_d_log10"]
+    assert captured["allow_outside_registered_7d_prior"] is True
+    assert spec.as_record()["allow_outside_registered_7d_prior"] is True
+
+
 def test_full_interval_aggregate_rejects_a_wrong_324_key_set(tmp_path: Path) -> None:
     roster = build_full_interval_roster()
     roster[0] = {**roster[0], "cell_id": 999}
