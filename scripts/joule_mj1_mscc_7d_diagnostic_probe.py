@@ -594,17 +594,42 @@ def _mechanism_budget(continuation: Mapping[str, Any]) -> dict[str, Any]:
         for key in _MECHANISM_KEYS
     }
     budget["cycles_with_ledger"] = completed
+    # A truncated continuum is a partial harvest, never a 100-cycle budget.
+    budget["complete_100_cycles"] = completed == 100
     return budget
 
 
-def _capacity_series(continuation: Mapping[str, Any]) -> list[float | None]:
+def _capacity_by_cycle(continuation: Mapping[str, Any]) -> dict[int, float | None]:
     series = continuation.get("capacity_measurement_series")
-    values: list[float | None] = []
+    values: dict[int, float | None] = {}
     if isinstance(series, list):
         for entry in series:
-            raw = entry.get("discharge_capacity_ah") if isinstance(entry, Mapping) else None
-            values.append(float(raw) if isinstance(raw, (int, float)) and math.isfinite(float(raw)) else None)
+            if not isinstance(entry, Mapping):
+                continue
+            cycle = entry.get("cycle_number")
+            if not isinstance(cycle, int):
+                continue
+            raw = entry.get("discharge_capacity_ah")
+            values[cycle] = (
+                float(raw) if isinstance(raw, (int, float)) and math.isfinite(float(raw)) else None
+            )
     return values
+
+
+def _endpoint_delta_mah(
+    by_cycle: Mapping[int, float | None], completed_cycles: Any
+) -> tuple[float | None, float | None, bool]:
+    """Return (q0, q100, is_complete_100_cycle_delta).
+
+    A missing intermediate measurement does not invalidate the 0/100 endpoints;
+    a continuation that stopped before cycle 100 does.
+    """
+    q0 = by_cycle.get(0)
+    q100 = by_cycle.get(100)
+    if q0 is None or q100 is None:
+        return q0, q100, False
+    complete = completed_cycles == 100
+    return q0, q100, complete
 
 
 def _rollover_row(task: Mapping[str, Any], output_dir: Path) -> dict[str, Any]:
@@ -623,6 +648,8 @@ def _rollover_row(task: Mapping[str, Any], output_dir: Path) -> dict[str, Any]:
         "result_dir": str(output_dir),
         "runner_status": None,
         "dq_sim_mah": None,
+        "dq_sim_partial_mah": None,
+        "capacity_series_expected_points": 101,
         "q0_sim_ah": None,
         "q100_sim_ah": None,
         "terminal_rpt_status": None,
@@ -642,13 +669,24 @@ def _rollover_row(task: Mapping[str, Any], output_dir: Path) -> dict[str, Any]:
     summary = _load_json(summary_path)
     continuation = summary.get("continuation", {})
     row["runner_status"] = summary.get("status")
-    series = _capacity_series(continuation)
-    row["capacity_series_completed_points"] = sum(value is not None for value in series)
-    if series:
-        row["q0_sim_ah"] = series[0]
-        row["q100_sim_ah"] = series[-1]
-        if series[0] is not None and series[-1] is not None:
-            row["dq_sim_mah"] = (series[0] - series[-1]) * 1000.0
+    by_cycle = _capacity_by_cycle(continuation)
+    row["capacity_series_completed_points"] = sum(value is not None for value in by_cycle.values())
+    row["capacity_measurement_missing_cycles"] = sorted(
+        cycle for cycle, value in by_cycle.items() if value is None
+    )
+    q0, q100, complete = _endpoint_delta_mah(by_cycle, continuation.get("completed_cycles"))
+    row["q0_sim_ah"] = q0
+    row["q100_sim_ah"] = q100
+    if q0 is not None and q100 is not None and complete:
+        row["dq_sim_mah"] = (q0 - q100) * 1000.0
+    elif q0 is not None:
+        # The continuum stopped before cycle 100; record the span only as an
+        # explicitly partial harvest, with the last cycle it actually reached.
+        available = {cycle: value for cycle, value in by_cycle.items() if value is not None}
+        if available:
+            last_cycle = max(available)
+            row["dq_sim_partial_mah"] = (q0 - available[last_cycle]) * 1000.0
+            row["dq_sim_partial_last_cycle"] = last_cycle
     terminal = continuation.get("terminal_nominal_rpt")
     if isinstance(terminal, Mapping):
         row["terminal_rpt_status"] = terminal.get("status")
@@ -664,7 +702,8 @@ def _rollover_row(task: Mapping[str, Any], output_dir: Path) -> dict[str, Any]:
 
 def _reachability(row: Mapping[str, Any], thresholds: Sequence[float]) -> dict[str, Any]:
     budget = row.get("mechanism_lithium_budget") or {}
-    result: dict[str, Any] = {}
+    complete = bool(budget.get("complete_100_cycles"))
+    result: dict[str, Any] = {"complete_100_cycles": complete}
     for threshold in thresholds:
         reaching = [
             f"{name}({budget[name]['mah']:.1f}mAh)"
@@ -680,6 +719,7 @@ def _reachability(row: Mapping[str, Any], thresholds: Sequence[float]) -> dict[s
                 if row.get("dq_sim_mah") is None
                 else float(row["dq_sim_mah"]) >= float(threshold)
             ),
+            "mechanism_harvest_complete_100_cycles": complete,
         }
     return result
 
@@ -765,12 +805,12 @@ def _orthogonal_rows_for_anchor(anchor_index: int) -> list[dict[str, Any]]:
             summary = _load_json(summary_path)
             continuation = summary.get("continuation", {})
             row["runner_status"] = summary.get("status")
-            series = _capacity_series(continuation)
-            if series:
-                row["q0_ah"] = series[0]
-                row["q100_ah"] = series[-1]
-                if series[0] is not None and series[-1] is not None:
-                    row["dq_sim_mah"] = (series[0] - series[-1]) * 1000.0
+            by_cycle = _capacity_by_cycle(continuation)
+            q0, q100, complete = _endpoint_delta_mah(by_cycle, continuation.get("completed_cycles"))
+            row["q0_ah"] = q0
+            row["q100_ah"] = q100
+            if q0 is not None and q100 is not None and complete:
+                row["dq_sim_mah"] = (q0 - q100) * 1000.0
             row["mechanism_lithium_budget"] = _mechanism_budget(continuation)
         rows.append(row)
     return rows
@@ -814,6 +854,26 @@ def _run_registered_fit_replay_aggregator(pool_dir: Path) -> dict[str, Any]:
             "registered fit-replay aggregation failed:\n"
             f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
         )
+    if posterior_path.is_file():
+        # The registered aggregator applies its same-interval 5 mAh ABC kernel
+        # to whatever roster it is given. On an orthogonal design that subset is
+        # a design artifact, not a calibrated posterior; label it as such.
+        posterior = _load_json(posterior_path)
+        posterior.update(
+            {
+                "diagnostic": True,
+                "orthogonal_design_artifact": True,
+                "not_a_calibrated_posterior": True,
+                "note": (
+                    "Same-interval 5 mAh ABC support over the 16 orthogonal design points only. "
+                    "The design is stratified at 10%/90% of each registered margin, so this is not "
+                    "a posterior over the registered prior and must not be read as one."
+                ),
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+        )
+        _write_json(posterior_path, posterior)
     return _load_json(summary_path)
 
 
@@ -874,6 +934,9 @@ def aggregate_orthogonal() -> dict[str, Any]:
                 "posterior_path",
             )
         }
+        anchor_payload["fit_replay_pool_status"]["abc_posterior_is_orthogonal_design_artifact"] = (
+            summary.get("posterior_path") is not None
+        )
         anchors.append(anchor_payload)
     payload = {
         "schema_version": 1,
