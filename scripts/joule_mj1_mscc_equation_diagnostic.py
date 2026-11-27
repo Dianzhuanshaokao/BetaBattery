@@ -1475,12 +1475,23 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
             post = transfer.get("post_consistency_audit")
             post = post if isinstance(post, Mapping) else {}
             mesh_pass = _required_differential_meshes_verified(post)
+            initial_audit = rebind.get("candidate_initial_state_audit")
+            initial_audit = initial_audit if isinstance(initial_audit, Mapping) else {}
+            option_pore_delta = _number(initial_audit.get("option_migration_pore_delta_m3"))
+            option_pore_pass = (
+                option_pore_delta is not None
+                and abs(option_pore_delta) <= VOLUME_TOLERANCE_M3
+            )
             entry["cross_option_migration"] = {
                 "status": rebind.get("status"),
                 "group_count": post.get("differential_variable_group_count"),
                 "differential_state_count": post.get("differential_state_count"),
                 "post_consistency_status": post.get("status"),
                 "required_meshes_exact_match": mesh_pass,
+                "parameter_switch_pore_delta_m3": initial_audit.get("parameter_switch_pore_delta_m3"),
+                "option_migration_pore_delta_m3": option_pore_delta,
+                "option_migration_pore_delta_pass": option_pore_pass,
+                "candidate_initial_state_audit": dict(initial_audit),
             }
             entry["pass"] = bool(
                 entry["pass"]
@@ -1489,6 +1500,7 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
                 and post.get("differential_variable_group_count") == 14
                 and post.get("differential_state_count") == 152
                 and mesh_pass
+                and option_pore_pass
             )
         if (row.get("model_option_overrides") or {}).get("SEI") == "VonKolzenberg2020":
             run_dir = Path(candidate.get("run_dir", task_dir / "run"))
