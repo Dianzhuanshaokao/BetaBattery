@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from mscc_simulation.dryout import DryoutConsumption, JouleMj1DryoutBatch, update_joule_mj1_dryout
 from mscc_simulation.dryout_bridge import DryoutBoundary, advance_dryout_boundary
 
 
@@ -332,3 +333,104 @@ def test_segment_lithium_identity_gap_is_recorded_and_still_rejected_by_default(
         "reservoir_lithium_before_mol_must_be_nonnegative"
         in update.rejection_reasons
     )
+
+
+@pytest.mark.parametrize(
+    "lam,net_change,metal_volume",
+    [
+        (0.0, 0.125, 0.5),
+        (0.0, -0.125, 0.5),
+        (0.4, 0.125, 0.5),
+        (1.0, 0.125, 0.5),
+    ],
+)
+def test_metal_porosity_lambda_decouples_pore_displacement_and_records_diagnostics(
+    lam, net_change, metal_volume
+):
+    sei_li = 0.25
+    sei_solid_vol = 0.5 * sei_li * 1.0
+    full_metal_vol = net_change * metal_volume
+    pore_occ_metal_vol = lam * full_metal_vol
+    non_transport_vol = (1.0 - lam) * full_metal_vol
+    pore_after = 1.0 - sei_solid_vol - pore_occ_metal_vol
+
+    boundary, observables = _case(
+        net_plated_dead_lithium_mol=net_change,
+        pore_after=pore_after,
+        reservoir_volume=0.25,
+    )
+    batch, update = _advance(
+        boundary,
+        observables,
+        lithium_metal_partial_molar_volume_m3_mol=metal_volume,
+        metal_porosity_lambda=lam,
+    )
+
+    assert update.accepted, update.rejection_reasons
+    assert batch.metal_porosity_lambda == pytest.approx(lam)
+    assert batch.full_metal_solid_volume_change_m3 == pytest.approx(full_metal_vol)
+    assert batch.plated_lithium_solid_volume_change_m3 == pytest.approx(pore_occ_metal_vol)
+    assert update.diagnostics["solid_displacement_pore_residual_m3"] == pytest.approx(0.0)
+    assert update.diagnostics["metal_porosity_lambda"] == pytest.approx(lam)
+    assert update.diagnostics["full_metal_solid_volume_change_m3"] == pytest.approx(full_metal_vol)
+    assert update.diagnostics["pore_occupying_metal_solid_volume_change_m3"] == pytest.approx(
+        pore_occ_metal_vol
+    )
+    assert update.diagnostics["non_transport_accommodated_metal_volume_change_m3"] == pytest.approx(
+        non_transport_vol
+    )
+    # Electrolyte & EC ledger remain driven by SEI + full reaction Li pool changes.
+    assert update.diagnostics["conserved_ec_moles_consumed_mol"] == pytest.approx(sei_li)
+    assert update.diagnostics["reaction_lithium_balance_residual_mol"] == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize("bad_lambda", [True, False, float("nan"), float("inf"), -0.01, 1.01, "0.5"])
+def test_invalid_metal_porosity_lambda_rejected_in_bridge_and_batch(bad_lambda):
+    boundary, observables = _case(
+        net_plated_dead_lithium_mol=0.0,
+        pore_after=0.875,
+        reservoir_volume=0.25,
+    )
+    with pytest.raises((TypeError, ValueError)):
+        _advance(
+            boundary,
+            observables,
+            lithium_metal_partial_molar_volume_m3_mol=0.5,
+            metal_porosity_lambda=bad_lambda,
+        )
+
+    valid_batch, _ = _advance(
+        boundary,
+        observables,
+        lithium_metal_partial_molar_volume_m3_mol=0.5,
+        metal_porosity_lambda=1.0,
+    )
+    bad_batch = replace(valid_batch, metal_porosity_lambda=bad_lambda)
+    rejected = update_joule_mj1_dryout(bad_batch)
+    assert rejected.accepted is False
+    assert rejected.rejection_reasons
+
+
+def test_inconsistent_batch_lambda_and_full_metal_volume_is_rejected():
+    boundary, observables = _case(
+        net_plated_dead_lithium_mol=0.125,
+        pore_after=0.875,
+        reservoir_volume=0.25,
+    )
+    valid_batch, _ = _advance(
+        boundary,
+        observables,
+        lithium_metal_partial_molar_volume_m3_mol=0.5,
+        metal_porosity_lambda=0.0,
+    )
+    inconsistent = replace(valid_batch, plated_lithium_solid_volume_change_m3=0.05)
+    rejected = update_joule_mj1_dryout(inconsistent)
+    assert rejected.accepted is False
+    assert "inconsistent_metal_porosity_lambda_and_solid_volume" in rejected.rejection_reasons
+
+    # Optional full_metal_solid_volume_change_m3=None at lambda=0.0 with zero pore metal is allowed.
+    optional_full = replace(valid_batch, full_metal_solid_volume_change_m3=None)
+    accepted = update_joule_mj1_dryout(optional_full)
+    assert accepted.accepted is True
+    assert accepted.diagnostics["full_metal_solid_volume_change_m3"] is None
+    assert accepted.diagnostics["non_transport_accommodated_metal_volume_change_m3"] is None
