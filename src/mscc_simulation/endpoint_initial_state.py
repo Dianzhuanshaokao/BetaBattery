@@ -1116,9 +1116,9 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
         ),
     )
     target_handoff = WettedDomainHandoff(
-        source_fraction=float(handoff.source_fraction),
+        source_fraction=float(handoff.target_fraction),
         target_fraction=float(handoff.target_fraction),
-        source_liquid_lithium_mol=float(handoff.source_liquid_lithium_mol),
+        source_liquid_lithium_mol=candidate_liquid_lithium,
         target_liquid_lithium_mol=candidate_liquid_lithium,
         target_pore_volume_m3=candidate_pore,
         target_solid_lithium=SolidLithiumInventory(**candidate_solid_values),
@@ -1127,6 +1127,19 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
         "status": "completed",
         "source": "explicit_RPT_to_MSCC_equation_diagnostic_physical_field_migration",
         "candidate_state_kind": "candidate_model_consistent_initial_solution",
+        "accepted_handoff_application": {
+            "source_fraction": float(handoff.source_fraction),
+            "target_fraction": float(handoff.target_fraction),
+            "source_liquid_lithium_mol": float(handoff.source_liquid_lithium_mol),
+            "target_liquid_lithium_mol": float(handoff.target_liquid_lithium_mol),
+            "electrolyte_mixing": candidate_electrolyte_mixing,
+        },
+        "candidate_identity_handoff": {
+            "source_fraction": float(target_handoff.source_fraction),
+            "target_fraction": float(target_handoff.target_fraction),
+            "source_liquid_lithium_mol": float(target_handoff.source_liquid_lithium_mol),
+            "target_liquid_lithium_mol": float(target_handoff.target_liquid_lithium_mol),
+        },
         "differential_field_transfer": {
             "same_7d_source_option_state_transfer": {
                 key: value

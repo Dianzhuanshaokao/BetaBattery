@@ -667,6 +667,8 @@ def test_equation_candidate_rebind_checks_mass_volume_and_preserves_lam(monkeypa
     assert new_boundary.local.jelly_roll_ec_mol == local.jelly_roll_ec_mol
     assert new_boundary.local.reservoir_lithium_mol == local.reservoir_lithium_mol
     assert new_handoff.target_solid_lithium == solid
+    assert new_handoff.source_fraction == new_handoff.target_fraction == 0.8
+    assert new_handoff.source_liquid_lithium_mol == new_handoff.target_liquid_lithium_mol == pytest.approx(0.005)
     assert new_state is target_solution
     audit = report["candidate_initial_state_audit"]
     assert audit["parameter_switch_pore_delta_m3"] == pytest.approx(source_option_pore - 4e-6)
