@@ -564,7 +564,7 @@ def test_equation_option_migration_rejects_renamed_differential_state():
 
 
 def test_equation_state_migration_resolves_mesh_from_discretisation():
-    from mscc_simulation.equation_diagnostic import _state_model_mesh
+    from mscc_simulation.equation_diagnostic import _mesh_coordinates, _state_model_mesh
 
     mesh = {"negative electrode": SimpleNamespace(nodes=np.arange(2, dtype=np.float64))}
     model = SimpleNamespace(
@@ -574,6 +574,18 @@ def test_equation_state_migration_resolves_mesh_from_discretisation():
         ),
     )
     assert _state_model_mesh(model) is mesh
+
+    class MembershipBlindMesh:
+        def __contains__(self, _key):
+            return False
+
+        def __getitem__(self, key):
+            if key != "negative electrode":
+                raise KeyError(key)
+            return SimpleNamespace(nodes=np.asarray([0.0, 0.5, 1.0]))
+
+    coordinates = _mesh_coordinates(MembershipBlindMesh(), "negative electrode")
+    np.testing.assert_array_equal(coordinates, np.asarray([0.0, 0.5, 1.0]))
 
 
 def test_equation_candidate_rebind_checks_mass_volume_and_preserves_lam(monkeypatch):

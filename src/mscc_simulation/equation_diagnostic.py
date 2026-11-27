@@ -261,6 +261,33 @@ def _state_model_mesh(model: Any) -> Any:
     return mesh
 
 
+def _mesh_coordinates(mesh: Any, domain: str) -> np.ndarray | tuple[np.ndarray, ...] | None:
+    try:
+        submesh = mesh[domain]
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return None
+    if hasattr(submesh, "nodes"):
+        return np.asarray(submesh.nodes, dtype=np.float64)
+    if isinstance(submesh, (list, tuple)) and submesh and all(
+        hasattr(item, "nodes") for item in submesh
+    ):
+        return tuple(np.asarray(item.nodes, dtype=np.float64) for item in submesh)
+    return None
+
+
+def _mesh_coordinates_equal(left: Any, right: Any) -> bool:
+    if isinstance(left, tuple) or isinstance(right, tuple):
+        return (
+            isinstance(left, tuple)
+            and isinstance(right, tuple)
+            and len(left) == len(right)
+            and all(_mesh_coordinates_equal(a, b) for a, b in zip(left, right, strict=True))
+        )
+    left_array = np.asarray(left, dtype=np.float64)
+    right_array = np.asarray(right, dtype=np.float64)
+    return left_array.shape == right_array.shape and np.array_equal(left_array, right_array)
+
+
 def transfer_differential_physical_state(
     source_solution: Any,
     target_model: Any,
@@ -451,8 +478,10 @@ def audit_differential_physical_state_transfer(
     mesh_domains = sorted(mesh_domains_set)
     mesh_checks = []
     for domain in mesh_domains:
-        if domain not in source_mesh or domain not in target_mesh:
-            if (domain in source_mesh) != (domain in target_mesh):
+        source_coordinates = _mesh_coordinates(source_mesh, domain)
+        target_coordinates = _mesh_coordinates(target_mesh, domain)
+        if source_coordinates is None or target_coordinates is None:
+            if (source_coordinates is None) != (target_coordinates is None):
                 raise ValueError(f"RPT/MSCC mesh domain availability differs for {domain!r}")
             mesh_checks.append({
                 "domain": domain,
@@ -460,11 +489,14 @@ def audit_differential_physical_state_transfer(
                 "reason": "domain has no mesh in either source or candidate model",
             })
             continue
-        source_nodes = np.asarray(source_mesh[domain].nodes, dtype=np.float64)
-        target_nodes = np.asarray(target_mesh[domain].nodes, dtype=np.float64)
-        if source_nodes.shape != target_nodes.shape or not np.array_equal(source_nodes, target_nodes):
+        if not _mesh_coordinates_equal(source_coordinates, target_coordinates):
             raise ValueError(f"RPT/MSCC mesh coordinates differ for {domain!r}")
-        mesh_checks.append({"domain": domain, "node_count": int(source_nodes.size), "exact_match": True})
+        node_count = (
+            int(sum(array.size for array in source_coordinates))
+            if isinstance(source_coordinates, tuple)
+            else int(source_coordinates.size)
+        )
+        mesh_checks.append({"domain": domain, "node_count": node_count, "exact_match": True})
     return {
         "status": "verified",
         "differential_variable_group_count": len(per_variable),
