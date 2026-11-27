@@ -400,6 +400,27 @@ def _spec_for_task(
     return None
 
 
+def _resolve_and_verify_row_spec(
+    row: Mapping[str, Any], *, allow_default_path: bool = False
+) -> EquationDiagnosticSpec | None:
+    """Validate execution spec and reject any mismatch between top-level and nested fields."""
+    spec = _spec_for_task(row, allow_default_path=allow_default_path)
+    if spec is None:
+        return None
+    if isinstance(row.get("equation_diagnostic"), Mapping) and row.get("track") in TRACK_DIRECTORIES:
+        top_spec = equation_diagnostic_from_row(row)
+        if (
+            spec.metal_porosity_lambda != top_spec.metal_porosity_lambda
+            or spec.extra_external_reservoir_ul != top_spec.extra_external_reservoir_ul
+            or dict(spec.model_option_overrides) != dict(top_spec.model_option_overrides)
+            or spec.graphite_volume_stress_mode != top_spec.graphite_volume_stress_mode
+        ):
+            raise ValueError(
+                "top-level row fields disagree with nested equation_diagnostic specification"
+            )
+    return spec
+
+
 def _candidate_result_path(task_dir: Path) -> Path:
     return task_dir / "candidate_result.json"
 
@@ -418,7 +439,7 @@ def _run_candidate(
     from mscc_simulation.arbitrary_rpt_runner import run_mscc_from_rpt
 
     _require_dev_row_cell(row)
-    spec = _spec_for_task(row, allow_default_path=allow_default_path)
+    spec = _resolve_and_verify_row_spec(row, allow_default_path=allow_default_path)
     candidate_id = str(row["candidate_id"])
     if task_dir.exists():
         raise FileExistsError(f"refusing to repeat fixed equation-diagnostic candidate {task_dir}")
@@ -703,11 +724,10 @@ def _validate_completed_mscc_phase_sequence(
         return False, phases, f"non_contiguous_cc_phase_sequence:{list(cc_phases)}"
     if len(cc_phases) < len(_MSCC_CC_PHASES):
         last_cc = completed_traces[len(cc_phases) - 1]
-        event_text = (
-            f"{last_cc.get('termination_kind', '')} {last_cc.get('termination_event_name', '')}"
-        ).lower()
-        if "4.2" not in event_text and "voltage" not in event_text:
-            return False, phases, f"truncated_cc_phases_without_voltage_cutoff:{list(cc_phases)}"
+        kind_text = str(last_cc.get("termination_kind") or "")
+        event_name = str(last_cc.get("termination_event_name") or "")
+        if kind_text != "VoltageTermination" or "4.2" not in event_name:
+            return False, phases, f"truncated_cc_phases_without_4p2v_cutoff:{list(cc_phases)}"
     return True, phases, None
 
 
@@ -1158,13 +1178,30 @@ def _existing_c1b_r07_rows(results_path: Path) -> list[dict[str, Any]]:
 
 def _row_parameters_key(row: Mapping[str, Any]) -> tuple[Any, ...]:
     option = row.get("model_option_overrides") or {}
+    reservoir_ul = _strict_nonneg_real(
+        row.get("extra_external_reservoir_ul", 0.0), name="extra_external_reservoir_ul"
+    )
+    metal_lambda = _strict_lambda(row.get("metal_porosity_lambda", 1.0))
+    graphite_mode = row.get("graphite_volume_stress_mode")
+    if isinstance(row.get("equation_diagnostic"), Mapping):
+        nested_spec = _spec_for_task(row, allow_default_path=False)
+        assert nested_spec is not None
+        if (
+            nested_spec.metal_porosity_lambda != metal_lambda
+            or nested_spec.extra_external_reservoir_ul != reservoir_ul
+            or dict(nested_spec.model_option_overrides) != dict(option)
+            or nested_spec.graphite_volume_stress_mode != graphite_mode
+        ):
+            raise ValueError(
+                "top-level row fields disagree with nested equation_diagnostic specification"
+            )
     return (
         str(row.get("anchor")),
         tuple(float(value) for value in row.get("seven_d_log10", ())),
         tuple(sorted((str(k), str(v)) for k, v in option.items())),
-        _strict_nonneg_real(row.get("extra_external_reservoir_ul", 0.0), name="extra_external_reservoir_ul"),
-        _strict_lambda(row.get("metal_porosity_lambda", 1.0)),
-        str(row.get("graphite_volume_stress_mode") or "linear"),
+        reservoir_ul,
+        metal_lambda,
+        str(graphite_mode or "linear"),
     )
 
 
@@ -1206,7 +1243,9 @@ def _metric_row(
     row: Mapping[str, Any], *, task_root: Path, results_path: Path
 ) -> dict[str, Any]:
     _require_dev_row_cell(row)
-    validated_spec = equation_diagnostic_from_row(row)
+    validated_spec = _resolve_and_verify_row_spec(row, allow_default_path=False)
+    if validated_spec is None:
+        raise ValueError("formal equation diagnostic row requires an explicit EquationDiagnosticSpec")
     metal_lambda = validated_spec.metal_porosity_lambda
     reservoir_ul = validated_spec.extra_external_reservoir_ul
     task_dir = task_root / str(row["candidate_id"])
@@ -1861,6 +1900,14 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
     results_path = _results_root(args.results_dir)
     manifest_path = Path(args.manifest).expanduser().resolve() if args.manifest else _track_root(results_path, args.track) / "preflight" / "preflight_manifest.json"
     manifest = _load_json(manifest_path)
+    if manifest.get("purpose") != "equation_diagnostic_preflight":
+        raise ValueError(
+            f"aggregate_preflight requires purpose='equation_diagnostic_preflight', got {manifest.get('purpose')!r}"
+        )
+    if str(manifest.get("track")) != args.track:
+        raise ValueError(
+            f"preflight manifest track {manifest.get('track')!r} differs from requested track {args.track!r}"
+        )
     rows = manifest.get("rows")
     if not isinstance(rows, list):
         raise ValueError("preflight manifest rows are missing")

@@ -2729,3 +2729,89 @@ def test_equation_diagnostic_adversarial_contract_guards(
     assert vk_rec["status"] == "incomplete_segment_audit"
     assert vk_rec["missing_segment_audit_count"] >= 1
     assert any(r.get("condition") == "incomplete_mscc_phase_sequence" for r in vk_rec["failure_reasons"])
+
+    # 10. Round-3 micro-bypasses:
+    #     (a) aggregate_preflight rejects non-preflight purpose manifest;
+    bad_preflight = tmp_path / "forged_preflight_manifest.json"
+    bad_preflight.write_text(
+        json.dumps({
+            "purpose": "development_only_mscc_equation_diagnostic_experiment_matrix",
+            "track": "e1_intermediate_lam",
+            "rows": [],
+        }),
+        encoding="utf-8",
+    )
+    import argparse
+
+    with pytest.raises(ValueError, match="equation_diagnostic_preflight"):
+        diagnostic.aggregate_preflight(
+            argparse.Namespace(
+                track="e1_intermediate_lam",
+                manifest=str(bad_preflight),
+                results_dir=str(tmp_path),
+            )
+        )
+
+    #     (b) nested equation_diagnostic invalid type or mismatch with top-level rejected;
+    with pytest.raises(TypeError, match="metal_porosity_lambda"):
+        diagnostic._metric_row(
+            {
+                **bad_metric_base,
+                "metal_porosity_lambda": 1.0,
+                "equation_diagnostic": {
+                    "track": "e2_plating_porosity_graphite_lam",
+                    "metal_porosity_lambda": True,
+                },
+            },
+            task_root=tmp_path / "tasks",
+            results_path=tmp_path,
+        )
+    with pytest.raises(ValueError, match="disagree"):
+        diagnostic._metric_row(
+            {
+                **bad_metric_base,
+                "metal_porosity_lambda": 1.0,
+                "equation_diagnostic": {
+                    "track": "e2_plating_porosity_graphite_lam",
+                    "metal_porosity_lambda": 0.0,
+                },
+            },
+            task_root=tmp_path / "tasks",
+            results_path=tmp_path,
+        )
+    with pytest.raises(ValueError, match="disagree"):
+        diagnostic._row_parameters_key({
+            **bad_metric_base,
+            "metal_porosity_lambda": 1.0,
+            "equation_diagnostic": {
+                "track": "e2_plating_porosity_graphite_lam",
+                "metal_porosity_lambda": 0.0,
+            },
+        })
+
+    #     (c) truncated CC ending at Voltage > 4.1 [V] (not registered 4.2V cutoff) rejected.
+    fake_41v_traj = [
+        {
+            "phase": ph,
+            "forward_status": "completed",
+            "termination_kind": "VoltageTermination" if ph == "cc_40_60" else tk,
+            "termination_event_name": "Voltage > 4.1 [V] [experiment]" if ph == "cc_40_60" else te,
+            "boundary_update": {"diagnostics": {}, "state": {"accessible_fraction": 1.0, "local": {}}},
+            "equation_diagnostic": good_seg,
+        }
+        for ph, tk, te in full_phases
+        if ph != "cc_60_80"
+    ]
+    (vk_run_dir / "cycle_050.json").write_text(
+        json.dumps({"result": {"trajectory": fake_41v_traj}}), encoding="utf-8"
+    )
+    diag_41v = diagnostic._cycle_diagnostics(
+        {"cycles": [{"cycle_number": 50, "status": "completed", "result_path": "cycle_050.json"}]},
+        vk_run_dir,
+    )
+    vk_41v = diag_41v["vonkolzenberg_by_cycle"][0]
+    assert vk_41v["status"] == "incomplete_segment_audit"
+    assert any(
+        "truncated_cc_phases_without_4p2v_cutoff" in str(r.get("reason", ""))
+        for r in vk_41v["failure_reasons"]
+    )
