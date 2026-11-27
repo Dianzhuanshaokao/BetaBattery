@@ -138,6 +138,7 @@ def test_equation_diagnostic_rosters_and_curve_rules_are_fixed():
     )
     from scripts.joule_mj1_mscc_equation_diagnostic import (
         _capacity_curve_metrics,
+        _group_rate_order,
         _required_differential_meshes_verified,
     )
 
@@ -192,6 +193,24 @@ def test_equation_diagnostic_rosters_and_curve_rules_are_fixed():
     assert _required_differential_meshes_verified(mesh_audit) is True
     mesh_audit["mesh_checks"][0]["exact_match"] = None
     assert _required_differential_meshes_verified(mesh_audit) is False
+
+    incomplete_triplet = [
+        {
+            "candidate_id": f"candidate-{action}",
+            "anchor": "A",
+            "action_code": action,
+            "seven_d_log10": list(B0_LOG10),
+            "model_option_overrides": {},
+            "extra_external_reservoir_ul": 0.0,
+            "L100_mAh": None if action == "H" else 70.0,
+        }
+        for action in ("M", "D", "H")
+    ]
+    rate_check = _group_rate_order(incomplete_triplet)
+    assert len(rate_check) == 1
+    assert rate_check[0]["status"] == "incomplete_missing_capacity"
+    assert rate_check[0]["missing_actions"] == ["H"]
+    assert rate_check[0]["pass"] is False
 
 
 def test_equation_diagnostic_run_task_builds_candidate_metadata_before_call(

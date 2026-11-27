@@ -804,24 +804,32 @@ def _group_rate_order(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     grouped: dict[tuple[Any, ...], dict[str, dict[str, Any]]] = defaultdict(dict)
     for row in rows:
         action = row.get("action_code")
-        if action in ACTION_BY_CODE and row.get("L100_mAh") is not None:
+        if action in ACTION_BY_CODE:
             grouped[_row_parameters_key(row)][str(action)] = row
     checks = []
     for key, actions in grouped.items():
         if set(actions) != {"M", "D", "H"}:
             continue
-        loss_m = float(actions["M"]["L100_mAh"])
-        loss_d = float(actions["D"]["L100_mAh"])
-        loss_h = float(actions["H"]["L100_mAh"])
+        losses = {action: _number(actions[action].get("L100_mAh")) for action in ("M", "D", "H")}
+        missing_actions = [action for action, value in losses.items() if value is None]
+        loss_m, loss_d, loss_h = (losses[action] for action in ("M", "D", "H"))
+        l_h_minus_d = None if missing_actions else float(loss_h) - float(loss_d)
+        l_d_minus_m = None if missing_actions else float(loss_d) - float(loss_m)
         checks.append({
             "group_id": json.dumps(key, separators=(",", ":"), default=str),
             "anchor": actions["M"].get("anchor"),
             "candidate_label": actions["M"].get("candidate_id"),
             "candidate_ids": {action: actions[action].get("candidate_id") for action in ("M", "D", "H")},
-            "L100_mAh": {"M": loss_m, "D": loss_d, "H": loss_h},
-            "L100_H_minus_D_mAh": loss_h - loss_d,
-            "L100_D_minus_M_mAh": loss_d - loss_m,
-            "pass": loss_h - loss_d > 1.0 and loss_d - loss_m > 1.0,
+            "L100_mAh": losses,
+            "L100_H_minus_D_mAh": l_h_minus_d,
+            "L100_D_minus_M_mAh": l_d_minus_m,
+            "missing_actions": missing_actions,
+            "status": "complete" if not missing_actions else "incomplete_missing_capacity",
+            "pass": bool(
+                not missing_actions
+                and l_h_minus_d > 1.0
+                and l_d_minus_m > 1.0
+            ),
         })
     return checks
 
@@ -1095,8 +1103,20 @@ def _metric_row(
     row_result["gate_results"] = {
         "rate_order": {"applicable": False, "pass": None, "group_id": None},
         "acceleration_curve": {
-            "applicable": bool(curve["curve_screen_applies"]),
-            "pass": curve["curve_screen_pass"],
+            "applicable": curve["L100_mAh"] is None or bool(curve["curve_screen_applies"]),
+            "screened_in_at_L100_ge_66mAh": curve["curve_screen_applies"],
+            "pass": (
+                False
+                if curve["L100_mAh"] is None
+                else curve["curve_screen_pass"]
+            ),
+            "status": (
+                "missing_capacity_points"
+                if curve["L100_mAh"] is None
+                else "screened_in"
+                if curve["curve_screen_applies"]
+                else "screened_out_below_66mAh"
+            ),
         },
         "strict_101_point_monotonicity": {
             "applicable": True,
@@ -1193,23 +1213,24 @@ def _assign_gate_groups(
         drift_groups[_row_parameters_key(candidate)].append(candidate)
     for group_key, values in drift_groups.items():
         actions = {item.get("action_code") for item in values}
-        drift_values = [
-            float(item["branch_drift_d_mAh"])
-            for item in values
-            if item.get("branch_drift_d_mAh") is not None
-        ]
-        if actions != {"M", "D", "H"} or len(drift_values) != 3:
+        if actions != {"M", "D", "H"}:
             continue
-        spread = max(drift_values) - min(drift_values)
+        drift_by_action = {
+            str(item["action_code"]): _number(item.get("branch_drift_d_mAh"))
+            for item in values
+        }
+        missing_actions = [action for action, value in drift_by_action.items() if value is None]
+        drift_values = [value for value in drift_by_action.values() if value is not None]
+        spread = max(drift_values) - min(drift_values) if not missing_actions else None
         group_id = json.dumps(group_key, separators=(",", ":"), default=str)
-        group_pass = spread <= 0.5
+        group_pass = bool(not missing_actions and spread is not None and spread <= 0.5)
         comparisons.append({
             "group_id": group_id,
             "kind": "same_candidate_MDH_drift_range",
-            "d_mAh_by_action": {
-                str(item["action_code"]): item.get("branch_drift_d_mAh") for item in values
-            },
+            "d_mAh_by_action": drift_by_action,
+            "missing_actions": missing_actions,
             "range_mAh": spread,
+            "status": "complete" if not missing_actions else "incomplete_missing_branch_drift",
             "pass": group_pass,
         })
         for item in values:
@@ -1228,8 +1249,6 @@ def _e1_reservoir_difference_in_differences(
     for row in [*candidate_rows, *reference_rows]:
         if row.get("anchor") != "B" or (row.get("model_option_overrides") or {}):
             continue
-        if row.get("L100_mAh") is None:
-            continue
         vector = tuple(float(value) for value in row.get("seven_d_log10", ()))
         reservoir = float(row.get("extra_external_reservoir_ul", 0.0))
         action = str(row.get("action_code"))
@@ -1242,9 +1261,15 @@ def _e1_reservoir_difference_in_differences(
         if set(zero) != {"M", "D", "H"} or set(added) != {"M", "D", "H"}:
             continue
         effects = {
-            action: float(added[action]["L100_mAh"]) - float(zero[action]["L100_mAh"])
+            action: (
+                float(added[action]["L100_mAh"]) - float(zero[action]["L100_mAh"])
+                if added[action].get("L100_mAh") is not None
+                and zero[action].get("L100_mAh") is not None
+                else None
+            )
             for action in ("M", "D", "H")
         }
+        complete_effects = all(value is not None for value in effects.values())
         not_depleted_rows = [
             added[action].get("reservoir_never_depleted_100c") is True
             for action in ("M", "D", "H")
@@ -1253,8 +1278,13 @@ def _e1_reservoir_difference_in_differences(
             "anchor": "B",
             "seven_d_log10": list(vector),
             "L100_150uL_minus_0uL_mAh_by_action": effects,
-            "difference_in_differences_D_minus_M_mAh": effects["D"] - effects["M"],
-            "difference_in_differences_H_minus_M_mAh": effects["H"] - effects["M"],
+            "difference_in_differences_D_minus_M_mAh": (
+                None if not complete_effects else float(effects["D"]) - float(effects["M"])
+            ),
+            "difference_in_differences_H_minus_M_mAh": (
+                None if not complete_effects else float(effects["H"]) - float(effects["M"])
+            ),
+            "status": "complete" if complete_effects else "incomplete_missing_capacity",
             "reservoir_never_depleted_in_all_three_actions": all(not_depleted_rows),
             "reservoir_depletion_by_action": {
                 action: added[action].get("cycle_diagnostics", {}).get("first_reservoir_depletion_cycle")
