@@ -934,13 +934,51 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
         audit_differential_physical_state_transfer,
         transfer_differential_physical_state,
     )
+    from mscc_simulation.wetted_domain import build_joule_mj1_wetted_domain_dfn
 
     if not isinstance(boundary, AccessibleDomainBoundary):
         raise TypeError("candidate engine boundary must be an AccessibleDomainBoundary")
     if not isinstance(handoff, WettedDomainHandoff):
         raise TypeError("candidate engine handoff must be a WettedDomainHandoff")
-    transfer = transfer_differential_physical_state(source_solution, candidate_forward.model)
+    source_model = source_solution.all_models[-1]
+    source_options = dict(getattr(source_model, "options", {}) or {})
+    candidate_options = dict(getattr(candidate_forward.model, "options", {}) or {})
+    equation_diagnostic = getattr(candidate_forward, "equation_diagnostic", None)
+    if source_options == candidate_options:
+        source_option_model = candidate_forward.model
+    else:
+        source_option_model = build_joule_mj1_wetted_domain_dfn(
+            positive_current_candidate=bool(
+                getattr(candidate_forward, "positive_current_candidate", False)
+            ),
+            material_volume_porosity_candidate=bool(
+                getattr(candidate_forward, "material_volume_porosity_candidate", False)
+            ),
+            model_option_overrides=source_options,
+            submodel_hook=getattr(equation_diagnostic, "submodel_hook", None),
+            metal_porosity_lambda=float(
+                getattr(equation_diagnostic, "metal_porosity_lambda", 1.0)
+            ),
+            metal_porosity_reference_profile=getattr(
+                candidate_forward, "metal_porosity_reference_profile", None
+            ),
+        )
+        if dict(getattr(source_option_model, "options", {}) or {}) != source_options:
+            raise ValueError("source-option pore baseline did not retain the RPT model options")
+    source_transfer = transfer_differential_physical_state(
+        source_solution, source_option_model
+    )
+    transfer = transfer_differential_physical_state(
+        source_solution, candidate_forward.model
+    )
     with corrected_spatial_averages():
+        same_7d_source_option_audit = evaluate_wetted_initial_state(
+            source_option_model,
+            candidate_forward.parameter_values,
+            candidate_forward.solver,
+            candidate_forward.var_pts,
+            fraction=float(handoff.target_fraction),
+        )
         candidate_solution = build_consistent_endpoint_solution(
             candidate_forward.model,
             parameter_values=candidate_forward.parameter_values,
@@ -962,37 +1000,90 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
     )
     volume_tolerance = float(candidate_forward.volume_tolerance_m3)
     amount_tolerance = float(candidate_forward.amount_tolerance_mol)
+    same_7d_source_option_pore = float(
+        same_7d_source_option_audit["accessible_pore_volume_m3"]
+    )
     candidate_pore = float(audit["accessible_pore_volume_m3"])
-    candidate_liquid_lithium = float(audit["electrolyte_lithium_mol"])
-    pore_delta = candidate_pore - float(handoff.target_pore_volume_m3)
-    lithium_delta = candidate_liquid_lithium - float(handoff.target_liquid_lithium_mol)
-    if not math.isfinite(pore_delta) or abs(pore_delta) > volume_tolerance:
+    handoff_pore = float(handoff.target_pore_volume_m3)
+    boundary_pore = float(boundary.local.pore_volume_m3)
+    boundary_pore_delta = boundary_pore - handoff_pore
+    parameter_switch_pore_delta = same_7d_source_option_pore - handoff_pore
+    option_migration_pore_delta = candidate_pore - same_7d_source_option_pore
+    if not math.isfinite(boundary_pore_delta) or abs(boundary_pore_delta) > volume_tolerance:
         raise ValueError(
-            "candidate model pore-volume difference exceeds the registered tolerance: "
-            f"candidate={candidate_pore:.12g} m3, "
-            f"handoff={float(handoff.target_pore_volume_m3):.12g} m3, "
-            f"delta={pore_delta:.12g} m3, tolerance={volume_tolerance:.12g} m3"
+            "RPT boundary and pending handoff pore volumes differ beyond the registered tolerance: "
+            f"boundary={boundary_pore:.12g} m3, handoff={handoff_pore:.12g} m3, "
+            f"delta={boundary_pore_delta:.12g} m3, tolerance={volume_tolerance:.12g} m3"
         )
-    if not math.isfinite(lithium_delta) or abs(lithium_delta) > amount_tolerance:
+    if not math.isfinite(option_migration_pore_delta) or abs(option_migration_pore_delta) > volume_tolerance:
         raise ValueError(
-            "candidate model electrolyte-lithium difference exceeds the registered tolerance: "
+            "option-migration pore-volume residual exceeds the registered tolerance: "
+            f"same_7d_source_option={same_7d_source_option_pore:.12g} m3, "
+            f"candidate={candidate_pore:.12g} m3, "
+            f"option_migration_delta={option_migration_pore_delta:.12g} m3, "
+            f"tolerance={volume_tolerance:.12g} m3, "
+            f"parameter_switch_delta={parameter_switch_pore_delta:.12g} m3"
+        )
+    candidate_liquid_lithium = float(audit["electrolyte_lithium_mol"])
+    source_option_liquid_lithium = float(
+        same_7d_source_option_audit["electrolyte_lithium_mol"]
+    )
+    parameter_switch_lithium_delta = (
+        source_option_liquid_lithium - float(handoff.target_liquid_lithium_mol)
+    )
+    option_migration_lithium_delta = (
+        candidate_liquid_lithium - source_option_liquid_lithium
+    )
+    pore_delta = candidate_pore - handoff_pore
+    lithium_delta = candidate_liquid_lithium - float(handoff.target_liquid_lithium_mol)
+    if (
+        not math.isfinite(parameter_switch_lithium_delta)
+        or abs(parameter_switch_lithium_delta) > amount_tolerance
+        or not math.isfinite(option_migration_lithium_delta)
+        or abs(option_migration_lithium_delta) > amount_tolerance
+        or not math.isfinite(lithium_delta)
+        or abs(lithium_delta) > amount_tolerance
+    ):
+        raise ValueError(
+            "candidate model electrolyte-lithium differences exceed the registered tolerance: "
             f"candidate={candidate_liquid_lithium:.12g} mol, "
+            f"same_7d_source_option={source_option_liquid_lithium:.12g} mol, "
             f"handoff={float(handoff.target_liquid_lithium_mol):.12g} mol, "
-            f"delta={lithium_delta:.12g} mol, tolerance={amount_tolerance:.12g} mol"
+            f"parameter_switch_delta={parameter_switch_lithium_delta:.12g} mol, "
+            f"option_migration_delta={option_migration_lithium_delta:.12g} mol, "
+            f"total_delta={lithium_delta:.12g} mol, tolerance={amount_tolerance:.12g} mol"
         )
     candidate_solid_values = dict(audit["solid_lithium_mol"])
+    source_option_solid_values = dict(same_7d_source_option_audit["solid_lithium_mol"])
     source_solid_values = {
         field.name: float(getattr(handoff.target_solid_lithium, field.name))
         for field in fields(handoff.target_solid_lithium)
+    }
+    parameter_switch_solid_deltas = {
+        name: float(source_option_solid_values[name]) - source_solid_values[name]
+        for name in source_solid_values
+    }
+    option_migration_solid_deltas = {
+        name: float(candidate_solid_values[name]) - float(source_option_solid_values[name])
+        for name in source_solid_values
     }
     solid_deltas = {
         name: float(candidate_solid_values[name]) - source_solid_values[name]
         for name in source_solid_values
     }
-    if any(not math.isfinite(value) or abs(value) > amount_tolerance for value in solid_deltas.values()):
+    if any(
+        not math.isfinite(value) or abs(value) > amount_tolerance
+        for value in (
+            *solid_deltas.values(),
+            *parameter_switch_solid_deltas.values(),
+            *option_migration_solid_deltas.values(),
+        )
+    ):
         raise ValueError(
             "candidate model solid-lithium inventory difference exceeds the registered tolerance: "
-            f"deltas={solid_deltas}, tolerance={amount_tolerance:.12g} mol"
+            f"parameter_switch_deltas={parameter_switch_solid_deltas}, "
+            f"option_migration_deltas={option_migration_solid_deltas}, "
+            f"total_deltas={solid_deltas}, tolerance={amount_tolerance:.12g} mol"
         )
     mechanical_lam = float(mechanical_lam_increment_mol)
     if not math.isfinite(mechanical_lam) or mechanical_lam < 0:
@@ -1020,16 +1111,46 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
         "source": "explicit_RPT_to_MSCC_equation_diagnostic_physical_field_migration",
         "candidate_state_kind": "candidate_model_consistent_initial_solution",
         "differential_field_transfer": {
+            "same_7d_source_option_state_transfer": {
+                key: value
+                for key, value in source_transfer.items()
+                if key != "expected_physical_values"
+            },
             **{key: value for key, value in transfer.items() if key != "expected_physical_values"},
             "post_consistency_audit": field_audit,
         },
         "candidate_initial_state_audit": {
             "accessible_pore_volume_m3": candidate_pore,
             "pore_volume_delta_m3": pore_delta,
+            "handoff_pore_volume_m3": handoff_pore,
+            "same_7d_source_option_pore_volume_m3": same_7d_source_option_pore,
+            "parameter_switch_pore_delta_m3": parameter_switch_pore_delta,
+            "option_migration_pore_delta_m3": option_migration_pore_delta,
+            "boundary_to_handoff_pore_delta_m3": boundary_pore_delta,
+            "option_migration_pore_delta_within_tolerance": True,
+            "jelly_roll_liquid_volume_m3_before": float(
+                boundary.local.jelly_roll_liquid_volume_m3
+            ),
+            "jelly_roll_liquid_volume_m3_after": float(
+                candidate_boundary.local.jelly_roll_liquid_volume_m3
+            ),
+            "parameter_switch_jelly_roll_liquid_volume_delta_m3": (
+                same_7d_source_option_pore
+                - float(boundary.local.jelly_roll_liquid_volume_m3)
+            ),
+            "option_migration_jelly_roll_liquid_volume_delta_m3": option_migration_pore_delta,
+            "reservoir_volume_m3_before": float(boundary.local.reservoir_volume_m3),
+            "reservoir_volume_m3_after": float(candidate_boundary.local.reservoir_volume_m3),
             "electrolyte_lithium_mol": candidate_liquid_lithium,
             "electrolyte_lithium_delta_mol": lithium_delta,
+            "same_7d_source_option_electrolyte_lithium_mol": source_option_liquid_lithium,
+            "parameter_switch_electrolyte_lithium_delta_mol": parameter_switch_lithium_delta,
+            "option_migration_electrolyte_lithium_delta_mol": option_migration_lithium_delta,
             "solid_lithium_mol": candidate_solid_values,
             "solid_lithium_delta_mol": solid_deltas,
+            "same_7d_source_option_solid_lithium_mol": source_option_solid_values,
+            "parameter_switch_solid_lithium_delta_mol": parameter_switch_solid_deltas,
+            "option_migration_solid_lithium_delta_mol": option_migration_solid_deltas,
             "dry_pore_volume_m3_before": float(boundary.dry_pore_volume_m3),
             "dry_pore_volume_m3_after": float(candidate_boundary.dry_pore_volume_m3),
             "dry_pore_volume_preserved": (

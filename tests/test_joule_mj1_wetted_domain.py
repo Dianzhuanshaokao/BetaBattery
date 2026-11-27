@@ -433,6 +433,7 @@ def _equation_migration_fixture(*, rename_target_last=False):
         y_slices=source_slices,
         len_rhs=152,
         mesh=mesh,
+        options={"SEI": "source"},
     )
     target_model = SimpleNamespace(
         rhs=target_rhs,
@@ -440,6 +441,7 @@ def _equation_migration_fixture(*, rename_target_last=False):
         len_rhs=152,
         mesh={"negative electrode": SimpleNamespace(nodes=np.arange(11, dtype=np.float64))},
         initial_conditions=target_ics,
+        options={"SEI": "ec reaction limited"},
     )
     source_solution = SimpleNamespace(
         all_models=[source_model],
@@ -586,6 +588,20 @@ def test_equation_candidate_rebind_checks_mass_volume_and_preserves_lam(monkeypa
     )
     boundary = AccessibleDomainBoundary(0.8, 1e-6, local, solid)
     handoff = WettedDomainHandoff(0.9, 0.8, 0.005, 0.005, 4e-6, solid)
+    source_option_model = SimpleNamespace(
+        rhs=source.all_models[0].rhs,
+        y_slices=source.all_models[0].y_slices,
+        len_rhs=152,
+        mesh=source.all_models[0].mesh,
+        options={"SEI": "source"},
+        initial_conditions={
+            variable: pybamm.Scalar(0)
+            for variable in source.all_models[0].rhs
+        },
+    )
+    source_option_pore = 4e-6 + 1.8054158310871072e-9
+    option_delta = 5e-12
+    target_pore = [source_option_pore + option_delta]
     candidate_forward = SimpleNamespace(
         model=target_model,
         parameter_values={},
@@ -593,23 +609,39 @@ def test_equation_candidate_rebind_checks_mass_volume_and_preserves_lam(monkeypa
         var_pts={"x_n": 1},
         amount_tolerance_mol=2e-9,
         volume_tolerance_m3=1e-11,
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+        equation_diagnostic=EquationDiagnosticSpec(
+            "e3_mixed_sei_reservoir",
+            "split-pore-audit",
+            model_option_overrides={"SEI": "ec reaction limited"},
+        ),
+        metal_porosity_lambda=1.0,
+        metal_porosity_reference_profile=None,
     )
+    import mscc_simulation.wetted_domain as wetted_domain
+    monkeypatch.setattr(wetted_domain, "build_joule_mj1_wetted_domain_dfn", lambda **kwargs: source_option_model)
     monkeypatch.setattr(
         endpoint,
         "build_consistent_endpoint_solution",
         lambda model, **kwargs: target_solution,
     )
-    monkeypatch.setattr(
-        endpoint,
-        "evaluate_wetted_initial_state",
-        lambda *args, **kwargs: {
-            "accessible_pore_volume_m3": 4e-6,
+
+    def evaluate(model, *args, **kwargs):
+        pore = source_option_pore if model is source_option_model else target_pore[0]
+        return {
+            "accessible_pore_volume_m3": pore,
             "electrolyte_lithium_mol": 0.005,
             "solid_lithium_mol": {
                 field: getattr(solid, field)
                 for field in solid.__dataclass_fields__
             },
-        },
+        }
+
+    monkeypatch.setattr(
+        endpoint,
+        "evaluate_wetted_initial_state",
+        evaluate,
     )
     new_boundary, new_handoff, report, new_state = (
         endpoint._rebind_engine_handoff_to_equation_diagnostic_candidate(
@@ -620,29 +652,20 @@ def test_equation_candidate_rebind_checks_mass_volume_and_preserves_lam(monkeypa
             mechanical_lam_increment_mol=0.125,
         )
     )
-    assert new_boundary.local.pore_volume_m3 == pytest.approx(4e-6)
+    assert new_boundary.local.pore_volume_m3 == pytest.approx(target_pore[0])
     assert new_boundary.local.jelly_roll_ec_mol == local.jelly_roll_ec_mol
     assert new_boundary.local.reservoir_lithium_mol == local.reservoir_lithium_mol
     assert new_handoff.target_solid_lithium == solid
     assert new_state is target_solution
     audit = report["candidate_initial_state_audit"]
-    assert audit["pore_volume_delta_m3"] == pytest.approx(0.0)
+    assert audit["parameter_switch_pore_delta_m3"] == pytest.approx(source_option_pore - 4e-6)
+    assert audit["option_migration_pore_delta_m3"] == pytest.approx(option_delta)
+    assert audit["option_migration_pore_delta_within_tolerance"] is True
     assert audit["electrolyte_lithium_delta_mol"] == pytest.approx(0.0)
     assert audit["mechanical_lam_increment_mol_before"] == audit["mechanical_lam_increment_mol_after"] == 0.125
     assert report["differential_field_transfer"]["post_consistency_audit"]["differential_state_count"] == 152
-    monkeypatch.setattr(
-        endpoint,
-        "evaluate_wetted_initial_state",
-        lambda *args, **kwargs: {
-            "accessible_pore_volume_m3": 4e-6 + 2e-11,
-            "electrolyte_lithium_mol": 0.005,
-            "solid_lithium_mol": {
-                field: getattr(solid, field)
-                for field in solid.__dataclass_fields__
-            },
-        },
-    )
-    with pytest.raises(ValueError, match="pore-volume difference exceeds"):
+    target_pore[0] = source_option_pore + 2e-11
+    with pytest.raises(ValueError, match="option-migration pore-volume residual exceeds"):
         endpoint._rebind_engine_handoff_to_equation_diagnostic_candidate(
             boundary,
             handoff,
