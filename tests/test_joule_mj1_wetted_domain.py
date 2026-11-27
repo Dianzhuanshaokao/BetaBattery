@@ -398,7 +398,9 @@ def test_domain_handoff_preserves_solid_states_and_maps_liquid_amount():
         )
 
 
-def _equation_migration_fixture(*, rename_target_last=False):
+def _equation_migration_fixture(*, rename_target_last=False, electrolyte_scale=1.0):
+    from mscc_simulation.equation_diagnostic import ELECTROLYTE_AMOUNT_STATE_NAME
+
     sizes = [11] * 13 + [9]
     source_variables = []
     target_variables = []
@@ -410,7 +412,11 @@ def _equation_migration_fixture(*, rename_target_last=False):
     offsets = []
     start = 0
     for index, size in enumerate(sizes):
-        name = f"diagnostic physical state {index}"
+        name = (
+            ELECTROLYTE_AMOUNT_STATE_NAME
+            if index == 9
+            else f"diagnostic physical state {index}"
+        )
         source_var = pybamm.Variable(name, domain="negative electrode", scale=2.0, reference=3.0)
         target_name = f"renamed diagnostic state {index}" if rename_target_last and index == 13 else name
         target_var = pybamm.Variable(target_name, domain="negative electrode", scale=4.0, reference=-1.0)
@@ -448,7 +454,9 @@ def _equation_migration_fixture(*, rename_target_last=False):
         all_ys=[raw.reshape(-1, 1)],
         all_inputs=[{}],
     )
-    target_raw = (3.0 + 2.0 * raw + 1.0) / 4.0
+    source_physical = 3.0 + 2.0 * raw
+    source_physical[offsets[9]] *= float(electrolyte_scale)
+    target_raw = (source_physical + 1.0) / 4.0
     target_solution = SimpleNamespace(
         all_models=[target_model],
         all_ys=[target_raw.reshape(-1, 1)],
@@ -574,7 +582,10 @@ def test_equation_candidate_rebind_checks_mass_volume_and_preserves_lam(monkeypa
     from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
     from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
 
-    source, target_model, target_solution = _equation_migration_fixture()
+    source, target_model, target_solution = _equation_migration_fixture(
+        electrolyte_scale=1.125,
+    )
+    source.all_inputs[-1][ACCESSIBLE_DOMAIN_INPUT] = 0.9
     solid = SolidLithiumInventory(0.08, 0.07, 1e-4, 2e-4, 1e-6, 2e-6)
     local = DryoutBoundary(
         pore_volume_m3=4e-6,
@@ -661,6 +672,10 @@ def test_equation_candidate_rebind_checks_mass_volume_and_preserves_lam(monkeypa
     assert audit["parameter_switch_pore_delta_m3"] == pytest.approx(source_option_pore - 4e-6)
     assert audit["option_migration_pore_delta_m3"] == pytest.approx(option_delta)
     assert audit["option_migration_pore_delta_within_tolerance"] is True
+    assert audit["parameter_switch_jelly_roll_liquid_volume_delta_m3"] == pytest.approx(
+        source_option_pore - 4e-6
+    )
+    assert audit["dry_pore_volume_preserved"] is True
     assert audit["electrolyte_lithium_delta_mol"] == pytest.approx(0.0)
     assert audit["mechanical_lam_increment_mol_before"] == audit["mechanical_lam_increment_mol_after"] == 0.125
     assert report["differential_field_transfer"]["post_consistency_audit"]["differential_state_count"] == 152

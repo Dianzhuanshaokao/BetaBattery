@@ -30,6 +30,7 @@ LAM_CASES = (
     (-8.0, -6.56),
     (-6.56, -6.56),
 )
+ELECTROLYTE_AMOUNT_STATE_NAME = "Porosity times concentration [mol.m-3]"
 
 
 @dataclass(frozen=True)
@@ -323,6 +324,84 @@ def transfer_differential_physical_state(
         "variables": summaries,
         "expected_physical_values": expected_physical,
         "source_state_modified": False,
+    }
+
+
+def apply_accepted_handoff_electrolyte_mixing(
+    target_model: Any,
+    handoff: Any,
+    expected_physical_values: dict[str, np.ndarray],
+    source_solution: Any,
+) -> dict[str, Any]:
+    """Apply the registered wet-domain Li handoff to the electrolyte amount state.
+
+    This is the same uniform ``Porosity times concentration`` normalization
+    used by ``initialise_wetted_domain_from_state``. The rest of the physical
+    fields remain the values transferred from the accepted RPT solution.
+    """
+    import pybamm
+
+    source_fraction = float(handoff.source_fraction)
+    target_fraction = float(handoff.target_fraction)
+    source_li = float(handoff.source_liquid_lithium_mol)
+    target_li = float(handoff.target_liquid_lithium_mol)
+    values = (source_fraction, target_fraction, source_li, target_li)
+    if any(not math.isfinite(value) or value <= 0.0 for value in values):
+        raise ValueError("accepted handoff requires positive finite fractions and liquid lithium")
+    from mscc_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+
+    inputs = getattr(source_solution, "all_inputs", None)
+    if not inputs:
+        raise ValueError("accepted electrolyte handoff requires source solution inputs")
+    source_inputs = inputs[-1]
+    if not isinstance(source_inputs, Mapping):
+        raise TypeError("accepted electrolyte handoff source inputs must be a mapping")
+    if ACCESSIBLE_DOMAIN_INPUT in source_inputs:
+        source_fraction_in_solution = float(source_inputs[ACCESSIBLE_DOMAIN_INPUT])
+        if not math.isclose(
+            source_fraction_in_solution,
+            source_fraction,
+            rel_tol=0.0,
+            abs_tol=1e-12,
+        ):
+            raise ValueError("source solution accessible fraction differs from the accepted handoff")
+    elif source_fraction != 1.0:
+        raise ValueError("a reduced source domain requires its explicit accessible-fraction input")
+    matches = [
+        variable
+        for variable in (getattr(target_model, "initial_conditions", None) or {})
+        if getattr(variable, "name", None) == ELECTROLYTE_AMOUNT_STATE_NAME
+    ]
+    if len(matches) != 1:
+        raise ValueError(
+            f"candidate model requires exactly one {ELECTROLYTE_AMOUNT_STATE_NAME!r} initial state"
+        )
+    target_variable = matches[0]
+    if ELECTROLYTE_AMOUNT_STATE_NAME not in {
+        getattr(variable, "name", None)
+        for variable in (getattr(target_model, "rhs", None) or {})
+    }:
+        raise ValueError("electrolyte amount mapping target must be a differential state")
+    multiplier = (target_li / source_li) * (source_fraction / target_fraction)
+    target_model.initial_conditions[target_variable] = (
+        pybamm.Scalar(multiplier)
+        * target_model.initial_conditions[target_variable]
+    )
+    expected = expected_physical_values.get(ELECTROLYTE_AMOUNT_STATE_NAME)
+    if expected is None:
+        raise ValueError("transferred differential fields lack the electrolyte amount state")
+    expected_physical_values[ELECTROLYTE_AMOUNT_STATE_NAME] = (
+        np.asarray(expected, dtype=np.float64) * multiplier
+    )
+    return {
+        "state_name": ELECTROLYTE_AMOUNT_STATE_NAME,
+        "fraction_before": source_fraction,
+        "fraction_after": target_fraction,
+        "liquid_lithium_before_mol": source_li,
+        "liquid_lithium_after_mol": target_li,
+        "source_fraction_input_checked": True,
+        "electrolyte_amount_multiplier": multiplier,
+        "mixing_hypothesis": "uniform_multiplier_preserves_electrolyte_profile_shape",
     }
 
 

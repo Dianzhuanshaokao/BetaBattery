@@ -931,6 +931,7 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
 ) -> tuple[AccessibleDomainBoundary, WettedDomainHandoff, dict[str, Any], Any]:
     """Transfer native physical differential fields into an explicit option candidate."""
     from mscc_simulation.equation_diagnostic import (
+        apply_accepted_handoff_electrolyte_mixing,
         audit_differential_physical_state_transfer,
         transfer_differential_physical_state,
     )
@@ -968,9 +969,25 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
     source_transfer = transfer_differential_physical_state(
         source_solution, source_option_model
     )
-    transfer = transfer_differential_physical_state(
-        source_solution, candidate_forward.model
+    source_electrolyte_mixing = apply_accepted_handoff_electrolyte_mixing(
+        source_option_model,
+        handoff,
+        source_transfer["expected_physical_values"],
+        source_solution,
     )
+    if source_option_model is candidate_forward.model:
+        transfer = source_transfer
+        candidate_electrolyte_mixing = source_electrolyte_mixing
+    else:
+        transfer = transfer_differential_physical_state(
+            source_solution, candidate_forward.model
+        )
+        candidate_electrolyte_mixing = apply_accepted_handoff_electrolyte_mixing(
+            candidate_forward.model,
+            handoff,
+            transfer["expected_physical_values"],
+            source_solution,
+        )
     with corrected_spatial_averages():
         same_7d_source_option_audit = evaluate_wetted_initial_state(
             source_option_model,
@@ -1116,7 +1133,9 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
                 for key, value in source_transfer.items()
                 if key != "expected_physical_values"
             },
+            "same_7d_source_option_electrolyte_mixing": source_electrolyte_mixing,
             **{key: value for key, value in transfer.items() if key != "expected_physical_values"},
+            "candidate_option_electrolyte_mixing": candidate_electrolyte_mixing,
             "post_consistency_audit": field_audit,
         },
         "candidate_initial_state_audit": {
