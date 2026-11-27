@@ -139,6 +139,7 @@ def test_equation_diagnostic_rosters_and_curve_rules_are_fixed():
     from scripts.joule_mj1_mscc_equation_diagnostic import (
         _capacity_curve_metrics,
         _group_rate_order,
+        _merge_vonkolzenberg_cycle_audits,
         _required_differential_meshes_verified,
     )
 
@@ -211,6 +212,48 @@ def test_equation_diagnostic_rosters_and_curve_rules_are_fixed():
     assert rate_check[0]["status"] == "incomplete_missing_capacity"
     assert rate_check[0]["missing_actions"] == ["H"]
     assert rate_check[0]["pass"] is False
+
+    segment_audit = {
+        "status": "completed",
+        "domains": [
+            {
+                "domain": "planar",
+                "migration_numerator_min": 1.2,
+                "migration_denominator_min": 2.0,
+                "j_sei_local_min_a_m2": -2e-5,
+                "j_sei_local_max_a_m2": -1e-6,
+                "nonfinite_values": False,
+                "nonpositive_migration_denominator": False,
+                "reverse_sei_growth": False,
+            },
+            {
+                "domain": "cracks",
+                "migration_numerator_min": 1.1,
+                "migration_denominator_min": 1.9,
+                "j_sei_local_min_a_m2": -3e-5,
+                "j_sei_local_max_a_m2": -2e-6,
+                "nonfinite_values": False,
+                "nonpositive_migration_denominator": False,
+                "reverse_sei_growth": False,
+            },
+        ],
+    }
+    failed_segment = {
+        **segment_audit,
+        "status": "candidate_failure",
+        "domains": [
+            {**segment_audit["domains"][0], "migration_denominator_min": -0.1},
+            {**segment_audit["domains"][1], "reverse_sei_growth": True},
+        ],
+        "failure_reasons": ["nonpositive denominator and reverse growth"],
+    }
+    merged = _merge_vonkolzenberg_cycle_audits(
+        1,
+        [("cc_10_20", segment_audit), ("return_discharge", failed_segment)],
+    )
+    assert merged["status"] == "candidate_failure"
+    assert merged["domains"]["planar"]["migration_denominator_min"] == pytest.approx(-0.1)
+    assert merged["domains"]["cracks"]["reverse_sei_growth"] is True
 
 
 def test_equation_diagnostic_run_task_builds_candidate_metadata_before_call(

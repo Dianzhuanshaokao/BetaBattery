@@ -567,6 +567,74 @@ def _capacity_measurement_points(
     return records, points
 
 
+def _merge_vonkolzenberg_cycle_audits(
+    cycle_number: Any,
+    segment_audits: list[tuple[str, Mapping[str, Any]]],
+) -> dict[str, Any]:
+    merged_domains = {}
+    for domain in ("planar", "cracks"):
+        items = [
+            item
+            for _phase, audit in segment_audits
+            for item in audit.get("domains", [])
+            if isinstance(item, Mapping) and item.get("domain") == domain
+        ]
+        if not items:
+            merged_domains[domain] = {
+                "status": "missing",
+                "migration_numerator_min": None,
+                "migration_denominator_min": None,
+                "j_sei_local_min_a_m2": None,
+                "j_sei_local_max_a_m2": None,
+                "nonfinite_values": True,
+                "nonpositive_migration_denominator": False,
+                "reverse_sei_growth": False,
+            }
+            continue
+        series = {
+            key: [value for item in items if (value := _number(item.get(key))) is not None]
+            for key in (
+                "migration_numerator_min",
+                "migration_denominator_min",
+                "j_sei_local_min_a_m2",
+                "j_sei_local_max_a_m2",
+            )
+        }
+        merged_domains[domain] = {
+            "status": "completed",
+            "audited_segment_count": len(items),
+            "migration_numerator_min": min(series["migration_numerator_min"]) if series["migration_numerator_min"] else None,
+            "migration_denominator_min": min(series["migration_denominator_min"]) if series["migration_denominator_min"] else None,
+            "j_sei_local_min_a_m2": min(series["j_sei_local_min_a_m2"]) if series["j_sei_local_min_a_m2"] else None,
+            "j_sei_local_max_a_m2": max(series["j_sei_local_max_a_m2"]) if series["j_sei_local_max_a_m2"] else None,
+            "nonfinite_values": any(item.get("nonfinite_values") is True for item in items),
+            "nonpositive_migration_denominator": any(item.get("nonpositive_migration_denominator") is True for item in items),
+            "reverse_sei_growth": any(item.get("reverse_sei_growth") is True for item in items),
+        }
+    audit_failures = [
+        {"phase": phase, "status": audit.get("status"), "failure_reasons": audit.get("failure_reasons", [])}
+        for phase, audit in segment_audits
+        if audit.get("status") != "completed"
+    ]
+    domain_failures = [
+        {"domain": domain, "condition": key}
+        for domain, item in merged_domains.items()
+        for key in ("nonfinite_values", "nonpositive_migration_denominator", "reverse_sei_growth")
+        if item.get(key) is True
+    ]
+    return {
+        "status": "candidate_failure" if audit_failures or domain_failures else "completed",
+        "cycle": cycle_number,
+        "model_option": "VonKolzenberg2020",
+        "audited_segment_count": len(segment_audits),
+        "failure_reasons": audit_failures + domain_failures,
+        "domains": merged_domains,
+        "segment_audits": [
+            {"phase": phase, **dict(audit)} for phase, audit in segment_audits
+        ],
+    }
+
+
 def _cycle_diagnostics(
     continuation: Mapping[str, Any],
     run_dir: Path,
@@ -592,6 +660,19 @@ def _cycle_diagnostics(
         trajectory = result.get("trajectory")
         trajectory = trajectory if isinstance(trajectory, list) else []
         final_trace = trajectory[-1] if trajectory and isinstance(trajectory[-1], Mapping) else {}
+        segment_equation_audits = [
+            (str(trace.get("phase", "unknown")), trace["equation_diagnostic"])
+            for trace in trajectory
+            if isinstance(trace, Mapping)
+            and isinstance(trace.get("equation_diagnostic"), Mapping)
+        ]
+        cycle_equation_audit = (
+            _merge_vonkolzenberg_cycle_audits(
+                cycle.get("cycle_number"), segment_equation_audits
+            )
+            if segment_equation_audits
+            else None
+        )
         residual = _number(final_trace.get("whole_cell_lithium_balance_residual_mol"))
         if residual is not None:
             lithium_residuals.append(abs(residual))
@@ -629,9 +710,8 @@ def _cycle_diagnostics(
             fractions.append({"cycle": cycle.get("cycle_number"), "accessible_fraction": fraction})
         if reservoir is not None:
             reservoir_volumes.append({"cycle": cycle.get("cycle_number"), "remaining_volume_m3": reservoir})
-        eq_diag = final_trace.get("equation_diagnostic")
-        if isinstance(eq_diag, Mapping):
-            sei_records.append({"cycle": cycle.get("cycle_number"), **dict(eq_diag)})
+        if isinstance(cycle_equation_audit, Mapping):
+            sei_records.append(dict(cycle_equation_audit))
         records.append({
             "cycle": cycle.get("cycle_number"),
             "status": cycle.get("status"),
@@ -639,7 +719,7 @@ def _cycle_diagnostics(
             "diagnostics": dict(diagnostics),
             "accessible_fraction": fraction,
             "reservoir_volume_m3": reservoir,
-            "equation_diagnostic": eq_diag,
+            "equation_diagnostic": cycle_equation_audit,
         })
     first_fraction_drop = None
     for record in records:
