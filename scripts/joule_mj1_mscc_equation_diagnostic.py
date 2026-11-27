@@ -30,7 +30,18 @@ TRACK_DIRECTORIES = {
     "e1_intermediate_lam": Path("e1_intermediate_lam"),
     "e2_plating_porosity_graphite_lam": Path("e2_plating_porosity_graphite_lam"),
     "e3_mixed_sei_reservoir": Path("e3_mixed_sei_reservoir"),
+    "direction_a_asym_stress_reservoir": Path("direction_a_asym_stress_reservoir"),
 }
+EXPECTED_CANDIDATE_COUNTS = {
+    "e1_intermediate_lam": 24,
+    "e2_plating_porosity_graphite_lam": 24,
+    "e3_mixed_sei_reservoir": 24,
+    "direction_a_asym_stress_reservoir": 33,
+}
+E2_SUMMARY_RELATIVE = Path(
+    "MSCC/joule_mj1_mscc_capacity_acceptance/diagnostic/"
+    "e2_plating_porosity_graphite_lam/e2_summary.json"
+)
 ANCHOR_INPUTS = {
     "A": Path(
         "MSCC/joule_mj1_mscc_capacity_acceptance/diagnostic/"
@@ -201,15 +212,18 @@ def prepare_track(args: argparse.Namespace) -> Path:
         results_path=results_path,
         data_path=data_path,
     )
+    expected_count = EXPECTED_CANDIDATE_COUNTS[args.track]
+    if len(rows) != expected_count:
+        raise RuntimeError(f"track {args.track} expected {expected_count} rows, got {len(rows)}")
     output_dir = _track_root(results_path, args.track)
     manifest_path = output_dir / "experiment_manifest.json"
     payload = {
         "schema_version": 1,
         "purpose": "development_only_mscc_equation_diagnostic_experiment_matrix",
         "track": args.track,
-        "candidate_count": 24,
+        "candidate_count": expected_count,
         "split": "development",
-        "fixed_denominator": 24,
+        "fixed_denominator": expected_count,
         "capacity_rules": {
             "rate_order": "L100_H-L100_D > 1 mAh and L100_D-L100_M > 1 mAh",
             "curve_screen": {
@@ -236,6 +250,31 @@ def prepare_track(args: argparse.Namespace) -> Path:
         "scientific_acceptance": False,
         "verdict_emitted": False,
     }
+    if args.track == "direction_a_asym_stress_reservoir":
+        from mscc_simulation.graphite_mechanics_diagnostic import (
+            DIRECTION_A_BETA_N_GRID,
+            DIRECTION_A_RESERVOIR_UL_GRID,
+            DIRECTION_A_REUSED_E2_BASELINE_IDS,
+        )
+
+        payload["full_grid_denominator"] = 36
+        payload["reused_e2_baseline_count"] = 3
+        payload["reused_e2_baseline_ids"] = dict(DIRECTION_A_REUSED_E2_BASELINE_IDS)
+        payload["preregistered_grid"] = {
+            "anchor": "B",
+            "cell_id": 17,
+            "start_rpt_cycle": 400,
+            "end_rpt_cycle": 500,
+            "actions": ["M", "D", "H"],
+            "beta_n_log10": list(DIRECTION_A_BETA_N_GRID),
+            "extra_external_reservoir_ul": list(DIRECTION_A_RESERVOIR_UL_GRID),
+            "mechanism": "pure_graphite_asymmetric_stress",
+        }
+        payload["direction_a_dual_gate"] = {
+            "rate_order_strict": "L100_H > L100_D > L100_M (H-D > 0 and D-M > 0)",
+            "L100_window_mAh": [95.0, 107.0],
+            "e1_convexity_gate": payload["capacity_rules"]["curve_screen"],
+        }
     _write_json(manifest_path, payload, exclusive=True)
     return manifest_path
 
@@ -307,7 +346,7 @@ def _preflight_rows(track: str) -> list[dict[str, Any]]:
             {**stress_rxn_probe, "candidate_id": "preflight_E2_B_D_stress_rxn"},
             {**ai2020_probe, "candidate_id": "preflight_E2_B_D_ai2020"},
         ]
-    else:
+    elif track == "e3_mixed_sei_reservoir":
         ec_probe = next(row for row in e3_rows if row["candidate_id"] == "EC_A_M_r0")
         vk_probe = next(row for row in e3_rows if row["candidate_id"] == "VK_B_D_r0")
         reservoir_probe = next(row for row in e3_rows if row["candidate_id"] == "B0_B_D_r25")
@@ -316,6 +355,27 @@ def _preflight_rows(track: str) -> list[dict[str, Any]]:
             {**vk_probe, "candidate_id": "preflight_VK_B_D_r0"},
             {**reservoir_probe, "candidate_id": "preflight_B0_B_D_r25"},
         ]
+    elif track == "direction_a_asym_stress_reservoir":
+        dir_a_rows = build_equation_diagnostic_roster("direction_a_asym_stress_reservoir")
+        r0_probe = next(
+            row for row in dir_a_rows
+            if row["candidate_id"] == "dirA_B_D_bnm6_r0_asym_stress"
+        )
+        r25_probe = next(
+            row for row in dir_a_rows
+            if row["candidate_id"] == "dirA_B_D_bnm6_r25_asym_stress"
+        )
+        r50_probe = next(
+            row for row in dir_a_rows
+            if row["candidate_id"] == "dirA_B_H_bnm6_r50_asym_stress"
+        )
+        selected = [
+            {**r0_probe, "candidate_id": "preflight_dirA_B_D_bnm6_r0"},
+            {**r25_probe, "candidate_id": "preflight_dirA_B_D_bnm6_r25"},
+            {**r50_probe, "candidate_id": "preflight_dirA_B_H_bnm6_r50"},
+        ]
+    else:
+        raise ValueError(f"unsupported equation diagnostic preflight track: {track!r}")
     for row in selected:
         row.setdefault("preflight_capacity_measurement", False)
         row["cycles"] = 1
@@ -991,6 +1051,12 @@ def _cycle_diagnostics(
                 first_reservoir_depletion = int(record["cycle"])
                 break
             prior_reservoir = value
+    initial_f0 = None
+    for record in records:
+        if record.get("cycle") == 1:
+            initial_f0 = _number(record["diagnostics"].get("old_accessible_fraction"))
+            if initial_f0 is not None:
+                break
     lithium_ok_cycles = sum(
         record["whole_cell_lithium_balance_residual_mol"] is not None
         and _number(record["diagnostics"].get("reaction_lithium_balance_residual_mol")) is not None
@@ -1041,11 +1107,56 @@ def _cycle_diagnostics(
             and max(volume_residuals) <= VOLUME_TOLERANCE_M3
         ),
         "accessible_fraction_by_cycle": fractions,
+        "initial_accessible_fraction_f0": initial_f0,
         "reservoir_remaining_by_cycle": reservoir_volumes,
         "initial_reservoir_volume_m3": initial_reservoir_volume_m3,
         "first_accessible_fraction_drop_cycle": first_fraction_drop,
         "first_reservoir_depletion_cycle": first_reservoir_depletion,
         "vonkolzenberg_by_cycle": sei_records,
+    }
+
+
+def _compute_q_over_f_series(
+    points: Mapping[int, float],
+    *,
+    initial_f0: float | None,
+    fractions: list[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Compute per-cycle unit accessible capacity Q(t)/f(t) for cycles 0..100."""
+    fraction_by_cycle: dict[int, float] = {}
+    if initial_f0 is not None and initial_f0 > 0.0:
+        fraction_by_cycle[0] = float(initial_f0)
+    for item in fractions:
+        cyc = item.get("cycle")
+        frac = _number(item.get("accessible_fraction"))
+        if isinstance(cyc, int) and not isinstance(cyc, bool) and frac is not None and frac > 0.0:
+            fraction_by_cycle[cyc] = float(frac)
+    series: list[dict[str, Any]] = []
+    for cyc in sorted(set(points) & set(fraction_by_cycle)):
+        q_val = _number(points.get(cyc))
+        f_val = fraction_by_cycle.get(cyc)
+        if q_val is not None and f_val is not None and f_val > 0.0:
+            series.append({
+                "cycle": cyc,
+                "discharge_capacity_ah": q_val,
+                "accessible_fraction": f_val,
+                "q_over_f_ah": q_val / f_val,
+            })
+    by_cyc = {item["cycle"]: item["q_over_f_ah"] for item in series}
+    q_over_f_0 = by_cyc.get(0)
+    q_over_f_100 = by_cyc.get(100)
+    q_over_f_loss = (
+        (q_over_f_0 - q_over_f_100) * 1000.0
+        if q_over_f_0 is not None and q_over_f_100 is not None
+        else None
+    )
+    return {
+        "initial_accessible_fraction_f0": fraction_by_cycle.get(0),
+        "final_accessible_fraction_f100": fraction_by_cycle.get(100),
+        "q_over_f_0_ah": q_over_f_0,
+        "q_over_f_100_ah": q_over_f_100,
+        "q_over_f_loss_100_mAh": q_over_f_loss,
+        "q_over_f_by_cycle": series,
     }
 
 
@@ -1177,7 +1288,11 @@ def _existing_c1b_r07_rows(results_path: Path) -> list[dict[str, Any]]:
 
 
 def _row_parameters_key(row: Mapping[str, Any]) -> tuple[Any, ...]:
-    option = row.get("model_option_overrides") or {}
+    raw_option = row.get("model_option_overrides") or {}
+    option = {
+        k: tuple(v) if isinstance(v, list) else v
+        for k, v in raw_option.items()
+    }
     reservoir_ul = _strict_nonneg_real(
         row.get("extra_external_reservoir_ul", 0.0), name="extra_external_reservoir_ul"
     )
@@ -1189,7 +1304,7 @@ def _row_parameters_key(row: Mapping[str, Any]) -> tuple[Any, ...]:
         if (
             nested_spec.metal_porosity_lambda != metal_lambda
             or nested_spec.extra_external_reservoir_ul != reservoir_ul
-            or dict(nested_spec.model_option_overrides) != dict(option)
+            or dict(nested_spec.model_option_overrides) != option
             or nested_spec.graphite_volume_stress_mode != graphite_mode
         ):
             raise ValueError(
@@ -1415,6 +1530,11 @@ def _metric_row(
         and start_error is not None
         and abs(start_error) < 5.0
     )
+    q_over_f = _compute_q_over_f_series(
+        points,
+        initial_f0=cycle_info.get("initial_accessible_fraction_f0"),
+        fractions=cycle_info.get("accessible_fraction_by_cycle", []),
+    )
     row_result = {
         "candidate_id": row["candidate_id"],
         "track": row.get("track"),
@@ -1427,6 +1547,7 @@ def _metric_row(
         "action_code": row["action_code"],
         "action": row["action"],
         "seven_d_log10": row["seven_d_log10"],
+        "beta_n_log10": float(row["seven_d_log10"][5]),
         "outside_registered_7d_prior_diagnostic": bool(
             row.get("allow_outside_registered_7d_prior", False)
         ),
@@ -1458,6 +1579,14 @@ def _metric_row(
             None if curve["L100_mAh"] is None
             else curve["L100_mAh"] - float(anchor["observed_interval_capacity_loss_mAh"])
         ),
+        "first_reservoir_depletion_cycle": cycle_info["first_reservoir_depletion_cycle"],
+        "first_accessible_fraction_drop_cycle": cycle_info["first_accessible_fraction_drop_cycle"],
+        "initial_accessible_fraction_f0": q_over_f["initial_accessible_fraction_f0"],
+        "final_accessible_fraction_f100": q_over_f["final_accessible_fraction_f100"],
+        "q_over_f_0_ah": q_over_f["q_over_f_0_ah"],
+        "q_over_f_100_ah": q_over_f["q_over_f_100_ah"],
+        "q_over_f_loss_100_mAh": q_over_f["q_over_f_loss_100_mAh"],
+        "q_over_f_by_cycle": q_over_f["q_over_f_by_cycle"],
         "capacity_points": measurements,
         "capacity_point_count": len(points),
         "independent_fork_measurement_count": sum(
@@ -1728,23 +1857,331 @@ def _e1_reservoir_difference_in_differences(
     return output
 
 
+def _load_direction_a_e2_baseline_rows(results_path: Path) -> list[dict[str, Any]]:
+    """Load the 3 existing E2 Anchor-B asymmetric_stress (beta_n=-6.56, r0) rows without re-running."""
+    from mscc_simulation.graphite_mechanics_diagnostic import DIRECTION_A_REUSED_E2_BASELINE_IDS
+
+    e2_path = results_path / E2_SUMMARY_RELATIVE
+    if not e2_path.is_file():
+        raise FileNotFoundError(f"Direction A requires existing E2 baseline summary: {e2_path}")
+    e2_summary = _load_json(e2_path)
+    by_id = {
+        str(row.get("candidate_id")): row
+        for row in e2_summary.get("candidate_rows", [])
+        if isinstance(row, Mapping)
+    }
+    baseline_rows: list[dict[str, Any]] = []
+    for action_code in ("M", "D", "H"):
+        cid = DIRECTION_A_REUSED_E2_BASELINE_IDS[action_code]
+        source = by_id.get(cid)
+        if source is None:
+            raise ValueError(f"E2 baseline candidate {cid!r} missing from {e2_path}")
+        if (
+            source.get("candidate_status") != "completed"
+            or source.get("completed_cycles") != 100
+            or source.get("capacity_point_count") != 101
+            or source.get("full_terminal_RPT_complete") is not True
+        ):
+            raise ValueError(f"E2 baseline candidate {cid!r} is incomplete")
+        cd = source.get("cycle_diagnostics") if isinstance(source.get("cycle_diagnostics"), Mapping) else {}
+        initial_f0 = _number(cd.get("initial_accessible_fraction_f0"))
+        if initial_f0 is None and source.get("run_dir"):
+            run_dir = Path(str(source["run_dir"]))
+            summary_file = run_dir / "adjacent_rpt_mscc_summary.json"
+            if summary_file.is_file():
+                runner_doc = _load_json(summary_file)
+                cycles_list = (runner_doc.get("continuation") or {}).get("cycles") or []
+                if cycles_list and isinstance(cycles_list[0], Mapping):
+                    c1_path = run_dir / str(cycles_list[0].get("result_path", ""))
+                    if c1_path.is_file():
+                        c1_doc = _load_json(c1_path)
+                        traj = (c1_doc.get("result") or {}).get("trajectory") or []
+                        if traj and isinstance(traj[-1], Mapping):
+                            diag = ((traj[-1].get("boundary_update") or {}).get("diagnostics")) or {}
+                            initial_f0 = _number(diag.get("old_accessible_fraction"))
+        points = {
+            int(item["cycle"]): float(item["discharge_capacity_ah"])
+            for item in source.get("capacity_points", [])
+            if isinstance(item, Mapping)
+            and isinstance(item.get("cycle"), int)
+            and not isinstance(item.get("cycle"), bool)
+            and _number(item.get("discharge_capacity_ah")) is not None
+        }
+        q_over_f = _compute_q_over_f_series(
+            points,
+            initial_f0=initial_f0,
+            fractions=list(cd.get("accessible_fraction_by_cycle", [])),
+        )
+        enriched = {
+            **dict(source),
+            "beta_n_log10": -6.56,
+            "reused_from_e2": True,
+            "reused_e2_summary_path": str(e2_path),
+            "first_reservoir_depletion_cycle": cd.get("first_reservoir_depletion_cycle"),
+            "first_accessible_fraction_drop_cycle": cd.get("first_accessible_fraction_drop_cycle"),
+            "initial_accessible_fraction_f0": q_over_f["initial_accessible_fraction_f0"],
+            "final_accessible_fraction_f100": q_over_f["final_accessible_fraction_f100"],
+            "q_over_f_0_ah": q_over_f["q_over_f_0_ah"],
+            "q_over_f_100_ah": q_over_f["q_over_f_100_ah"],
+            "q_over_f_loss_100_mAh": q_over_f["q_over_f_loss_100_mAh"],
+            "q_over_f_by_cycle": q_over_f["q_over_f_by_cycle"],
+        }
+        baseline_rows.append(enriched)
+    return baseline_rows
+
+
+def _direction_a_grid_analysis(
+    candidate_rows: list[dict[str, Any]],
+    e2_baseline_rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Compute Direction A 36-item grid rate order, dual-gate hits, and reservoir H-D interaction."""
+    from mscc_simulation.graphite_mechanics_diagnostic import (
+        DIRECTION_A_BETA_N_GRID,
+        DIRECTION_A_RESERVOIR_UL_GRID,
+    )
+
+    all_grid_rows = [*e2_baseline_rows, *candidate_rows]
+    expected_keys = {
+        (round(float(bn), 6), round(float(res), 6), act)
+        for bn in DIRECTION_A_BETA_N_GRID
+        for res in DIRECTION_A_RESERVOIR_UL_GRID
+        for act in ("M", "D", "H")
+    }
+    grid_by_key: dict[tuple[float, float, str], dict[str, Any]] = {}
+    for row in all_grid_rows:
+        beta_n = round(float(row["seven_d_log10"][5]), 6)
+        reservoir_ul = round(float(row.get("extra_external_reservoir_ul", 0.0)), 6)
+        action = str(row["action_code"])
+        key = (beta_n, reservoir_ul, action)
+        if key in grid_by_key:
+            raise ValueError(f"duplicate Direction A grid coordinate {key}")
+        grid_by_key[key] = row
+    if set(grid_by_key) != expected_keys:
+        missing_keys = sorted(expected_keys - set(grid_by_key))
+        extra_keys = sorted(set(grid_by_key) - expected_keys)
+        raise ValueError(
+            f"Direction A grid coordinates mismatch expected 36-item grid: "
+            f"missing={missing_keys}, extra={extra_keys}"
+        )
+
+    triplets: list[dict[str, Any]] = []
+    dual_gate_hits_33_new = 0
+    dual_gate_hits_36_grid = 0
+    strict_rate_order_triplets = 0
+    rate_order_1mah_triplets = 0
+    l100_window_and_convex_rows_33 = 0
+    l100_window_and_convex_rows_36 = 0
+    triplet_lookup: dict[tuple[float, float], dict[str, Any]] = {}
+
+    for beta_n in DIRECTION_A_BETA_N_GRID:
+        bn_key = round(float(beta_n), 6)
+        for reservoir_ul in DIRECTION_A_RESERVOIR_UL_GRID:
+            res_key = round(float(reservoir_ul), 6)
+            actions = {
+                action: grid_by_key.get((bn_key, res_key, action))
+                for action in ("M", "D", "H")
+            }
+            losses = {
+                action: _number(actions[action].get("L100_mAh")) if actions[action] is not None else None
+                for action in ("M", "D", "H")
+            }
+            complete_mdh = all(losses[action] is not None for action in ("M", "D", "H"))
+            triplet_monotone_ok = all(
+                actions[action] is not None
+                and actions[action].get("candidate_status") == "completed"
+                and actions[action].get("strictly_monotone_101_points") is True
+                for action in ("M", "D", "H")
+            )
+            d_minus_m = (
+                float(losses["D"]) - float(losses["M"]) if complete_mdh else None
+            )
+            h_minus_d = (
+                float(losses["H"]) - float(losses["D"]) if complete_mdh else None
+            )
+            strict_order = bool(complete_mdh and h_minus_d > 0.0 and d_minus_m > 0.0)
+            margin_1mah = bool(complete_mdh and h_minus_d > 1.0 and d_minus_m > 1.0)
+            if strict_order:
+                strict_rate_order_triplets += 1
+            if margin_1mah:
+                rate_order_1mah_triplets += 1
+
+            per_action_summary: dict[str, Any] = {}
+            dual_gate_actions: list[str] = []
+            for action in ("M", "D", "H"):
+                row = actions[action]
+                l100 = losses[action]
+                row_monotone_ok = bool(
+                    row is not None
+                    and row.get("candidate_status") == "completed"
+                    and row.get("strictly_monotone_101_points") is True
+                )
+                in_l100_window = bool(l100 is not None and 95.0 <= l100 <= 107.0)
+                convex_pass = bool(row is not None and row.get("curve_screen_pass") is True)
+                window_and_convex = bool(in_l100_window and convex_pass)
+                dual_pass = bool(
+                    strict_order
+                    and triplet_monotone_ok
+                    and row_monotone_ok
+                    and window_and_convex
+                )
+                is_reused = bool(row is not None and row.get("reused_from_e2") is True)
+                if window_and_convex:
+                    l100_window_and_convex_rows_36 += 1
+                    if not is_reused:
+                        l100_window_and_convex_rows_33 += 1
+                if dual_pass:
+                    dual_gate_actions.append(action)
+                    dual_gate_hits_36_grid += 1
+                    if not is_reused:
+                        dual_gate_hits_33_new += 1
+                per_action_summary[action] = {
+                    "candidate_id": row.get("candidate_id") if row else None,
+                    "reused_from_e2": is_reused,
+                    "candidate_status": row.get("candidate_status") if row else None,
+                    "strictly_monotone_101_points": (
+                        row.get("strictly_monotone_101_points") if row else None
+                    ),
+                    "L100_mAh": l100,
+                    "in_95_107_mAh_window": in_l100_window,
+                    "block_losses_b1_to_b4_mAh": row.get("block_losses_b1_to_b4_mAh") if row else None,
+                    "b4_minus_b1_mAh": row.get("b4_minus_b1_mAh") if row else None,
+                    "adjacent_block_changes_mAh": row.get("adjacent_block_changes_mAh") if row else None,
+                    "curve_screen_pass": row.get("curve_screen_pass") if row else None,
+                    "first_reservoir_depletion_cycle": (
+                        row.get("first_reservoir_depletion_cycle") if row else None
+                    ),
+                    "first_accessible_fraction_drop_cycle": (
+                        row.get("first_accessible_fraction_drop_cycle") if row else None
+                    ),
+                    "initial_accessible_fraction_f0": (
+                        row.get("initial_accessible_fraction_f0") if row else None
+                    ),
+                    "final_accessible_fraction_f100": (
+                        row.get("final_accessible_fraction_f100") if row else None
+                    ),
+                    "q_over_f_0_ah": row.get("q_over_f_0_ah") if row else None,
+                    "q_over_f_100_ah": row.get("q_over_f_100_ah") if row else None,
+                    "q_over_f_loss_100_mAh": row.get("q_over_f_loss_100_mAh") if row else None,
+                    "ledger_tolerance_pass": (
+                        (row.get("ledger") or {}).get("ledger_tolerance_pass") if row else None
+                    ),
+                    "dual_gate_pass": dual_pass,
+                }
+            triplet_entry = {
+                "beta_n_log10": float(beta_n),
+                "extra_external_reservoir_ul": float(reservoir_ul),
+                "includes_reused_e2_baseline": bool(
+                    math.isclose(beta_n, -6.56, rel_tol=0.0, abs_tol=1e-12) and reservoir_ul == 0.0
+                ),
+                "complete_mdh": complete_mdh,
+                "L100_mAh_by_action": losses,
+                "D_minus_M_mAh": d_minus_m,
+                "H_minus_D_mAh": h_minus_d,
+                "strict_H_gt_D_gt_M": strict_order,
+                "rate_order_1mAh_margin": margin_1mah,
+                "dual_gate_hit_actions": dual_gate_actions,
+                "dual_gate_hit_count": len(dual_gate_actions),
+                "actions": per_action_summary,
+            }
+            triplets.append(triplet_entry)
+            triplet_lookup[(bn_key, res_key)] = triplet_entry
+
+    interaction_by_beta: list[dict[str, Any]] = []
+    all_h_minus_d_deltas: list[float] = []
+    for beta_n in DIRECTION_A_BETA_N_GRID:
+        bn_key = round(float(beta_n), 6)
+        r0 = triplet_lookup[(bn_key, 0.0)]
+        r25 = triplet_lookup[(bn_key, 25.0)]
+        r50 = triplet_lookup[(bn_key, 50.0)]
+        h_d_0 = r0["H_minus_D_mAh"]
+        h_d_25 = r25["H_minus_D_mAh"]
+        h_d_50 = r50["H_minus_D_mAh"]
+        d_m_0 = r0["D_minus_M_mAh"]
+        d_m_25 = r25["D_minus_M_mAh"]
+        d_m_50 = r50["D_minus_M_mAh"]
+        delta_25 = None if h_d_0 is None or h_d_25 is None else float(h_d_25) - float(h_d_0)
+        delta_50 = None if h_d_0 is None or h_d_50 is None else float(h_d_50) - float(h_d_0)
+        for val in (delta_25, delta_50):
+            if val is not None:
+                all_h_minus_d_deltas.append(val)
+        interaction_by_beta.append({
+            "beta_n_log10": float(beta_n),
+            "H_minus_D_r0_mAh": h_d_0,
+            "H_minus_D_r25_mAh": h_d_25,
+            "H_minus_D_r50_mAh": h_d_50,
+            "delta_H_minus_D_r25_minus_r0_mAh": delta_25,
+            "delta_H_minus_D_r50_minus_r0_mAh": delta_50,
+            "D_minus_M_r0_mAh": d_m_0,
+            "D_minus_M_r25_mAh": d_m_25,
+            "D_minus_M_r50_mAh": d_m_50,
+            "delta_D_minus_M_r25_minus_r0_mAh": (
+                None if d_m_0 is None or d_m_25 is None else float(d_m_25) - float(d_m_0)
+            ),
+            "delta_D_minus_M_r50_minus_r0_mAh": (
+                None if d_m_0 is None or d_m_50 is None else float(d_m_50) - float(d_m_0)
+            ),
+        })
+
+    if len(all_h_minus_d_deltas) < 8:
+        interaction_sign = "incomplete"
+    elif all(val > 0.0 for val in all_h_minus_d_deltas):
+        interaction_sign = "positive_increases_H_minus_D"
+    elif all(val < 0.0 for val in all_h_minus_d_deltas):
+        interaction_sign = "negative_decreases_H_minus_D"
+    else:
+        interaction_sign = "mixed"
+
+    all_new_h_minus_d_negative = bool(
+        all(
+            triplet["H_minus_D_mAh"] is not None and triplet["H_minus_D_mAh"] < 0.0
+            for triplet in triplets
+            if not triplet["includes_reused_e2_baseline"]
+        )
+    )
+    return {
+        "full_grid_denominator": 36,
+        "new_task_denominator": 33,
+        "reused_e2_baseline_count": 3,
+        "triplet_count": len(triplets),
+        "strict_H_gt_D_gt_M_triplets": strict_rate_order_triplets,
+        "rate_order_1mAh_margin_triplets": rate_order_1mah_triplets,
+        "l100_95_107_and_convex_rows_in_33_new": l100_window_and_convex_rows_33,
+        "l100_95_107_and_convex_rows_in_36_grid": l100_window_and_convex_rows_36,
+        "dual_gate_hits_in_33_new": dual_gate_hits_33_new,
+        "dual_gate_hits_in_36_grid": dual_gate_hits_36_grid,
+        "all_33_new_have_H_minus_D_lt_0_and_outside_95_107_convex": bool(
+            all_new_h_minus_d_negative and l100_window_and_convex_rows_33 == 0
+        ),
+        "reservoir_interaction_on_H_minus_D": {
+            "sign_summary": interaction_sign,
+            "by_beta_n": interaction_by_beta,
+        },
+        "triplets": triplets,
+    }
+
+
 def aggregate_track(args: argparse.Namespace) -> dict[str, Any]:
     results_path = _results_root(args.results_dir)
     manifest_path = Path(args.manifest).expanduser().resolve() if args.manifest else _track_root(results_path, args.track) / "experiment_manifest.json"
     manifest = _load_json(manifest_path)
-    if str(manifest.get("track")) != args.track or manifest.get("candidate_count") != 24:
-        raise ValueError("aggregate manifest does not match the frozen 24-candidate track")
+    expected_count = EXPECTED_CANDIDATE_COUNTS[args.track]
+    if str(manifest.get("track")) != args.track or manifest.get("candidate_count") != expected_count:
+        raise ValueError(f"aggregate manifest does not match the frozen {expected_count}-candidate track")
     task_root = _track_root(results_path, args.track) / "tasks"
     rows = manifest.get("rows")
-    if not isinstance(rows, list) or len(rows) != 24:
-        raise ValueError("aggregate requires exactly 24 manifest rows")
+    if not isinstance(rows, list) or len(rows) != expected_count:
+        raise ValueError(f"aggregate requires exactly {expected_count} manifest rows")
     candidate_rows = [
         _metric_row(row, task_root=task_root, results_path=results_path)
         for row in rows
     ]
     reference_rows = _existing_b0_rows(results_path)
+    e2_baseline_rows: list[dict[str, Any]] = []
     if args.track == "e2_plating_porosity_graphite_lam":
         reference_rows.extend(_existing_c1b_r07_rows(results_path))
+    elif args.track == "direction_a_asym_stress_reservoir":
+        e2_baseline_rows = _load_direction_a_e2_baseline_rows(results_path)
+        reference_rows.extend(e2_baseline_rows)
     candidate_rows, comparisons = _assign_gate_groups(
         candidate_rows,
         reference_rows=reference_rows,
@@ -1847,10 +2284,10 @@ def aggregate_track(args: argparse.Namespace) -> dict[str, Any]:
         "purpose": "development_only_mscc_equation_diagnostic_acceptance_summary",
         "track": args.track,
         "split": "development",
-        "expected_candidate_count": 24,
-        "fixed_denominator": 24,
+        "expected_candidate_count": expected_count,
+        "fixed_denominator": expected_count,
         "candidate_count": len(candidate_rows),
-        "terminal_candidate_count": 24 - len(missing_or_failed),
+        "terminal_candidate_count": expected_count - len(missing_or_failed),
         "failed_or_incomplete_candidate_count": len(missing_or_failed),
         "gate_summaries": gate_summaries,
         "observed_interval_capacity_loss_mAh_by_anchor": {
@@ -1869,6 +2306,12 @@ def aggregate_track(args: argparse.Namespace) -> dict[str, Any]:
             if args.track == "e1_intermediate_lam"
             else []
         ),
+        "direction_a_grid_analysis": (
+            _direction_a_grid_analysis(candidate_rows, e2_baseline_rows)
+            if args.track == "direction_a_asym_stress_reservoir"
+            else None
+        ),
+        "reused_e2_baseline_rows": e2_baseline_rows if args.track == "direction_a_asym_stress_reservoir" else [],
         "existing_B0_reference_rate_order_checks": reference_rate_checks,
         "ledger_tolerances": {
             "lithium_amount_mol": AMOUNT_TOLERANCE_MOL,
@@ -1890,6 +2333,7 @@ def aggregate_track(args: argparse.Namespace) -> dict[str, Any]:
         "e1_intermediate_lam": "e1_summary.json",
         "e2_plating_porosity_graphite_lam": "e2_summary.json",
         "e3_mixed_sei_reservoir": "e3_summary.json",
+        "direction_a_asym_stress_reservoir": "direction_a_summary.json",
     }[args.track]
     output_path = _track_root(results_path, args.track) / summary_filename
     _write_json(output_path, summary, exclusive=True)

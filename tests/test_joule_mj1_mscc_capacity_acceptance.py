@@ -2815,3 +2815,322 @@ def test_equation_diagnostic_adversarial_contract_guards(
         "truncated_cc_phases_without_4p2v_cutoff" in str(r.get("reason", ""))
         for r in vk_41v["failure_reasons"]
     )
+
+
+def test_direction_a_roster_q_over_f_and_aggregate(tmp_path: Path) -> None:
+    import math
+
+    from mscc_simulation.equation_diagnostic import (
+        build_equation_diagnostic_roster,
+        equation_diagnostic_from_row,
+    )
+    from mscc_simulation.graphite_mechanics_diagnostic import (
+        DIRECTION_A_BETA_N_GRID,
+        DIRECTION_A_RESERVOIR_UL_GRID,
+        DIRECTION_A_REUSED_E2_BASELINE_IDS,
+        build_direction_a_task_specs,
+    )
+    from scripts import joule_mj1_mscc_equation_diagnostic as diagnostic
+
+    specs = build_direction_a_task_specs()
+    roster = build_equation_diagnostic_roster("direction_a_asym_stress_reservoir")
+    assert len(specs) == len(roster) == 33
+    assert len({row["candidate_id"] for row in roster}) == 33
+    assert all(row["anchor"] == "B" and row["cell_id"] == 17 and row["start_rpt_cycle"] == 400 for row in roster)
+    assert all(row["lam_mode"] == "asymmetric_stress" for row in roster)
+    assert all(row["anode_chemistry"] == "pure_graphite" for row in roster)
+    assert all(row["metal_porosity_lambda"] == 1.0 for row in roster)
+    assert all(row["graphite_volume_stress_mode"] is None for row in roster)
+    assert all(
+        row["model_option_overrides"] == {"loss of active material": ("asymmetric stress-driven", "stress-driven")}
+        for row in roster
+    )
+    assert all(row["allow_outside_registered_7d_prior"] is True for row in roster)
+    for row in roster:
+        spec = equation_diagnostic_from_row(row)
+        assert spec.requires_cross_option_state_migration is True
+        assert not (row["beta_n_log10"] == -6.56 and row["extra_external_reservoir_ul"] == 0.0)
+
+    # Set up synthetic results + data roots to test prepare_track & aggregate_track end-to-end.
+    results_dir = tmp_path / "results"
+    data_dir = tmp_path / "data"
+    anchor_inputs = results_dir / diagnostic.ANCHOR_INPUTS["B"]
+    anchor_inputs.parent.mkdir(parents=True)
+    ckpt = tmp_path / "cell17_rpt400_ckpt.json"
+    ckpt.write_text("{}", encoding="utf-8")
+    anchor_inputs.write_text(json.dumps({
+        "split": "development",
+        "cell_id": 17,
+        "start_rpt_cycle": 400,
+        "checkpoint_path": str(ckpt),
+        "protocol_history": "D",
+        "draw_start_11d": {"sampling_coordinates_11d": [0.1] * 11},
+    }), encoding="utf-8")
+    qv_path = data_dir / "LG_MJ1" / "observations" / "cell_17" / "rpt_400" / "observation_qv.npy"
+    qv_path.parent.mkdir(parents=True)
+    qv_arr = np.column_stack((np.linspace(0.0, 0.86, 100), np.linspace(4.2, 2.5, 100))).astype(np.float32)
+    np.save(qv_path, qv_arr)
+    qv_path.with_name("report.json").write_text(json.dumps({
+        "endpoint_capacity_ah": float(qv_arr[-1, 0] * 3.5),
+        "source_member": "DM/DM_17.csv",
+        "observation_sha256": "abc123",
+    }), encoding="utf-8")
+
+    b0_cross = results_dir / diagnostic.B0_CROSS_SUMMARY
+    b0_cross.parent.mkdir(parents=True)
+    b0_cross.write_text(json.dumps({
+        "groups": [
+            {
+                "cell_id": 17,
+                "protocol_action": list(diagnostic.ACTION_BY_CODE[act]),
+                "theta_log10": list(diagnostic.B0_LOG10),
+                "delta_q_sim_mah": 50.0,
+                "cycle0_branch_drift_q0_minus_qreload_mah": -1.0,
+                "runner_status": "completed",
+            }
+            for act in ("M", "D", "H")
+        ]
+    }), encoding="utf-8")
+
+    import argparse
+    manifest_path = diagnostic.prepare_track(argparse.Namespace(
+        track="direction_a_asym_stress_reservoir",
+        results_dir=results_dir,
+        data_dir=data_dir,
+    ))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["candidate_count"] == 33
+    assert manifest["fixed_denominator"] == 33
+    assert manifest["full_grid_denominator"] == 36
+    assert manifest["reused_e2_baseline_count"] == 3
+
+    def write_synthetic_run(run_dir: Path, *, cid: str, l100_mah: float, convex: bool, r_ul: float, deplete_cyc: int | None) -> None:
+        run_dir.mkdir(parents=True, exist_ok=True)
+        q0 = 3.01
+        if convex:
+            blocks = [0.010, 0.020, 0.030, l100_mah / 1000.0 - 0.060]
+        else:
+            b = (l100_mah / 1000.0) / 4.0
+            blocks = [b + 0.002, b + 0.001, b - 0.001, b - 0.002]
+        q_series = [q0]
+        cur = q0
+        for blk in blocks:
+            for k in range(1, 26):
+                q_series.append(cur - blk * k / 25.0)
+            cur -= blk
+        cap_series = []
+        for idx, qval in enumerate(q_series):
+            mpath = f"capacity_measurement_{idx:03d}.json"
+            (run_dir / mpath).write_text(json.dumps({
+                "measurements": [{"state_source": "independent_engine_fork"}],
+            }), encoding="utf-8")
+            cap_series.append({
+                "measurement_cycle_number": idx,
+                "status": "completed",
+                "discharge_capacity_ah": qval,
+                "measurement_protocol": "nominal_rpt_0p1c_mode",
+                "full_nominal_rpt_complete": idx == 100,
+                "result_path": mpath,
+            })
+        cycles_list = []
+        for cyc in range(1, 101):
+            cpath = f"cycle_{cyc:03d}.json"
+            f_old = 0.974 if cyc == 1 else (0.974 - 0.0001 * (cyc - 1))
+            f_new = 0.974 - 0.0001 * cyc
+            res_vol = 0.0 if (deplete_cyc is not None and cyc >= deplete_cyc) else (r_ul * 1e-9 if r_ul > 0 else 0.0)
+            traj = [{
+                "phase": "return_discharge_1c_to_10pct_soc",
+                "forward_status": "completed",
+                "whole_cell_lithium_balance_residual_mol": 1e-12,
+                "boundary_update": {
+                    "state": {"accessible_fraction": f_new, "local": {"reservoir_volume_m3": res_vol}},
+                    "diagnostics": {
+                        "old_accessible_fraction": f_old,
+                        "new_accessible_fraction": f_new,
+                        "reaction_lithium_balance_residual_mol": 1e-12,
+                        "post_reservoir_lithium_candidate_residual_mol": 1e-12,
+                        "reaction_ec_balance_residual_mol": 1e-18,
+                        "post_reservoir_ec_candidate_residual_mol": 1e-18,
+                        "post_reservoir_volume_candidate_residual_m3": 1e-21,
+                        "physical_pore_volume_conservation_residual_m3": 1e-21,
+                        "solid_displacement_pore_residual_m3": 1e-21,
+                    },
+                },
+            }]
+            (run_dir / cpath).write_text(json.dumps({"result": {"trajectory": traj}}), encoding="utf-8")
+            cycles_list.append({"cycle_number": cyc, "status": "completed", "result_path": cpath})
+        mesh_checks = [
+            {"domain": d, "exact_match": True}
+            for d in ("negative electrode", "separator", "positive electrode", "negative particle", "positive particle")
+        ]
+        inj = {
+            "added_volume_m3": r_ul * 1e-9,
+            "added_lithium_mol": r_ul * 1e-9 * 1000.0,
+            "added_ec_mol": r_ul * 1e-9 * 4541.0,
+            "before": {"reservoir_volume_m3": 0.0, "reservoir_lithium_mol": 0.0, "reservoir_ec_mol": 0.0},
+            "after": {
+                "reservoir_volume_m3": r_ul * 1e-9,
+                "reservoir_lithium_mol": r_ul * 1e-9 * 1000.0,
+                "reservoir_ec_mol": r_ul * 1e-9 * 4541.0,
+            },
+        }
+        (run_dir / "rpt400_tail.json").write_text(json.dumps({
+            "equation_diagnostic": {
+                "track": "direction_a_asym_stress_reservoir",
+                "candidate_id": cid,
+                "model_option_overrides": {
+                    "loss of active material": ["asymmetric stress-driven", "stress-driven"],
+                },
+                "parameter_overrides": {},
+                "extra_external_reservoir_ul": r_ul,
+                "metal_porosity_lambda": 1.0,
+                "graphite_volume_stress_mode": None,
+                "allow_outside_registered_7d_prior": True,
+            },
+            "equation_diagnostic_reservoir_injection": inj,
+            "engine_candidate_handoff_rebind": {
+                "status": "completed",
+                "candidate_initial_state_audit": {
+                    "option_migration_pore_delta_m3": 0.0,
+                    "electrolyte_lithium_delta_mol": 0.0,
+                    "solid_lithium_delta_mol": {f"p{i}": 0.0 for i in range(6)},
+                    "dry_pore_volume_preserved": True,
+                    "dry_solid_inventory_preserved": True,
+                    "mechanical_lam_increment_mol_before": 0.0,
+                    "mechanical_lam_increment_mol_after": 0.0,
+                    "external_jelly_roll_lithium_mol_preserved": 0.0,
+                    "external_jelly_roll_ec_mol_preserved": 0.0,
+                    "external_reservoir_lithium_mol_preserved": 0.0,
+                    "external_reservoir_ec_mol_preserved": 0.0,
+                },
+                "differential_field_transfer": {"post_consistency_audit": {"mesh_checks": mesh_checks}},
+            },
+        }), encoding="utf-8")
+        (run_dir / "adjacent_rpt_mscc_summary.json").write_text(json.dumps({
+            "continuation": {
+                "status": "completed",
+                "completed_cycles": 100,
+                "anchor_discharge_capacity_ah": 3.011,
+                "baseline_0p1c_discharge_capacity_ah": float(qv_arr[-1, 0] * 3.5),
+                "capacity_measurement_status": "completed",
+                "capacity_measurement_series": cap_series,
+                "cycles": cycles_list,
+                "terminal_nominal_rpt": {
+                    "status": "completed",
+                    "full_rpt_protocol_complete": True,
+                    "discharge_capacity_ah": q_series[-1],
+                },
+            }
+        }), encoding="utf-8")
+
+    # Populate 3 E2 baseline rows at (-6.56, r0) with H-D < 0.
+    e2_summary_path = results_dir / diagnostic.E2_SUMMARY_RELATIVE
+    e2_summary_path.parent.mkdir(parents=True, exist_ok=True)
+    e2_rows = []
+    for act, l100 in (("M", 61.0), ("D", 62.0), ("H", 59.0)):
+        cid = DIRECTION_A_REUSED_E2_BASELINE_IDS[act]
+        tdir = e2_summary_path.parent / "tasks" / cid
+        rdir = tdir / "run"
+        write_synthetic_run(rdir, cid=cid, l100_mah=l100, convex=False, r_ul=0.0, deplete_cyc=None)
+        tdir.mkdir(parents=True, exist_ok=True)
+        (tdir / "candidate_result.json").write_text(json.dumps({
+            "status": "completed",
+            "runner_status": "completed",
+            "run_dir": str(rdir),
+            "runner_summary_path": str(rdir / "adjacent_rpt_mscc_summary.json"),
+        }), encoding="utf-8")
+        e2_rows.append(diagnostic._metric_row(
+            {
+                "candidate_id": cid,
+                "track": "e2_plating_porosity_graphite_lam",
+                "anchor": "B",
+                "anchor_source": manifest["anchors"][0],
+                "cell_id": 17,
+                "start_rpt_cycle": 400,
+                "action_code": act,
+                "action": list(diagnostic.ACTION_BY_CODE[act]),
+                "seven_d_log10": [-17.0, -4.522879, -5.60206, -8.60206, -8.0, -6.56, -20.0],
+                "extra_external_reservoir_ul": 0.0,
+                "model_option_overrides": {"loss of active material": ("asymmetric stress-driven", "stress-driven")},
+                "parameter_overrides": {},
+                "allow_outside_registered_7d_prior": True,
+            },
+            task_root=e2_summary_path.parent / "tasks",
+            results_path=results_dir,
+        ))
+    e2_summary_path.write_text(json.dumps({"candidate_rows": e2_rows}), encoding="utf-8")
+
+    # Populate 33 Direction A synthetic runs where one triplet (-6.0, r=25) hits dual gate
+    # and adding reservoir increases H-D across all beta_n.
+    task_root = manifest_path.parent / "tasks"
+    for row in manifest["rows"]:
+        bn = float(row["beta_n_log10"])
+        res = float(row["extra_external_reservoir_ul"])
+        act = str(row["action_code"])
+        if math.isclose(bn, -6.0, abs_tol=1e-12) and res == 25.0:
+            l100 = {"M": 96.0, "D": 100.0, "H": 104.0}[act]
+            convex = True
+        else:
+            base = 60.0 if res == 0.0 else (50.0 if res == 25.0 else 45.0)
+            offset = {"M": 0.0, "D": 1.0, "H": -2.0 if res == 0.0 else (-1.0 if res == 25.0 else -0.5)}[act]
+            l100 = base + offset
+            convex = False
+        tdir = task_root / row["candidate_id"]
+        rdir = tdir / "run"
+        write_synthetic_run(rdir, cid=row["candidate_id"], l100_mah=l100, convex=convex, r_ul=res, deplete_cyc=40 if res > 0 else None)
+        (tdir / "candidate_result.json").write_text(json.dumps({
+            "status": "completed",
+            "runner_status": "completed",
+            "run_dir": str(rdir),
+            "runner_summary_path": str(rdir / "adjacent_rpt_mscc_summary.json"),
+        }), encoding="utf-8")
+
+    summary = diagnostic.aggregate_track(argparse.Namespace(
+        track="direction_a_asym_stress_reservoir",
+        results_dir=results_dir,
+        data_dir=data_dir,
+        manifest=manifest_path,
+    ))
+    assert summary["fixed_denominator"] == 33
+    assert summary["terminal_candidate_count"] == 33
+    assert len(summary["reused_e2_baseline_rows"]) == 3
+    grid = summary["direction_a_grid_analysis"]
+    assert grid["full_grid_denominator"] == 36
+    assert grid["triplet_count"] == 12
+    assert grid["dual_gate_hits_in_33_new"] == 3
+    assert grid["dual_gate_hits_in_36_grid"] == 3
+    assert grid["reservoir_interaction_on_H_minus_D"]["sign_summary"] == "positive_increases_H_minus_D"
+    sample_row = summary["candidate_rows"][0]
+    assert sample_row["initial_accessible_fraction_f0"] == pytest.approx(0.974)
+    assert len(sample_row["q_over_f_by_cycle"]) == 101
+    assert sample_row["q_over_f_0_ah"] == pytest.approx(3.01 / 0.974)
+    assert grid["rate_order_1mAh_margin_triplets"] == 1
+
+    # Lead A review regression guards:
+    # 1. Breaking 101-point monotonicity must invalidate dual_gate_pass even if curve_screen_pass=True.
+    broken_rows = [dict(r) for r in summary["candidate_rows"]]
+    for item in broken_rows:
+        if math.isclose(float(item["beta_n_log10"]), -6.0, abs_tol=1e-12) and float(item["extra_external_reservoir_ul"]) == 25.0:
+            if item["action_code"] == "M":
+                item["strictly_monotone_101_points"] = False
+    broken_grid = diagnostic._direction_a_grid_analysis(broken_rows, summary["reused_e2_baseline_rows"])
+    assert broken_grid["dual_gate_hits_in_33_new"] == 0
+    assert broken_grid["dual_gate_hits_in_36_grid"] == 0
+    assert broken_grid["l100_95_107_and_convex_rows_in_33_new"] == 3
+
+    # 2. Duplicate coordinate keys in Direction A grid must raise ValueError instead of silent overwrite.
+    dup_rows = [dict(r) for r in summary["candidate_rows"]]
+    dup_rows[0] = {**dup_rows[1], "candidate_id": "duplicate-coord"}
+    with pytest.raises(ValueError, match="duplicate Direction A grid coordinate"):
+        diagnostic._direction_a_grid_analysis(dup_rows, summary["reused_e2_baseline_rows"])
+
+    # 3. prepare-preflight for Direction A must emit Direction A probes, never E3 probes.
+    preflight_dir_a = diagnostic._preflight_rows("direction_a_asym_stress_reservoir")
+    assert [row["candidate_id"] for row in preflight_dir_a] == [
+        "preflight_dirA_B_D_bnm6_r0",
+        "preflight_dirA_B_D_bnm6_r25",
+        "preflight_dirA_B_H_bnm6_r50",
+    ]
+    assert all(row["track"] == "direction_a_asym_stress_reservoir" for row in preflight_dir_a)
+    with pytest.raises(ValueError, match="unsupported equation diagnostic preflight track"):
+        diagnostic._preflight_rows("unknown_track")

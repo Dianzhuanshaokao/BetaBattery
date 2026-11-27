@@ -548,16 +548,53 @@ def audit_differential_physical_state_transfer(
 
 
 def build_equation_diagnostic_roster(track: str) -> list[dict[str, Any]]:
-    """Return the fixed 24-row E1, E2, or E3 development-only experiment matrix."""
-    if track not in {"e1_intermediate_lam", "e2_plating_porosity_graphite_lam", "e3_mixed_sei_reservoir"}:
+    """Return the fixed E1/E2/E3 (24-row) or Direction A (33-row) development-only experiment matrix."""
+    if track not in {
+        "e1_intermediate_lam",
+        "e2_plating_porosity_graphite_lam",
+        "e3_mixed_sei_reservoir",
+        "direction_a_asym_stress_reservoir",
+    }:
         raise ValueError(
-            "track must be e1_intermediate_lam, e2_plating_porosity_graphite_lam, or e3_mixed_sei_reservoir"
+            "track must be e1_intermediate_lam, e2_plating_porosity_graphite_lam, "
+            "e3_mixed_sei_reservoir, or direction_a_asym_stress_reservoir"
         )
     anchors = {
         "A": {"cell_id": 9, "start_rpt_cycle": 200, "source_protocol": "M"},
         "B": {"cell_id": 17, "start_rpt_cycle": 400, "source_protocol": "D"},
         "C": {"cell_id": 23, "start_rpt_cycle": 200, "source_protocol": "H"},
     }
+    if track == "direction_a_asym_stress_reservoir":
+        from mscc_simulation.graphite_mechanics_diagnostic import build_direction_a_task_specs
+
+        dir_a_rows: list[dict[str, Any]] = []
+        for item in build_direction_a_task_specs():
+            anchor_code = str(item["anchor_code"])
+            dir_a_rows.append({
+                "candidate_id": str(item["task_id"]),
+                "anchor": anchor_code,
+                **anchors[anchor_code],
+                "action_code": str(item["action_code"]),
+                "action": list(item["action"]),
+                "seven_d_log10": [float(v) for v in item["theta_log10"]],
+                "beta_n_log10": float(item["beta_n_log10"]),
+                "extra_external_reservoir_ul": float(item["extra_external_reservoir_ul"]),
+                "model_option_overrides": dict(item.get("model_option_overrides") or {}),
+                "parameter_overrides": dict(item.get("parameter_updates") or {}),
+                "metal_porosity_lambda": 1.0,
+                "graphite_volume_stress_mode": None,
+                "subgroup": str(item["subgroup"]),
+                "theta_label": str(item["theta_label"]),
+                "lam_mode": "asymmetric_stress",
+                "anode_chemistry": "pure_graphite",
+                "track": track,
+                "exact_waveform_match": False,
+                "split": "development",
+                "allow_outside_registered_7d_prior": bool(item["outside_registered_li2025_prior"]),
+            })
+        if len(dir_a_rows) != 33 or len({row["candidate_id"] for row in dir_a_rows}) != 33:
+            raise RuntimeError(f"{track} experiment roster must contain 33 unique candidates")
+        return dir_a_rows
     if track == "e2_plating_porosity_graphite_lam":
         from mscc_simulation.graphite_mechanics_diagnostic import build_e2_task_specs
 

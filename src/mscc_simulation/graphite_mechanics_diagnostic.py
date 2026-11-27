@@ -418,3 +418,79 @@ def build_e2_task_specs() -> list[dict[str, Any]]:
     if len(specs) != 24:
         raise AssertionError(f"expected 24 E2 task specs, built {len(specs)}")
     return specs
+
+
+DIRECTION_A_BETA_N_GRID: tuple[float, ...] = (-6.56, -6.2, -6.0, -5.8)
+DIRECTION_A_RESERVOIR_UL_GRID: tuple[float, ...] = (0.0, 25.0, 50.0)
+DIRECTION_A_REUSED_E2_BASELINE_IDS: dict[str, str] = {
+    action_code: (
+        f"e2_graphite_lam_mode_B_{action_code}_lam1_B0_betan_m6p56_asymmetric_stress_linear"
+    )
+    for action_code in ("M", "D", "H")
+}
+
+
+def build_direction_a_task_specs() -> list[dict[str, Any]]:
+    """Return the 33 new Direction A pure-graphite asymmetric_stress x reservoir tasks.
+
+    Full pre-registered grid: Anchor B (cell_17, RPT400->500) x {M, D, H}
+    x beta_n in {-6.56, -6.2, -6.0, -5.8} x extra_external_reservoir_ul in {0, 25, 50}.
+    The 3 items at (beta_n=-6.56, reservoir=0 uL) already exist in Track E2 and are excluded.
+    """
+    from identification_7d.prior import is_outside_registered_li2025_7d_prior
+
+    dev_cells = _development_cell_ids()
+    anchor_info = _ANCHORS_BY_CODE["B"]
+    cell_id = int(anchor_info["cell_id"])
+    if cell_id not in dev_cells:
+        raise ValueError(f"Direction A cell {cell_id} is not in the development split")
+
+    specs: list[dict[str, Any]] = []
+    for beta_n in DIRECTION_A_BETA_N_GRID:
+        bn_tag = f"m{abs(beta_n):g}".replace(".", "p")
+        theta_vec = tuple(
+            float(beta_n) if idx == 5 else val for idx, val in enumerate(_B0_LOG10)
+        )
+        outside = is_outside_registered_li2025_7d_prior(theta_vec)
+        lam_spec = build_graphite_lam_diagnostic_spec(
+            "asymmetric_stress", beta_n_log10=beta_n
+        )
+        for reservoir_ul in DIRECTION_A_RESERVOIR_UL_GRID:
+            if math.isclose(beta_n, -6.56, rel_tol=0.0, abs_tol=1e-12) and reservoir_ul == 0.0:
+                continue
+            for action_code in ("M", "D", "H"):
+                task_id = f"dirA_B_{action_code}_bn{bn_tag}_r{int(reservoir_ul)}_asym_stress"
+                specs.append(
+                    {
+                        "task_index": len(specs),
+                        "task_id": task_id,
+                        "track": "direction_a_asym_stress_reservoir",
+                        "subgroup": "direction_a_asym_stress_reservoir",
+                        "anchor_code": "B",
+                        "anchor": anchor_info["anchor"],
+                        "cell_id": cell_id,
+                        "start_rpt_cycle": int(anchor_info["start_rpt_cycle"]),
+                        "end_rpt_cycle": int(anchor_info["end_rpt_cycle"]),
+                        "cell_split": "development",
+                        "development_only": True,
+                        "action_code": action_code,
+                        "action": list(_ACTIONS_BY_CODE[action_code]),
+                        "beta_n_log10": float(beta_n),
+                        "extra_external_reservoir_ul": float(reservoir_ul),
+                        "theta_label": f"B0_betan_{bn_tag}",
+                        "theta_log10": [float(v) for v in theta_vec],
+                        "outside_registered_li2025_prior": outside,
+                        "metal_porosity_lambda": 1.0,
+                        "lam_mode": "asymmetric_stress",
+                        "volume_change_mode": "linear",
+                        "model_option_overrides": dict(lam_spec["model_option_overrides"]),
+                        "parameter_updates": dict(lam_spec["parameter_updates"]),
+                        "anode_chemistry": "pure_graphite",
+                        "parameter_truth_available": False,
+                        "verdict_emitted": False,
+                        "output_subdir": task_id,
+                    }
+                )
+    if len(specs) != 33:
+        raise AssertionError(f"expected 33 Direction A task specs, built {len(specs)}")
+    return specs
