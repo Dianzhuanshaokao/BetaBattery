@@ -1430,18 +1430,28 @@ def aggregate_track(args: argparse.Namespace) -> dict[str, Any]:
                 if item.get("status") != "completed"
             ]
             missing_audit_count = max(0, 100 - len(records))
+            formula_failures = [
+                item for item in failures
+                if item.get("status") in {"candidate_failure", "audit_failed"}
+            ]
             vk_stability.append({
                 "candidate_id": candidate["candidate_id"],
                 "audited_cycle_count": len(records),
                 "expected_cycle_count": 100,
-                "candidate_failure": bool(
-                    failures
-                    or missing_audit_count
-                    or candidate.get("candidate_status") != "completed"
-                ),
+                "formula_candidate_failure": bool(formula_failures),
+                "candidate_execution_status": candidate.get("candidate_status"),
+                "audit_complete_100c": len(records) == 100 and not missing_audit_count,
                 "failed_or_unaudited_cycle_count": missing_audit_count + len(failures),
-                "failure_cycles": failures,
-                "pass": len(records) == 100 and not failures,
+                "formula_failure_cycles": formula_failures,
+                "audit_or_execution_failures": failures,
+                "stability_verdict": (
+                    "INCOMPLETE"
+                    if missing_audit_count or candidate.get("candidate_status") != "completed"
+                    else "CANDIDATE_FAILURE"
+                    if formula_failures
+                    else "PASS"
+                ),
+                "pass": bool(len(records) == 100 and not missing_audit_count and not formula_failures and candidate.get("candidate_status") == "completed"),
             })
     summary = {
         "schema_version": 1,
