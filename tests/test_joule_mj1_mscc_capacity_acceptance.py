@@ -2591,3 +2591,141 @@ def test_equation_diagnostic_adversarial_contract_guards(
     )
     assert missing_one["status"] == "incomplete_segment_audit"
     assert missing_one["missing_segment_audit_count"] == 1
+
+    # 6. Round-2 counterexample A (Critical #1): tampered caller project_root split
+    #    moving cell_5/cell_6 into development MUST still be rejected against canonical split.
+    forged_root = tmp_path / "forged_project"
+    forged_split = forged_root / "configs" / "internal" / "sbi_0p1c_real_split.json"
+    forged_split.parent.mkdir(parents=True)
+    real_split = json.loads((ROOT / "configs/internal/sbi_0p1c_real_split.json").read_text(encoding="utf-8"))
+    forged_cell_ids = {
+        "development": sorted(set(real_split["cell_ids"]["development"]) | {5, 6}),
+        "validation": [c for c in real_split["cell_ids"]["validation"] if c != 5],
+        "test": [c for c in real_split["cell_ids"]["test"] if c != 6],
+    }
+    forged_split.write_text(json.dumps({"cell_ids": forged_cell_ids}), encoding="utf-8")
+    for forbidden_cell in (5, 6):
+        with pytest.raises(ValueError, match="canonical registered split"):
+            run_mscc_from_rpt(
+                cell_id=forbidden_cell,
+                start_rpt_cycle=200,
+                cycles=1,
+                action_schedule=[[0.5, 0.5, 0.5, 0.5]],
+                checkpoint_path=synth_ckpt,
+                initialization_mode="native_checkpoint",
+                metadata_loader=lambda **kw: {
+                    "split": "development",
+                    "protocol_code": "M",
+                    "protocol_history": "M",
+                },
+                seven_d_source="explicit",
+                seven_d_log10=B0_LOG10,
+                dry_run=True,
+                project_root=forged_root,
+                equation_diagnostic=spec,
+            )
+
+    # 7. Round-2 counterexample B (Critical #1): default_path=True on formal manifest row
+    #    or on validation cell_5 MUST be rejected fail-closed.
+    with pytest.raises(ValueError, match="default_path"):
+        diagnostic._spec_for_task(
+            {"candidate_id": "B0_B_D_r0_default", "cell_id": 17, "default_path": True},
+            allow_default_path=False,
+        )
+    with pytest.raises(ValueError, match="validation"):
+        diagnostic._run_candidate(
+            row={
+                "candidate_id": "B0_B_D_r0_default",
+                "cell_id": 5,
+                "start_rpt_cycle": 200,
+                "default_path": True,
+                "track": "e1_intermediate_lam",
+                "action_code": "M",
+                "action": [0.5, 0.5, 0.5, 0.5],
+                "seven_d_log10": list(B0_LOG10),
+            },
+            task_dir=tmp_path / "forged_default_task",
+            project_root=ROOT,
+            results_path=tmp_path,
+            data_path=tmp_path,
+            cycles=1,
+            full_acceptance=False,
+            allow_default_path=True,
+        )
+
+    # 8. Round-2 counterexample C (Important #2): aggregate _metric_row and _row_parameters_key
+    #    MUST reject boolean/string metal_porosity_lambda and extra_external_reservoir_ul.
+    bad_metric_base = {
+        "candidate_id": "bad-agg-row",
+        "track": "e2_plating_porosity_graphite_lam",
+        "anchor": "A",
+        "anchor_source": {
+            "qv_endpoint_capacity_ah": 3.0,
+            "observed_interval_capacity_loss_mAh": 95.0,
+            "native_protocol_history": "M",
+            "source_member": "DM/DM_9.csv",
+            "source_inputs_path": str(tmp_path / "inputs.json"),
+        },
+        "cell_id": 9,
+        "start_rpt_cycle": 200,
+        "action_code": "M",
+        "action": [0.5, 0.5, 0.5, 0.5],
+        "seven_d_log10": list(B0_LOG10),
+        "extra_external_reservoir_ul": 0.0,
+        "model_option_overrides": {},
+        "parameter_overrides": {},
+    }
+    for bad_lam in (True, False, np.bool_(True), "1.0"):
+        with pytest.raises(TypeError, match="metal_porosity_lambda"):
+            diagnostic._metric_row(
+                {**bad_metric_base, "metal_porosity_lambda": bad_lam},
+                task_root=tmp_path / "tasks",
+                results_path=tmp_path,
+            )
+        with pytest.raises(TypeError, match="metal_porosity_lambda"):
+            diagnostic._row_parameters_key({**bad_metric_base, "metal_porosity_lambda": bad_lam})
+    for bad_res in (True, np.bool_(False), "25.0"):
+        with pytest.raises(TypeError, match="extra_external_reservoir_ul"):
+            diagnostic._metric_row(
+                {**bad_metric_base, "extra_external_reservoir_ul": bad_res},
+                task_root=tmp_path / "tasks",
+                results_path=tmp_path,
+            )
+        with pytest.raises(TypeError, match="extra_external_reservoir_ul"):
+            diagnostic._row_parameters_key({**bad_metric_base, "extra_external_reservoir_ul": bad_res})
+
+    # 9. Round-2 counterexample D (Minor #1): deleting an entire cc_20_40 trajectory entry
+    #    from a completed cycle MUST fail phase-sequence audit as incomplete_segment_audit.
+    vk_run_dir = tmp_path / "vk_deleted_phase_run"
+    vk_run_dir.mkdir()
+    full_phases = [
+        ("cc_10_20", "CustomTermination", "mscc_cc_10_20 SOC 0.2 target"),
+        ("cc_20_40", "CustomTermination", "mscc_cc_20_40 SOC 0.4 target"),
+        ("cc_40_60", "CustomTermination", "mscc_cc_40_60 SOC 0.6 target"),
+        ("cc_60_80", "CustomTermination", "mscc_cc_60_80 SOC 0.8 target"),
+        ("cv_4p2v_until_0p05c", "CurrentTermination", "abs(Current [A]) < 0.175 [A]"),
+        ("return_discharge_1c_to_10pct_soc", "CustomTermination", "mscc_return_discharge SOC 0.1 target"),
+    ]
+    dropped_traj = [
+        {
+            "phase": ph,
+            "forward_status": "completed",
+            "termination_kind": tk,
+            "termination_event_name": te,
+            "boundary_update": {"diagnostics": {}, "state": {"accessible_fraction": 1.0, "local": {}}},
+            "equation_diagnostic": good_seg,
+        }
+        for ph, tk, te in full_phases
+        if ph != "cc_20_40"
+    ]
+    (vk_run_dir / "cycle_049.json").write_text(
+        json.dumps({"result": {"trajectory": dropped_traj}}), encoding="utf-8"
+    )
+    diag_dropped = diagnostic._cycle_diagnostics(
+        {"cycles": [{"cycle_number": 49, "status": "completed", "result_path": "cycle_049.json"}]},
+        vk_run_dir,
+    )
+    vk_rec = diag_dropped["vonkolzenberg_by_cycle"][0]
+    assert vk_rec["status"] == "incomplete_segment_audit"
+    assert vk_rec["missing_segment_audit_count"] >= 1
+    assert any(r.get("condition") == "incomplete_mscc_phase_sequence" for r in vk_rec["failure_reasons"])

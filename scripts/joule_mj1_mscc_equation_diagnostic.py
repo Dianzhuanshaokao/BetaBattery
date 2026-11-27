@@ -7,6 +7,7 @@ import argparse
 from collections import defaultdict
 import json
 import math
+from numbers import Real
 import os
 from pathlib import Path
 import traceback
@@ -55,6 +56,38 @@ C1B_LEDGER_SUMMARY = Path(
 OBSERVED_INTERVAL_LOSS_MAH = {"A": 95.485, "B": 106.729, "C": 95.642}
 AMOUNT_TOLERANCE_MOL = 2e-9
 VOLUME_TOLERANCE_M3 = 1e-11
+_MSCC_CC_PHASES = ("cc_10_20", "cc_20_40", "cc_40_60", "cc_60_80")
+_MSCC_CV_PHASE = "cv_4p2v_until_0p05c"
+_MSCC_RETURN_PHASE = "return_discharge_1c_to_10pct_soc"
+
+
+def _strict_nonneg_real(value: Any, *, name: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
+        raise TypeError(f"{name} must be a real number, got {type(value).__name__}")
+    result = float(value)
+    if not math.isfinite(result) or result < 0.0:
+        raise ValueError(f"{name} must be finite and nonnegative")
+    return result
+
+
+def _strict_lambda(value: Any) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
+        raise TypeError(f"metal_porosity_lambda must be numeric, got {type(value).__name__}")
+    result = float(value)
+    if not math.isfinite(result) or not (0.0 <= result <= 1.0):
+        raise ValueError("metal_porosity_lambda must be finite and in [0, 1]")
+    return result
+
+
+def _require_dev_row_cell(row: Mapping[str, Any]) -> int:
+    from mscc_simulation.arbitrary_rpt_runner import _require_registered_development_cell
+
+    raw_cell = row.get("cell_id")
+    if isinstance(raw_cell, (bool, np.bool_)) or not isinstance(raw_cell, (int, np.integer)):
+        raise TypeError(f"row cell_id must be an integer, got {type(raw_cell).__name__}")
+    cid = int(raw_cell)
+    _require_registered_development_cell(cid, root=PROJECT_ROOT)
+    return cid
 
 
 def _load_json(path: str | Path) -> dict[str, Any]:
@@ -323,9 +356,21 @@ def prepare_preflight(args: argparse.Namespace) -> Path:
     return manifest_path
 
 
-def _spec_for_task(row: Mapping[str, Any]) -> EquationDiagnosticSpec | None:
+def _spec_for_task(
+    row: Mapping[str, Any], *, allow_default_path: bool = False
+) -> EquationDiagnosticSpec | None:
     if row.get("default_path") is True:
+        if not (
+            allow_default_path
+            and str(row.get("candidate_id")) == "B0_B_D_r0_default"
+            and row.get("cell_id") == 17
+        ):
+            raise ValueError(
+                "default_path=True is only permitted for the registered preflight baseline B0_B_D_r0_default"
+            )
         return None
+    if "default_path" in row and row.get("default_path") not in (False, None):
+        raise TypeError("default_path must be boolean or None")
     stored = row.get("equation_diagnostic")
     if isinstance(stored, Mapping):
         graphite_mode = stored.get("graphite_volume_stress_mode")
@@ -368,9 +413,12 @@ def _run_candidate(
     data_path: Path,
     cycles: int,
     full_acceptance: bool,
+    allow_default_path: bool = False,
 ) -> dict[str, Any]:
     from mscc_simulation.arbitrary_rpt_runner import run_mscc_from_rpt
 
+    _require_dev_row_cell(row)
+    spec = _spec_for_task(row, allow_default_path=allow_default_path)
     candidate_id = str(row["candidate_id"])
     if task_dir.exists():
         raise FileExistsError(f"refusing to repeat fixed equation-diagnostic candidate {task_dir}")
@@ -387,7 +435,6 @@ def _run_candidate(
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }
-    spec = _spec_for_task(row)
     if spec is not None:
         started["equation_diagnostic"] = spec.as_record()
     try:
@@ -532,6 +579,7 @@ def run_one(args: argparse.Namespace) -> dict[str, Any]:
             data_path=data_path,
             cycles=int(row.get("cycles", 1)),
             full_acceptance=False,
+            allow_default_path=True,
         )
     task_dir = _track_root(results_path, track) / "tasks" / str(row["candidate_id"])
     return _run_candidate(
@@ -542,6 +590,7 @@ def run_one(args: argparse.Namespace) -> dict[str, Any]:
         data_path=data_path,
         cycles=100,
         full_acceptance=True,
+        allow_default_path=False,
     )
 
 
@@ -633,11 +682,42 @@ def _capacity_measurement_points(
     return records, points
 
 
+def _validate_completed_mscc_phase_sequence(
+    trajectory: list[Mapping[str, Any]],
+) -> tuple[bool, list[str], str | None]:
+    """Validate that a completed MSCC cycle covers every required phase without skips."""
+    completed_traces = [
+        trace
+        for trace in trajectory
+        if isinstance(trace, Mapping)
+        and trace.get("forward_status") == "completed"
+        and isinstance(trace.get("boundary_update"), Mapping)
+    ]
+    phases = [str(trace.get("phase", "")) for trace in completed_traces]
+    if len(phases) < 3:
+        return False, phases, "fewer_than_3_completed_mscc_phases"
+    if phases[-2] != _MSCC_CV_PHASE or phases[-1] != _MSCC_RETURN_PHASE:
+        return False, phases, "missing_cv_or_return_discharge_phase"
+    cc_phases = tuple(phases[:-2])
+    if len(cc_phases) > len(_MSCC_CC_PHASES) or cc_phases != _MSCC_CC_PHASES[: len(cc_phases)]:
+        return False, phases, f"non_contiguous_cc_phase_sequence:{list(cc_phases)}"
+    if len(cc_phases) < len(_MSCC_CC_PHASES):
+        last_cc = completed_traces[len(cc_phases) - 1]
+        event_text = (
+            f"{last_cc.get('termination_kind', '')} {last_cc.get('termination_event_name', '')}"
+        ).lower()
+        if "4.2" not in event_text and "voltage" not in event_text:
+            return False, phases, f"truncated_cc_phases_without_voltage_cutoff:{list(cc_phases)}"
+    return True, phases, None
+
+
 def _merge_vonkolzenberg_cycle_audits(
     cycle_number: Any,
     segment_audits: list[tuple[str, Mapping[str, Any]]],
     *,
     expected_segment_count: int | None = None,
+    expected_phases: list[str] | None = None,
+    phase_sequence_error: str | None = None,
 ) -> dict[str, Any]:
     merged_domains = {}
     for domain in ("planar", "cracks"):
@@ -692,16 +772,36 @@ def _merge_vonkolzenberg_cycle_audits(
     ]
     missing_segment_audit_count = 0
     coverage_failures: list[dict[str, Any]] = []
+    audited_phases = [phase for phase, _ in segment_audits]
+    if phase_sequence_error is not None:
+        missing_segment_audit_count = max(1, missing_segment_audit_count)
+        coverage_failures.append({
+            "condition": "incomplete_mscc_phase_sequence",
+            "reason": phase_sequence_error,
+            "observed_phases": expected_phases,
+            "audited_phases": audited_phases,
+        })
+    if expected_phases is not None and audited_phases != expected_phases:
+        missing_segment_audit_count = max(
+            1, abs(len(expected_phases) - len(audited_phases)), missing_segment_audit_count
+        )
+        coverage_failures.append({
+            "condition": "audited_phases_differ_from_executed_phases",
+            "expected_phases": expected_phases,
+            "audited_phases": audited_phases,
+        })
     if expected_segment_count is not None:
         if expected_segment_count <= 0:
-            missing_segment_audit_count = 1
+            missing_segment_audit_count = max(1, missing_segment_audit_count)
             coverage_failures.append({
                 "condition": "missing_expected_substep_audits",
                 "expected_segment_count": expected_segment_count,
                 "audited_segment_count": len(segment_audits),
             })
         elif len(segment_audits) != expected_segment_count:
-            missing_segment_audit_count = abs(expected_segment_count - len(segment_audits))
+            missing_segment_audit_count = max(
+                abs(expected_segment_count - len(segment_audits)), missing_segment_audit_count
+            )
             coverage_failures.append({
                 "condition": "incomplete_substep_audit_coverage",
                 "expected_segment_count": expected_segment_count,
@@ -780,13 +880,8 @@ def _cycle_diagnostics(
             if non_transport is not None:
                 non_transport_metal_values.append(non_transport)
         final_trace = trajectory[-1] if trajectory and isinstance(trajectory[-1], Mapping) else {}
-        expected_audited_segments = sum(
-            1
-            for trace in trajectory
-            if isinstance(trace, Mapping)
-            and trace.get("forward_status") == "completed"
-            and isinstance(trace.get("boundary_update"), Mapping)
-        )
+        phase_ok, observed_phases, phase_error = _validate_completed_mscc_phase_sequence(trajectory)
+        expected_audited_segments = len(observed_phases)
         segment_equation_audits = [
             (str(trace.get("phase", "unknown")), trace["equation_diagnostic"])
             for trace in trajectory
@@ -798,6 +893,12 @@ def _cycle_diagnostics(
                 cycle.get("cycle_number"),
                 segment_equation_audits,
                 expected_segment_count=expected_audited_segments,
+                expected_phases=observed_phases,
+                phase_sequence_error=(
+                    phase_error
+                    if cycle.get("status") == "completed" and not phase_ok
+                    else None
+                ),
             )
             if segment_equation_audits
             else None
@@ -1061,8 +1162,8 @@ def _row_parameters_key(row: Mapping[str, Any]) -> tuple[Any, ...]:
         str(row.get("anchor")),
         tuple(float(value) for value in row.get("seven_d_log10", ())),
         tuple(sorted((str(k), str(v)) for k, v in option.items())),
-        float(row.get("extra_external_reservoir_ul", 0.0)),
-        float(row.get("metal_porosity_lambda", 1.0)),
+        _strict_nonneg_real(row.get("extra_external_reservoir_ul", 0.0), name="extra_external_reservoir_ul"),
+        _strict_lambda(row.get("metal_porosity_lambda", 1.0)),
         str(row.get("graphite_volume_stress_mode") or "linear"),
     )
 
@@ -1104,6 +1205,10 @@ def _group_rate_order(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _metric_row(
     row: Mapping[str, Any], *, task_root: Path, results_path: Path
 ) -> dict[str, Any]:
+    _require_dev_row_cell(row)
+    validated_spec = equation_diagnostic_from_row(row)
+    metal_lambda = validated_spec.metal_porosity_lambda
+    reservoir_ul = validated_spec.extra_external_reservoir_ul
     task_dir = task_root / str(row["candidate_id"])
     candidate, continuation = _read_task_output(task_dir)
     run_dir = Path(candidate.get("run_dir", task_dir / "run"))
@@ -1155,9 +1260,9 @@ def _metric_row(
     )
     migration_mesh_pass = _required_differential_meshes_verified(differential_audit)
     migration_applicable = bool(
-        row.get("model_option_overrides")
-        or float(row.get("metal_porosity_lambda", 1.0)) != 1.0
-        or row.get("graphite_volume_stress_mode") == "ai2020"
+        validated_spec.model_option_overrides
+        or metal_lambda != 1.0
+        or validated_spec.graphite_volume_stress_mode == "ai2020"
     )
     migration_pass = None
     if migration_applicable:
@@ -1206,10 +1311,10 @@ def _metric_row(
                 )
             )
         )
-    injection_applicable = float(row.get("extra_external_reservoir_ul", 0.0)) > 0.0
+    injection_applicable = reservoir_ul > 0.0
     injection_pass = None
     if injection_applicable:
-        expected_volume = float(row["extra_external_reservoir_ul"]) * 1e-9
+        expected_volume = reservoir_ul * 1e-9
         expected_li = expected_volume * 1000.0
         expected_ec = expected_volume * 4541.0
         before = reservoir_injection.get("before") if isinstance(reservoir_injection, Mapping) else None
@@ -1287,10 +1392,10 @@ def _metric_row(
             row.get("allow_outside_registered_7d_prior", False)
         ),
         "outside_registered_li2025_prior": candidate.get("outside_registered_li2025_prior"),
-        "extra_external_reservoir_ul": row["extra_external_reservoir_ul"],
+        "extra_external_reservoir_ul": reservoir_ul,
         "model_option_overrides": row["model_option_overrides"],
         "parameter_overrides": row["parameter_overrides"],
-        "metal_porosity_lambda": float(row.get("metal_porosity_lambda", 1.0)),
+        "metal_porosity_lambda": metal_lambda,
         "graphite_volume_stress_mode": row.get("graphite_volume_stress_mode"),
         "subgroup": row.get("subgroup"),
         "theta_label": row.get("theta_label"),
@@ -1368,7 +1473,7 @@ def _metric_row(
         "dryout_kink_curvature": kink_curvature,
         "reservoir_never_depleted_100c": (
             None
-            if float(row.get("extra_external_reservoir_ul", 0.0)) <= 0.0
+            if reservoir_ul <= 0.0
             else bool(
                 continuation.get("completed_cycles") == 100
                 and cycle_info["first_reservoir_depletion_cycle"] is None
@@ -1462,7 +1567,7 @@ def _assign_gate_groups(
             and ref.get("action_code")
             and ref.get("d_mAh") is not None
             and ref.get("seven_d_log10") == list(B0_LOG10)
-            and float(ref.get("metal_porosity_lambda", 1.0)) == 1.0
+            and _strict_lambda(ref.get("metal_porosity_lambda", 1.0)) == 1.0
             and not (ref.get("model_option_overrides") or {})
         ):
             d_b0[(str(ref["anchor"]), str(ref["action_code"]))] = float(ref["d_mAh"])
@@ -1537,7 +1642,10 @@ def _e1_reservoir_difference_in_differences(
         if row.get("anchor") != "B" or (row.get("model_option_overrides") or {}):
             continue
         vector = tuple(float(value) for value in row.get("seven_d_log10", ()))
-        reservoir = float(row.get("extra_external_reservoir_ul", 0.0))
+        reservoir = _strict_nonneg_real(
+            row.get("extra_external_reservoir_ul", 0.0),
+            name="extra_external_reservoir_ul",
+        )
         action = str(row.get("action_code"))
         if action in ACTION_BY_CODE and reservoir in (0.0, 150.0):
             by_vector[vector][reservoir][action] = row
@@ -1803,7 +1911,8 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
                 and len(entry["capacity_points_ah"]) == 2
                 and all(value is not None for value in entry["capacity_points_ah"])
             )
-        spec = _spec_for_task(row)
+        _require_dev_row_cell(row)
+        spec = _spec_for_task(row, allow_default_path=True)
         if row.get("model_option_overrides") or (spec is not None and spec.requires_cross_option_state_migration):
             rpt_path = Path(candidate.get("run_dir", task_dir / "run")) / f"rpt{row['start_rpt_cycle']}_tail.json"
             rpt_tail = _load_json(rpt_path) if rpt_path.is_file() else {}

@@ -62,9 +62,7 @@ DEFAULT_SNAPSHOT_11D_MODEL_RELATIVE = Path("model/11D/SBI_0.1C")
 DEFAULT_REAL_SPLIT_RELATIVE = Path("configs/internal/sbi_0p1c_real_split.json")
 
 
-def _require_registered_development_cell(cell_id: int, *, root: Path) -> None:
-    """Fail-closed split check against the registered split config before loading checkpoints."""
-    split_path = (root / DEFAULT_REAL_SPLIT_RELATIVE).resolve()
+def _parse_registered_split_sets(split_path: Path) -> tuple[set[int], set[int], set[int]]:
     if not split_path.is_file():
         raise FileNotFoundError(
             f"equation diagnostics require the registered split config: {split_path}"
@@ -76,19 +74,42 @@ def _require_registered_development_cell(cell_id: int, *, root: Path) -> None:
     dev_cells = {int(c) for c in (cell_ids.get("development") or ())}
     val_cells = {int(c) for c in (cell_ids.get("validation") or ())}
     test_cells = {int(c) for c in (cell_ids.get("test") or ())}
-    if not dev_cells or (dev_cells & val_cells) or (dev_cells & test_cells):
+    if (
+        not dev_cells
+        or (dev_cells & val_cells)
+        or (dev_cells & test_cells)
+        or (val_cells & test_cells)
+    ):
         raise ValueError(f"registered split config has invalid or overlapping cell sets: {split_path}")
-    if cell_id in val_cells:
+    return dev_cells, val_cells, test_cells
+
+
+def _require_registered_development_cell(cell_id: int, *, root: Path) -> None:
+    """Fail-closed split check against the canonical repo split config before loading checkpoints."""
+    if isinstance(cell_id, (bool, np.bool_)) or not isinstance(cell_id, (int, np.integer)):
+        raise TypeError(f"cell_id must be an integer, got {type(cell_id).__name__}")
+    cid = int(cell_id)
+    canonical_root = Path(__file__).resolve().parents[2]
+    canonical_path = (canonical_root / DEFAULT_REAL_SPLIT_RELATIVE).resolve()
+    dev_cells, val_cells, test_cells = _parse_registered_split_sets(canonical_path)
+    caller_path = (root / DEFAULT_REAL_SPLIT_RELATIVE).resolve()
+    if caller_path != canonical_path and caller_path.is_file():
+        caller_sets = _parse_registered_split_sets(caller_path)
+        if caller_sets != (dev_cells, val_cells, test_cells):
+            raise ValueError(
+                f"caller project_root split config differs from canonical registered split: {caller_path}"
+            )
+    if cid in val_cells:
         raise ValueError(
-            f"equation diagnostics are restricted to registered development cells; cell_id={cell_id} is in validation"
+            f"equation diagnostics are restricted to registered development cells; cell_id={cid} is in validation"
         )
-    if cell_id in test_cells:
+    if cid in test_cells:
         raise ValueError(
-            f"equation diagnostics are restricted to registered development cells; cell_id={cell_id} is in test"
+            f"equation diagnostics are restricted to registered development cells; cell_id={cid} is in test"
         )
-    if cell_id not in dev_cells:
+    if cid not in dev_cells:
         raise ValueError(
-            f"equation diagnostics are restricted to registered development cells; cell_id={cell_id} is not registered in development"
+            f"equation diagnostics are restricted to registered development cells; cell_id={cid} is not registered in development"
         )
 DEFAULT_INTERVAL_INDEX_RELATIVE = Path(
     "7D/interval_campaign/formal_seed7_8_per_interval_corrected/interval_index.json"
