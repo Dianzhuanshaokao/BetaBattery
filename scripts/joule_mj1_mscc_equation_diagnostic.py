@@ -1546,7 +1546,7 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
                 and all(value is not None for value in entry["capacity_points_ah"])
             )
         if row.get("model_option_overrides"):
-            rpt_path = Path(candidate.get("run_dir", task_dir / "run")) / "rpt400_tail.json"
+            rpt_path = Path(candidate.get("run_dir", task_dir / "run")) / f"rpt{row['start_rpt_cycle']}_tail.json"
             rpt_tail = _load_json(rpt_path) if rpt_path.is_file() else {}
             rebind = rpt_tail.get("engine_candidate_handoff_rebind")
             rebind = rebind if isinstance(rebind, Mapping) else {}
