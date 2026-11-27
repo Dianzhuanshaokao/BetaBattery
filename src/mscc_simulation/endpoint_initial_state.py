@@ -941,6 +941,23 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
         raise TypeError("candidate engine boundary must be an AccessibleDomainBoundary")
     if not isinstance(handoff, WettedDomainHandoff):
         raise TypeError("candidate engine handoff must be a WettedDomainHandoff")
+    volume_tolerance = float(candidate_forward.volume_tolerance_m3)
+    amount_tolerance = float(candidate_forward.amount_tolerance_mol)
+    accepted_boundary_pore_delta = (
+        float(boundary.local.pore_volume_m3) - float(handoff.target_pore_volume_m3)
+    )
+    accepted_boundary_li_delta = (
+        float(boundary.local.jelly_roll_lithium_mol)
+        - float(handoff.target_liquid_lithium_mol)
+    )
+    if (
+        abs(float(boundary.accessible_fraction) - float(handoff.target_fraction)) > 1e-12
+        or not math.isfinite(accepted_boundary_pore_delta)
+        or abs(accepted_boundary_pore_delta) > volume_tolerance
+        or not math.isfinite(accepted_boundary_li_delta)
+        or abs(accepted_boundary_li_delta) > amount_tolerance
+    ):
+        raise ValueError("accepted RPT handoff does not match the explicit accessible boundary")
     source_model = source_solution.all_models[-1]
     source_options = dict(getattr(source_model, "options", {}) or {})
     candidate_options = dict(getattr(candidate_forward.model, "options", {}) or {})
@@ -1015,8 +1032,6 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
         candidate_solution,
         transfer["expected_physical_values"],
     )
-    volume_tolerance = float(candidate_forward.volume_tolerance_m3)
-    amount_tolerance = float(candidate_forward.amount_tolerance_mol)
     same_7d_source_option_pore = float(
         same_7d_source_option_audit["accessible_pore_volume_m3"]
     )
@@ -1159,6 +1174,8 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
             "parameter_switch_pore_delta_m3": parameter_switch_pore_delta,
             "option_migration_pore_delta_m3": option_migration_pore_delta,
             "boundary_to_handoff_pore_delta_m3": boundary_pore_delta,
+            "accepted_boundary_pore_delta_m3": accepted_boundary_pore_delta,
+            "accepted_boundary_liquid_lithium_delta_mol": accepted_boundary_li_delta,
             "option_migration_pore_delta_within_tolerance": True,
             "jelly_roll_liquid_volume_m3_before": float(
                 boundary.local.jelly_roll_liquid_volume_m3
