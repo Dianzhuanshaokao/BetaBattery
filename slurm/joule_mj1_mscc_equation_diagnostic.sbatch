@@ -20,6 +20,10 @@ if [[ -z "${BETABATTERY_RESULTS_DIR:-}" ]]; then
   echo "BETABATTERY_RESULTS_DIR must point to the main worktree results directory" >&2
   exit 2
 fi
+if [[ -z "${BETABATTERY_DATA_DIR:-}" ]]; then
+  echo "BETABATTERY_DATA_DIR must point to the main worktree data directory" >&2
+  exit 2
+fi
 if [[ -z "${DIAGNOSTIC_TRACK:-}" || -z "${DIAGNOSTIC_MANIFEST:-}" ]]; then
   echo "DIAGNOSTIC_TRACK and DIAGNOSTIC_MANIFEST are required" >&2
   exit 2

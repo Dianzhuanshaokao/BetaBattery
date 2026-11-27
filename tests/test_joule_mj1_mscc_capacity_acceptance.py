@@ -2175,3 +2175,171 @@ def test_selector_identity_release_gate_blocks_cross_mode_and_surrogate_mismatch
             model_dir=model,
             selector_identity=cap_sel,
         )
+
+
+def test_e2_roster_preflight_spec_rebuild_and_aggregation(tmp_path: Path) -> None:
+    from mscc_simulation.equation_diagnostic import (
+        B0_LOG10,
+        build_equation_diagnostic_roster,
+        equation_diagnostic_from_row,
+    )
+    from mscc_simulation.graphite_mechanics_diagnostic import build_e2_task_specs
+    from scripts import joule_mj1_mscc_equation_diagnostic as diagnostic
+
+    e2 = build_equation_diagnostic_roster("e2_plating_porosity_graphite_lam")
+    raw_specs = build_e2_task_specs()
+    assert len(e2) == len({row["candidate_id"] for row in e2}) == 24
+    assert [row["candidate_id"] for row in e2] == [spec["task_id"] for spec in raw_specs]
+    assert all(row["split"] == "development" for row in e2)
+    assert all(row["anode_chemistry"] == "pure_graphite" for row in e2)
+    assert all(row["exact_waveform_match"] is False for row in e2)
+    assert sum(row["metal_porosity_lambda"] == 0.0 for row in e2) == 13
+    assert sum(row["graphite_volume_stress_mode"] == "ai2020" for row in e2) == 1
+
+    ai2020_row = next(row for row in e2 if row["graphite_volume_stress_mode"] == "ai2020")
+    spec_ai = equation_diagnostic_from_row(ai2020_row)
+    assert spec_ai.submodel_hook is not None
+    assert spec_ai.requires_cross_option_state_migration is True
+    rebuilt_ai = diagnostic._spec_for_task({
+        "candidate_id": ai2020_row["candidate_id"],
+        "equation_diagnostic": {
+            **spec_ai.as_record(),
+            "metal_porosity_reference_profile": [0.001, 0.002],
+        },
+    })
+    assert rebuilt_ai is not None
+    assert rebuilt_ai.submodel_hook is not None
+    assert rebuilt_ai.metal_porosity_reference_profile == (0.001, 0.002)
+
+    preflight_rows = diagnostic._preflight_rows("e2_plating_porosity_graphite_lam")
+    assert [row["candidate_id"] for row in preflight_rows] == [
+        "preflight_E2_B_D_lam0_B0",
+        "preflight_E2_B_D_asym_stress",
+        "preflight_E2_B_D_stress_rxn",
+        "preflight_E2_B_D_ai2020",
+    ]
+    assert all("equation_diagnostic" in row for row in preflight_rows)
+
+    # _row_parameters_key separates lambda=0 from lambda=1 and ai2020 from linear
+    key_lam0 = diagnostic._row_parameters_key({
+        "anchor": "B",
+        "seven_d_log10": list(B0_LOG10),
+        "model_option_overrides": {},
+        "extra_external_reservoir_ul": 0.0,
+        "metal_porosity_lambda": 0.0,
+        "graphite_volume_stress_mode": None,
+    })
+    key_lam1 = diagnostic._row_parameters_key({
+        "anchor": "B",
+        "seven_d_log10": list(B0_LOG10),
+        "model_option_overrides": {},
+        "extra_external_reservoir_ul": 0.0,
+        "metal_porosity_lambda": 1.0,
+        "graphite_volume_stress_mode": None,
+    })
+    key_ai2020 = diagnostic._row_parameters_key({
+        "anchor": "B",
+        "seven_d_log10": list(B0_LOG10),
+        "model_option_overrides": {},
+        "extra_external_reservoir_ul": 0.0,
+        "metal_porosity_lambda": 1.0,
+        "graphite_volume_stress_mode": "ai2020",
+    })
+    assert len({key_lam0, key_lam1, key_ai2020}) == 3
+
+    # Reference grouping with synthetic B0 + C1-B r07 baseline and missing e1_summary.json
+    res_dir = tmp_path / "results"
+    b0_path = res_dir / diagnostic.B0_CROSS_SUMMARY
+    b0_path.parent.mkdir(parents=True, exist_ok=True)
+    b0_groups = []
+    for cell_id, action in ((9, "M"), (9, "D"), (9, "H"), (17, "M"), (17, "D"), (17, "H")):
+        b0_groups.append({
+            "cell_id": cell_id,
+            "protocol_action": list(diagnostic.ACTION_BY_CODE[action]),
+            "theta_log10": list(B0_LOG10),
+            "q0_ah": 3.1,
+            "q100_ah": 3.0,
+            "delta_q_sim_mah": {"M": 50.0, "D": 60.0, "H": 70.0}[action],
+            "cycle0_branch_drift_q0_minus_qreload_mah": -5.0,
+            "q_reload_ah_soc_zero_anchor": 3.105,
+            "runner_status": "completed",
+            "capacity_measurement_completed_points": 101,
+            "capacity_measurement_expected_points": 101,
+            "terminal_rpt_status": "completed",
+        })
+    b0_path.write_text(json.dumps({"groups": b0_groups}), encoding="utf-8")
+
+    r07_theta = list(e2[1]["seven_d_log10"])
+    c1b_path = res_dir / diagnostic.C1B_LEDGER_SUMMARY
+    c1b_path.write_text(
+        json.dumps({
+            "rows": [
+                {
+                    "row_label": "r07_out_gamma0_m4p602",
+                    "cell_id": 9,
+                    "action_first": [0.5, 0.5, 0.5, 0.5],
+                    "theta_log10": r07_theta,
+                    "q0_ah": 3.11,
+                    "q100_ah": 3.04,
+                    "delta_q_sim_mah": 70.0,
+                    "cycle0_branch_drift_q0_minus_qreload_mah": -7.5,
+                    "q_reload_ah_soc_zero_anchor": 3.12,
+                    "runner_status": "completed",
+                    "capacity_measurement_completed_points": 101,
+                    "capacity_measurement_expected_points": 101,
+                    "terminal_rpt_status": "completed",
+                },
+                {
+                    "row_label": "r07_out_gamma0_m4p602",
+                    "cell_id": 17,
+                    "action_first": [2.0, 2.0, 0.5, 0.5],
+                    "theta_log10": r07_theta,
+                    "q0_ah": 2.97,
+                    "q100_ah": 2.92,
+                    "delta_q_sim_mah": 50.0,
+                    "cycle0_branch_drift_q0_minus_qreload_mah": -57.0,
+                    "q_reload_ah_soc_zero_anchor": 3.03,
+                    "runner_status": "completed",
+                    "capacity_measurement_completed_points": 101,
+                    "capacity_measurement_expected_points": 101,
+                    "terminal_rpt_status": "completed",
+                },
+            ]
+        }),
+        encoding="utf-8",
+    )
+
+    ref_rows = diagnostic._existing_b0_rows(res_dir) + diagnostic._existing_c1b_r07_rows(res_dir)
+    assert len(ref_rows) == 8
+    fake_candidates = [
+        {
+            "candidate_id": row["candidate_id"],
+            "anchor": row["anchor"],
+            "action_code": row["action_code"],
+            "seven_d_log10": list(row["seven_d_log10"]),
+            "extra_external_reservoir_ul": 0.0,
+            "model_option_overrides": dict(row["model_option_overrides"]),
+            "metal_porosity_lambda": float(row["metal_porosity_lambda"]),
+            "graphite_volume_stress_mode": row["graphite_volume_stress_mode"],
+            "theta_label": row["theta_label"],
+            "L100_mAh": 80.0 if row["action_code"] == "H" else 65.0 if row["action_code"] == "D" else 55.0,
+            "branch_drift_d_mAh": -5.0,
+            "gate_results": {
+                "rate_order": {"applicable": False, "pass": None, "group_id": None},
+                "start_drift_and_conservation": {"applicable": True, "pass": True},
+            },
+        }
+        for row in e2
+    ]
+    assigned, comparisons = diagnostic._assign_gate_groups(
+        fake_candidates,
+        reference_rows=ref_rows,
+        track="e2_plating_porosity_graphite_lam",
+        results_path=res_dir,
+    )
+    rate_comparisons = [c for c in comparisons if "L100_H_minus_D_mAh" in c]
+    assert len(rate_comparisons) == 10
+    c_row = next(r for r in assigned if r["anchor"] == "C")
+    assert c_row["gate_results"]["start_drift_and_conservation"]["d_B0_mAh"] is None
+    a_m_lam0 = next(r for r in assigned if r["anchor"] == "A" and r["action_code"] == "M" and r["theta_label"] == "B0")
+    assert a_m_lam0["gate_results"]["start_drift_and_conservation"]["d_B0_mAh"] == pytest.approx(-5.0)

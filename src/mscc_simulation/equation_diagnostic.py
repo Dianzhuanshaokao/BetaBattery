@@ -43,6 +43,7 @@ class EquationDiagnosticSpec:
     parameter_overrides: Mapping[str, Any] = ()
     extra_external_reservoir_ul: float = 0.0
     metal_porosity_lambda: float = 1.0
+    metal_porosity_reference_profile: tuple[float, ...] | None = None
     graphite_volume_stress_mode: str | None = None
     submodel_hook: Callable[[Any], None] | None = field(default=None, repr=False, compare=False)
     allow_outside_registered_7d_prior: bool = False
@@ -62,6 +63,11 @@ class EquationDiagnosticSpec:
                     raise TypeError(f"{name} must be a mapping") from exc
             if any(not isinstance(key, str) or not key for key in value):
                 raise ValueError(f"{name} keys must be nonempty strings")
+            if name == "model_option_overrides":
+                value = {
+                    key: tuple(item) if isinstance(item, list) else item
+                    for key, item in value.items()
+                }
             object.__setattr__(self, name, MappingProxyType(dict(value)))
         if isinstance(self.extra_external_reservoir_ul, bool):
             raise TypeError("extra_external_reservoir_ul must be a numeric volume")
@@ -72,9 +78,28 @@ class EquationDiagnosticSpec:
         if isinstance(self.metal_porosity_lambda, bool):
             raise TypeError("metal_porosity_lambda must be numeric")
         metal_scale = float(self.metal_porosity_lambda)
-        if not math.isfinite(metal_scale) or metal_scale <= 0:
-            raise ValueError("metal_porosity_lambda must be finite and positive")
+        if not math.isfinite(metal_scale) or not (0.0 <= metal_scale <= 1.0):
+            raise ValueError("metal_porosity_lambda must be finite and in [0, 1]")
         object.__setattr__(self, "metal_porosity_lambda", metal_scale)
+        if self.metal_porosity_reference_profile is not None:
+            profile = self.metal_porosity_reference_profile
+            if isinstance(profile, (str, bytes, bytearray, Mapping)):
+                raise TypeError(
+                    "metal_porosity_reference_profile must be a 1D numeric sequence or ndarray"
+                )
+            raw_profile = np.asarray(profile)
+            if raw_profile.dtype.kind in ("b", "O", "U", "S", "V"):
+                raise TypeError("metal_porosity_reference_profile must contain numeric values")
+            arr_profile = np.asarray(raw_profile, dtype=np.float64)
+            if arr_profile.ndim != 1 or arr_profile.size < 1:
+                raise ValueError("metal_porosity_reference_profile must be a nonempty 1D sequence")
+            if not np.isfinite(arr_profile).all() or np.any(arr_profile < 0.0):
+                raise ValueError("metal_porosity_reference_profile must be finite and nonnegative")
+            object.__setattr__(
+                self,
+                "metal_porosity_reference_profile",
+                tuple(float(v) for v in arr_profile),
+            )
         if self.graphite_volume_stress_mode is not None and (
             not isinstance(self.graphite_volume_stress_mode, str)
             or not self.graphite_volume_stress_mode.strip()
@@ -92,7 +117,11 @@ class EquationDiagnosticSpec:
 
     @property
     def requires_cross_option_state_migration(self) -> bool:
-        return bool(self.model_option_overrides)
+        return bool(
+            self.model_option_overrides
+            or self.submodel_hook is not None
+            or self.metal_porosity_lambda != 1.0
+        )
 
     def as_record(self) -> dict[str, Any]:
         return {
@@ -102,6 +131,11 @@ class EquationDiagnosticSpec:
             "parameter_overrides": dict(self.parameter_overrides),
             "extra_external_reservoir_ul": self.extra_external_reservoir_ul,
             "metal_porosity_lambda": self.metal_porosity_lambda,
+            "metal_porosity_reference_profile": (
+                list(self.metal_porosity_reference_profile)
+                if self.metal_porosity_reference_profile is not None
+                else None
+            ),
             "graphite_volume_stress_mode": self.graphite_volume_stress_mode,
             "allow_outside_registered_7d_prior": self.allow_outside_registered_7d_prior,
             "development_only": True,
@@ -509,14 +543,47 @@ def audit_differential_physical_state_transfer(
 
 
 def build_equation_diagnostic_roster(track: str) -> list[dict[str, Any]]:
-    """Return the fixed 24-row E1 or E3 development-only experiment matrix."""
-    if track not in {"e1_intermediate_lam", "e3_mixed_sei_reservoir"}:
-        raise ValueError("track must be e1_intermediate_lam or e3_mixed_sei_reservoir")
+    """Return the fixed 24-row E1, E2, or E3 development-only experiment matrix."""
+    if track not in {"e1_intermediate_lam", "e2_plating_porosity_graphite_lam", "e3_mixed_sei_reservoir"}:
+        raise ValueError(
+            "track must be e1_intermediate_lam, e2_plating_porosity_graphite_lam, or e3_mixed_sei_reservoir"
+        )
     anchors = {
         "A": {"cell_id": 9, "start_rpt_cycle": 200, "source_protocol": "M"},
         "B": {"cell_id": 17, "start_rpt_cycle": 400, "source_protocol": "D"},
         "C": {"cell_id": 23, "start_rpt_cycle": 200, "source_protocol": "H"},
     }
+    if track == "e2_plating_porosity_graphite_lam":
+        from mscc_simulation.graphite_mechanics_diagnostic import build_e2_task_specs
+
+        e2_rows: list[dict[str, Any]] = []
+        for item in build_e2_task_specs():
+            anchor_code = str(item["anchor_code"])
+            volume_mode = item.get("volume_change_mode")
+            e2_rows.append({
+                "candidate_id": str(item["task_id"]),
+                "anchor": anchor_code,
+                **anchors[anchor_code],
+                "action_code": str(item["action_code"]),
+                "action": list(item["action"]),
+                "seven_d_log10": [float(v) for v in item["theta_log10"]],
+                "extra_external_reservoir_ul": 0.0,
+                "model_option_overrides": dict(item.get("model_option_overrides") or {}),
+                "parameter_overrides": dict(item.get("parameter_updates") or {}),
+                "metal_porosity_lambda": float(item.get("metal_porosity_lambda", 1.0)),
+                "graphite_volume_stress_mode": "ai2020" if volume_mode == "ai2020" else None,
+                "subgroup": str(item["subgroup"]),
+                "theta_label": str(item["theta_label"]),
+                "lam_mode": str(item["lam_mode"]),
+                "anode_chemistry": "pure_graphite",
+                "track": track,
+                "exact_waveform_match": False,
+                "split": "development",
+                "allow_outside_registered_7d_prior": bool(item["outside_registered_li2025_prior"]),
+            })
+        if len(e2_rows) != 24 or len({row["candidate_id"] for row in e2_rows}) != 24:
+            raise RuntimeError(f"{track} experiment roster must contain 24 unique candidates")
+        return e2_rows
     rows: list[dict[str, Any]] = []
 
     def append(anchor: str, action: str, candidate_id: str, *, seven_d=None,
@@ -639,6 +706,16 @@ def build_equation_diagnostic_roster(track: str) -> list[dict[str, Any]]:
 
 def equation_diagnostic_from_row(row: Mapping[str, Any]) -> EquationDiagnosticSpec:
     """Construct the immutable execution spec represented by a roster row."""
+    graphite_mode = row.get("graphite_volume_stress_mode")
+    submodel_hook = None
+    if graphite_mode == "ai2020":
+        from mscc_simulation.graphite_mechanics_diagnostic import (
+            install_graphite_volume_stress_submodel,
+        )
+
+        submodel_hook = lambda model: install_graphite_volume_stress_submodel(
+            model, volume_change_mode="ai2020"
+        )
     return EquationDiagnosticSpec(
         track=str(row["track"]),
         candidate_id=str(row["candidate_id"]),
@@ -646,7 +723,9 @@ def equation_diagnostic_from_row(row: Mapping[str, Any]) -> EquationDiagnosticSp
         parameter_overrides=row.get("parameter_overrides", {}),
         extra_external_reservoir_ul=float(row.get("extra_external_reservoir_ul", 0.0)),
         metal_porosity_lambda=float(row.get("metal_porosity_lambda", 1.0)),
-        graphite_volume_stress_mode=row.get("graphite_volume_stress_mode"),
+        metal_porosity_reference_profile=row.get("metal_porosity_reference_profile"),
+        graphite_volume_stress_mode=graphite_mode,
+        submodel_hook=submodel_hook,
         allow_outside_registered_7d_prior=bool(row.get("allow_outside_registered_7d_prior", False)),
     )
 

@@ -134,12 +134,11 @@ def advance_accessible_domain_boundary(
 
     try:
         # This ledger is authoritative for reaction losses and reservoir mixing.
-        dryout_kwargs = {}
-        if float(metal_porosity_lambda) != 1.0 or metal_porosity_reference_profile is not None:
-            dryout_kwargs = {
-                "metal_porosity_lambda": float(metal_porosity_lambda),
-                "metal_porosity_reference_profile": metal_porosity_reference_profile,
-            }
+        dryout_kwargs = (
+            {"metal_porosity_lambda": float(metal_porosity_lambda)}
+            if float(metal_porosity_lambda) != 1.0
+            else {}
+        )
         batch, update = advance_dryout_boundary(
             boundary.local,
             observables,

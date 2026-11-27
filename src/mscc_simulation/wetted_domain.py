@@ -189,9 +189,9 @@ def build_joule_mj1_wetted_domain_dfn(
     try:
         metal_lambda = float(metal_porosity_lambda)
     except (TypeError, ValueError) as exc:
-        raise ValueError("metal_porosity_lambda must be finite and positive") from exc
-    if not math.isfinite(metal_lambda) or metal_lambda <= 0:
-        raise ValueError("metal_porosity_lambda must be finite and positive")
+        raise ValueError("metal_porosity_lambda must be finite and in [0, 1]") from exc
+    if not math.isfinite(metal_lambda) or not (0.0 <= metal_lambda <= 1.0):
+        raise ValueError("metal_porosity_lambda must be finite and in [0, 1]")
 
     class AccessibleDomainParameters(pybamm.LithiumIonParameters):
         def _set_parameters(self):
@@ -231,7 +231,10 @@ def build_joule_mj1_wetted_domain_dfn(
 
     model_options = li2025_7d_model_options()
     if model_option_overrides:
-        model_options.update(dict(model_option_overrides))
+        model_options.update({
+            key: tuple(value) if isinstance(value, list) else value
+            for key, value in model_option_overrides.items()
+        })
     model = pybamm.lithium_ion.DFN(options=model_options, build=False)
     model.param = AccessibleDomainParameters(model.options)
     model.set_standard_output_variables()

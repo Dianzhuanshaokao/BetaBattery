@@ -447,16 +447,8 @@ def _run_coupled_boundary_cycle(
         volume_tolerance_m3=runner.volume_tolerance_m3,
         reaction_lithium_identity_policy=reaction_lithium_identity_policy,
         **(
-            {
-                "metal_porosity_lambda": getattr(runner, "metal_porosity_lambda", 1.0),
-                "metal_porosity_reference_profile": getattr(
-                    runner, "metal_porosity_reference_profile", None
-                ),
-            }
-            if (
-                getattr(runner, "metal_porosity_lambda", 1.0) != 1.0
-                or getattr(runner, "metal_porosity_reference_profile", None) is not None
-            )
+            {"metal_porosity_lambda": getattr(runner, "metal_porosity_lambda", 1.0)}
+            if getattr(runner, "metal_porosity_lambda", 1.0) != 1.0
             else {}
         ),
     )
@@ -631,13 +623,6 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             or metal_porosity_reference_profile is not None
         ):
             raise ValueError("metal porosity candidates require an equation diagnostic specification")
-        metal_porosity_lambda = float(
-            equation_diagnostic.metal_porosity_lambda
-            if equation_diagnostic is not None
-            else metal_porosity_lambda
-        )
-        if not math.isfinite(metal_porosity_lambda) or metal_porosity_lambda <= 0:
-            raise ValueError("metal_porosity_lambda must be finite and positive")
         if equation_diagnostic is not None:
             from mscc_simulation.equation_diagnostic import (
                 EquationDiagnosticSpec,
@@ -646,9 +631,18 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
 
             if not isinstance(equation_diagnostic, EquationDiagnosticSpec):
                 raise TypeError("equation_diagnostic must be an EquationDiagnosticSpec or None")
+            if metal_porosity_reference_profile is None:
+                metal_porosity_reference_profile = equation_diagnostic.metal_porosity_reference_profile
             full_parameter_values = apply_diagnostic_parameter_overrides(
                 full_parameter_values, equation_diagnostic
             )
+        metal_porosity_lambda = float(
+            equation_diagnostic.metal_porosity_lambda
+            if equation_diagnostic is not None
+            else metal_porosity_lambda
+        )
+        if not math.isfinite(metal_porosity_lambda) or not (0.0 <= metal_porosity_lambda <= 1.0):
+            raise ValueError("metal_porosity_lambda must be finite and in [0, 1]")
         negative_jtot_atol_a_m2 = (
             None if negative_jtot_atol_a_m2 is None
             else _positive_finite_atol_candidate(negative_jtot_atol_a_m2)

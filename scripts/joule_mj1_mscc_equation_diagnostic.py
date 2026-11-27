@@ -27,6 +27,7 @@ from project_paths import PROJECT_ROOT, data_root, results_root
 DIAGNOSTIC_RELATIVE = Path("MSCC/joule_mj1_mscc_capacity_acceptance/diagnostic")
 TRACK_DIRECTORIES = {
     "e1_intermediate_lam": Path("e1_intermediate_lam"),
+    "e2_plating_porosity_graphite_lam": Path("e2_plating_porosity_graphite_lam"),
     "e3_mixed_sei_reservoir": Path("e3_mixed_sei_reservoir"),
 }
 ANCHOR_INPUTS = {
@@ -46,6 +47,10 @@ ANCHOR_INPUTS = {
 B0_CROSS_SUMMARY = Path(
     "MSCC/joule_mj1_mscc_capacity_acceptance/diagnostic/"
     "c1b_mechanistic_audit/b0_mdh_cross_summary.json"
+)
+C1B_LEDGER_SUMMARY = Path(
+    "MSCC/joule_mj1_mscc_capacity_acceptance/diagnostic/"
+    "c1b_mechanistic_audit/c1b_ledger_decomposition.json"
 )
 OBSERVED_INTERVAL_LOSS_MAH = {"A": 95.485, "B": 106.729, "C": 95.642}
 AMOUNT_TOLERANCE_MOL = 2e-9
@@ -235,6 +240,39 @@ def _preflight_rows(track: str) -> list[dict[str, Any]]:
             if row["anchor"] == "B" and row["action_code"] == "D" and row["seven_d_log10"][5] == -6.56
         )
         selected = [b0_probe, b0_noop, {**lam_probe, "candidate_id": "preflight_E1_B_D_bn-6.56"}]
+    elif track == "e2_plating_porosity_graphite_lam":
+        e2_rows = build_equation_diagnostic_roster("e2_plating_porosity_graphite_lam")
+        lam0_b0_probe = next(
+            row for row in e2_rows
+            if row["anchor"] == "B"
+            and row["action_code"] == "D"
+            and row["theta_label"] == "B0"
+            and float(row["metal_porosity_lambda"]) == 0.0
+        )
+        asym_probe = next(
+            row for row in e2_rows
+            if row["anchor"] == "B"
+            and row["action_code"] == "D"
+            and row["lam_mode"] == "asymmetric_stress"
+        )
+        stress_rxn_probe = next(
+            row for row in e2_rows
+            if row["anchor"] == "B"
+            and row["action_code"] == "D"
+            and row["lam_mode"] == "stress_and_reaction"
+        )
+        ai2020_probe = next(
+            row for row in e2_rows
+            if row["anchor"] == "B"
+            and row["action_code"] == "D"
+            and row.get("graphite_volume_stress_mode") == "ai2020"
+        )
+        selected = [
+            {**lam0_b0_probe, "candidate_id": "preflight_E2_B_D_lam0_B0"},
+            {**asym_probe, "candidate_id": "preflight_E2_B_D_asym_stress"},
+            {**stress_rxn_probe, "candidate_id": "preflight_E2_B_D_stress_rxn"},
+            {**ai2020_probe, "candidate_id": "preflight_E2_B_D_ai2020"},
+        ]
     else:
         ec_probe = next(row for row in e3_rows if row["candidate_id"] == "EC_A_M_r0")
         vk_probe = next(row for row in e3_rows if row["candidate_id"] == "VK_B_D_r0")
@@ -247,7 +285,12 @@ def _preflight_rows(track: str) -> list[dict[str, Any]]:
     for row in selected:
         row.setdefault("preflight_capacity_measurement", False)
         row["cycles"] = 1
-        if "equation_diagnostic" not in row and (row["model_option_overrides"] or row["extra_external_reservoir_ul"]):
+        if "equation_diagnostic" not in row and (
+            row["model_option_overrides"]
+            or row["extra_external_reservoir_ul"]
+            or float(row.get("metal_porosity_lambda", 1.0)) != 1.0
+            or row.get("graphite_volume_stress_mode") is not None
+        ):
             row["equation_diagnostic"] = equation_diagnostic_from_row(row).as_record()
     return selected
 
@@ -284,6 +327,16 @@ def _spec_for_task(row: Mapping[str, Any]) -> EquationDiagnosticSpec | None:
         return None
     stored = row.get("equation_diagnostic")
     if isinstance(stored, Mapping):
+        graphite_mode = stored.get("graphite_volume_stress_mode")
+        submodel_hook = None
+        if graphite_mode == "ai2020":
+            from mscc_simulation.graphite_mechanics_diagnostic import (
+                install_graphite_volume_stress_submodel,
+            )
+
+            submodel_hook = lambda model: install_graphite_volume_stress_submodel(
+                model, volume_change_mode="ai2020"
+            )
         return EquationDiagnosticSpec(
             track=str(stored["track"]),
             candidate_id=str(row["candidate_id"]),
@@ -291,7 +344,9 @@ def _spec_for_task(row: Mapping[str, Any]) -> EquationDiagnosticSpec | None:
             parameter_overrides=stored.get("parameter_overrides", {}),
             extra_external_reservoir_ul=float(stored.get("extra_external_reservoir_ul", 0.0)),
             metal_porosity_lambda=float(stored.get("metal_porosity_lambda", 1.0)),
-            graphite_volume_stress_mode=stored.get("graphite_volume_stress_mode"),
+            metal_porosity_reference_profile=stored.get("metal_porosity_reference_profile"),
+            graphite_volume_stress_mode=graphite_mode,
+            submodel_hook=submodel_hook,
             allow_outside_registered_7d_prior=bool(stored.get("allow_outside_registered_7d_prior", False)),
         )
     if row.get("track") in TRACK_DIRECTORIES:
@@ -648,6 +703,9 @@ def _cycle_diagnostics(
     ec_residuals = []
     mixing_amount_residuals = []
     volume_residuals = []
+    solid_displacement_residuals = []
+    full_metal_solid_values = []
+    non_transport_metal_values = []
     fractions = []
     reservoir_volumes = []
     sei_records = []
@@ -659,6 +717,29 @@ def _cycle_diagnostics(
         result = detail.get("result") if isinstance(detail.get("result"), Mapping) else {}
         trajectory = result.get("trajectory")
         trajectory = trajectory if isinstance(trajectory, list) else []
+        for trace in trajectory:
+            if not isinstance(trace, Mapping):
+                continue
+            trace_boundary = trace.get("boundary_update")
+            trace_diag = (
+                trace_boundary.get("diagnostics")
+                if isinstance(trace_boundary, Mapping)
+                else None
+            )
+            if not isinstance(trace_diag, Mapping):
+                continue
+            solid_disp = _number(trace_diag.get("solid_displacement_pore_residual_m3"))
+            if solid_disp is not None:
+                solid_displacement_residuals.append(abs(solid_disp))
+                volume_residuals.append(abs(solid_disp))
+            full_metal = _number(trace_diag.get("full_metal_solid_volume_change_m3"))
+            if full_metal is not None:
+                full_metal_solid_values.append(full_metal)
+            non_transport = _number(
+                trace_diag.get("non_transport_accommodated_metal_volume_change_m3")
+            )
+            if non_transport is not None:
+                non_transport_metal_values.append(non_transport)
         final_trace = trajectory[-1] if trajectory and isinstance(trajectory[-1], Mapping) else {}
         segment_equation_audits = [
             (str(trace.get("phase", "unknown")), trace["equation_diagnostic"])
@@ -755,6 +836,7 @@ def _cycle_diagnostics(
     volume_ok_cycles = sum(
         _number(record["diagnostics"].get("post_reservoir_volume_candidate_residual_m3")) is not None
         and _number(record["diagnostics"].get("physical_pore_volume_conservation_residual_m3")) is not None
+        and _number(record["diagnostics"].get("solid_displacement_pore_residual_m3")) is not None
         for record in records
     )
     return {
@@ -762,6 +844,15 @@ def _cycle_diagnostics(
         "lithium_balance_max_abs_mol": max(lithium_residuals) if lithium_residuals else None,
         "ec_mixing_balance_max_abs_mol": max(ec_residuals) if ec_residuals else None,
         "volume_balance_max_abs_m3": max(volume_residuals) if volume_residuals else None,
+        "solid_displacement_pore_residual_max_abs_m3": (
+            max(solid_displacement_residuals) if solid_displacement_residuals else None
+        ),
+        "full_metal_solid_volume_change_total_m3": (
+            sum(full_metal_solid_values) if full_metal_solid_values else None
+        ),
+        "non_transport_accommodated_metal_volume_change_total_m3": (
+            sum(non_transport_metal_values) if non_transport_metal_values else None
+        ),
         "lithium_balance_residual_count": len(lithium_residuals),
         "ec_mixing_balance_residual_count": len(ec_residuals),
         "volume_balance_residual_count": len(volume_residuals),
@@ -870,6 +961,52 @@ def _existing_b0_rows(results_path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def _existing_c1b_r07_rows(results_path: Path) -> list[dict[str, Any]]:
+    path = results_path / C1B_LEDGER_SUMMARY
+    if not path.is_file():
+        raise FileNotFoundError(f"C1-B r07 baseline summary is unavailable: {path}")
+    summary = _load_json(path)
+    rows = []
+    for source in summary.get("rows", []):
+        if not isinstance(source, Mapping):
+            continue
+        if source.get("row_label") != "r07_out_gamma0_m4p602":
+            continue
+        cell = int(source.get("cell_id", -1))
+        anchor = "A" if cell == 9 else "B" if cell == 17 else None
+        action = next(
+            (
+                code
+                for code, vector in ACTION_BY_CODE.items()
+                if list(source.get("action_first", [])) == list(vector)
+            ),
+            None,
+        )
+        if anchor is None or action is None:
+            continue
+        rows.append({
+            "candidate_id": f"r07_{anchor}_{action}_lam1_existing_C1B",
+            "anchor": anchor,
+            "action_code": action,
+            "seven_d_log10": list(source.get("theta_log10", ())),
+            "extra_external_reservoir_ul": 0.0,
+            "model_option_overrides": {},
+            "metal_porosity_lambda": 1.0,
+            "graphite_volume_stress_mode": None,
+            "q0_ah": _number(source.get("q0_ah")),
+            "q100_ah": _number(source.get("q100_ah")),
+            "L100_mAh": _number(source.get("delta_q_sim_mah")),
+            "d_mAh": _number(source.get("cycle0_branch_drift_q0_minus_qreload_mah")),
+            "q_reload_ah": _number(source.get("q_reload_ah_soc_zero_anchor")),
+            "source": "C1B_existing_r07_ledger_decomposition",
+            "runner_status": source.get("runner_status"),
+            "capacity_measurement_completed_points": source.get("capacity_measurement_completed_points"),
+            "capacity_measurement_expected_points": source.get("capacity_measurement_expected_points"),
+            "terminal_rpt_status": source.get("terminal_rpt_status"),
+        })
+    return rows
+
+
 def _row_parameters_key(row: Mapping[str, Any]) -> tuple[Any, ...]:
     option = row.get("model_option_overrides") or {}
     return (
@@ -877,6 +1014,8 @@ def _row_parameters_key(row: Mapping[str, Any]) -> tuple[Any, ...]:
         tuple(float(value) for value in row.get("seven_d_log10", ())),
         tuple(sorted((str(k), str(v)) for k, v in option.items())),
         float(row.get("extra_external_reservoir_ul", 0.0)),
+        float(row.get("metal_porosity_lambda", 1.0)),
+        str(row.get("graphite_volume_stress_mode") or "linear"),
     )
 
 
@@ -967,7 +1106,11 @@ def _metric_row(
         else None
     )
     migration_mesh_pass = _required_differential_meshes_verified(differential_audit)
-    migration_applicable = bool(row.get("model_option_overrides"))
+    migration_applicable = bool(
+        row.get("model_option_overrides")
+        or float(row.get("metal_porosity_lambda", 1.0)) != 1.0
+        or row.get("graphite_volume_stress_mode") == "ai2020"
+    )
     migration_pass = None
     if migration_applicable:
         solid_deltas = (
@@ -975,11 +1118,11 @@ def _metric_row(
             if isinstance(initial_state_audit, Mapping)
             else None
         )
-        pore_delta = (
-            _number(initial_state_audit.get("pore_volume_delta_m3"))
-            if isinstance(initial_state_audit, Mapping)
-            else None
-        )
+        pore_delta = None
+        if isinstance(initial_state_audit, Mapping):
+            pore_delta = _number(initial_state_audit.get("option_migration_pore_delta_m3"))
+            if pore_delta is None:
+                pore_delta = _number(initial_state_audit.get("pore_volume_delta_m3"))
         li_delta = (
             _number(initial_state_audit.get("electrolyte_lithium_delta_mol"))
             if isinstance(initial_state_audit, Mapping)
@@ -1099,6 +1242,12 @@ def _metric_row(
         "extra_external_reservoir_ul": row["extra_external_reservoir_ul"],
         "model_option_overrides": row["model_option_overrides"],
         "parameter_overrides": row["parameter_overrides"],
+        "metal_porosity_lambda": float(row.get("metal_porosity_lambda", 1.0)),
+        "graphite_volume_stress_mode": row.get("graphite_volume_stress_mode"),
+        "subgroup": row.get("subgroup"),
+        "theta_label": row.get("theta_label"),
+        "lam_mode": row.get("lam_mode"),
+        "anode_chemistry": row.get("anode_chemistry"),
         "source_inputs_path": anchor["source_inputs_path"],
         "source_start_QV_endpoint_capacity_mAh": observed * 1000.0,
         "baseline_0p1c_discharge_capacity_ah": baseline_capacity,
@@ -1145,6 +1294,9 @@ def _metric_row(
                 "lithium_balance_max_abs_mol",
                 "ec_mixing_balance_max_abs_mol",
                 "volume_balance_max_abs_m3",
+                "solid_displacement_pore_residual_max_abs_m3",
+                "full_metal_solid_volume_change_total_m3",
+                "non_transport_accommodated_metal_volume_change_total_m3",
                 "lithium_balance_residual_count",
                 "ec_mixing_balance_residual_count",
                 "volume_balance_residual_count",
@@ -1257,9 +1409,16 @@ def _assign_gate_groups(
     # third anchor must use the paired E1 C/H B0 run.
     d_b0: dict[tuple[str, str], float] = {}
     for ref in reference_rows:
-        if ref.get("anchor") and ref.get("action_code") and ref.get("d_mAh") is not None:
+        if (
+            ref.get("anchor")
+            and ref.get("action_code")
+            and ref.get("d_mAh") is not None
+            and ref.get("seven_d_log10") == list(B0_LOG10)
+            and float(ref.get("metal_porosity_lambda", 1.0)) == 1.0
+            and not (ref.get("model_option_overrides") or {})
+        ):
             d_b0[(str(ref["anchor"]), str(ref["action_code"]))] = float(ref["d_mAh"])
-    if track == "e3_mixed_sei_reservoir":
+    if track in {"e2_plating_porosity_graphite_lam", "e3_mixed_sei_reservoir"}:
         e1_summary_path = _track_root(results_path, "e1_intermediate_lam") / "e1_summary.json"
         if e1_summary_path.is_file():
             e1_summary = _load_json(e1_summary_path)
@@ -1389,6 +1548,8 @@ def aggregate_track(args: argparse.Namespace) -> dict[str, Any]:
         for row in rows
     ]
     reference_rows = _existing_b0_rows(results_path)
+    if args.track == "e2_plating_porosity_graphite_lam":
+        reference_rows.extend(_existing_c1b_r07_rows(results_path))
     candidate_rows, comparisons = _assign_gate_groups(
         candidate_rows,
         reference_rows=reference_rows,
@@ -1496,7 +1657,12 @@ def aggregate_track(args: argparse.Namespace) -> dict[str, Any]:
         "scientific_acceptance": False,
         "verdict_emitted": False,
     }
-    output_path = _track_root(results_path, args.track) / f"{ 'e1' if args.track == 'e1_intermediate_lam' else 'e3'}_summary.json"
+    summary_filename = {
+        "e1_intermediate_lam": "e1_summary.json",
+        "e2_plating_porosity_graphite_lam": "e2_summary.json",
+        "e3_mixed_sei_reservoir": "e3_summary.json",
+    }[args.track]
+    output_path = _track_root(results_path, args.track) / summary_filename
     _write_json(output_path, summary, exclusive=True)
     return summary
 
@@ -1555,7 +1721,8 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
                 and len(entry["capacity_points_ah"]) == 2
                 and all(value is not None for value in entry["capacity_points_ah"])
             )
-        if row.get("model_option_overrides"):
+        spec = _spec_for_task(row)
+        if row.get("model_option_overrides") or (spec is not None and spec.requires_cross_option_state_migration):
             rpt_path = Path(candidate.get("run_dir", task_dir / "run")) / f"rpt{row['start_rpt_cycle']}_tail.json"
             rpt_tail = _load_json(rpt_path) if rpt_path.is_file() else {}
             rebind = rpt_tail.get("engine_candidate_handoff_rebind")
@@ -1592,6 +1759,65 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
                 and mesh_pass
                 and option_pore_pass
             )
+        if spec is not None and spec.metal_porosity_lambda == 0.0:
+            trace_diags = [
+                trace["boundary_update"]["diagnostics"]
+                for trace in trajectory
+                if isinstance(trace, Mapping)
+                and isinstance(trace.get("boundary_update"), Mapping)
+                and isinstance(trace["boundary_update"].get("diagnostics"), Mapping)
+            ]
+            solid_disp_residuals = [
+                _number(diag.get("solid_displacement_pore_residual_m3")) for diag in trace_diags
+            ]
+            pore_occupied_values = [
+                _number(diag.get("pore_occupying_metal_solid_volume_change_m3")) for diag in trace_diags
+            ]
+            non_transport_values = [
+                _number(diag.get("non_transport_accommodated_metal_volume_change_m3"))
+                for diag in trace_diags
+            ]
+            full_metal_values = [
+                _number(diag.get("full_metal_solid_volume_change_m3")) for diag in trace_diags
+            ]
+            max_solid_disp = (
+                max(abs(val) for val in solid_disp_residuals)
+                if trace_diags and all(val is not None for val in solid_disp_residuals)
+                else None
+            )
+            pore_occupied_total = (
+                sum(pore_occupied_values)
+                if trace_diags and all(val is not None for val in pore_occupied_values)
+                else None
+            )
+            non_transport_total = (
+                sum(non_transport_values)
+                if trace_diags and all(val is not None for val in non_transport_values)
+                else None
+            )
+            full_metal_total = (
+                sum(full_metal_values)
+                if trace_diags and all(val is not None for val in full_metal_values)
+                else None
+            )
+            lam0_pass = bool(
+                trace_diags
+                and max_solid_disp is not None
+                and max_solid_disp <= VOLUME_TOLERANCE_M3
+                and pore_occupied_total is not None
+                and all(val == 0.0 for val in pore_occupied_values)
+                and non_transport_total is not None
+            )
+            entry["metal_porosity_decoupling"] = {
+                "metal_porosity_lambda": spec.metal_porosity_lambda,
+                "segment_count": len(trace_diags),
+                "solid_displacement_pore_residual_max_abs_m3": max_solid_disp,
+                "pore_occupying_metal_solid_volume_change_total_m3": pore_occupied_total,
+                "non_transport_accommodated_metal_volume_change_total_m3": non_transport_total,
+                "full_metal_solid_volume_change_total_m3": full_metal_total,
+                "pass": lam0_pass,
+            }
+            entry["pass"] = bool(entry["pass"] and lam0_pass)
         if (row.get("model_option_overrides") or {}).get("SEI") == "VonKolzenberg2020":
             run_dir = Path(candidate.get("run_dir", task_dir / "run"))
             cycle_path = run_dir / str(first_cycle.get("result_path", ""))
@@ -1606,7 +1832,6 @@ def aggregate_preflight(args: argparse.Namespace) -> dict[str, Any]:
             entry["vonkolzenberg_audit"] = equation_audit
             entry["vonkolzenberg_audit_recorded"] = isinstance(equation_audit, Mapping)
             entry["pass"] = bool(entry["pass"] and entry["vonkolzenberg_audit_recorded"])
-        spec = _spec_for_task(row)
         if spec is not None and spec.extra_external_reservoir_ul > 0:
             rpt_path = Path(candidate.get("run_dir", task_dir / "run")) / f"rpt{row['start_rpt_cycle']}_tail.json"
             rpt_tail = _load_json(rpt_path) if rpt_path.is_file() else {}

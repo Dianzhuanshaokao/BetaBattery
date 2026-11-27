@@ -104,6 +104,7 @@ def _initial_handoff(*, full_parameter_values, log10_7d_parameters, solver_facto
             model_option_overrides=equation_diagnostic.model_option_overrides,
             submodel_hook=equation_diagnostic.submodel_hook,
             metal_porosity_lambda=equation_diagnostic.metal_porosity_lambda,
+            metal_porosity_reference_profile=equation_diagnostic.metal_porosity_reference_profile,
         )
     elif material_volume_porosity_candidate:
         probe.model = build_joule_mj1_wetted_domain_dfn(

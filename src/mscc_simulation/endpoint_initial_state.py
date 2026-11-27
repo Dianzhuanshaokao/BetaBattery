@@ -962,7 +962,11 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
     source_options = dict(getattr(source_model, "options", {}) or {})
     candidate_options = dict(getattr(candidate_forward.model, "options", {}) or {})
     equation_diagnostic = getattr(candidate_forward, "equation_diagnostic", None)
-    if source_options == candidate_options:
+    has_hook_or_lambda = (
+        getattr(equation_diagnostic, "submodel_hook", None) is not None
+        or float(getattr(equation_diagnostic, "metal_porosity_lambda", 1.0)) != 1.0
+    )
+    if source_options == candidate_options and not has_hook_or_lambda:
         source_option_model = candidate_forward.model
     else:
         source_option_model = build_joule_mj1_wetted_domain_dfn(
@@ -973,13 +977,9 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
                 getattr(candidate_forward, "material_volume_porosity_candidate", False)
             ),
             model_option_overrides=source_options,
-            submodel_hook=getattr(equation_diagnostic, "submodel_hook", None),
-            metal_porosity_lambda=float(
-                getattr(equation_diagnostic, "metal_porosity_lambda", 1.0)
-            ),
-            metal_porosity_reference_profile=getattr(
-                candidate_forward, "metal_porosity_reference_profile", None
-            ),
+            submodel_hook=None,
+            metal_porosity_lambda=1.0,
+            metal_porosity_reference_profile=None,
         )
         if dict(getattr(source_option_model, "options", {}) or {}) != source_options:
             raise ValueError("source-option pore baseline did not retain the RPT model options")
@@ -1335,10 +1335,41 @@ def run_endpoint_rpt_and_prepare(
     engine_handoff = rpt["final_handoff"]
     engine_candidate_handoff_rebind = None
     candidate_engine_state = None
+    if (
+        equation_diagnostic is not None
+        and equation_diagnostic.metal_porosity_lambda < 1.0
+        and equation_diagnostic.metal_porosity_reference_profile is None
+    ):
+        from mscc_simulation.porosity import extract_metal_porosity_reference_profile
+
+        if candidate is None or not hasattr(candidate, "parameter_values"):
+            raise ValueError("metal_porosity_lambda < 1.0 requires candidate parameter_values")
+        v_li_m3_mol = float(
+            candidate.parameter_values["Lithium metal partial molar volume [m3.mol-1]"]
+        )
+        profile = extract_metal_porosity_reference_profile(
+            rpt["continuation_solution"],
+            lithium_metal_partial_molar_volume_m3_mol=v_li_m3_mol,
+        )
+        equation_diagnostic = replace(
+            equation_diagnostic,
+            metal_porosity_reference_profile=tuple(float(v) for v in profile),
+        )
     if target_candidate_forward_factory is not None:
         if not callable(target_candidate_forward_factory):
             raise TypeError("target candidate forward factory must be callable")
-        target_candidate_forward = target_candidate_forward_factory()
+        import inspect
+
+        try:
+            factory_params = inspect.signature(target_candidate_forward_factory).parameters
+        except (TypeError, ValueError):
+            factory_params = {}
+        if equation_diagnostic is not None and "equation_diagnostic" in factory_params:
+            target_candidate_forward = target_candidate_forward_factory(
+                equation_diagnostic=equation_diagnostic
+            )
+        else:
+            target_candidate_forward = target_candidate_forward_factory()
         if (
             equation_diagnostic is not None
             and equation_diagnostic.requires_cross_option_state_migration

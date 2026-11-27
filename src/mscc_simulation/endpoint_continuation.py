@@ -247,10 +247,12 @@ def prepare_endpoint_targets(
     engine["candidate"] = candidate
     if equation_diagnostic is not None:
         engine["equation_diagnostic"] = equation_diagnostic
-        engine["_target_candidate_forward_factory"] = lambda: forward_factory(
-            candidate.parameter_values,
-            seven_d,
-            equation_diagnostic=equation_diagnostic,
+        engine["_target_candidate_forward_factory"] = (
+            lambda equation_diagnostic=equation_diagnostic: forward_factory(
+                candidate.parameter_values,
+                seven_d,
+                equation_diagnostic=equation_diagnostic,
+            )
         )
     elif rpt_tail_seven_d_log10_values is not None:
         engine["_target_candidate_forward_factory"] = lambda: forward_factory(
