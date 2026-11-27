@@ -184,12 +184,14 @@ def build_joule_mj1_wetted_domain_dfn(
             raise TypeError("model_option_overrides must be a mapping or None")
     if submodel_hook is not None and not callable(submodel_hook):
         raise TypeError("submodel_hook must be callable or None")
-    if isinstance(metal_porosity_lambda, bool):
+    from numbers import Real
+    import numpy as np
+
+    if isinstance(metal_porosity_lambda, (bool, np.bool_)) or not isinstance(
+        metal_porosity_lambda, Real
+    ):
         raise TypeError("metal_porosity_lambda must be numeric")
-    try:
-        metal_lambda = float(metal_porosity_lambda)
-    except (TypeError, ValueError) as exc:
-        raise ValueError("metal_porosity_lambda must be finite and in [0, 1]") from exc
+    metal_lambda = float(metal_porosity_lambda)
     if not math.isfinite(metal_lambda) or not (0.0 <= metal_lambda <= 1.0):
         raise ValueError("metal_porosity_lambda must be finite and in [0, 1]")
 

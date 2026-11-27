@@ -616,7 +616,11 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             raise TypeError("volume_diagnostic must be a bool")
         if type(material_volume_porosity_candidate) is not bool:
             raise TypeError("material_volume_porosity_candidate must be a bool")
-        if isinstance(metal_porosity_lambda, bool):
+        from numbers import Real
+
+        if isinstance(metal_porosity_lambda, (bool, np.bool_)) or not isinstance(
+            metal_porosity_lambda, Real
+        ):
             raise TypeError("metal_porosity_lambda must be numeric")
         if equation_diagnostic is None and (
             float(metal_porosity_lambda) != 1.0

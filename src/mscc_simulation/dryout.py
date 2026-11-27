@@ -188,6 +188,7 @@ def _metadata(policy: str | None = None) -> dict[str, Any]:
 def _finite_real(value: object) -> bool:
     return (
         not isinstance(value, bool)
+        and type(value).__name__ != "bool_"
         and isinstance(value, Real)
         and isfinite(float(value))
     )

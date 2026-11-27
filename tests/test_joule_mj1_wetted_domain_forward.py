@@ -1366,24 +1366,32 @@ def test_endpoint_rpt_handoff_freezes_reference_profile_and_audits_default_basel
             "solid_lithium_mol": {k: getattr(solid, k) for k in solid.__dataclass_fields__},
         },
     )
+    import mscc_simulation.porosity as porosity_mod
+
+    expected_profile = np.array([0.001, 0.002, 0.003, 0.004, 0.005], dtype=np.float64)
+    monkeypatch.setattr(
+        porosity_mod,
+        "extract_metal_porosity_reference_profile",
+        lambda sol, *, lithium_metal_partial_molar_volume_m3_mol=None: expected_profile.copy(),
+    )
     frozen_spec = EquationDiagnosticSpec(
         track="e2_plating_porosity_graphite_lam",
         candidate_id="e2-lam0-rebind",
         metal_porosity_lambda=0.0,
-        metal_porosity_reference_profile=(0.001, 0.002),
+        metal_porosity_reference_profile=tuple(float(v) for v in expected_profile),
     )
     cand_fwd = SimpleNamespace(
         model=target_model,
-        parameter_values={},
+        parameter_values={"Lithium metal partial molar volume [m3.mol-1]": 1.3e-5},
         solver=object(),
-        var_pts={"x_n": 1},
+        var_pts={"x_n": 5},
         amount_tolerance_mol=2e-9,
         volume_tolerance_m3=1e-11,
         positive_current_candidate=True,
         material_volume_porosity_candidate=True,
         equation_diagnostic=frozen_spec,
         metal_porosity_lambda=0.0,
-        metal_porosity_reference_profile=(0.001, 0.002),
+        metal_porosity_reference_profile=tuple(float(v) for v in expected_profile),
     )
     _, _, report, _ = endpoint._rebind_engine_handoff_to_equation_diagnostic_candidate(
         boundary,
@@ -1397,3 +1405,35 @@ def test_endpoint_rpt_handoff_freezes_reference_profile_and_audits_default_basel
     assert builder_kwargs[0]["metal_porosity_lambda"] == 1.0
     assert builder_kwargs[0]["metal_porosity_reference_profile"] is None
     assert report["candidate_initial_state_audit"]["option_migration_pore_delta_m3"] == 0.0
+    assert report["candidate_initial_state_audit"]["metal_porosity_reference_profile_max_abs_error"] == 0.0
+
+    # Adversarial counterexample: reversed 5-point profile has identical total volume
+    # but nonzero pointwise error and MUST be rejected fail-closed.
+    reversed_profile = tuple(float(v) for v in expected_profile[::-1])
+    bad_spec = EquationDiagnosticSpec(
+        track="e2_plating_porosity_graphite_lam",
+        candidate_id="e2-lam0-reversed",
+        metal_porosity_lambda=0.0,
+        metal_porosity_reference_profile=reversed_profile,
+    )
+    bad_cand_fwd = SimpleNamespace(
+        **{
+            **cand_fwd.__dict__,
+            "equation_diagnostic": bad_spec,
+            "metal_porosity_reference_profile": reversed_profile,
+        }
+    )
+    with pytest.raises(ValueError, match="pointwise"):
+        endpoint._rebind_engine_handoff_to_equation_diagnostic_candidate(
+            boundary,
+            handoff,
+            candidate_forward=bad_cand_fwd,
+            source_solution=source,
+            mechanical_lam_increment_mol=0.0,
+        )
+    with pytest.raises(ValueError, match="pointwise"):
+        endpoint._verify_metal_porosity_reference_profile(
+            source,
+            provided_profile=reversed_profile,
+            parameter_values={"Lithium metal partial molar volume [m3.mol-1]": 1.3e-5},
+        )

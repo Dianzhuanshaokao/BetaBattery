@@ -134,9 +134,10 @@ def advance_accessible_domain_boundary(
 
     try:
         # This ledger is authoritative for reaction losses and reservoir mixing.
+        lam = _finite_real_value(metal_porosity_lambda, "metal_porosity_lambda")
         dryout_kwargs = (
-            {"metal_porosity_lambda": float(metal_porosity_lambda)}
-            if float(metal_porosity_lambda) != 1.0
+            {"metal_porosity_lambda": lam}
+            if lam != 1.0
             else {}
         )
         batch, update = advance_dryout_boundary(
@@ -268,8 +269,12 @@ def advance_accessible_domain_boundary(
     )
 
 
+def _is_bool_like(value: object) -> bool:
+    return isinstance(value, bool) or type(value).__name__ == "bool_"
+
+
 def _finite_real_value(value: object, name: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, Real) or not isfinite(float(value)):
+    if _is_bool_like(value) or not isinstance(value, Real) or not isfinite(float(value)):
         raise ValueError(f"{name} must be a finite real value")
     return float(value)
 
@@ -277,7 +282,7 @@ def _finite_real_value(value: object, name: str) -> float:
 def _source_end_liquid_lithium(observables: object) -> float | None:
     try:
         value = observables["endpoint_values"]["electrolyte_lithium_mol"][1]  # type: ignore[index]
-        if isinstance(value, bool) or not isinstance(value, Real) or not isfinite(float(value)):
+        if _is_bool_like(value) or not isinstance(value, Real) or not isfinite(float(value)):
             return None
         return float(value)
     except (IndexError, KeyError, TypeError, AttributeError):

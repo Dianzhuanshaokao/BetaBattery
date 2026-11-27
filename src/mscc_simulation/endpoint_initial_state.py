@@ -921,6 +921,54 @@ def _rebind_engine_handoff_to_candidate(
     }
 
 
+def _verify_metal_porosity_reference_profile(
+    source_solution: Any,
+    *,
+    provided_profile: Sequence[float] | np.ndarray | None,
+    parameter_values: Mapping[str, Any],
+    require_provided: bool = False,
+    atol: float = 1e-12,
+) -> tuple[tuple[float, ...], float]:
+    """Extract and pointwise-verify the frozen RPT->MSCC metal volume profile."""
+    from mscc_simulation.porosity import extract_metal_porosity_reference_profile
+
+    if not isinstance(parameter_values, Mapping) and not callable(
+        getattr(parameter_values, "__getitem__", None)
+    ):
+        raise ValueError("metal_porosity_lambda < 1.0 requires candidate parameter_values")
+    try:
+        v_li_m3_mol = float(parameter_values["Lithium metal partial molar volume [m3.mol-1]"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(
+            "metal_porosity_lambda < 1.0 requires 'Lithium metal partial molar volume [m3.mol-1]'"
+        ) from exc
+    expected = extract_metal_porosity_reference_profile(
+        source_solution,
+        lithium_metal_partial_molar_volume_m3_mol=v_li_m3_mol,
+    )
+    if provided_profile is None:
+        if require_provided:
+            raise ValueError(
+                "metal_porosity_lambda < 1.0 requires an explicit verified metal_porosity_reference_profile"
+            )
+        return tuple(float(v) for v in expected), 0.0
+    provided = np.asarray(provided_profile, dtype=np.float64)
+    if provided.ndim != 1 or provided.shape != expected.shape:
+        raise ValueError(
+            "provided metal_porosity_reference_profile shape does not match the RPT tail mesh: "
+            f"provided={provided.shape}, expected={expected.shape}"
+        )
+    if not np.isfinite(provided).all() or np.any(provided < 0.0):
+        raise ValueError("provided metal_porosity_reference_profile must be finite and nonnegative")
+    max_abs_err = float(np.max(np.abs(provided - expected)))
+    if not np.allclose(provided, expected, rtol=0.0, atol=atol):
+        raise ValueError(
+            "provided metal_porosity_reference_profile does not match the RPT tail metal volume "
+            f"profile pointwise (max_abs_err={max_abs_err:.6e} > atol={atol:.1e})"
+        )
+    return tuple(float(v) for v in expected), max_abs_err
+
+
 def _rebind_engine_handoff_to_equation_diagnostic_candidate(
     boundary: AccessibleDomainBoundary,
     handoff: WettedDomainHandoff,
@@ -962,9 +1010,27 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
     source_options = dict(getattr(source_model, "options", {}) or {})
     candidate_options = dict(getattr(candidate_forward.model, "options", {}) or {})
     equation_diagnostic = getattr(candidate_forward, "equation_diagnostic", None)
+    candidate_metal_lambda = float(
+        getattr(
+            equation_diagnostic,
+            "metal_porosity_lambda",
+            getattr(candidate_forward, "metal_porosity_lambda", 1.0),
+        )
+    )
+    metal_profile_max_abs_error: float | None = None
+    if candidate_metal_lambda < 1.0:
+        provided_profile = getattr(candidate_forward, "metal_porosity_reference_profile", None)
+        if provided_profile is None and equation_diagnostic is not None:
+            provided_profile = getattr(equation_diagnostic, "metal_porosity_reference_profile", None)
+        _, metal_profile_max_abs_error = _verify_metal_porosity_reference_profile(
+            source_solution,
+            provided_profile=provided_profile,
+            parameter_values=candidate_forward.parameter_values,
+            require_provided=True,
+        )
     has_hook_or_lambda = (
         getattr(equation_diagnostic, "submodel_hook", None) is not None
-        or float(getattr(equation_diagnostic, "metal_porosity_lambda", 1.0)) != 1.0
+        or candidate_metal_lambda != 1.0
     )
     if source_options == candidate_options and not has_hook_or_lambda:
         source_option_model = candidate_forward.model
@@ -1177,6 +1243,7 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
             "accepted_boundary_pore_delta_m3": accepted_boundary_pore_delta,
             "accepted_boundary_liquid_lithium_delta_mol": accepted_boundary_li_delta,
             "option_migration_pore_delta_within_tolerance": True,
+            "metal_porosity_reference_profile_max_abs_error": metal_profile_max_abs_error,
             "jelly_roll_liquid_volume_m3_before": float(
                 boundary.local.jelly_roll_liquid_volume_m3
             ),
@@ -1335,26 +1402,20 @@ def run_endpoint_rpt_and_prepare(
     engine_handoff = rpt["final_handoff"]
     engine_candidate_handoff_rebind = None
     candidate_engine_state = None
-    if (
-        equation_diagnostic is not None
-        and equation_diagnostic.metal_porosity_lambda < 1.0
-        and equation_diagnostic.metal_porosity_reference_profile is None
-    ):
-        from mscc_simulation.porosity import extract_metal_porosity_reference_profile
-
+    if equation_diagnostic is not None and equation_diagnostic.metal_porosity_lambda < 1.0:
         if candidate is None or not hasattr(candidate, "parameter_values"):
             raise ValueError("metal_porosity_lambda < 1.0 requires candidate parameter_values")
-        v_li_m3_mol = float(
-            candidate.parameter_values["Lithium metal partial molar volume [m3.mol-1]"]
-        )
-        profile = extract_metal_porosity_reference_profile(
+        verified_profile, _ = _verify_metal_porosity_reference_profile(
             rpt["continuation_solution"],
-            lithium_metal_partial_molar_volume_m3_mol=v_li_m3_mol,
+            provided_profile=equation_diagnostic.metal_porosity_reference_profile,
+            parameter_values=candidate.parameter_values,
+            require_provided=False,
         )
-        equation_diagnostic = replace(
-            equation_diagnostic,
-            metal_porosity_reference_profile=tuple(float(v) for v in profile),
-        )
+        if equation_diagnostic.metal_porosity_reference_profile is None:
+            equation_diagnostic = replace(
+                equation_diagnostic,
+                metal_porosity_reference_profile=verified_profile,
+            )
     if target_candidate_forward_factory is not None:
         if not callable(target_candidate_forward_factory):
             raise TypeError("target candidate forward factory must be callable")

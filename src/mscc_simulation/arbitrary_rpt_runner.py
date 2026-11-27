@@ -60,6 +60,36 @@ DEFAULT_PRIOR_CONFIG = Path("configs/sbi_0p1c_prior.json")
 DEFAULT_CONDITIONAL_11D_MODEL_RELATIVE = Path("model/11D/endpoint_sbi_multi_rpt_deepened")
 DEFAULT_SNAPSHOT_11D_MODEL_RELATIVE = Path("model/11D/SBI_0.1C")
 DEFAULT_REAL_SPLIT_RELATIVE = Path("configs/internal/sbi_0p1c_real_split.json")
+
+
+def _require_registered_development_cell(cell_id: int, *, root: Path) -> None:
+    """Fail-closed split check against the registered split config before loading checkpoints."""
+    split_path = (root / DEFAULT_REAL_SPLIT_RELATIVE).resolve()
+    if not split_path.is_file():
+        raise FileNotFoundError(
+            f"equation diagnostics require the registered split config: {split_path}"
+        )
+    split_doc = _load_json(split_path)
+    cell_ids = split_doc.get("cell_ids")
+    if not isinstance(cell_ids, Mapping):
+        raise ValueError(f"registered split config is missing cell_ids: {split_path}")
+    dev_cells = {int(c) for c in (cell_ids.get("development") or ())}
+    val_cells = {int(c) for c in (cell_ids.get("validation") or ())}
+    test_cells = {int(c) for c in (cell_ids.get("test") or ())}
+    if not dev_cells or (dev_cells & val_cells) or (dev_cells & test_cells):
+        raise ValueError(f"registered split config has invalid or overlapping cell sets: {split_path}")
+    if cell_id in val_cells:
+        raise ValueError(
+            f"equation diagnostics are restricted to registered development cells; cell_id={cell_id} is in validation"
+        )
+    if cell_id in test_cells:
+        raise ValueError(
+            f"equation diagnostics are restricted to registered development cells; cell_id={cell_id} is in test"
+        )
+    if cell_id not in dev_cells:
+        raise ValueError(
+            f"equation diagnostics are restricted to registered development cells; cell_id={cell_id} is not registered in development"
+        )
 DEFAULT_INTERVAL_INDEX_RELATIVE = Path(
     "7D/interval_campaign/formal_seed7_8_per_interval_corrected/interval_index.json"
 )
@@ -1343,16 +1373,23 @@ def run_mscc_from_rpt(
     cid, start_rpt, end_rpt, n_cycles = validate_rpt_interval(
         cell_id, start_rpt_cycle, cycles=effective_cycles, end_rpt_cycle=end_rpt_cycle
     )
+    root = Path(project_root or PROJECT_ROOT).resolve()
+    if equation_diagnostic is not None:
+        _require_registered_development_cell(cid, root=root)
     schedule, protocol_meta = expand_action_schedule_with_meta(
         action=action,
         mdh_protocol=mdh_protocol,
         action_schedule=action_schedule,
         cycles=n_cycles,
     )
+    if equation_diagnostic is not None:
+        protocol_meta = {
+            **dict(protocol_meta),
+            "exact_waveform_match": False,
+        }
     if term_export and not term_nominal:
         term_nominal = True
 
-    root = Path(project_root or PROJECT_ROOT).resolve()
     data_path = Path(data_dir or data_root()).expanduser().resolve()
     results_path = Path(results_dir or results_root()).expanduser().resolve()
     sim_cfg_path = (

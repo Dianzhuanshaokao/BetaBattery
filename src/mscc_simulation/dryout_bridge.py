@@ -91,6 +91,7 @@ def advance_dryout_boundary(
     metal_volume = lithium_metal_partial_molar_volume_m3_mol
     if (
         isinstance(metal_volume, bool)
+        or type(metal_volume).__name__ == "bool_"
         or not isinstance(metal_volume, Real)
         or not isfinite(float(metal_volume))
         or float(metal_volume) <= 0
@@ -98,8 +99,10 @@ def advance_dryout_boundary(
         raise ValueError(
             "lithium metal partial molar volume must be finite and positive"
         )
-    if isinstance(metal_porosity_lambda, bool) or not isinstance(
-        metal_porosity_lambda, Real
+    if (
+        isinstance(metal_porosity_lambda, bool)
+        or type(metal_porosity_lambda).__name__ == "bool_"
+        or not isinstance(metal_porosity_lambda, Real)
     ):
         raise TypeError("metal_porosity_lambda must be a finite real number in [0, 1]")
     lam = float(metal_porosity_lambda)

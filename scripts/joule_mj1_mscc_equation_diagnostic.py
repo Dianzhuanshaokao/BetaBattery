@@ -197,6 +197,7 @@ def prepare_track(args: argparse.Namespace) -> Path:
         },
         "anchors": list({row["anchor"]: row["anchor_source"] for row in rows}.values()),
         "rows": rows,
+        "exact_waveform_match": False,
         "source_matched": False,
         "parameter_truth_available": False,
         "scientific_acceptance": False,
@@ -342,12 +343,12 @@ def _spec_for_task(row: Mapping[str, Any]) -> EquationDiagnosticSpec | None:
             candidate_id=str(row["candidate_id"]),
             model_option_overrides=stored.get("model_option_overrides", {}),
             parameter_overrides=stored.get("parameter_overrides", {}),
-            extra_external_reservoir_ul=float(stored.get("extra_external_reservoir_ul", 0.0)),
-            metal_porosity_lambda=float(stored.get("metal_porosity_lambda", 1.0)),
+            extra_external_reservoir_ul=stored.get("extra_external_reservoir_ul", 0.0),
+            metal_porosity_lambda=stored.get("metal_porosity_lambda", 1.0),
             metal_porosity_reference_profile=stored.get("metal_porosity_reference_profile"),
             graphite_volume_stress_mode=graphite_mode,
             submodel_hook=submodel_hook,
-            allow_outside_registered_7d_prior=bool(stored.get("allow_outside_registered_7d_prior", False)),
+            allow_outside_registered_7d_prior=stored.get("allow_outside_registered_7d_prior", False),
         )
     if row.get("track") in TRACK_DIRECTORIES:
         return equation_diagnostic_from_row(row)
@@ -381,6 +382,7 @@ def _run_candidate(
         "candidate_id": candidate_id,
         "track": row.get("track"),
         "cycles_requested": cycles,
+        "exact_waveform_match": False,
         "equation_diagnostic": None,
         "parameter_truth_available": False,
         "verdict_emitted": False,
@@ -408,12 +410,21 @@ def _run_candidate(
         }
         eleven_info = dict(anchor["eleven_d_info"])
         measurement = bool(full_acceptance or row.get("preflight_capacity_measurement", False))
+        action_code = row.get("action_code")
+        if (
+            isinstance(action_code, str)
+            and action_code in ACTION_BY_CODE
+            and list(row["action"]) == list(ACTION_BY_CODE[action_code])
+        ):
+            protocol_arg = {"mdh_protocol": action_code}
+        else:
+            protocol_arg = {"action_schedule": [list(row["action"]) for _ in range(int(cycles))]}
         runner_result = dict(run_mscc_from_rpt(
             cell_id=int(row["cell_id"]),
             start_rpt_cycle=int(row["start_rpt_cycle"]),
             end_rpt_cycle=int(anchor["end_rpt_cycle"]),
             cycles=int(cycles),
-            action_schedule=[list(row["action"]) for _ in range(int(cycles))],
+            **protocol_arg,
             checkpoint_path=anchor["checkpoint_path"],
             initialization_mode="native_checkpoint",
             eleven_d_source="conditional_sbi",
@@ -625,6 +636,8 @@ def _capacity_measurement_points(
 def _merge_vonkolzenberg_cycle_audits(
     cycle_number: Any,
     segment_audits: list[tuple[str, Mapping[str, Any]]],
+    *,
+    expected_segment_count: int | None = None,
 ) -> dict[str, Any]:
     merged_domains = {}
     for domain in ("planar", "cracks"):
@@ -677,12 +690,38 @@ def _merge_vonkolzenberg_cycle_audits(
         for key in ("nonfinite_values", "nonpositive_migration_denominator", "reverse_sei_growth")
         if item.get(key) is True
     ]
+    missing_segment_audit_count = 0
+    coverage_failures: list[dict[str, Any]] = []
+    if expected_segment_count is not None:
+        if expected_segment_count <= 0:
+            missing_segment_audit_count = 1
+            coverage_failures.append({
+                "condition": "missing_expected_substep_audits",
+                "expected_segment_count": expected_segment_count,
+                "audited_segment_count": len(segment_audits),
+            })
+        elif len(segment_audits) != expected_segment_count:
+            missing_segment_audit_count = abs(expected_segment_count - len(segment_audits))
+            coverage_failures.append({
+                "condition": "incomplete_substep_audit_coverage",
+                "expected_segment_count": expected_segment_count,
+                "audited_segment_count": len(segment_audits),
+            })
+    status = (
+        "candidate_failure"
+        if audit_failures or domain_failures
+        else "incomplete_segment_audit"
+        if coverage_failures
+        else "completed"
+    )
     return {
-        "status": "candidate_failure" if audit_failures or domain_failures else "completed",
+        "status": status,
         "cycle": cycle_number,
         "model_option": "VonKolzenberg2020",
         "audited_segment_count": len(segment_audits),
-        "failure_reasons": audit_failures + domain_failures,
+        "expected_segment_count": expected_segment_count,
+        "missing_segment_audit_count": missing_segment_audit_count,
+        "failure_reasons": audit_failures + domain_failures + coverage_failures,
         "domains": merged_domains,
         "segment_audits": [
             {"phase": phase, **dict(audit)} for phase, audit in segment_audits
@@ -741,6 +780,13 @@ def _cycle_diagnostics(
             if non_transport is not None:
                 non_transport_metal_values.append(non_transport)
         final_trace = trajectory[-1] if trajectory and isinstance(trajectory[-1], Mapping) else {}
+        expected_audited_segments = sum(
+            1
+            for trace in trajectory
+            if isinstance(trace, Mapping)
+            and trace.get("forward_status") == "completed"
+            and isinstance(trace.get("boundary_update"), Mapping)
+        )
         segment_equation_audits = [
             (str(trace.get("phase", "unknown")), trace["equation_diagnostic"])
             for trace in trajectory
@@ -749,7 +795,9 @@ def _cycle_diagnostics(
         ]
         cycle_equation_audit = (
             _merge_vonkolzenberg_cycle_audits(
-                cycle.get("cycle_number"), segment_equation_audits
+                cycle.get("cycle_number"),
+                segment_equation_audits,
+                expected_segment_count=expected_audited_segments,
             )
             if segment_equation_audits
             else None
@@ -1118,11 +1166,11 @@ def _metric_row(
             if isinstance(initial_state_audit, Mapping)
             else None
         )
-        pore_delta = None
-        if isinstance(initial_state_audit, Mapping):
-            pore_delta = _number(initial_state_audit.get("option_migration_pore_delta_m3"))
-            if pore_delta is None:
-                pore_delta = _number(initial_state_audit.get("pore_volume_delta_m3"))
+        pore_delta = (
+            _number(initial_state_audit.get("option_migration_pore_delta_m3"))
+            if isinstance(initial_state_audit, Mapping)
+            else None
+        )
         li_delta = (
             _number(initial_state_audit.get("electrolyte_lithium_delta_mol"))
             if isinstance(initial_state_audit, Mapping)
@@ -1586,33 +1634,66 @@ def aggregate_track(args: argparse.Namespace) -> dict[str, Any]:
                 continue
             records = candidate.get("cycle_diagnostics", {}).get("vonkolzenberg_by_cycle", [])
             failures = [
-                {"cycle": item.get("cycle"), "status": item.get("status"), "failure_reasons": item.get("failure_reasons", [])}
+                {
+                    "cycle": item.get("cycle"),
+                    "status": item.get("status"),
+                    "failure_reasons": item.get("failure_reasons", []),
+                    "audited_segment_count": item.get("audited_segment_count"),
+                    "expected_segment_count": item.get("expected_segment_count"),
+                }
                 for item in records
                 if item.get("status") != "completed"
+                or int(item.get("missing_segment_audit_count", 0) or 0) > 0
+                or int(item.get("audited_segment_count", 0) or 0) <= 0
+                or (
+                    item.get("expected_segment_count") is not None
+                    and int(item.get("audited_segment_count", 0) or 0)
+                    != int(item.get("expected_segment_count", 0) or 0)
+                )
             ]
-            missing_audit_count = max(0, 100 - len(records))
+            audited_cycle_numbers = {
+                int(item["cycle"])
+                for item in records
+                if isinstance(item.get("cycle"), int) and not isinstance(item.get("cycle"), bool)
+            }
+            missing_cycle_count = len(set(range(1, 101)) - audited_cycle_numbers)
+            missing_audit_count = max(0, 100 - len(records), missing_cycle_count)
+            incomplete_segment_cycles = [
+                item for item in failures
+                if item.get("status") not in {"candidate_failure", "audit_failed"}
+            ]
             formula_failures = [
                 item for item in failures
                 if item.get("status") in {"candidate_failure", "audit_failed"}
             ]
+            complete_100c = (
+                len(records) == 100
+                and missing_audit_count == 0
+                and not incomplete_segment_cycles
+            )
             vk_stability.append({
                 "candidate_id": candidate["candidate_id"],
                 "audited_cycle_count": len(records),
                 "expected_cycle_count": 100,
                 "formula_candidate_failure": bool(formula_failures),
                 "candidate_execution_status": candidate.get("candidate_status"),
-                "audit_complete_100c": len(records) == 100 and not missing_audit_count,
+                "audit_complete_100c": complete_100c,
+                "incomplete_segment_audit_cycle_count": len(incomplete_segment_cycles),
                 "failed_or_unaudited_cycle_count": missing_audit_count + len(failures),
                 "formula_failure_cycles": formula_failures,
                 "audit_or_execution_failures": failures,
                 "stability_verdict": (
-                    "INCOMPLETE"
-                    if missing_audit_count or candidate.get("candidate_status") != "completed"
-                    else "CANDIDATE_FAILURE"
+                    "CANDIDATE_FAILURE"
                     if formula_failures
+                    else "INCOMPLETE"
+                    if not complete_100c or candidate.get("candidate_status") != "completed"
                     else "PASS"
                 ),
-                "pass": bool(len(records) == 100 and not missing_audit_count and not formula_failures and candidate.get("candidate_status") == "completed"),
+                "pass": bool(
+                    complete_100c
+                    and not formula_failures
+                    and candidate.get("candidate_status") == "completed"
+                ),
             })
     summary = {
         "schema_version": 1,
@@ -1652,6 +1733,7 @@ def aggregate_track(args: argparse.Namespace) -> dict[str, Any]:
             {"candidate_id": row["candidate_id"], "status": row.get("candidate_status"), "completed_cycles": row.get("completed_cycles"), "capacity_point_count": row.get("capacity_point_count"), "full_terminal_RPT_complete": row.get("full_terminal_RPT_complete")}
             for row in missing_or_failed
         ],
+        "exact_waveform_match": False,
         "source_matched": False,
         "parameter_truth_available": False,
         "scientific_acceptance": False,

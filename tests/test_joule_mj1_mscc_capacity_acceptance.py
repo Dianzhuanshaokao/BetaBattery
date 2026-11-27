@@ -2343,3 +2343,251 @@ def test_e2_roster_preflight_spec_rebuild_and_aggregation(tmp_path: Path) -> Non
     assert c_row["gate_results"]["start_drift_and_conservation"]["d_B0_mAh"] is None
     a_m_lam0 = next(r for r in assigned if r["anchor"] == "A" and r["action_code"] == "M" and r["theta_label"] == "B0")
     assert a_m_lam0["gate_results"]["start_drift_and_conservation"]["d_B0_mAh"] == pytest.approx(-5.0)
+
+
+def test_equation_diagnostic_adversarial_contract_guards(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Verify Lead A Round-1 adversarial counterexamples are rejected fail-closed."""
+    from mscc_simulation.arbitrary_rpt_runner import run_mscc_from_rpt
+    from mscc_simulation.dryout_bridge import DryoutBoundary, advance_dryout_boundary
+    from mscc_simulation.equation_diagnostic import (
+        B0_LOG10,
+        EquationDiagnosticSpec,
+        equation_diagnostic_from_row,
+    )
+    from mscc_simulation.wetted_domain import build_joule_mj1_wetted_domain_dfn
+    from scripts import joule_mj1_mscc_equation_diagnostic as diagnostic
+
+    # 1. Critical #1: non-development cells (validation cell_5, test cell_6) rejected
+    #    against registered split BEFORE reading checkpoint or trusting metadata_loader.
+    checkpoint_read_called = False
+
+    def boom_checkpoint(*args, **kwargs):
+        nonlocal checkpoint_read_called
+        checkpoint_read_called = True
+        raise AssertionError("checkpoint loader must not be reached for non-development cells")
+
+    import mscc_simulation.arbitrary_rpt_runner as runner_mod
+
+    monkeypatch.setattr(runner_mod, "resolve_endpoint_checkpoint_path", boom_checkpoint)
+    spec = EquationDiagnosticSpec(
+        track="e2_plating_porosity_graphite_lam",
+        candidate_id="adv-dev-only",
+        metal_porosity_lambda=0.0,
+    )
+    for forbidden_cell, label in ((5, "validation"), (6, "test"), (999, "not registered")):
+        with pytest.raises(ValueError, match=label):
+            run_mscc_from_rpt(
+                cell_id=forbidden_cell,
+                start_rpt_cycle=200,
+                cycles=1,
+                action_schedule=[[0.5, 0.5, 0.5, 0.5]],
+                checkpoint_path=tmp_path / "synthetic_ckpt",
+                initialization_mode="native_checkpoint",
+                metadata_loader=lambda **kw: {
+                "split": "development",
+                "protocol_code": "M",
+                "protocol_history": "M",
+            },
+                seven_d_source="explicit",
+                seven_d_log10=B0_LOG10,
+                dry_run=True,
+                project_root=ROOT,
+                equation_diagnostic=spec,
+            )
+    assert checkpoint_read_called is False
+
+    # 2. Important #2: bool and np.bool_ rejected uncast across spec, row decoder, CLI, builder, bridge.
+    for bad_bool in (True, False, np.bool_(True), np.bool_(False)):
+        with pytest.raises(TypeError, match="metal_porosity_lambda"):
+            EquationDiagnosticSpec(
+                track="e2_plating_porosity_graphite_lam",
+                candidate_id="bad-bool",
+                metal_porosity_lambda=bad_bool,
+            )
+        with pytest.raises(TypeError, match="extra_external_reservoir_ul"):
+            EquationDiagnosticSpec(
+                track="e1_intermediate_lam",
+                candidate_id="bad-res-bool",
+                extra_external_reservoir_ul=bad_bool,
+            )
+        with pytest.raises(TypeError, match="metal_porosity_lambda"):
+            equation_diagnostic_from_row({
+                "track": "e2_plating_porosity_graphite_lam",
+                "candidate_id": "bad-row-bool",
+                "metal_porosity_lambda": bad_bool,
+            })
+        with pytest.raises(TypeError, match="metal_porosity_lambda"):
+            diagnostic._spec_for_task({
+                "candidate_id": "bad-stored-bool",
+                "equation_diagnostic": {
+                    "track": "e2_plating_porosity_graphite_lam",
+                    "metal_porosity_lambda": bad_bool,
+                },
+            })
+        with pytest.raises(TypeError, match="metal_porosity_lambda"):
+            build_joule_mj1_wetted_domain_dfn(metal_porosity_lambda=bad_bool)
+        dummy_boundary = DryoutBoundary(1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0)
+        with pytest.raises(TypeError, match="metal_porosity_lambda"):
+            advance_dryout_boundary(
+                dummy_boundary,
+                {"physical_state_valid": True},
+                sei_partial_molar_volume_m3_mol=9.585e-5,
+                lithium_metal_partial_molar_volume_m3_mol=1.3e-5,
+                ec_partial_molar_volume_m3_mol=6.66e-5,
+                amount_tolerance_mol=2e-9,
+                volume_tolerance_m3=1e-11,
+                metal_porosity_lambda=bad_bool,
+            )
+
+    # 3. Important #3 + 4cf5322 port: option_migration_pore_delta_m3 must be present & finite
+    #    with NO fallback to pore_volume_delta_m3 when missing or NaN.
+    mesh_checks = [
+        {"domain": domain, "exact_match": True}
+        for domain in (
+            "negative electrode",
+            "separator",
+            "positive electrode",
+            "negative particle",
+            "positive particle",
+        )
+    ]
+    for candidate_id, option_delta, total_delta, expected_pass in (
+        ("option-delta-pass", 0.0, 1.8054158310871072e-9, True),
+        ("missing-option-delta-fail", None, 0.0, False),
+        ("nan-option-delta-fail", float("nan"), 0.0, False),
+        ("over-tol-option-delta-fail", 2e-11, 0.0, False),
+    ):
+        task_dir = tmp_path / "tasks" / candidate_id
+        run_dir = task_dir / "run"
+        run_dir.mkdir(parents=True)
+        (task_dir / "candidate_result.json").write_text(
+            json.dumps({"status": "completed", "run_dir": str(run_dir)}),
+            encoding="utf-8",
+        )
+        initial_audit: dict[str, Any] = {
+            "pore_volume_delta_m3": total_delta,
+            "electrolyte_lithium_delta_mol": 0.0,
+            "solid_lithium_delta_mol": {f"pool-{i}": 0.0 for i in range(6)},
+            "dry_pore_volume_preserved": True,
+            "dry_solid_inventory_preserved": True,
+            "mechanical_lam_increment_mol_before": 0.0,
+            "mechanical_lam_increment_mol_after": 0.0,
+            "external_jelly_roll_lithium_mol_preserved": 0.0,
+            "external_jelly_roll_ec_mol_preserved": 0.0,
+            "external_reservoir_lithium_mol_preserved": 0.0,
+            "external_reservoir_ec_mol_preserved": 0.0,
+        }
+        if option_delta is not None:
+            initial_audit["option_migration_pore_delta_m3"] = option_delta
+        (run_dir / "rpt200_tail.json").write_text(
+            json.dumps({
+                "engine_candidate_handoff_rebind": {
+                    "status": "completed",
+                    "candidate_initial_state_audit": initial_audit,
+                    "differential_field_transfer": {
+                        "post_consistency_audit": {"mesh_checks": mesh_checks},
+                    },
+                },
+            }, allow_nan=True),
+            encoding="utf-8",
+        )
+        row_metric = diagnostic._metric_row(
+            {
+                "candidate_id": candidate_id,
+                "track": "e3_mixed_sei_reservoir",
+                "anchor": "A",
+                "anchor_source": {
+                    "qv_endpoint_capacity_ah": 3.0,
+                    "observed_interval_capacity_loss_mAh": 95.0,
+                    "native_protocol_history": "M",
+                    "source_member": "DM/DM_9.csv",
+                    "source_inputs_path": str(tmp_path / "inputs.json"),
+                },
+                "cell_id": 9,
+                "start_rpt_cycle": 200,
+                "action_code": "M",
+                "action": [0.5, 0.5, 0.5, 0.5],
+                "seven_d_log10": list(B0_LOG10),
+                "extra_external_reservoir_ul": 0.0,
+                "model_option_overrides": {"SEI": "VonKolzenberg2020"},
+                "parameter_overrides": {},
+            },
+            task_root=tmp_path / "tasks",
+            results_path=tmp_path,
+        )
+        assert row_metric["initial_conservation_checks"]["cross_option_migration_pass"] is expected_pass
+
+    # 4. Important #4: exact_waveform_match=False propagates into runner dry_run summary even for action_schedule.
+    synth_ckpt = tmp_path / "cell9_ckpt.json"
+    synth_ckpt.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(runner_mod, "resolve_endpoint_checkpoint_path", lambda **kw: synth_ckpt)
+    monkeypatch.setattr(
+        runner_mod,
+        "load_endpoint_continuation_context",
+        lambda *args, **kwargs: (object(), object()),
+    )
+    monkeypatch.setattr(
+        runner_mod,
+        "validate_checkpoint_for_adjacent_rpt",
+        lambda *args, **kwargs: None,
+    )
+    for protocol_kw in (
+        {"action_schedule": [[0.5, 0.5, 0.5, 0.5]]},
+        {"mdh_protocol": "M"},
+    ):
+        dry_res = run_mscc_from_rpt(
+            cell_id=9,
+            start_rpt_cycle=200,
+            cycles=1,
+            **protocol_kw,
+            checkpoint_path=synth_ckpt,
+            initialization_mode="native_checkpoint",
+            metadata_loader=lambda **kw: {
+                "split": "development",
+                "protocol_code": "M",
+                "protocol_history": "M",
+            },
+            rpt_reference={"reference_id": "unit_proxy", "cell_id": 9, "protocol_code": "M"},
+            target_assembler=lambda: None,
+            seven_d_source="explicit",
+            seven_d_log10=B0_LOG10,
+            dry_run=True,
+            project_root=ROOT,
+            results_dir=tmp_path,
+            data_dir=tmp_path,
+            equation_diagnostic=spec,
+        )
+        assert dry_res["status"] == "dry_run_ready"
+        assert dry_res["mscc_protocol_adaptation"]["exact_waveform_match"] is False
+
+    # 5. Minor #1: VK substep audit coverage catches a single missing substep out of 6.
+    good_seg = {
+        "status": "completed",
+        "failure_reasons": [],
+        "domains": [
+            {
+                "domain": dom,
+                "migration_numerator_min": 0.9,
+                "migration_denominator_min": 1.1,
+                "j_sei_local_min_a_m2": -1e-4,
+                "j_sei_local_max_a_m2": -1e-6,
+                "nonfinite_values": False,
+                "nonpositive_migration_denominator": False,
+                "reverse_sei_growth": False,
+            }
+            for dom in ("planar", "cracks")
+        ],
+    }
+    full_cycle = diagnostic._merge_vonkolzenberg_cycle_audits(
+        1, [(f"s{i}", good_seg) for i in range(6)], expected_segment_count=6
+    )
+    assert full_cycle["status"] == "completed"
+    assert full_cycle["missing_segment_audit_count"] == 0
+
+    missing_one = diagnostic._merge_vonkolzenberg_cycle_audits(
+        1, [(f"s{i}", good_seg) for i in range(5)], expected_segment_count=6
+    )
+    assert missing_one["status"] == "incomplete_segment_audit"
+    assert missing_one["missing_segment_audit_count"] == 1

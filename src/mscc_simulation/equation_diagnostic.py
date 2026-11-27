@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 import math
+from numbers import Real
 from types import MappingProxyType
 from typing import Any, Callable
 
@@ -69,13 +70,17 @@ class EquationDiagnosticSpec:
                     for key, item in value.items()
                 }
             object.__setattr__(self, name, MappingProxyType(dict(value)))
-        if isinstance(self.extra_external_reservoir_ul, bool):
+        if isinstance(self.extra_external_reservoir_ul, (bool, np.bool_)) or not isinstance(
+            self.extra_external_reservoir_ul, Real
+        ):
             raise TypeError("extra_external_reservoir_ul must be a numeric volume")
         reservoir = float(self.extra_external_reservoir_ul)
         if not math.isfinite(reservoir) or reservoir < 0:
             raise ValueError("extra_external_reservoir_ul must be finite and nonnegative")
         object.__setattr__(self, "extra_external_reservoir_ul", reservoir)
-        if isinstance(self.metal_porosity_lambda, bool):
+        if isinstance(self.metal_porosity_lambda, (bool, np.bool_)) or not isinstance(
+            self.metal_porosity_lambda, Real
+        ):
             raise TypeError("metal_porosity_lambda must be numeric")
         metal_scale = float(self.metal_porosity_lambda)
         if not math.isfinite(metal_scale) or not (0.0 <= metal_scale <= 1.0):
@@ -721,12 +726,12 @@ def equation_diagnostic_from_row(row: Mapping[str, Any]) -> EquationDiagnosticSp
         candidate_id=str(row["candidate_id"]),
         model_option_overrides=row.get("model_option_overrides", {}),
         parameter_overrides=row.get("parameter_overrides", {}),
-        extra_external_reservoir_ul=float(row.get("extra_external_reservoir_ul", 0.0)),
-        metal_porosity_lambda=float(row.get("metal_porosity_lambda", 1.0)),
+        extra_external_reservoir_ul=row.get("extra_external_reservoir_ul", 0.0),
+        metal_porosity_lambda=row.get("metal_porosity_lambda", 1.0),
         metal_porosity_reference_profile=row.get("metal_porosity_reference_profile"),
         graphite_volume_stress_mode=graphite_mode,
         submodel_hook=submodel_hook,
-        allow_outside_registered_7d_prior=bool(row.get("allow_outside_registered_7d_prior", False)),
+        allow_outside_registered_7d_prior=row.get("allow_outside_registered_7d_prior", False),
     )
 
 
