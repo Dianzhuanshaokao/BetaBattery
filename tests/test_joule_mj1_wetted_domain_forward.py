@@ -1042,3 +1042,398 @@ def test_build_registered_idaklu_solver_uses_tight_casadi_algebraic_root_toleran
     assert isinstance(solver.root_method, pybamm.CasadiAlgebraicSolver)
     assert solver.root_method.tol == pytest.approx(1e-10)
     assert solver.root_method.step_tol == pytest.approx(1e-12)
+
+
+def _fake_vonkolzenberg_solution(*, j_sei= -1e-5):
+    values = {
+        "Negative electrode surface potential difference [V]": np.full((1, 2), 0.1),
+        "Negative electrode interfacial current density [A.m-2]": np.full((1, 2), 10.0),
+        "Negative SEI thickness [m]": np.full((1, 2), 5e-9),
+        "Negative SEI on cracks thickness [m]": np.full((1, 2), 4e-9),
+        "Negative electrode SEI interfacial current density [A.m-2]": np.full((1, 2), j_sei),
+        "Negative electrode SEI on cracks interfacial current density [A.m-2]": np.full((1, 2), -1e-5),
+    }
+
+    class FakeVariable:
+        def __init__(self, entries):
+            self.entries = entries
+
+    class FakeSolution:
+        cycles = None
+
+        def __getitem__(self, name):
+            return FakeVariable(values[name])
+
+    params = {
+        "Ambient temperature [K]": 298.15,
+        "SEI lithium interstitial diffusivity [m2.s-1]": 1e-20,
+        "Lithium interstitial reference concentration [mol.m-3]": 1e10,
+        "SEI reaction exchange current density [A.m-2]": 8.61e-4,
+        "SEI lithium ion conductivity [S.m-1]": 1.95e-6,
+        "Tunneling distance for electrons [m]": 2.4e-9,
+    }
+    return FakeSolution(), params
+
+
+def test_vonkolzenberg_audit_records_local_growth_and_positive_denominator():
+    from mscc_simulation.equation_diagnostic import summarize_vonkolzenberg_cycle
+
+    solution, parameters = _fake_vonkolzenberg_solution()
+    result = summarize_vonkolzenberg_cycle(solution, parameters)
+    assert result["status"] == "completed"
+    assert result["model_option"] == "VonKolzenberg2020"
+    assert len(result["domains"]) == 2
+    assert all(item["migration_numerator_min"] > 0 for item in result["domains"])
+    assert all(item["migration_denominator_min"] > 0 for item in result["domains"])
+    assert all(item["j_sei_local_max_a_m2"] < 0 for item in result["domains"])
+
+
+def test_vonkolzenberg_audit_marks_nonpositive_denominator_and_reverse_growth():
+    from mscc_simulation.equation_diagnostic import summarize_vonkolzenberg_cycle
+
+    solution, parameters = _fake_vonkolzenberg_solution(j_sei=1e-5)
+    parameters["SEI lithium ion conductivity [S.m-1]"] = 1e-10
+    result = summarize_vonkolzenberg_cycle(solution, parameters)
+    assert result["status"] == "candidate_failure"
+    assert result["domains"][0]["nonpositive_migration_denominator"] is True
+    assert result["domains"][0]["reverse_sei_growth"] is True
+    assert "migration_denominator_min" in result["domains"][0]
+    assert "j_sei_local_min_a_m2" in result["domains"][0]
+
+
+def test_e2_equation_diagnostic_spec_lambda_zero_and_reference_profile():
+    from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
+
+    spec = EquationDiagnosticSpec(
+        track="e2_plating_porosity_graphite_lam",
+        candidate_id="e2-lam0-probe",
+        metal_porosity_lambda=0.0,
+        metal_porosity_reference_profile=np.array([0.001, 0.002]),
+    )
+    assert spec.metal_porosity_lambda == 0.0
+    assert spec.metal_porosity_reference_profile == (0.001, 0.002)
+    assert spec.requires_cross_option_state_migration is True
+    assert spec.as_record()["metal_porosity_reference_profile"] == [0.001, 0.002]
+
+    hook_spec = EquationDiagnosticSpec(
+        track="e2_plating_porosity_graphite_lam",
+        candidate_id="e2-hook-probe",
+        model_option_overrides={"loss of active material": ["asymmetric stress-driven", "stress-driven"]},
+        graphite_volume_stress_mode="ai2020",
+        submodel_hook=lambda model: None,
+    )
+    assert hook_spec.model_option_overrides["loss of active material"] == (
+        "asymmetric stress-driven",
+        "stress-driven",
+    )
+    assert hook_spec.requires_cross_option_state_migration is True
+
+    for bad_lam in (-0.1, 1.1, float("nan")):
+        with pytest.raises(ValueError, match=r"\[0, 1\]"):
+            EquationDiagnosticSpec(
+                track="e2_plating_porosity_graphite_lam",
+                candidate_id="bad-lam",
+                metal_porosity_lambda=bad_lam,
+            )
+    with pytest.raises(ValueError, match="nonnegative"):
+        EquationDiagnosticSpec(
+            track="e2_plating_porosity_graphite_lam",
+            candidate_id="bad-ref",
+            metal_porosity_reference_profile=[-1e-4, 0.0],
+        )
+
+
+def test_wetted_runner_reads_frozen_profile_and_bridge_passes_only_lambda(
+    coupled_case, monkeypatch
+):
+    import mscc_simulation.wetted_domain_forward as module
+    import mscc_simulation.wetted_domain_boundary as boundary_mod
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
+    from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
+
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
+    builder_calls = []
+    monkeypatch.setattr(JouleMj1SevenDForward, "__init__", lambda self, **kwargs: None)
+    monkeypatch.setattr(
+        module,
+        "build_joule_mj1_wetted_domain_dfn",
+        lambda **kwargs: builder_calls.append(kwargs) or object(),
+    )
+    monkeypatch.setattr(JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state", lambda self: None)
+
+    spec = EquationDiagnosticSpec(
+        track="e2_plating_porosity_graphite_lam",
+        candidate_id="e2-lam0-ref",
+        metal_porosity_lambda=0.0,
+        metal_porosity_reference_profile=(0.002, 0.003),
+    )
+    forward = module.JouleMj1WettedDomainForward(
+        full_parameter_values={},
+        log10_7d_parameters=[],
+        solver=object(),
+        handoff=handoff,
+        amount_tolerance_mol=2e-9,
+        volume_tolerance_m3=1e-11,
+        max_step_duration="48 hours",
+        var_pts={},
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+        equation_diagnostic=spec,
+    )
+    assert forward.metal_porosity_lambda == 0.0
+    assert forward.metal_porosity_reference_profile == (0.002, 0.003)
+    assert builder_calls[0]["metal_porosity_lambda"] == 0.0
+    assert builder_calls[0]["metal_porosity_reference_profile"] == (0.002, 0.003)
+
+    runner, boundary, observed, *_ = coupled_case
+    runner.metal_porosity_lambda = 0.0
+    runner.metal_porosity_reference_profile = (0.002, 0.003)
+    dryout_calls = []
+    monkeypatch.setattr(
+        boundary_mod,
+        "advance_dryout_boundary",
+        lambda *args, **kwargs: dryout_calls.append(kwargs) or (
+            SimpleNamespace(jelly_roll_lithium_after_reaction_before_mixing_mol=9.8),
+            SimpleNamespace(accepted=False, state=None, diagnostics={}, rejection_reasons=("probe",)),
+        ),
+    )
+    result = JouleMj1WettedDomainForward.run_coupled_m_cycle(
+        runner,
+        cycle_number=101,
+        starting_solution=object(),
+        starting_state_provenance={"anchor": "explicit"},
+        boundary=boundary,
+        mechanical_lam_increment_mol=0,
+        ec_partial_molar_volume_m3_mol=1,
+    )
+    assert result["status"] == "cycle_boundary_rejected"
+    assert dryout_calls[0]["metal_porosity_lambda"] == 0.0
+    assert "metal_porosity_reference_profile" not in dryout_calls[0]
+
+
+def test_endpoint_rpt_handoff_freezes_reference_profile_and_audits_default_baseline(monkeypatch):
+    import mscc_simulation.endpoint_initial_state as endpoint
+    import mscc_simulation.porosity as porosity_mod
+    import mscc_simulation.wetted_domain as wetted_domain
+    from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
+    from mscc_simulation.dryout_bridge import DryoutBoundary
+    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    local = DryoutBoundary(4e-6, 4e-6, 0.0, 0.005, 0.002, 0.0, 0.0, 1.0)
+    boundary = AccessibleDomainBoundary(1.0, 0.0, local, SolidLithiumInventory(0, 0, 0, 0, 0, 0))
+    handoff = WettedDomainHandoff(1.0, 1.0, 0.005, 0.005, 4e-6, solid)
+
+    rpt_solution = SimpleNamespace(all_models=[SimpleNamespace(options={"SEI": "interstitial-diffusion limited"})])
+    rpt_result = {
+        "status": "completed",
+        "batches": [{"forward": {"step_results": [{"discharge_capacity_ah": [0.0, 3.0]}]}}],
+        "completed_model_time_s": 100.0,
+        "final_boundary": boundary,
+        "final_handoff": handoff,
+        "continuation_solution": rpt_solution,
+        "continuation_state_provenance": {
+            "cell_id": 17,
+            "rpt_cycle": 400,
+            "state_kind": "pybamm_solution",
+            "completed_event": "rpt400_two_mode_protocol_complete",
+        },
+        "mechanical_lam_increment_mol": 0.0,
+    }
+    monkeypatch.setattr(
+        endpoint,
+        "build_endpoint_corrected_state",
+        lambda *args, **kwargs: SimpleNamespace(
+            solution=rpt_solution,
+            provenance={"source_model_time_s": 10.0, "initialization_semantics": "accepted_handoff_then_particle_projection"},
+        ),
+    )
+    monkeypatch.setattr(endpoint, "evaluate_wetted_initial_state", lambda *args, **kwargs: {
+        "solid_lithium_mol": {k: getattr(solid, k) for k in solid.__dataclass_fields__},
+        "electrolyte_lithium_mol": 0.005,
+        "accessible_pore_volume_m3": 4e-6,
+    })
+    monkeypatch.setattr(endpoint, "rebuild_endpoint_candidate_target_state", lambda b, h, **kw: (h, b, {}, {}))
+    monkeypatch.setattr(endpoint, "run_nominal_rpt", lambda **kwargs: rpt_result)
+    monkeypatch.setattr(
+        porosity_mod,
+        "extract_metal_porosity_reference_profile",
+        lambda sol, *, lithium_metal_partial_molar_volume_m3_mol=None: np.array([0.001, 0.002]),
+    )
+
+    rebind_calls = []
+    monkeypatch.setattr(
+        endpoint,
+        "_rebind_engine_handoff_to_equation_diagnostic_candidate",
+        lambda b, h, *, candidate_forward, source_solution, mechanical_lam_increment_mol: (
+            rebind_calls.append(candidate_forward.equation_diagnostic)
+            or (b, h, {"status": "completed", "candidate_initial_state_audit": {"option_migration_pore_delta_m3": 0.0}}, rpt_solution)
+        ),
+    )
+    engine_calls = []
+    monkeypatch.setattr(
+        JouleMj1MSCCEngine,
+        "from_rpt_endpoint",
+        classmethod(lambda cls, **kwargs: engine_calls.append(kwargs) or SimpleNamespace(**kwargs)),
+    )
+
+    spec = EquationDiagnosticSpec(
+        track="e2_plating_porosity_graphite_lam",
+        candidate_id="e2-lam0-test",
+        metal_porosity_lambda=0.0,
+    )
+    factory_seen = []
+
+    def target_factory(*, equation_diagnostic=None):
+        factory_seen.append(equation_diagnostic)
+        return SimpleNamespace(equation_diagnostic=equation_diagnostic)
+
+    workflow = endpoint.run_endpoint_rpt_and_prepare(
+        request=SimpleNamespace(native_context=SimpleNamespace(rpt_cycle=400), observation_qv=None),
+        forward=SimpleNamespace(model=object(), parameter_values={}, solver=object(), var_pts={}),
+        accessible_fraction=1.0,
+        reference={"cell_id": 17},
+        rpt_run_kwargs={"handoff": handoff, "boundary": boundary},
+        engine_kwargs={
+            "candidate": SimpleNamespace(
+                seven_d_role="explicit_prior_draw",
+                parameter_values={"Lithium metal partial molar volume [m3.mol-1]": 1.3e-5},
+            ),
+            "_target_candidate_forward_factory": target_factory,
+            "equation_diagnostic": spec,
+        },
+    )
+    assert factory_seen[0].metal_porosity_reference_profile == (0.001, 0.002)
+    assert rebind_calls[0].metal_porosity_reference_profile == (0.001, 0.002)
+    assert engine_calls[0]["equation_diagnostic"].metal_porosity_reference_profile == (0.001, 0.002)
+    assert workflow["equation_diagnostic"]["metal_porosity_reference_profile"] == [0.001, 0.002]
+
+    # Production invariance: equation_diagnostic=None passes no equation_diagnostic to engine
+    prod_engine_calls = []
+    monkeypatch.setattr(
+        JouleMj1MSCCEngine,
+        "from_rpt_endpoint",
+        classmethod(lambda cls, **kwargs: prod_engine_calls.append(kwargs) or SimpleNamespace(**kwargs)),
+    )
+    prod_workflow = endpoint.run_endpoint_rpt_and_prepare(
+        request=SimpleNamespace(native_context=SimpleNamespace(rpt_cycle=400), observation_qv=None),
+        forward=SimpleNamespace(model=object(), parameter_values={}, solver=object(), var_pts={}),
+        accessible_fraction=1.0,
+        reference={"cell_id": 17},
+        rpt_run_kwargs={"handoff": handoff, "boundary": boundary},
+        engine_kwargs={
+            "candidate": SimpleNamespace(
+                seven_d_role="explicit_prior_draw",
+                parameter_values={"Lithium metal partial molar volume [m3.mol-1]": 1.3e-5},
+            ),
+        },
+    )
+    assert "equation_diagnostic" not in prod_engine_calls[0]
+    assert "equation_diagnostic" not in prod_workflow
+
+    # Rebind with matching options + metal_porosity_lambda=0 must build unmodified baseline model
+    monkeypatch.undo()
+    from tests.test_joule_mj1_wetted_domain import _equation_migration_fixture
+    import pybamm
+
+    source, target_model, target_solution = _equation_migration_fixture(electrolyte_scale=1.0)
+    source_options = dict(source.all_models[0].options)
+    target_model.options = dict(source_options)
+    baseline_model = SimpleNamespace(
+        rhs=source.all_models[0].rhs,
+        y_slices=source.all_models[0].y_slices,
+        len_rhs=152,
+        mesh=source.all_models[0].mesh,
+        options=dict(source_options),
+        initial_conditions={v: pybamm.Scalar(0) for v in source.all_models[0].rhs},
+    )
+    builder_kwargs = []
+    monkeypatch.setattr(
+        wetted_domain,
+        "build_joule_mj1_wetted_domain_dfn",
+        lambda **kwargs: builder_kwargs.append(kwargs) or baseline_model,
+    )
+    monkeypatch.setattr(endpoint, "build_consistent_endpoint_solution", lambda model, **kw: target_solution)
+    monkeypatch.setattr(
+        endpoint,
+        "evaluate_wetted_initial_state",
+        lambda *args, **kwargs: {
+            "accessible_pore_volume_m3": 4e-6,
+            "electrolyte_lithium_mol": 0.005,
+            "solid_lithium_mol": {k: getattr(solid, k) for k in solid.__dataclass_fields__},
+        },
+    )
+    import mscc_simulation.porosity as porosity_mod
+
+    expected_profile = np.array([0.001, 0.002, 0.003, 0.004, 0.005], dtype=np.float64)
+    monkeypatch.setattr(
+        porosity_mod,
+        "extract_metal_porosity_reference_profile",
+        lambda sol, *, lithium_metal_partial_molar_volume_m3_mol=None: expected_profile.copy(),
+    )
+    frozen_spec = EquationDiagnosticSpec(
+        track="e2_plating_porosity_graphite_lam",
+        candidate_id="e2-lam0-rebind",
+        metal_porosity_lambda=0.0,
+        metal_porosity_reference_profile=tuple(float(v) for v in expected_profile),
+    )
+    cand_fwd = SimpleNamespace(
+        model=target_model,
+        parameter_values={"Lithium metal partial molar volume [m3.mol-1]": 1.3e-5},
+        solver=object(),
+        var_pts={"x_n": 5},
+        amount_tolerance_mol=2e-9,
+        volume_tolerance_m3=1e-11,
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+        equation_diagnostic=frozen_spec,
+        metal_porosity_lambda=0.0,
+        metal_porosity_reference_profile=tuple(float(v) for v in expected_profile),
+    )
+    _, _, report, _ = endpoint._rebind_engine_handoff_to_equation_diagnostic_candidate(
+        boundary,
+        handoff,
+        candidate_forward=cand_fwd,
+        source_solution=source,
+        mechanical_lam_increment_mol=0.0,
+    )
+    assert len(builder_kwargs) == 1
+    assert builder_kwargs[0]["submodel_hook"] is None
+    assert builder_kwargs[0]["metal_porosity_lambda"] == 1.0
+    assert builder_kwargs[0]["metal_porosity_reference_profile"] is None
+    assert report["candidate_initial_state_audit"]["option_migration_pore_delta_m3"] == 0.0
+    assert report["candidate_initial_state_audit"]["metal_porosity_reference_profile_max_abs_error"] == 0.0
+
+    # Adversarial counterexample: reversed 5-point profile has identical total volume
+    # but nonzero pointwise error and MUST be rejected fail-closed.
+    reversed_profile = tuple(float(v) for v in expected_profile[::-1])
+    bad_spec = EquationDiagnosticSpec(
+        track="e2_plating_porosity_graphite_lam",
+        candidate_id="e2-lam0-reversed",
+        metal_porosity_lambda=0.0,
+        metal_porosity_reference_profile=reversed_profile,
+    )
+    bad_cand_fwd = SimpleNamespace(
+        **{
+            **cand_fwd.__dict__,
+            "equation_diagnostic": bad_spec,
+            "metal_porosity_reference_profile": reversed_profile,
+        }
+    )
+    with pytest.raises(ValueError, match="pointwise"):
+        endpoint._rebind_engine_handoff_to_equation_diagnostic_candidate(
+            boundary,
+            handoff,
+            candidate_forward=bad_cand_fwd,
+            source_solution=source,
+            mechanical_lam_increment_mol=0.0,
+        )
+    with pytest.raises(ValueError, match="pointwise"):
+        endpoint._verify_metal_porosity_reference_profile(
+            source,
+            provided_profile=reversed_profile,
+            parameter_values={"Lithium metal partial molar volume [m3.mol-1]": 1.3e-5},
+        )

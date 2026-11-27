@@ -76,20 +76,22 @@ def advance_dryout_boundary(
     amount_tolerance_mol: float,
     volume_tolerance_m3: float,
     reaction_lithium_identity_policy: str = "reject",
+    metal_porosity_lambda: float = 1.0,
 ) -> tuple[JouleMj1DryoutBatch, JouleMj1DryoutUpdate]:
     """Check one source-backed reaction stage and independent mixing candidate.
 
     Assumptions are explicit: one EC mole per SEI lithium mole for both planar
     and crack SEI, half an SEI mole per lithium mole in the solid-volume term,
-    and net plated-plus-dead lithium pool change times the registered lithium
-    metal partial molar volume for solid displacement. Plating does not consume
-    EC in this ledger.
+    and ``metal_porosity_lambda`` times net plated-plus-dead lithium pool change
+    times the registered lithium metal partial molar volume for pore-occupying
+    solid displacement. Plating does not consume EC in this ledger.
     """
     if not isinstance(boundary, DryoutBoundary):
         raise TypeError("a prior explicit dry-out boundary is required")
     metal_volume = lithium_metal_partial_molar_volume_m3_mol
     if (
         isinstance(metal_volume, bool)
+        or type(metal_volume).__name__ == "bool_"
         or not isinstance(metal_volume, Real)
         or not isfinite(float(metal_volume))
         or float(metal_volume) <= 0
@@ -97,6 +99,15 @@ def advance_dryout_boundary(
         raise ValueError(
             "lithium metal partial molar volume must be finite and positive"
         )
+    if (
+        isinstance(metal_porosity_lambda, bool)
+        or type(metal_porosity_lambda).__name__ == "bool_"
+        or not isinstance(metal_porosity_lambda, Real)
+    ):
+        raise TypeError("metal_porosity_lambda must be a finite real number in [0, 1]")
+    lam = float(metal_porosity_lambda)
+    if not isfinite(lam) or not 0.0 <= lam <= 1.0:
+        raise ValueError("metal_porosity_lambda must be finite and in [0, 1]")
     if observables.get("physical_state_valid") is not True:
         raise ValueError("DFN cycle failed its physical state gate")
     pore_before, pore_after = map(float, observables["pore_volume_m3"])
@@ -115,7 +126,7 @@ def advance_dryout_boundary(
     planar = float(losses["planar_sei_lithium_loss_mol"])
     crack = float(losses["crack_sei_lithium_loss_mol"])
     plated_dead_net = float(losses["plating_lithium_loss_mol"])
-    lam = (
+    lam_loss = (
         float(losses["negative_lam_lithium_loss_mol"])
         + float(losses["positive_lam_lithium_loss_mol"])
     )
@@ -123,11 +134,12 @@ def advance_dryout_boundary(
     other_pool_change = (
         particle_after - particle_before
         + plated_dead_net
-        + lam
+        + lam_loss
     )
     sei_volume = float(sei_partial_molar_volume_m3_mol)
     ec_volume = float(ec_partial_molar_volume_m3_mol)
-    plated_dead_solid_volume = plated_dead_net * float(metal_volume)
+    full_metal_solid_volume = plated_dead_net * float(metal_volume)
+    plated_dead_solid_volume = lam * full_metal_solid_volume
     ec_postreaction = boundary.jelly_roll_ec_mol - planar - crack
 
     # Build the proposed reservoir state independently of the validator below.
@@ -179,5 +191,7 @@ def advance_dryout_boundary(
         amount_tolerance_mol=amount_tolerance_mol,
         source_test_v_policy="record_only",
         reaction_lithium_identity_policy=reaction_lithium_identity_policy,
+        metal_porosity_lambda=lam,
+        full_metal_solid_volume_change_m3=full_metal_solid_volume,
     )
     return batch, update_joule_mj1_dryout(batch)

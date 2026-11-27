@@ -196,6 +196,7 @@ def prepare_endpoint_targets(
     rpt_tail_seven_d_log10_values: Sequence[float] | None = None,
     rpt_tail_seven_d_role: str | None = None,
     candidate_builder: Callable[..., Any] | None = None,
+    equation_diagnostic: Any | None = None,
 ) -> ContinuationTarget:
     """Build the fixed 11D/7D endpoint candidate and its corrected forward.
 
@@ -244,7 +245,16 @@ def prepare_endpoint_targets(
     tail_kwargs["_endpoint_rpt_tail_seven_d_role"] = rpt_tail_role
     engine = dict(engine_kwargs)
     engine["candidate"] = candidate
-    if rpt_tail_seven_d_log10_values is not None:
+    if equation_diagnostic is not None:
+        engine["equation_diagnostic"] = equation_diagnostic
+        engine["_target_candidate_forward_factory"] = (
+            lambda equation_diagnostic=equation_diagnostic: forward_factory(
+                candidate.parameter_values,
+                seven_d,
+                equation_diagnostic=equation_diagnostic,
+            )
+        )
+    elif rpt_tail_seven_d_log10_values is not None:
         engine["_target_candidate_forward_factory"] = lambda: forward_factory(
             candidate.parameter_values, seven_d
         )
@@ -764,7 +774,7 @@ def _compact_rpt_record(workflow: Mapping[str, Any]) -> dict[str, Any]:
         delta_cap = qv_diag.get("model_capacity_ah")
     if delta_cap is None:
         delta_cap = workflow.get("anchor")
-    return {
+    record = {
         "status": workflow.get("status"),
         "failure_message": workflow.get("failure_message"),
         "anchor_discharge_capacity_ah": _optional_number(workflow.get("anchor")),
@@ -785,6 +795,12 @@ def _compact_rpt_record(workflow: Mapping[str, Any]) -> dict[str, Any]:
         "rpt_failure_message": rpt.get("failure_message"),
         "parameter_truth_available": False,
     }
+    if workflow.get("equation_diagnostic") is not None:
+        record["equation_diagnostic"] = _jsonable(workflow["equation_diagnostic"])
+        record["equation_diagnostic_reservoir_injection"] = _jsonable(
+            workflow.get("equation_diagnostic_reservoir_injection")
+        )
+    return record
 
 
 def _write_not_attempted_cycles(

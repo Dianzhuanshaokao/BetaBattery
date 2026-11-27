@@ -154,7 +154,13 @@ def initialise_wetted_domain_from_state(
 
 
 def build_joule_mj1_wetted_domain_dfn(
-    *, positive_current_candidate=False, material_volume_porosity_candidate=False
+    *,
+    positive_current_candidate=False,
+    material_volume_porosity_candidate=False,
+    model_option_overrides=None,
+    submodel_hook=None,
+    metal_porosity_lambda=1.0,
+    metal_porosity_reference_profile=None,
 ):
     """Build the selected 7D mechanisms with a separate accessible area.
 
@@ -170,6 +176,24 @@ def build_joule_mj1_wetted_domain_dfn(
         raise TypeError("material_volume_porosity_candidate must be a bool")
 
     from identification_7d.prior import li2025_7d_model_options
+
+    if model_option_overrides is not None and not isinstance(model_option_overrides, dict):
+        from collections.abc import Mapping
+
+        if not isinstance(model_option_overrides, Mapping):
+            raise TypeError("model_option_overrides must be a mapping or None")
+    if submodel_hook is not None and not callable(submodel_hook):
+        raise TypeError("submodel_hook must be callable or None")
+    from numbers import Real
+    import numpy as np
+
+    if isinstance(metal_porosity_lambda, (bool, np.bool_)) or not isinstance(
+        metal_porosity_lambda, Real
+    ):
+        raise TypeError("metal_porosity_lambda must be numeric")
+    metal_lambda = float(metal_porosity_lambda)
+    if not math.isfinite(metal_lambda) or not (0.0 <= metal_lambda <= 1.0):
+        raise ValueError("metal_porosity_lambda must be finite and in [0, 1]")
 
     class AccessibleDomainParameters(pybamm.LithiumIonParameters):
         def _set_parameters(self):
@@ -207,7 +231,13 @@ def build_joule_mj1_wetted_domain_dfn(
     class AccessiblePlating(AccessibleLossOutputs, pybamm.lithium_plating.Plating):
         pass
 
-    model = pybamm.lithium_ion.DFN(options=li2025_7d_model_options(), build=False)
+    model_options = li2025_7d_model_options()
+    if model_option_overrides:
+        model_options.update({
+            key: tuple(value) if isinstance(value, list) else value
+            for key, value in model_option_overrides.items()
+        })
+    model = pybamm.lithium_ion.DFN(options=model_options, build=False)
     model.param = AccessibleDomainParameters(model.options)
     model.set_standard_output_variables()
     model.submodels.clear()
@@ -234,7 +264,16 @@ def build_joule_mj1_wetted_domain_dfn(
             replace_material_volume_porosity_submodel,
         )
 
-        replace_material_volume_porosity_submodel(model)
+        if metal_lambda == 1.0 and metal_porosity_reference_profile is None:
+            replace_material_volume_porosity_submodel(model)
+        else:
+            replace_material_volume_porosity_submodel(
+                model,
+                metal_porosity_lambda=metal_lambda,
+                metal_porosity_reference_profile=metal_porosity_reference_profile,
+            )
+    if submodel_hook is not None:
+        submodel_hook(model)
     model.build_model()
     model.variables.update({
         "Joule MJ1 physical electrode area [m2]": model.param.physical_electrode_area,
@@ -244,4 +283,6 @@ def build_joule_mj1_wetted_domain_dfn(
     model.name = "Joule MJ1 DFN with accessible domain"
     if material_volume_porosity_candidate:
         model.name += " and material-volume porosity candidate"
+    if model_option_overrides:
+        model.name += " with equation-diagnostic model options"
     return model

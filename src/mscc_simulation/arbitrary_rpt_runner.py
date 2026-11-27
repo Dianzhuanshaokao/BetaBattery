@@ -60,6 +60,57 @@ DEFAULT_PRIOR_CONFIG = Path("configs/sbi_0p1c_prior.json")
 DEFAULT_CONDITIONAL_11D_MODEL_RELATIVE = Path("model/11D/endpoint_sbi_multi_rpt_deepened")
 DEFAULT_SNAPSHOT_11D_MODEL_RELATIVE = Path("model/11D/SBI_0.1C")
 DEFAULT_REAL_SPLIT_RELATIVE = Path("configs/internal/sbi_0p1c_real_split.json")
+
+
+def _parse_registered_split_sets(split_path: Path) -> tuple[set[int], set[int], set[int]]:
+    if not split_path.is_file():
+        raise FileNotFoundError(
+            f"equation diagnostics require the registered split config: {split_path}"
+        )
+    split_doc = _load_json(split_path)
+    cell_ids = split_doc.get("cell_ids")
+    if not isinstance(cell_ids, Mapping):
+        raise ValueError(f"registered split config is missing cell_ids: {split_path}")
+    dev_cells = {int(c) for c in (cell_ids.get("development") or ())}
+    val_cells = {int(c) for c in (cell_ids.get("validation") or ())}
+    test_cells = {int(c) for c in (cell_ids.get("test") or ())}
+    if (
+        not dev_cells
+        or (dev_cells & val_cells)
+        or (dev_cells & test_cells)
+        or (val_cells & test_cells)
+    ):
+        raise ValueError(f"registered split config has invalid or overlapping cell sets: {split_path}")
+    return dev_cells, val_cells, test_cells
+
+
+def _require_registered_development_cell(cell_id: int, *, root: Path) -> None:
+    """Fail-closed split check against the canonical repo split config before loading checkpoints."""
+    if isinstance(cell_id, (bool, np.bool_)) or not isinstance(cell_id, (int, np.integer)):
+        raise TypeError(f"cell_id must be an integer, got {type(cell_id).__name__}")
+    cid = int(cell_id)
+    canonical_root = Path(__file__).resolve().parents[2]
+    canonical_path = (canonical_root / DEFAULT_REAL_SPLIT_RELATIVE).resolve()
+    dev_cells, val_cells, test_cells = _parse_registered_split_sets(canonical_path)
+    caller_path = (root / DEFAULT_REAL_SPLIT_RELATIVE).resolve()
+    if caller_path != canonical_path and caller_path.is_file():
+        caller_sets = _parse_registered_split_sets(caller_path)
+        if caller_sets != (dev_cells, val_cells, test_cells):
+            raise ValueError(
+                f"caller project_root split config differs from canonical registered split: {caller_path}"
+            )
+    if cid in val_cells:
+        raise ValueError(
+            f"equation diagnostics are restricted to registered development cells; cell_id={cid} is in validation"
+        )
+    if cid in test_cells:
+        raise ValueError(
+            f"equation diagnostics are restricted to registered development cells; cell_id={cid} is in test"
+        )
+    if cid not in dev_cells:
+        raise ValueError(
+            f"equation diagnostics are restricted to registered development cells; cell_id={cid} is not registered in development"
+        )
 DEFAULT_INTERVAL_INDEX_RELATIVE = Path(
     "7D/interval_campaign/formal_seed7_8_per_interval_corrected/interval_index.json"
 )
@@ -520,6 +571,7 @@ def _build_default_target_assembler(
     context: Any | None = None,
     rpt_reference: Mapping[str, Any] | None = None,
     dry_run: bool = False,
+    equation_diagnostic: Any | None = None,
 ) -> tuple[Callable[[Any, Any], ContinuationTarget], dict[str, Any]]:
     """Build Mode A ``ContinuationTarget`` assembler for any native RPT checkpoint >= 0."""
     from data_processing.mj1_raw_qv import load_config as load_prior_config
@@ -763,7 +815,7 @@ def _build_default_target_assembler(
         condition = EndpointRPTCondition(observation_qv=start_obs_qv, native_context=ctx)
         request = build_endpoint_state_mapping_request(condition, coords_11d, prior_config=prior_cfg)
 
-        def forward_factory(parameter_values, seven_d_values):
+        def forward_factory(parameter_values, seven_d_values, *, equation_diagnostic=None):
             with corrected_spatial_averages():
                 return JouleMj1WettedDomainForward(
                     full_parameter_values=parameter_values,
@@ -778,6 +830,11 @@ def _build_default_target_assembler(
                     material_volume_porosity_candidate=True,
                     negative_jtot_atol_a_m2=1e-10,
                     negative_jtot_atol_allow_cv=True,
+                    **(
+                        {"equation_diagnostic": equation_diagnostic}
+                        if equation_diagnostic is not None
+                        else {}
+                    ),
                 )
 
         rpt_run_kwargs = {
@@ -834,6 +891,7 @@ def _build_default_target_assembler(
             rpt_run_kwargs=rpt_run_kwargs,
             engine_kwargs=engine_kwargs,
             forward_factory=forward_factory,
+            equation_diagnostic=equation_diagnostic,
         )
 
     recorded_solver_cfg = {
@@ -1157,7 +1215,13 @@ def _outside_registered_prior_scope(method: Callable[..., dict[str, Any]]) -> Ca
             strict_registered_7d_prior,
         )
 
-        if kwargs.get("allow_outside_registered_7d_prior", False):
+        diagnostic = kwargs.get("equation_diagnostic")
+        allow_outside = bool(kwargs.get("allow_outside_registered_7d_prior", False))
+        if diagnostic is not None:
+            allow_outside = allow_outside or bool(
+                getattr(diagnostic, "allow_outside_registered_7d_prior", False)
+            )
+        if allow_outside:
             with outside_registered_7d_prior_diagnostic():
                 return method(*args, **kwargs)
         with strict_registered_7d_prior():
@@ -1236,6 +1300,7 @@ def run_mscc_from_rpt(
     draw_index: int = 0,
     protocol_metadata_only: bool = False,
     allow_outside_registered_7d_prior: bool = False,
+    equation_diagnostic: Any | None = None,
 ) -> dict[str, Any]:
     """Run arbitrary-RPT -> N-cycle MSCC -> terminal RPT pipeline (Mode A or Mode B).
 
@@ -1264,6 +1329,15 @@ def run_mscc_from_rpt(
         raise ValueError("stop_after_reload_capacity_check must be boolean")
     if not isinstance(allow_outside_registered_7d_prior, bool):
         raise ValueError("allow_outside_registered_7d_prior must be boolean")
+    if equation_diagnostic is not None:
+        from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
+
+        if not isinstance(equation_diagnostic, EquationDiagnosticSpec):
+            raise TypeError("equation_diagnostic must be an EquationDiagnosticSpec or None")
+        if equation_diagnostic.development_only is not True:
+            raise ValueError("equation diagnostics are development-only")
+        if equation_diagnostic.allow_outside_registered_7d_prior:
+            allow_outside_registered_7d_prior = True
     if run_start_only_capacity_measurement and run_per_cycle_capacity_measurement:
         raise ValueError("start-only and per-cycle capacity measurements are mutually exclusive")
     if run_start_only_capacity_measurement and not term_nominal:
@@ -1320,16 +1394,23 @@ def run_mscc_from_rpt(
     cid, start_rpt, end_rpt, n_cycles = validate_rpt_interval(
         cell_id, start_rpt_cycle, cycles=effective_cycles, end_rpt_cycle=end_rpt_cycle
     )
+    root = Path(project_root or PROJECT_ROOT).resolve()
+    if equation_diagnostic is not None:
+        _require_registered_development_cell(cid, root=root)
     schedule, protocol_meta = expand_action_schedule_with_meta(
         action=action,
         mdh_protocol=mdh_protocol,
         action_schedule=action_schedule,
         cycles=n_cycles,
     )
+    if equation_diagnostic is not None:
+        protocol_meta = {
+            **dict(protocol_meta),
+            "exact_waveform_match": False,
+        }
     if term_export and not term_nominal:
         term_nominal = True
 
-    root = Path(project_root or PROJECT_ROOT).resolve()
     data_path = Path(data_dir or data_root()).expanduser().resolve()
     results_path = Path(results_dir or results_root()).expanduser().resolve()
     sim_cfg_path = (
@@ -1437,6 +1518,11 @@ def run_mscc_from_rpt(
     if meta_fn is _load_protocol_metadata_without_mdh_feature:
         metadata_kwargs["protocol_metadata_only"] = metadata_protocol_only
     proto_meta = dict(meta_fn(**metadata_kwargs))
+    if equation_diagnostic is not None:
+        if str(proto_meta.get("split", "")).lower() != "development":
+            raise ValueError("equation diagnostics are restricted to the development split")
+        if selected_mode != "native_checkpoint":
+            raise ValueError("equation diagnostics require a native RPT checkpoint")
     seven_d_info = _resolve_seven_d_parameters(
         seven_d_source=seven_d_source,
         seven_d_log10=seven_d_log10,
@@ -1553,6 +1639,11 @@ def run_mscc_from_rpt(
                 context=context,
                 rpt_reference=resolved_reference,
                 dry_run=dry_run,
+                **(
+                    {"equation_diagnostic": equation_diagnostic}
+                    if equation_diagnostic is not None
+                    else {}
+                ),
             )
 
         term_qv = terminal_0p1c_observation_qv
@@ -1612,6 +1703,11 @@ def run_mscc_from_rpt(
             "terminal_checkpoint_dir": None if term_ckpt_dir is None else str(term_ckpt_dir),
             "source_matched": False,
             "diagnostic": is_diagnostic_run,
+            **(
+                {"equation_diagnostic": equation_diagnostic.as_record()}
+                if equation_diagnostic is not None
+                else {}
+            ),
             "outside_registered_li2025_prior": bool(actual_outside_prior),
             "parameter_truth_available": False,
             "verdict_emitted": False,
@@ -1753,6 +1849,11 @@ def run_mscc_from_rpt(
         "terminal_checkpoint_dir": None if term_ckpt_dir is None else str(term_ckpt_dir),
         "source_matched": False,
         "diagnostic": is_diagnostic_run,
+        **(
+            {"equation_diagnostic": equation_diagnostic.as_record()}
+            if equation_diagnostic is not None
+            else {}
+        ),
         "outside_registered_li2025_prior": bool(actual_outside_prior),
         "parameter_truth_available": False,
         "verdict_emitted": False,

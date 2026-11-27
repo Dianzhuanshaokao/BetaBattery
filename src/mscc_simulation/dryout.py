@@ -123,6 +123,8 @@ class JouleMj1DryoutBatch:
     amount_tolerance_mol: float
     source_test_v_policy: Literal["record_only", "reject_outside_tolerance"]
     reaction_lithium_identity_policy: Literal["reject", "record"] = "reject"
+    metal_porosity_lambda: float = 1.0
+    full_metal_solid_volume_change_m3: float | None = None
 
 
 @dataclass(frozen=True)
@@ -186,6 +188,7 @@ def _metadata(policy: str | None = None) -> dict[str, Any]:
 def _finite_real(value: object) -> bool:
     return (
         not isinstance(value, bool)
+        and type(value).__name__ != "bool_"
         and isinstance(value, Real)
         and isfinite(float(value))
     )
@@ -215,6 +218,7 @@ def _input_errors(batch: JouleMj1DryoutBatch) -> list[str]:
             "reservoir_ec_after_candidate_mol",
             "volume_tolerance_m3",
             "amount_tolerance_mol",
+            "metal_porosity_lambda",
         )
     }
     errors = [
@@ -222,6 +226,11 @@ def _input_errors(batch: JouleMj1DryoutBatch) -> list[str]:
         for name, value in numeric.items()
         if not _finite_real(value)
     ]
+    if (
+        batch.full_metal_solid_volume_change_m3 is not None
+        and not _finite_real(batch.full_metal_solid_volume_change_m3)
+    ):
+        errors.append("full_metal_solid_volume_change_m3_must_be_finite_real")
     for name in ("planar_sei", "crack_sei"):
         pathway = getattr(batch, name)
         if not isinstance(pathway, DryoutConsumption):
@@ -240,6 +249,8 @@ def _input_errors(batch: JouleMj1DryoutBatch) -> list[str]:
         errors.append("unsupported_source_test_v_policy")
     if batch.reaction_lithium_identity_policy not in ("reject", "record"):
         errors.append("unsupported_reaction_lithium_identity_policy")
+    if not 0.0 <= float(batch.metal_porosity_lambda) <= 1.0:
+        errors.append("metal_porosity_lambda_outside_[0,1]")
     for name in (
         "pore_volume_before_m3",
         "pore_volume_after_m3",
@@ -252,6 +263,21 @@ def _input_errors(batch: JouleMj1DryoutBatch) -> list[str]:
             errors.append(f"{name}_must_be_positive")
     if not 0 < float(batch.effective_wetted_fraction_before) <= 1:
         errors.append("effective_wetted_fraction_before_outside_(0,1]")
+
+    lam = float(batch.metal_porosity_lambda)
+    vol_tol = float(batch.volume_tolerance_m3)
+    if vol_tol > 0:
+        if batch.full_metal_solid_volume_change_m3 is not None:
+            if (
+                abs(
+                    float(batch.plated_lithium_solid_volume_change_m3)
+                    - lam * float(batch.full_metal_solid_volume_change_m3)
+                )
+                > vol_tol
+            ):
+                errors.append("inconsistent_metal_porosity_lambda_and_solid_volume")
+        elif lam == 0.0 and abs(float(batch.plated_lithium_solid_volume_change_m3)) > vol_tol:
+            errors.append("inconsistent_metal_porosity_lambda_and_solid_volume")
 
     for name in (
         "reservoir_volume_before_m3",
@@ -390,6 +416,20 @@ def update_joule_mj1_dryout(
         + float(batch.other_solid_volume_change_m3)
     )
     pore_solid_residual = solid_volume_change - pore_decrease
+    lam = float(batch.metal_porosity_lambda)
+    pore_occupying_metal_solid = float(batch.plated_lithium_solid_volume_change_m3)
+    if batch.full_metal_solid_volume_change_m3 is not None:
+        full_metal_solid: float | None = float(batch.full_metal_solid_volume_change_m3)
+        non_transport_metal_solid: float | None = (1.0 - lam) * full_metal_solid
+    elif lam == 1.0:
+        full_metal_solid = pore_occupying_metal_solid
+        non_transport_metal_solid = 0.0
+    elif lam > 0.0:
+        full_metal_solid = pore_occupying_metal_solid / lam
+        non_transport_metal_solid = (1.0 - lam) * full_metal_solid
+    else:
+        full_metal_solid = None
+        non_transport_metal_solid = None
 
     diagnostics: dict[str, float | None] = {
         "reaction_lithium_balance_residual_mol": reaction_li_residual,
@@ -398,6 +438,10 @@ def update_joule_mj1_dryout(
         "post_reservoir_lithium_candidate_residual_mol": li_candidate_residual,
         "post_reservoir_ec_candidate_residual_mol": ec_candidate_residual,
         "solid_displacement_pore_residual_m3": pore_solid_residual,
+        "metal_porosity_lambda": lam,
+        "full_metal_solid_volume_change_m3": full_metal_solid,
+        "pore_occupying_metal_solid_volume_change_m3": pore_occupying_metal_solid,
+        "non_transport_accommodated_metal_volume_change_m3": non_transport_metal_solid,
         "source_test_v_m3": source_test_v,
         "source_test_v2_pct": source_test_v2_pct,
         "source_ec_volume_consumed_m3": source_ec_volume,

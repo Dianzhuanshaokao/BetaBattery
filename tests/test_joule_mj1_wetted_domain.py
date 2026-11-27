@@ -15,6 +15,13 @@ from mscc_simulation.wetted_domain import (
     initialise_wetted_domain_from_state,
     transfer_solid_to_dry_domain,
 )
+from mscc_simulation.equation_diagnostic import (
+    EquationDiagnosticSpec,
+    add_external_reservoir_increment,
+    audit_differential_physical_state_transfer,
+    build_equation_diagnostic_roster,
+    transfer_differential_physical_state,
+)
 from identification_7d.prior import li2025_7d_model_options
 
 
@@ -319,6 +326,37 @@ def test_material_volume_porosity_candidate_combines_with_positive_current_candi
     assert model.is_discretised is False
 
 
+def test_equation_submodel_hook_runs_after_candidates_before_model_build(monkeypatch):
+    wetted_domain, events = _install_fake_wetted_builder_for_porosity(monkeypatch)
+    import mscc_simulation.positive_current as positive_current
+
+    def replace_positive(model):
+        model.submodels["positive primary interface"] = SimpleNamespace(kind="positive")
+        events.append("positive-current candidate")
+
+    monkeypatch.setattr(positive_current, "replace_positive_current_submodel", replace_positive)
+
+    def replace_porosity(model):
+        model.submodels["porosity"] = SimpleNamespace(kind="material-volume candidate")
+        events.append("material-volume candidate")
+
+    _fake_material_porosity_module(monkeypatch, replace_porosity)
+
+    def hook(model):
+        assert model.submodels["positive primary interface"].kind == "positive"
+        assert model.submodels["porosity"].kind == "material-volume candidate"
+        events.append("submodel hook")
+
+    wetted_domain.build_joule_mj1_wetted_domain_dfn(
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+        submodel_hook=hook,
+    )
+    assert events.index("positive-current candidate") < events.index("material-volume candidate")
+    assert events.index("material-volume candidate") < events.index("submodel hook")
+    assert events.index("submodel hook") < events.index("build_model")
+
+
 def test_domain_handoff_preserves_solid_states_and_maps_liquid_amount():
     from mscc_simulation.state_transfer import cache_physical_state
 
@@ -348,3 +386,332 @@ def test_domain_handoff_preserves_solid_states_and_maps_liquid_amount():
     np.testing.assert_allclose(mapped, np.array([1200, 1400]) * 1.1 / 0.8)
     assert report["electrolyte_concentration_multiplier"] == pytest.approx(1.375)
     np.testing.assert_array_equal(source.y, original)
+    target.options["probe"] = "different model"
+    with pytest.raises(ValueError, match="mechanisms differ"):
+        initialise_wetted_domain_from_state(
+            target,
+            source,
+            fraction_before=1,
+            fraction_after=0.8,
+            liquid_lithium_before_mol=0.005,
+            liquid_lithium_after_mol=0.0055,
+        )
+
+
+def _equation_migration_fixture(*, rename_target_last=False, electrolyte_scale=1.0):
+    from mscc_simulation.equation_diagnostic import ELECTROLYTE_AMOUNT_STATE_NAME
+
+    sizes = [11] * 13 + [9]
+    source_variables = []
+    target_variables = []
+    source_rhs = {}
+    target_rhs = {}
+    source_slices = {}
+    target_slices = {}
+    target_ics = {}
+    offsets = []
+    start = 0
+    for index, size in enumerate(sizes):
+        name = (
+            ELECTROLYTE_AMOUNT_STATE_NAME
+            if index == 9
+            else f"diagnostic physical state {index}"
+        )
+        source_var = pybamm.Variable(name, domain="negative electrode", scale=2.0, reference=3.0)
+        target_name = f"renamed diagnostic state {index}" if rename_target_last and index == 13 else name
+        target_var = pybamm.Variable(target_name, domain="negative electrode", scale=4.0, reference=-1.0)
+        state_slice = slice(start, start + size)
+        offsets.append(state_slice)
+        source_variables.append(source_var)
+        target_variables.append(target_var)
+        source_rhs[source_var] = pybamm.Scalar(0)
+        target_rhs[target_var] = pybamm.Scalar(0)
+        source_slices[source_var] = [state_slice]
+        target_slices[target_var] = [state_slice]
+        target_ics[target_var] = pybamm.Scalar(0)
+        start += size
+    algebraic_initial = pybamm.Variable("Electrolyte potential [V]")
+    target_ics[algebraic_initial] = pybamm.Scalar(123.0)
+    raw = np.linspace(0.01, 0.20, 152, dtype=np.float64)
+    mesh = {"negative electrode": SimpleNamespace(nodes=np.arange(11, dtype=np.float64))}
+    source_model = SimpleNamespace(
+        rhs=source_rhs,
+        y_slices=source_slices,
+        len_rhs=152,
+        mesh=mesh,
+        options={"SEI": "source"},
+    )
+    target_model = SimpleNamespace(
+        rhs=target_rhs,
+        y_slices=target_slices,
+        len_rhs=152,
+        mesh={"negative electrode": SimpleNamespace(nodes=np.arange(11, dtype=np.float64))},
+        initial_conditions=target_ics,
+        options={"SEI": "ec reaction limited"},
+    )
+    source_solution = SimpleNamespace(
+        all_models=[source_model],
+        all_ys=[raw.reshape(-1, 1)],
+        all_inputs=[{}],
+    )
+    source_physical = 3.0 + 2.0 * raw
+    source_physical[offsets[9]] *= float(electrolyte_scale)
+    target_raw = (source_physical + 1.0) / 4.0
+    target_solution = SimpleNamespace(
+        all_models=[target_model],
+        all_ys=[target_raw.reshape(-1, 1)],
+        all_inputs=[{}],
+    )
+    return source_solution, target_model, target_solution
+
+
+def test_equation_diagnostic_spec_is_immutable_and_tracks_are_fixed():
+    spec = EquationDiagnosticSpec(
+        track="e1_intermediate_lam",
+        candidate_id="e1-probe",
+        model_option_overrides={"SEI": "ec reaction limited"},
+        allow_outside_registered_7d_prior=True,
+    )
+    assert spec.development_only is True
+    assert spec.requires_cross_option_state_migration is True
+    with pytest.raises(TypeError):
+        spec.model_option_overrides["SEI"] = "none"
+    with pytest.raises(ValueError, match="graphite-only"):
+        EquationDiagnosticSpec("e2", "siox-probe", graphite_volume_stress_mode="SiOx_composite")
+
+    e1 = build_equation_diagnostic_roster("e1_intermediate_lam")
+    e3 = build_equation_diagnostic_roster("e3_mixed_sei_reservoir")
+    assert len(e1) == len(e3) == 24
+    first = e1[0]
+    assert first["seven_d_log10"][4] == -8.0
+    assert first["seven_d_log10"][5] == -7.0
+    assert first["allow_outside_registered_7d_prior"] is True
+
+
+def test_extra_external_reservoir_injection_preserves_wetted_and_solid_state():
+    from mscc_simulation.dryout_bridge import DryoutBoundary
+    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+
+    solid = SolidLithiumInventory(0.08, 0.07, 1e-4, 2e-4, 1e-6, 2e-6)
+    local = DryoutBoundary(
+        pore_volume_m3=4e-6,
+        jelly_roll_liquid_volume_m3=4e-6,
+        reservoir_volume_m3=3e-7,
+        jelly_roll_lithium_mol=0.005,
+        jelly_roll_ec_mol=0.002,
+        reservoir_lithium_mol=3e-4,
+        reservoir_ec_mol=1e-3,
+        effective_wetted_fraction=1.0,
+    )
+    boundary = AccessibleDomainBoundary(0.8, 1e-6, local, solid)
+    spec = EquationDiagnosticSpec(
+        track="e3_mixed_sei_reservoir",
+        candidate_id="reservoir-150ul",
+        extra_external_reservoir_ul=150.0,
+    )
+    updated, audit = add_external_reservoir_increment(boundary, spec)
+    assert updated.accessible_fraction == boundary.accessible_fraction
+    assert updated.dry_pore_volume_m3 == boundary.dry_pore_volume_m3
+    assert updated.dry_solid_increment == boundary.dry_solid_increment
+    assert updated.local.jelly_roll_liquid_volume_m3 == boundary.local.jelly_roll_liquid_volume_m3
+    assert updated.local.jelly_roll_ec_mol == boundary.local.jelly_roll_ec_mol
+    assert updated.local.reservoir_volume_m3 == pytest.approx(4.5e-7)
+    assert updated.local.reservoir_lithium_mol == pytest.approx(4.5e-4)
+    assert updated.local.reservoir_ec_mol == pytest.approx(1.68115e-3)
+    assert audit["added_volume_m3"] == pytest.approx(150e-9)
+    assert audit["added_lithium_mol"] == pytest.approx(150e-9 * 1000.0)
+    assert audit["added_ec_mol"] == pytest.approx(150e-9 * 4541.0)
+
+    unchanged, zero_audit = add_external_reservoir_increment(
+        boundary,
+        EquationDiagnosticSpec(
+            "e3_mixed_sei_reservoir",
+            "reservoir-zero",
+            extra_external_reservoir_ul=0.0,
+        ),
+    )
+    assert unchanged is boundary
+    assert zero_audit["changed"] is False
+
+
+def test_equation_option_migration_maps_all_named_physical_differential_fields():
+    source, target_model, target_solution = _equation_migration_fixture()
+    transfer = transfer_differential_physical_state(source, target_model)
+    assert transfer["differential_variable_group_count"] == 14
+    assert transfer["differential_state_count"] == 152
+    assert transfer["algebraic_initial_condition_names"] == ["Electrolyte potential [V]"]
+    for variable in target_model.initial_conditions:
+        actual = np.asarray(target_model.initial_conditions[variable].evaluate(), dtype=np.float64).reshape(-1)
+        if variable.name not in transfer["expected_physical_values"]:
+            assert actual.tolist() == [123.0]
+            continue
+        expected = transfer["expected_physical_values"][variable.name]
+        np.testing.assert_allclose(actual, expected)
+    audit = audit_differential_physical_state_transfer(
+        source, target_solution, transfer["expected_physical_values"]
+    )
+    assert audit["status"] == "verified"
+    assert audit["maximum_physical_field_error"] == pytest.approx(0.0)
+    assert audit["differential_variable_group_count"] == 14
+    assert audit["differential_state_count"] == 152
+    assert all(item["exact_match"] for item in audit["mesh_checks"])
+
+
+def test_equation_option_migration_rejects_renamed_differential_state():
+    source, target_model, _ = _equation_migration_fixture(rename_target_last=True)
+    with pytest.raises(ValueError, match="variable names"):
+        transfer_differential_physical_state(source, target_model)
+
+
+def test_equation_state_migration_resolves_mesh_from_discretisation():
+    from mscc_simulation.equation_diagnostic import _mesh_coordinates, _state_model_mesh
+
+    mesh = {"negative electrode": SimpleNamespace(nodes=np.arange(2, dtype=np.float64))}
+    model = SimpleNamespace(
+        mesh=None,
+        symbol_processor=SimpleNamespace(
+            discretisation=SimpleNamespace(mesh=mesh)
+        ),
+    )
+    assert _state_model_mesh(model) is mesh
+
+    class MembershipBlindMesh:
+        def __contains__(self, _key):
+            return False
+
+        def __getitem__(self, key):
+            if key != "negative electrode":
+                raise KeyError(key)
+            return SimpleNamespace(nodes=np.asarray([0.0, 0.5, 1.0]))
+
+    coordinates = _mesh_coordinates(MembershipBlindMesh(), "negative electrode")
+    np.testing.assert_array_equal(coordinates, np.asarray([0.0, 0.5, 1.0]))
+
+
+def test_equation_candidate_rebind_checks_mass_volume_and_preserves_lam(monkeypatch):
+    import mscc_simulation.endpoint_initial_state as endpoint
+    from mscc_simulation.dryout_bridge import DryoutBoundary
+    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+
+    source, target_model, target_solution = _equation_migration_fixture(
+        electrolyte_scale=1.125,
+    )
+    source.all_inputs[-1][ACCESSIBLE_DOMAIN_INPUT] = 0.9
+    solid = SolidLithiumInventory(0.08, 0.07, 1e-4, 2e-4, 1e-6, 2e-6)
+    local = DryoutBoundary(
+        pore_volume_m3=4e-6,
+        jelly_roll_liquid_volume_m3=4e-6,
+        reservoir_volume_m3=3e-7,
+        jelly_roll_lithium_mol=0.005,
+        jelly_roll_ec_mol=0.002,
+        reservoir_lithium_mol=3e-4,
+        reservoir_ec_mol=1e-3,
+        effective_wetted_fraction=1.0,
+    )
+    boundary = AccessibleDomainBoundary(0.8, 1e-6, local, solid)
+    handoff = WettedDomainHandoff(0.9, 0.8, 0.005, 0.005, 4e-6, solid)
+    source_option_model = SimpleNamespace(
+        rhs=source.all_models[0].rhs,
+        y_slices=source.all_models[0].y_slices,
+        len_rhs=152,
+        mesh=source.all_models[0].mesh,
+        options={"SEI": "source"},
+        initial_conditions={
+            variable: pybamm.Scalar(0)
+            for variable in source.all_models[0].rhs
+        },
+    )
+    source_option_pore = 4e-6 + 1.8054158310871072e-9
+    option_delta = 5e-12
+    target_pore = [source_option_pore + option_delta]
+    candidate_forward = SimpleNamespace(
+        model=target_model,
+        parameter_values={},
+        solver=object(),
+        var_pts={"x_n": 1},
+        amount_tolerance_mol=2e-9,
+        volume_tolerance_m3=1e-11,
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+        equation_diagnostic=EquationDiagnosticSpec(
+            "e3_mixed_sei_reservoir",
+            "split-pore-audit",
+            model_option_overrides={"SEI": "ec reaction limited"},
+        ),
+        metal_porosity_lambda=1.0,
+        metal_porosity_reference_profile=None,
+    )
+    import mscc_simulation.wetted_domain as wetted_domain
+    monkeypatch.setattr(wetted_domain, "build_joule_mj1_wetted_domain_dfn", lambda **kwargs: source_option_model)
+    monkeypatch.setattr(
+        endpoint,
+        "build_consistent_endpoint_solution",
+        lambda model, **kwargs: target_solution,
+    )
+
+    def evaluate(model, *args, **kwargs):
+        pore = source_option_pore if model is source_option_model else target_pore[0]
+        return {
+            "accessible_pore_volume_m3": pore,
+            "electrolyte_lithium_mol": 0.005,
+            "solid_lithium_mol": {
+                field: getattr(solid, field)
+                for field in solid.__dataclass_fields__
+            },
+        }
+
+    monkeypatch.setattr(
+        endpoint,
+        "evaluate_wetted_initial_state",
+        evaluate,
+    )
+    new_boundary, new_handoff, report, new_state = (
+        endpoint._rebind_engine_handoff_to_equation_diagnostic_candidate(
+            boundary,
+            handoff,
+            candidate_forward=candidate_forward,
+            source_solution=source,
+            mechanical_lam_increment_mol=0.125,
+        )
+    )
+    assert new_boundary.local.pore_volume_m3 == pytest.approx(target_pore[0])
+    assert new_boundary.local.jelly_roll_ec_mol == local.jelly_roll_ec_mol
+    assert new_boundary.local.reservoir_lithium_mol == local.reservoir_lithium_mol
+    assert new_handoff.target_solid_lithium == solid
+    assert new_handoff.source_fraction == new_handoff.target_fraction == 0.8
+    assert new_handoff.source_liquid_lithium_mol == new_handoff.target_liquid_lithium_mol == pytest.approx(0.005)
+    assert new_state is target_solution
+    audit = report["candidate_initial_state_audit"]
+    assert audit["parameter_switch_pore_delta_m3"] == pytest.approx(source_option_pore - 4e-6)
+    assert audit["option_migration_pore_delta_m3"] == pytest.approx(option_delta)
+    assert audit["option_migration_pore_delta_within_tolerance"] is True
+    assert audit["parameter_switch_jelly_roll_liquid_volume_delta_m3"] == pytest.approx(
+        source_option_pore - 4e-6
+    )
+    assert audit["dry_pore_volume_preserved"] is True
+    assert audit["electrolyte_lithium_delta_mol"] == pytest.approx(0.0)
+    assert audit["mechanical_lam_increment_mol_before"] == audit["mechanical_lam_increment_mol_after"] == 0.125
+    assert report["differential_field_transfer"]["post_consistency_audit"]["differential_state_count"] == 152
+    target_pore[0] = source_option_pore + 2e-11
+    with pytest.raises(ValueError, match="option-migration pore-volume residual exceeds"):
+        endpoint._rebind_engine_handoff_to_equation_diagnostic_candidate(
+            boundary,
+            handoff,
+            candidate_forward=candidate_forward,
+            source_solution=source,
+            mechanical_lam_increment_mol=0.125,
+        )
+
+
+@pytest.mark.parametrize("sei_option", ["ec reaction limited", "VonKolzenberg2020"])
+def test_equation_model_factory_preserves_11d_state_layout_and_crack_sei(sei_option):
+    model = build_joule_mj1_wetted_domain_dfn(
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+        model_option_overrides={"SEI": sei_option},
+    )
+    assert model.options["SEI"][0] == sei_option
+    assert model.options["SEI on cracks"][0] == "true"
+    assert len(model.rhs) == 14
+    assert len(model.algebraic) == 4

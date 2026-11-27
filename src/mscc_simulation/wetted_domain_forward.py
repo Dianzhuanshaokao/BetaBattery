@@ -446,6 +446,11 @@ def _run_coupled_boundary_cycle(
         amount_tolerance_mol=runner.amount_tolerance_mol,
         volume_tolerance_m3=runner.volume_tolerance_m3,
         reaction_lithium_identity_policy=reaction_lithium_identity_policy,
+        **(
+            {"metal_porosity_lambda": getattr(runner, "metal_porosity_lambda", 1.0)}
+            if getattr(runner, "metal_porosity_lambda", 1.0) != 1.0
+            else {}
+        ),
     )
     result["boundary_update"] = transition
     if not transition.accepted:
@@ -595,6 +600,9 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         handoff: WettedDomainHandoff, amount_tolerance_mol: float,
         volume_tolerance_m3: float, max_step_duration, var_pts, progress_callback=None,
         capture_idaklu_failure_context=False, positive_current_candidate=False,
+        equation_diagnostic=None,
+        metal_porosity_lambda=1.0,
+        metal_porosity_reference_profile=None,
         negative_jtot_atol_a_m2=None,
         negative_jtot_atol_allow_cv=False,
         volume_diagnostic=False,
@@ -608,6 +616,37 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             raise TypeError("volume_diagnostic must be a bool")
         if type(material_volume_porosity_candidate) is not bool:
             raise TypeError("material_volume_porosity_candidate must be a bool")
+        from numbers import Real
+
+        if isinstance(metal_porosity_lambda, (bool, np.bool_)) or not isinstance(
+            metal_porosity_lambda, Real
+        ):
+            raise TypeError("metal_porosity_lambda must be numeric")
+        if equation_diagnostic is None and (
+            float(metal_porosity_lambda) != 1.0
+            or metal_porosity_reference_profile is not None
+        ):
+            raise ValueError("metal porosity candidates require an equation diagnostic specification")
+        if equation_diagnostic is not None:
+            from mscc_simulation.equation_diagnostic import (
+                EquationDiagnosticSpec,
+                apply_diagnostic_parameter_overrides,
+            )
+
+            if not isinstance(equation_diagnostic, EquationDiagnosticSpec):
+                raise TypeError("equation_diagnostic must be an EquationDiagnosticSpec or None")
+            if metal_porosity_reference_profile is None:
+                metal_porosity_reference_profile = equation_diagnostic.metal_porosity_reference_profile
+            full_parameter_values = apply_diagnostic_parameter_overrides(
+                full_parameter_values, equation_diagnostic
+            )
+        metal_porosity_lambda = float(
+            equation_diagnostic.metal_porosity_lambda
+            if equation_diagnostic is not None
+            else metal_porosity_lambda
+        )
+        if not math.isfinite(metal_porosity_lambda) or not (0.0 <= metal_porosity_lambda <= 1.0):
+            raise ValueError("metal_porosity_lambda must be finite and in [0, 1]")
         negative_jtot_atol_a_m2 = (
             None if negative_jtot_atol_a_m2 is None
             else _positive_finite_atol_candidate(negative_jtot_atol_a_m2)
@@ -632,17 +671,27 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 capture_idaklu_failure_context=capture_idaklu_failure_context,
                 **stderr_kwargs,
             )
-            if material_volume_porosity_candidate:
+            if equation_diagnostic is None:
+                if material_volume_porosity_candidate:
+                    self.model = build_joule_mj1_wetted_domain_dfn(
+                        positive_current_candidate=positive_current_candidate,
+                        material_volume_porosity_candidate=True,
+                    )
+                elif positive_current_candidate:
+                    self.model = build_joule_mj1_wetted_domain_dfn(
+                        positive_current_candidate=True
+                    )
+                else:
+                    self.model = build_joule_mj1_wetted_domain_dfn()
+            else:
                 self.model = build_joule_mj1_wetted_domain_dfn(
                     positive_current_candidate=positive_current_candidate,
-                    material_volume_porosity_candidate=True,
+                    material_volume_porosity_candidate=material_volume_porosity_candidate,
+                    model_option_overrides=equation_diagnostic.model_option_overrides,
+                    submodel_hook=equation_diagnostic.submodel_hook,
+                    metal_porosity_lambda=metal_porosity_lambda,
+                    metal_porosity_reference_profile=metal_porosity_reference_profile,
                 )
-            elif positive_current_candidate:
-                self.model = build_joule_mj1_wetted_domain_dfn(
-                    positive_current_candidate=True
-                )
-            else:
-                self.model = build_joule_mj1_wetted_domain_dfn()
             if volume_diagnostic:
                 from mscc_simulation.volume_observation import (
                     add_volume_diagnostic_variables,
@@ -659,6 +708,10 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         self._wetting_inputs = {ACCESSIBLE_DOMAIN_INPUT: handoff.target_fraction}
         self.volume_diagnostic = volume_diagnostic
         self.material_volume_porosity_candidate = material_volume_porosity_candidate
+        if equation_diagnostic is not None:
+            self.equation_diagnostic = equation_diagnostic
+            self.metal_porosity_lambda = metal_porosity_lambda
+            self.metal_porosity_reference_profile = metal_porosity_reference_profile
         self.negative_jtot_atol_a_m2 = negative_jtot_atol_a_m2
         self.negative_jtot_atol_allow_cv = negative_jtot_atol_allow_cv
         self.negative_jtot_atol_audit = []

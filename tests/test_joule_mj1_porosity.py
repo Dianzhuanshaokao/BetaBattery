@@ -8,6 +8,7 @@ import pytest
 
 from mscc_simulation.porosity import (
     MaterialVolumePorosity,
+    extract_metal_porosity_reference_profile,
     replace_material_volume_porosity_submodel,
 )
 from identification_7d.prior import li2025_7d_model_options
@@ -411,3 +412,165 @@ def test_initial_state_audit_stops_at_first_failure(monkeypatch, failure):
         )
     assert len(factory_calls) == 1
     assert len(evaluation_calls) == (1 if failure == "evaluation" else 0)
+
+
+def test_default_lambda_one_matches_production_symbolic_expression():
+    param, options, fields = fixture_fields()
+    baseline = MaterialVolumePorosity(param, options, x_average=False)
+    explicit = MaterialVolumePorosity(
+        param,
+        options,
+        x_average=False,
+        metal_porosity_lambda=1.0,
+        metal_porosity_reference_profile=None,
+    )
+    vars_base = baseline.get_coupled_variables(fields)
+    vars_exp = explicit.get_coupled_variables(fields)
+    for key in (
+        "Negative electrode porosity",
+        "Positive electrode porosity",
+        "Separator porosity",
+    ):
+        assert str(vars_base[key]) == str(vars_exp[key])
+
+
+@pytest.mark.parametrize(
+    "bad_lambda",
+    [True, False, np.bool_(True), float("nan"), float("inf"), -0.1, 1.1, "0.5"],
+)
+def test_invalid_metal_porosity_lambda_is_rejected(bad_lambda):
+    param, options, _ = fixture_fields()
+    with pytest.raises((TypeError, ValueError)):
+        MaterialVolumePorosity(
+            param,
+            options,
+            x_average=False,
+            metal_porosity_lambda=bad_lambda,
+            metal_porosity_reference_profile=np.zeros(2),
+        )
+
+
+def test_lambda_below_one_requires_reference_profile():
+    param, options, _ = fixture_fields()
+    with pytest.raises(ValueError, match="metal_porosity_reference_profile is required"):
+        MaterialVolumePorosity(
+            param, options, x_average=False, metal_porosity_lambda=0.0
+        )
+
+
+@pytest.mark.parametrize(
+    "bad_profile",
+    [
+        "bad",
+        {"a": 1.0},
+        [True, False],
+        [],
+        [[0.0, 0.0]],
+        [0.0, float("nan")],
+        [0.0, float("inf")],
+        [0.0, -1e-12],
+    ],
+)
+def test_invalid_reference_profile_is_rejected(bad_profile):
+    param, options, _ = fixture_fields()
+    with pytest.raises((TypeError, ValueError)):
+        MaterialVolumePorosity(
+            param,
+            options,
+            x_average=False,
+            metal_porosity_lambda=0.0,
+            metal_porosity_reference_profile=bad_profile,
+        )
+
+
+def test_reference_profile_length_mismatch_is_rejected_on_toy_fields():
+    param, options, fields = fixture_fields()
+    submodel = MaterialVolumePorosity(
+        param,
+        options,
+        x_average=False,
+        metal_porosity_lambda=0.0,
+        metal_porosity_reference_profile=[0.0, 0.0, 0.0],
+    )
+    with pytest.raises(ValueError, match="length 3 does not match"):
+        submodel.get_coupled_variables(fields)
+
+
+def test_metal_porosity_decoupling_preserves_handoff_continuity_and_scales_increment():
+    param0, options0, fields0 = fixture_fields(after=False)
+    param1, options1, fields1 = fixture_fields(after=True)
+    # Keep planar and crack SEI fixed across the step so only metal changes.
+    for key in (
+        "Negative electrode surface area to volume ratio [m-1]",
+        "Negative SEI thickness [m]",
+        "Negative SEI on cracks thickness [m]",
+        "Negative electrode roughness ratio",
+    ):
+        fields1[key] = fields0[key]
+
+    c_pl0 = values(fields0["Negative lithium plating concentration [mol.m-3]"])
+    c_dead0 = values(fields0["Negative dead lithium concentration [mol.m-3]"])
+    v_m_ref = 1.3e-5 * (c_pl0 + c_dead0)
+
+    c_pl1 = values(fields1["Negative lithium plating concentration [mol.m-3]"])
+    c_dead1 = values(fields1["Negative dead lithium concentration [mol.m-3]"])
+    delta_v_m = 1.3e-5 * ((c_pl1 + c_dead1) - (c_pl0 + c_dead0))
+
+    eps0_lam1 = values(
+        MaterialVolumePorosity(param0, options0, metal_porosity_lambda=1.0)
+        .get_coupled_variables(fields0)["Negative electrode porosity"]
+    )
+    eps0_lam0 = values(
+        MaterialVolumePorosity(
+            param0,
+            options0,
+            metal_porosity_lambda=0.0,
+            metal_porosity_reference_profile=v_m_ref,
+        ).get_coupled_variables(fields0)["Negative electrode porosity"]
+    )
+    np.testing.assert_allclose(eps0_lam0, eps0_lam1, atol=1e-16, rtol=0)
+
+    eps1_lam0 = values(
+        MaterialVolumePorosity(
+            param1,
+            options1,
+            metal_porosity_lambda=0.0,
+            metal_porosity_reference_profile=v_m_ref,
+        ).get_coupled_variables(fields1)["Negative electrode porosity"]
+    )
+    eps1_lam05 = values(
+        MaterialVolumePorosity(
+            param1,
+            options1,
+            metal_porosity_lambda=0.5,
+            metal_porosity_reference_profile=v_m_ref,
+        ).get_coupled_variables(fields1)["Negative electrode porosity"]
+    )
+    np.testing.assert_allclose(eps1_lam0, eps0_lam0, atol=1e-16, rtol=0)
+    np.testing.assert_allclose(eps1_lam05, eps0_lam0 - 0.5 * delta_v_m, atol=1e-16, rtol=0)
+
+
+def test_replace_passes_metal_porosity_decoupling_options_on_unbuilt_model():
+    param, options, _ = fixture_fields()
+    model = pybamm.BaseModel()
+    model._built = False
+    model.options, model.param = options, param
+    model.submodels = {
+        "porosity": pybamm.porosity.ReactionDriven(param, options, x_average=False)
+    }
+    ref = np.array([1e-4, 2e-4])
+    replacement = replace_material_volume_porosity_submodel(
+        model,
+        metal_porosity_lambda=0.25,
+        metal_porosity_reference_profile=ref,
+    )
+    assert replacement.metal_porosity_lambda == 0.25
+    np.testing.assert_array_equal(replacement.metal_porosity_reference_profile, ref)
+    assert replacement.metal_porosity_reference_profile.flags.writeable is False
+
+
+def test_extract_metal_porosity_reference_profile_rejects_non_solution():
+    with pytest.raises(TypeError, match="nonempty PyBaMM Solution"):
+        extract_metal_porosity_reference_profile(object())
+    with pytest.raises(TypeError, match="nonempty PyBaMM Solution"):
+        extract_metal_porosity_reference_profile(pybamm.EmptySolution())

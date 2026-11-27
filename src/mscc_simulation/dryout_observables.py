@@ -8,6 +8,7 @@ update; callers must supply the external EC ledger separately.
 from __future__ import annotations
 
 import math
+from numbers import Real
 from typing import Any
 
 import numpy as np
@@ -248,6 +249,102 @@ def extract_solution_electrode_solid_lithium_mol(
     )
 
 
+def extract_metal_porosity_reference_profile(
+    solution: Any,
+    *,
+    lithium_metal_partial_molar_volume_m3_mol: float | None = None,
+) -> np.ndarray:
+    """Extract an immutable 1D float64 metal porosity profile v_m,*(x) from an RPT tail solution."""
+    import pybamm
+
+    if not isinstance(solution, pybamm.Solution) or isinstance(
+        solution, pybamm.EmptySolution
+    ):
+        raise TypeError("a nonempty PyBaMM Solution is required")
+    all_models = getattr(solution, "all_models", None) or ()
+    if not all_models:
+        raise ValueError("PyBaMM Solution has no associated model")
+    model = all_models[-1]
+    all_inputs = getattr(solution, "all_inputs", None) or ()
+    inputs = dict(all_inputs[-1]) if all_inputs else {}
+
+    if lithium_metal_partial_molar_volume_m3_mol is not None:
+        if isinstance(
+            lithium_metal_partial_molar_volume_m3_mol, (bool, np.bool_)
+        ) or not isinstance(lithium_metal_partial_molar_volume_m3_mol, Real):
+            raise TypeError(
+                "lithium_metal_partial_molar_volume_m3_mol must be a positive finite scalar"
+            )
+        v_bar_li = float(lithium_metal_partial_molar_volume_m3_mol)
+        if not math.isfinite(v_bar_li) or v_bar_li <= 0.0:
+            raise ValueError(
+                "lithium_metal_partial_molar_volume_m3_mol must be finite and positive"
+            )
+    else:
+        param = getattr(model, "param", None)
+        v_bar_symbol = getattr(param, "V_bar_Li", None)
+        if not getattr(model, "can_process_symbols", False) or v_bar_symbol is None:
+            raise ValueError(
+                "cannot resolve Lithium metal partial molar volume [m3.mol-1] from solution model"
+            )
+        raw_v = np.asarray(
+            model.process_symbol(v_bar_symbol).evaluate(inputs=inputs),
+            dtype=np.float64,
+        )
+        if raw_v.size != 1:
+            raise ValueError("Lithium metal partial molar volume must evaluate to a scalar")
+        v_bar_li = float(raw_v.reshape(-1)[0])
+        if not math.isfinite(v_bar_li) or v_bar_li <= 0.0:
+            raise ValueError(
+                "Lithium metal partial molar volume must be finite and positive"
+            )
+
+    c_pl_var, c_pl_arr = _read_solution_spatial_variable(
+        solution, "Negative lithium plating concentration [mol.m-3]"
+    )
+    c_dead_var, c_dead_arr = _read_solution_spatial_variable(
+        solution, "Negative dead lithium concentration [mol.m-3]"
+    )
+    if c_pl_arr.shape != c_dead_arr.shape:
+        raise ValueError(
+            f"negative plating/dead concentration shapes differ: {c_pl_arr.shape} vs {c_dead_arr.shape}"
+        )
+    c_pl_end = c_pl_arr[:, -1]
+    c_dead_end = c_dead_arr[:, -1]
+    if np.any(c_pl_end < 0.0) or np.any(c_dead_end < 0.0):
+        raise ValueError(
+            "metal porosity reference extraction requires nonnegative local plating and dead lithium"
+        )
+
+    n_x = int(c_pl_end.shape[0])
+    for var_obj in (c_pl_var, c_dead_var):
+        mesh = getattr(var_obj, "mesh", None)
+        if mesh is not None:
+            npts = getattr(mesh, "npts", None)
+            if npts is None and hasattr(mesh, "nodes"):
+                npts = len(mesh.nodes)
+            if npts is not None and int(npts) != n_x:
+                raise ValueError(
+                    f"profile length {n_x} does not match negative axial mesh npts {int(npts)}"
+                )
+    y_slices = getattr(model, "y_slices", None)
+    if isinstance(y_slices, dict):
+        for symbol, slices in y_slices.items():
+            if getattr(symbol, "name", None) == "Negative lithium plating concentration [mol.m-3]":
+                slice_len = sum(s.stop - s.start for s in slices)
+                if slice_len != n_x:
+                    raise ValueError(
+                        f"profile length {n_x} does not match negative axial slice width {slice_len}"
+                    )
+                break
+
+    profile = np.array(v_bar_li * (c_pl_end + c_dead_end), dtype=np.float64, copy=True)
+    if profile.ndim != 1 or profile.size != n_x or not np.isfinite(profile).all() or np.any(profile < 0.0):
+        raise ValueError("extracted metal porosity reference profile must be finite and nonnegative")
+    profile.setflags(write=False)
+    return profile
+
+
 def _ends(solution, variable_name: str) -> tuple[float, float]:
     try:
         values = np.asarray(solution[variable_name].entries, dtype=np.float64).reshape(-1)
@@ -286,7 +383,12 @@ def extract_joule_mj1_dryout_observables(solution) -> dict:
     time = np.asarray(batch.t, dtype=np.float64).reshape(-1)
     if time.size < 2 or not np.isfinite(time).all() or np.any(np.diff(time) <= 0):
         raise ValueError("dry-out extraction requires finite increasing solution time")
-    output_names = set(batch.all_models[-1].variables)
+    batch_model = batch.all_models[-1]
+    porosity_submodel = (getattr(batch_model, "submodels", None) or {}).get("porosity")
+    metal_porosity_lambda = float(
+        getattr(porosity_submodel, "metal_porosity_lambda", 1.0)
+    )
+    output_names = set(batch_model.variables)
     has_separate_physical_porosity = all(
         key in output_names for key in _PHYSICAL_POROSITY.values()
     )
@@ -401,6 +503,7 @@ def extract_joule_mj1_dryout_observables(solution) -> dict:
             "structural_and_separate_liquid_filled"
             if has_separate_physical_porosity else "structural_fully_wetted_model"
         ),
+        "metal_porosity_lambda": metal_porosity_lambda,
         "endpoint_values": values,
         "loss_increments_mol": loss_increments,
         "lithium_balance_diagnostics_mol": {

@@ -6,11 +6,107 @@ is explicit and precedes model building; old checkpoints require a separate
 handoff audit. No parameter values, reaction laws or solver controls are set.
 """
 
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
 import math
+from numbers import Real
 from types import SimpleNamespace
 
+import numpy as np
 import pybamm
+
+
+def _validate_metal_porosity_lambda(value: object) -> float:
+    """Validate the opt-in metal-porosity decoupling factor in [0, 1]."""
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
+        raise TypeError("metal_porosity_lambda must be a finite real number in [0, 1]")
+    lam = float(value)
+    if not math.isfinite(lam) or not 0.0 <= lam <= 1.0:
+        raise ValueError("metal_porosity_lambda must be finite and in [0, 1]")
+    return lam
+
+
+def _validate_metal_porosity_reference_profile(
+    profile: Sequence[float] | np.ndarray,
+) -> np.ndarray:
+    """Return a read-only finite nonnegative 1D float64 metal volume-fraction profile."""
+    if isinstance(profile, (str, bytes, bytearray, Mapping)):
+        raise TypeError(
+            "metal_porosity_reference_profile must be a 1D numeric sequence or ndarray"
+        )
+    raw = np.asarray(profile)
+    if raw.dtype.kind in ("b", "O", "U", "S", "V"):
+        raise TypeError(
+            "metal_porosity_reference_profile must contain numeric values"
+        )
+    arr = np.asarray(raw, dtype=np.float64)
+    if arr.ndim != 1 or arr.size < 1:
+        raise ValueError("metal_porosity_reference_profile must be a nonempty 1D array")
+    if not np.isfinite(arr).all() or np.any(arr < 0.0):
+        raise ValueError(
+            "metal_porosity_reference_profile must be finite and nonnegative"
+        )
+    frozen = np.array(arr, dtype=np.float64, copy=True)
+    frozen.setflags(write=False)
+    return frozen
+
+
+def _extract_reference_vector_class():
+    class _MetalPorosityReferenceVector(pybamm.UnaryOperator):
+        """Hold a 1D axial reference profile through build_model() until discretisation."""
+
+        def __init__(self, ref: np.ndarray, child: pybamm.Symbol):
+            frozen = np.array(ref, dtype=np.float64, copy=True)
+            frozen.setflags(write=False)
+            self._ref = frozen
+            super().__init__("metal_porosity_reference_profile", child)
+
+        def _unary_evaluate(self, child):
+            arr = np.asarray(child)
+            if arr.ndim >= 1 and arr.shape[0] == self._ref.shape[0]:
+                return self._ref.reshape(-1, 1)
+            raise ValueError(
+                f"metal_porosity_reference_profile length {self._ref.shape[0]} "
+                f"does not match negative axial grid size {arr.shape[0]}"
+            )
+
+        def _evaluate_for_shape(self):
+            return np.zeros_like(self.child.evaluate_for_shape())
+
+        def _unary_new_copy(self, child, perform_simplifications=True):
+            if isinstance(child, pybamm.Vector):
+                if child.size != self._ref.size:
+                    raise ValueError(
+                        f"metal_porosity_reference_profile length {self._ref.size} "
+                        f"does not match negative axial grid size {child.size}"
+                    )
+                return pybamm.Vector(
+                    self._ref.copy(),
+                    domains=self.domains,
+                )
+            return _MetalPorosityReferenceVector(self._ref, child)
+
+    return _MetalPorosityReferenceVector
+
+
+_MetalPorosityReferenceVector = _extract_reference_vector_class()
+
+
+def extract_metal_porosity_reference_profile(
+    solution,
+    *,
+    lithium_metal_partial_molar_volume_m3_mol: float | None = None,
+) -> np.ndarray:
+    """Extract an immutable 1D float64 metal porosity profile v_m,*(x) from a solution."""
+    from mscc_simulation.dryout_observables import (
+        extract_metal_porosity_reference_profile as _extract_profile,
+    )
+
+    return _extract_profile(
+        solution,
+        lithium_metal_partial_molar_volume_m3_mol=(
+            lithium_metal_partial_molar_volume_m3_mol
+        ),
+    )
 
 
 class MaterialVolumePorosity(pybamm.porosity.ReactionDriven):
@@ -21,9 +117,22 @@ class MaterialVolumePorosity(pybamm.porosity.ReactionDriven):
     inventory cancels in batch increments. Metal concentration is per electrode
     volume, so its occupied fraction is ``V_Li*(c_plated+c_dead)``. All three
     terms are dimensionless and are combined pointwise before averaging.
+
+    When ``metal_porosity_lambda < 1.0``, ``metal_porosity_reference_profile``
+    must be supplied on the negative electrode axial grid so the handoff
+    porosity stays continuous while decoupling ``(1 - lambda)`` of subsequent
+    net metal increments out of pore-volume reduction.
     """
 
-    def __init__(self, param, options, x_average=False):
+    def __init__(
+        self,
+        param,
+        options,
+        x_average=False,
+        *,
+        metal_porosity_lambda: float = 1.0,
+        metal_porosity_reference_profile: Sequence[float] | np.ndarray | None = None,
+    ):
         if pybamm.__version__ != "26.4.3":
             raise ValueError("material-volume porosity candidate requires PyBaMM26.4.3")
         if options["working electrode"] != "both" or any(
@@ -34,6 +143,24 @@ class MaterialVolumePorosity(pybamm.porosity.ReactionDriven):
             raise ValueError("material-volume porosity requires a single-phase full cell")
         if x_average is not False:
             raise ValueError("material-volume porosity candidate is limited to the DFN form")
+        lam = _validate_metal_porosity_lambda(metal_porosity_lambda)
+        if lam < 1.0 and metal_porosity_reference_profile is None:
+            raise ValueError(
+                "metal_porosity_reference_profile is required when metal_porosity_lambda < 1.0"
+            )
+        ref = (
+            None
+            if metal_porosity_reference_profile is None
+            else _validate_metal_porosity_reference_profile(
+                metal_porosity_reference_profile
+            )
+        )
+        if lam < 1.0 and options.negative["lithium plating"] == "none":
+            raise ValueError(
+                "metal_porosity_lambda < 1.0 requires active negative lithium plating"
+            )
+        self.metal_porosity_lambda = lam
+        self.metal_porosity_reference_profile = ref
         super().__init__(param, options, x_average=False)
 
     def get_coupled_variables(self, variables):
@@ -59,7 +186,43 @@ class MaterialVolumePorosity(pybamm.porosity.ReactionDriven):
                 a_k * variables[f"{Domain} SEI on cracks thickness [m]"]
                 * (variables[f"{Domain} electrode roughness ratio"] - 1)
             )
-            if options["lithium plating"] == "none":
+            if (
+                short == "negative"
+                and (
+                    self.metal_porosity_lambda < 1.0
+                    or self.metal_porosity_reference_profile is not None
+                )
+            ):
+                if options["lithium plating"] == "none":
+                    raise ValueError(
+                        "metal_porosity_reference_profile requires active negative lithium plating"
+                    )
+                c_plated = variables[f"{Domain} lithium plating concentration [mol.m-3]"]
+                c_dead = variables[f"{Domain} dead lithium concentration [mol.m-3]"]
+                ref = self.metal_porosity_reference_profile
+                if isinstance(c_plated, pybamm.Vector) and c_plated.size != ref.size:
+                    raise ValueError(
+                        f"metal_porosity_reference_profile length {ref.size} does not match "
+                        f"negative axial grid size {c_plated.size}"
+                    )
+                if isinstance(c_dead, pybamm.Vector) and c_dead.size != ref.size:
+                    raise ValueError(
+                        f"metal_porosity_reference_profile length {ref.size} does not match "
+                        f"negative axial grid size {c_dead.size}"
+                    )
+                v_m = self.param.V_bar_Li * (c_plated + c_dead)
+                if isinstance(c_plated, pybamm.Vector):
+                    v_m_ref = pybamm.Vector(ref.copy(), domains=c_plated.domains)
+                else:
+                    v_m_ref = _MetalPorosityReferenceVector(
+                        ref,
+                        pybamm.zeros_like(c_plated),
+                    )
+                if self.metal_porosity_lambda == 0.0:
+                    metal = v_m_ref
+                else:
+                    metal = v_m_ref + pybamm.Scalar(self.metal_porosity_lambda) * (v_m - v_m_ref)
+            elif options["lithium plating"] == "none":
                 metal = pybamm.Scalar(0)
             else:
                 metal = self.param.V_bar_Li * (
@@ -70,7 +233,12 @@ class MaterialVolumePorosity(pybamm.porosity.ReactionDriven):
         return self._get_standard_porosity_variables(eps_dict)
 
 
-def replace_material_volume_porosity_submodel(model):
+def replace_material_volume_porosity_submodel(
+    model,
+    *,
+    metal_porosity_lambda: float = 1.0,
+    metal_porosity_reference_profile: Sequence[float] | np.ndarray | None = None,
+):
     """Replace only native porosity on an unbuilt model; never build it here."""
     if (getattr(model, "_built", None) is not False
             or getattr(model, "is_discretised", False)
@@ -85,7 +253,11 @@ def replace_material_volume_porosity_submodel(model):
     if original.param is not model.param or original.options is not model.options:
         raise ValueError("porosity must share the original model parameters and options")
     candidate = MaterialVolumePorosity(
-        model.param, model.options, x_average=original.x_average,
+        model.param,
+        model.options,
+        x_average=original.x_average,
+        metal_porosity_lambda=metal_porosity_lambda,
+        metal_porosity_reference_profile=metal_porosity_reference_profile,
     )
     submodels["porosity"] = candidate
     return candidate

@@ -9,11 +9,24 @@ import pybamm
 import pytest
 
 from configs.cell_specs.lg_mj1_spec import AREA, L_N, L_P, L_S
-from mscc_simulation.dryout_observables import extract_joule_mj1_dryout_observables
+from mscc_simulation.dryout_bridge import DryoutBoundary, advance_dryout_boundary
+from mscc_simulation.dryout_observables import (
+    extract_joule_mj1_dryout_observables,
+    extract_metal_porosity_reference_profile,
+)
+from mscc_simulation.graphite_mechanics_diagnostic import (
+    build_e2_task_specs,
+    build_graphite_lam_diagnostic_spec,
+    install_graphite_volume_stress_submodel,
+)
+from mscc_simulation.porosity import replace_material_volume_porosity_submodel
+from mscc_simulation.positive_current import replace_positive_current_submodel
+from mscc_simulation.spatial_average import corrected_spatial_averages
 from mscc_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory
 from mscc_simulation.wetted_domain_forward import (
     JouleMj1WettedDomainForward,
     WettedDomainHandoff,
+    build_registered_idaklu_solver,
     evaluate_wetted_initial_state,
     extract_wetted_solid_lithium,
 )
@@ -421,3 +434,352 @@ def test_wetted_domain_forward_builds_exact_spatial_averages_without_outer_conte
         }
         integrals = [node for node in total.pre_order() if isinstance(node, averages.XAverage)]
         assert any(names.issubset({leaf.name for leaf in node.child.pre_order()}) for node in integrals)
+
+
+def _mj1_test_context():
+    from pathlib import Path
+    from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
+
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_7d.fixed_parameters import (
+        PyBaMMFunctionHypothesis,
+        RPT100MechanisticInitialState,
+        RPT100ReservoirState,
+        build_joule_mj1_7d_fixed_parameter_candidate,
+    )
+    from identification_7d.prior import load_li2025_7d_prior
+    from mscc_simulation.arbitrary_rpt_runner import _build_cell_rpt_11d_draw_from_coords
+    from mscc_simulation.config import load_mscc_runtime_config
+
+    root = Path(__file__).resolve().parents[1]
+    sim_cfg, base_cfg, domain_cfg, _ = load_mscc_runtime_config(root=root)
+    prior_cfg = load_prior_config(root / "configs/sbi_0p1c_prior.json")
+    coords_11d = sample_prior(prior_cfg, 1, seed=0)[0][0]
+    draw = _build_cell_rpt_11d_draw_from_coords(
+        coords=coords_11d,
+        prior_config=prior_cfg,
+        cell_id=9,
+        rpt_cycle=200,
+        protocol_history="DMM",
+        summary_meta={"summary_role": "prior_sample"},
+    )
+    mech = RPT100MechanisticInitialState(
+        **base_cfg["mechanistic_state"]["values"],
+        source_status=base_cfg["mechanistic_state"]["source_status"],
+        field_provenance=base_cfg["mechanistic_state"]["field_provenance"],
+    )
+    res = RPT100ReservoirState(
+        **base_cfg["reservoir_state"]["values"],
+        source_status=base_cfg["reservoir_state"]["source_status"],
+        field_provenance=base_cfg["reservoir_state"]["field_provenance"],
+    )
+    seven_d = [float(s.mode) for s in load_li2025_7d_prior()]
+    candidate = build_joule_mj1_7d_fixed_parameter_candidate(
+        eleven_d_draw=draw,
+        mechanistic_state=mech,
+        reservoir_state=res,
+        seven_d_log10_values=seven_d,
+        seven_d_role="explicit_prior_draw",
+        plating_state_scale_mol_m3=base_cfg["plating_state_scale_mol_m3"],
+        function_overrides={
+            "Negative electrode volume change": PyBaMMFunctionHypothesis(
+                graphite_volume_change_Ai2020,
+                "PyBaMM OKane2022 Ai2020",
+                "source_transfer_hypothesis",
+                "Pure-graphite volume-change diagnostic hypothesis.",
+            )
+        },
+    )
+    return sim_cfg, domain_cfg, candidate.parameter_values
+
+
+def _build_mj1_diagnostic_dfn(
+    *,
+    metal_porosity_lambda: float = 1.0,
+    metal_porosity_reference_profile: np.ndarray | None = None,
+    lam_spec: dict | None = None,
+    volume_change_mode: str | None = None,
+):
+    from identification_7d.prior import li2025_7d_model_options
+
+    opts = li2025_7d_model_options()
+    if lam_spec is not None:
+        opts.update(lam_spec["model_option_overrides"])
+    with corrected_spatial_averages():
+        model = pybamm.lithium_ion.DFN(options=opts, build=False)
+        model.set_submodels(build=False)
+        replace_positive_current_submodel(model)
+        replace_material_volume_porosity_submodel(
+            model,
+            metal_porosity_lambda=metal_porosity_lambda,
+            metal_porosity_reference_profile=metal_porosity_reference_profile,
+        )
+        if volume_change_mode is not None:
+            install_graphite_volume_stress_submodel(
+                model, volume_change_mode=volume_change_mode
+            )
+        model.build_model()
+        return model
+
+
+def test_real_pybamm_metal_porosity_lambda_one_equivalence_and_lambda_zero_decoupling():
+    sim_cfg, domain_cfg, base_pv = _mj1_test_context()
+    pv = base_pv.copy()
+    pv.update({"Initial plated lithium concentration [mol.m-3]": 5.0})
+    var_pts = sim_cfg["solver"]["var_pts"]
+    rtol = float(sim_cfg["solver"]["rtol"])
+    atol = float(sim_cfg["solver"]["atol"])
+
+    m_default = _build_mj1_diagnostic_dfn()
+    m_explicit = _build_mj1_diagnostic_dfn(metal_porosity_lambda=1.0)
+    assert str(m_default.variables["Negative electrode porosity"]) == str(
+        m_explicit.variables["Negative electrode porosity"]
+    )
+
+    s_rpt = pybamm.Simulation(
+        m_default,
+        parameter_values=pv,
+        var_pts=var_pts,
+        solver=build_registered_idaklu_solver(rtol=rtol, atol=atol),
+    ).solve([0.0, 10.0])
+    s_rpt_exp = pybamm.Simulation(
+        m_explicit,
+        parameter_values=pv,
+        var_pts=var_pts,
+        solver=build_registered_idaklu_solver(rtol=rtol, atol=atol),
+    ).solve([0.0, 10.0])
+    np.testing.assert_allclose(
+        s_rpt_exp["Negative electrode porosity"].entries,
+        s_rpt["Negative electrode porosity"].entries,
+        atol=1e-15,
+        rtol=0.0,
+    )
+
+    ref = extract_metal_porosity_reference_profile(s_rpt)
+    assert isinstance(ref, np.ndarray)
+    assert ref.dtype == np.float64 and ref.ndim == 1 and ref.size == var_pts["x_n"]
+    assert ref.flags.writeable is False
+    assert np.isfinite(ref).all() and np.all(ref >= 0.0)
+
+    # Mismatched axial grid length must fail closed at discretisation.
+    m_bad_len = _build_mj1_diagnostic_dfn(
+        metal_porosity_lambda=0.0,
+        metal_porosity_reference_profile=np.zeros(var_pts["x_n"] + 1),
+    )
+    with pytest.raises(ValueError, match="does not match negative axial grid size"):
+        pybamm.Simulation(
+            m_bad_len,
+            parameter_values=pv,
+            var_pts=var_pts,
+            solver=build_registered_idaklu_solver(rtol=rtol, atol=atol),
+        ).build()
+
+    # Run a plating charge step at lambda=0.0 from the RPT tail state.
+    m_lam0 = _build_mj1_diagnostic_dfn(
+        metal_porosity_lambda=0.0,
+        metal_porosity_reference_profile=ref,
+    )
+    m_lam0.set_initial_conditions_from(s_rpt)
+    s_charge0 = pybamm.Simulation(
+        m_lam0,
+        parameter_values=pv,
+        experiment=pybamm.Experiment(["Charge at 2C for 20 seconds"]),
+        var_pts=var_pts,
+        solver=build_registered_idaklu_solver(rtol=rtol, atol=atol),
+    ).solve()
+
+    # Handoff porosity is continuous at t=0.
+    eps_rpt_end = s_rpt["Negative electrode porosity"].entries[:, -1]
+    eps_charge_start = s_charge0["Negative electrode porosity"].entries[:, 0]
+    np.testing.assert_allclose(eps_charge_start, eps_rpt_end, atol=1e-13, rtol=0.0)
+
+    # Net metal increased substantially, yet eps_n was reduced only by planar+crack SEI.
+    c_pl_0 = s_charge0["Negative lithium plating concentration [mol.m-3]"].entries[:, 0]
+    c_pl_1 = s_charge0["Negative lithium plating concentration [mol.m-3]"].entries[:, -1]
+    c_dead_0 = s_charge0["Negative dead lithium concentration [mol.m-3]"].entries[:, 0]
+    c_dead_1 = s_charge0["Negative dead lithium concentration [mol.m-3]"].entries[:, -1]
+    v_bar_li = float(pv["Lithium metal partial molar volume [m3.mol-1]"])
+    delta_v_metal = v_bar_li * ((c_pl_1 + c_dead_1) - (c_pl_0 + c_dead_0))
+    assert float(np.max(np.abs(delta_v_metal))) > 1e-4
+
+    # Check dry-out observables and bridge residual within 1e-11 m^3.
+    obs = extract_joule_mj1_dryout_observables(s_charge0)
+    assert obs["metal_porosity_lambda"] == 0.0
+    assert obs["loss_increments_mol"]["plating_lithium_loss_mol"] > 0.0
+    pore0, pore1 = obs["pore_volume_m3"]
+    li0 = obs["endpoint_values"]["electrolyte_lithium_mol"][0]
+    boundary = DryoutBoundary(
+        pore_volume_m3=pore0,
+        jelly_roll_liquid_volume_m3=pore0,
+        reservoir_volume_m3=1e-4,
+        jelly_roll_lithium_mol=li0,
+        jelly_roll_ec_mol=0.05,
+        reservoir_lithium_mol=0.1,
+        reservoir_ec_mol=0.45,
+        effective_wetted_fraction=1.0,
+    )
+    batch, upd = advance_dryout_boundary(
+        boundary,
+        obs,
+        sei_partial_molar_volume_m3_mol=float(pv["SEI partial molar volume [m3.mol-1]"]),
+        lithium_metal_partial_molar_volume_m3_mol=v_bar_li,
+        ec_partial_molar_volume_m3_mol=float(domain_cfg["ec_partial_molar_volume_m3_mol"]),
+        amount_tolerance_mol=float(domain_cfg["amount_tolerance_mol"]),
+        volume_tolerance_m3=float(domain_cfg["volume_tolerance_m3"]),
+        metal_porosity_lambda=0.0,
+    )
+    assert upd.accepted, upd.rejection_reasons
+    assert abs(upd.diagnostics["solid_displacement_pore_residual_m3"]) <= 1e-11
+    assert batch.plated_lithium_solid_volume_change_m3 == 0.0
+    assert upd.diagnostics["pore_occupying_metal_solid_volume_change_m3"] == 0.0
+    assert upd.diagnostics["non_transport_accommodated_metal_volume_change_m3"] == pytest.approx(
+        upd.diagnostics["full_metal_solid_volume_change_m3"]
+    )
+    assert upd.diagnostics["full_metal_solid_volume_change_m3"] > 0.0
+
+
+def test_real_pybamm_linear_graphite_stress_equivalence_with_native_crack_propagation():
+    sim_cfg, _, base_pv = _mj1_test_context()
+    var_pts = sim_cfg["solver"]["var_pts"]
+    rtol = float(sim_cfg["solver"]["rtol"])
+    atol = float(sim_cfg["solver"]["atol"])
+    exp = pybamm.Experiment(["Discharge at 1C for 25 seconds", "Charge at 1C for 25 seconds"])
+
+    m_native = _build_mj1_diagnostic_dfn(volume_change_mode=None)
+    m_linear = _build_mj1_diagnostic_dfn(volume_change_mode="linear")
+    s_nat = pybamm.Simulation(
+        m_native,
+        parameter_values=base_pv,
+        experiment=exp,
+        var_pts=var_pts,
+        solver=build_registered_idaklu_solver(rtol=rtol, atol=atol),
+    ).solve()
+    s_lin = pybamm.Simulation(
+        m_linear,
+        parameter_values=base_pv,
+        experiment=exp,
+        var_pts=var_pts,
+        solver=build_registered_idaklu_solver(rtol=rtol, atol=atol),
+    ).solve()
+
+    t_grid = np.linspace(0.0, min(float(s_nat.t[-1]), float(s_lin.t[-1])), 21)
+    for var_name in (
+        "Negative particle surface tangential stress [Pa]",
+        "Negative particle surface radial stress [Pa]",
+        "Negative electrode active material volume fraction change [s-1]",
+        "Negative particle cracking rate [m.s-1]",
+    ):
+        a_nat = s_nat[var_name](t=t_grid)
+        a_lin = s_lin[var_name](t=t_grid)
+        np.testing.assert_allclose(a_lin, a_nat, rtol=1e-12, atol=1e-12)
+    # Hydrostatic stress sigma_h = (sigma_r + 2 * sigma_t) / 3 = 2/3 * sigma_t.
+    np.testing.assert_allclose(
+        s_lin["Negative particle surface radial stress [Pa]"](t=t_grid), 0.0, atol=0.0
+    )
+
+
+@pytest.mark.parametrize(
+    "case_name,lam_mode,vol_mode",
+    [
+        ("ai2020", None, "ai2020"),
+        ("asymmetric_stress", "asymmetric_stress", None),
+        ("stress_and_reaction", "stress_and_reaction", None),
+    ],
+)
+def test_real_pybamm_graphite_mechanics_and_lam_diagnostics_preserve_state_layout(
+    case_name, lam_mode, vol_mode
+):
+    sim_cfg, _, base_pv = _mj1_test_context()
+    pv = base_pv.copy()
+    lam_spec = build_graphite_lam_diagnostic_spec(lam_mode) if lam_mode else None
+    if lam_spec is not None:
+        pv.update(lam_spec["parameter_updates"], check_already_exists=False)
+    model = _build_mj1_diagnostic_dfn(lam_spec=lam_spec, volume_change_mode=vol_mode)
+
+    var_pts = sim_cfg["solver"]["var_pts"]
+    rtol = float(sim_cfg["solver"]["rtol"])
+    atol = float(sim_cfg["solver"]["atol"])
+    exp = pybamm.Experiment([
+        "Discharge at 1C for 20 seconds",
+        "Charge at 1C for 15 seconds",
+        "Hold at 4.2 V for 10 seconds",
+    ])
+    sol = pybamm.Simulation(
+        model,
+        parameter_values=pv,
+        experiment=exp,
+        var_pts=var_pts,
+        solver=build_registered_idaklu_solver(rtol=rtol, atol=atol),
+    ).solve()
+
+    bm_cc = sol.cycles[0].all_models[-1]
+    bm_cv = sol.cycles[2].all_models[-1]
+    assert (bm_cc.len_rhs, bm_cc.len_alg) == (152, 28)
+    assert (bm_cv.len_rhs, bm_cv.len_alg) == (152, 29)
+
+    for var_name in (
+        "Negative electrode active material volume fraction",
+        "Negative electrode porosity",
+        "Negative particle surface tangential stress [Pa]",
+        "Negative particle crack length [m]",
+        "Negative lithium plating concentration [mol.m-3]",
+        "Negative dead lithium concentration [mol.m-3]",
+    ):
+        entries = np.asarray(sol[var_name].entries, dtype=float)
+        assert np.isfinite(entries).all(), f"nonfinite {var_name} in {case_name}"
+        if "stress" not in var_name:
+            assert np.all(entries >= 0.0), f"negative {var_name} in {case_name}"
+
+
+def test_graphite_mechanics_diagnostic_fail_closed_and_e2_task_specs():
+    from pathlib import Path
+    import json
+    from identification_7d.prior import li2025_7d_model_options
+
+    with pytest.raises(ValueError, match="unsupported graphite LAM diagnostic mode"):
+        build_graphite_lam_diagnostic_spec("unknown_mode")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="positive"):
+        build_graphite_lam_diagnostic_spec("stress_and_reaction", reaction_factor_m3_mol=0.0)
+    with pytest.raises(TypeError):
+        build_graphite_lam_diagnostic_spec("asymmetric_stress", beta_n_log10=True)
+
+    built_model = pybamm.lithium_ion.DFN(options=li2025_7d_model_options(), build=True)
+    with pytest.raises(ValueError, match="unbuilt"):
+        install_graphite_volume_stress_submodel(built_model, volume_change_mode="linear")
+
+    unbuilt_model = pybamm.lithium_ion.DFN(options=li2025_7d_model_options(), build=False)
+    unbuilt_model.set_submodels(build=False)
+    with pytest.raises(ValueError, match="unsupported volume_change_mode"):
+        install_graphite_volume_stress_submodel(
+            unbuilt_model, volume_change_mode="siox"  # type: ignore[arg-type]
+        )
+
+    specs = build_e2_task_specs()
+    assert len(specs) == 24
+    assert len({row["task_id"] for row in specs}) == 24
+    assert len({row["output_subdir"] for row in specs}) == 24
+
+    split_path = Path(__file__).resolve().parents[1] / "configs/internal/sbi_0p1c_real_split.json"
+    split = json.loads(split_path.read_text(encoding="utf-8"))["cell_ids"]
+    dev_cells = set(split["development"])
+    val_test_cells = set(split["validation"]) | set(split["test"])
+    for row in specs:
+        assert row["development_only"] is True
+        assert row["cell_split"] == "development"
+        assert row["cell_id"] in dev_cells
+        assert row["cell_id"] not in val_test_cells
+        assert row["anode_chemistry"] == "pure_graphite"
+        assert row["parameter_truth_available"] is False
+        assert row["verdict_emitted"] is False
+
+    subgroup_counts = {}
+    for row in specs:
+        subgroup_counts[row["subgroup"]] = subgroup_counts.get(row["subgroup"], 0) + 1
+    assert subgroup_counts == {
+        "lambda0_ab_cross": 12,
+        "r07_lambda1_fill": 4,
+        "graphite_lam_mode": 6,
+        "graphite_ai2020_stress": 1,
+        "lambda0_c_anchor": 1,
+    }
