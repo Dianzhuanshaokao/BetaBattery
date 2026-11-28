@@ -137,9 +137,10 @@ def _incoming_state(
     history_code="DMMMM",
     incoming_protocol_mode="m_cycle",
 ):
-    if incoming_protocol_mode not in ("m_cycle", "mscc_interval"):
+    if incoming_protocol_mode not in ("m_cycle", "mscc_interval", "nominal_cccv"):
         raise ValueError(
-            f"incoming_protocol_mode must be 'm_cycle' or 'mscc_interval', got {incoming_protocol_mode!r}"
+            "incoming_protocol_mode must be 'm_cycle', 'mscc_interval' or "
+            f"'nominal_cccv', got {incoming_protocol_mode!r}"
         )
     if anchor and incoming_protocol_mode != "m_cycle":
         raise ValueError("incoming_protocol_mode='mscc_interval' cannot be used with anchored tail mode")
@@ -173,6 +174,22 @@ def _incoming_state(
             or provenance.get("state_kind") != "pybamm_solution"
         ):
             raise ValueError("incoming RPT from MSCC must follow a completed MSCC 10%-SOC return state")
+    elif incoming_protocol_mode == "nominal_cccv":
+        expected_code = history_code[
+            min(max(rpt_cycle // 100 - 1, 0), len(history_code) - 1)
+        ] if isinstance(history_code, str) and history_code else None
+        if (
+            provenance.get("cell_id") != cell_id
+            or provenance.get("completed_cycle") != rpt_cycle
+            or provenance.get("completed_event") != "m_cycle_complete"
+            or provenance.get("protocol_code") != expected_code
+            or provenance.get("state_kind") != "pybamm_solution"
+            or provenance.get("upstream_protocol_mode") != "nominal_cccv"
+            or provenance.get("incoming_protocol_code") == "MSCC"
+        ):
+            raise ValueError(
+                "incoming RPT from nominal CCCV must follow its completed nominal cycle"
+            )
     elif (provenance.get("cell_id") != cell_id or provenance.get("completed_cycle") != rpt_cycle
           or provenance.get("completed_event") != "m_cycle_complete"
           or (isinstance(history_code, str) and len(history_code) > 0 and provenance.get("protocol_code") != history_code[min(max(rpt_cycle // 100 - 1, 0), len(history_code) - 1)])
@@ -396,6 +413,13 @@ def run_nominal_rpt(
     _validate_observed_soc(observed, reference)
     if on_full_charge_state is not None and not callable(on_full_charge_state):
         raise TypeError("on_full_charge_state must be callable")
+    if (
+        on_full_charge_state is not None
+        and sorted(plan["selected_mode_rates"]) != [0.1, 0.5]
+    ):
+        raise ValueError(
+            "only the complete two-mode nominal RPT may stage a continuation checkpoint"
+        )
     prepared_endpoint = (
         starting_state_provenance.get("completed_event") == "mscc_prepared_at_10pct_soc"
     )
@@ -586,6 +610,11 @@ def run_nominal_rpt(
                     if incoming_protocol_mode == "mscc_interval":
                         checkpoint_provenance["upstream_protocol_mode"] = "mscc_interval"
                         checkpoint_provenance["incoming_protocol_code"] = "MSCC"
+                    elif incoming_protocol_mode == "nominal_cccv":
+                        checkpoint_provenance["upstream_protocol_mode"] = "nominal_cccv"
+                        checkpoint_provenance["incoming_protocol_code"] = history_code[
+                            min(max(rpt_cycle // 100 - 1, 0), len(history_code) - 1)
+                        ]
                     on_full_charge_state({
                         "rpt_cycle": rpt_cycle,
                         "cell_id": cell_id,
@@ -636,22 +665,35 @@ def run_nominal_rpt(
         "full_rpt_protocol_complete": full_rpt_protocol_complete,
         "completed_mode_rates": completed_mode_rates,
         "next_m_cycle": (
-            None
-            if incoming_protocol_mode == "mscc_interval"
-            else (rpt_cycle + 1 if rpt_cycle < 500 else None)
+            rpt_cycle + 1
+            if full_rpt_protocol_complete
+            and incoming_protocol_mode != "mscc_interval"
+            and rpt_cycle < 500
+            else None
         ),
         "state_kind": "pybamm_solution", "protocol_code": history_code,
         "reference_id": reference["reference_id"], "source_matched": False,
         "expected_step_count": plan["step_count"], "completed_step_count": result["completed_step_count"],
         "expected_batch_count": plan["batch_count"], "completed_batch_count": result["accepted_batch_count"],
         "conditioned_prefix_not_simulated": anchor_at_0p1c_discharge,
-        "scope": f"conditioned_rpt{rpt_cycle}_tail" if anchor_at_0p1c_discharge else "full_nominal_rpt",
+        "scope": (
+            f"conditioned_rpt{rpt_cycle}_tail"
+            if anchor_at_0p1c_discharge
+            else "full_nominal_rpt"
+            if full_rpt_protocol_complete
+            else f"partial_nominal_rpt{rpt_cycle}"
+        ),
         "source": "joule_mj1_rpt.run_nominal_rpt",
         "material_volume_porosity_candidate": material_volume_porosity_candidate,
     }
     if incoming_protocol_mode == "mscc_interval":
         completion["upstream_protocol_mode"] = "mscc_interval"
         completion["incoming_protocol_code"] = "MSCC"
+    elif incoming_protocol_mode == "nominal_cccv":
+        completion["upstream_protocol_mode"] = "nominal_cccv"
+        completion["incoming_protocol_code"] = history_code[
+            min(max(rpt_cycle // 100 - 1, 0), len(history_code) - 1)
+        ]
     result.update(status="completed", full_rpt_protocol_complete=full_rpt_protocol_complete,
                   continuation_state_provenance=completion, continuation_solution=state,
                   final_boundary=boundary, final_handoff=handoff, mechanical_lam_increment_mol=lam)

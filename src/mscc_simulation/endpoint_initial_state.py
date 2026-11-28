@@ -1301,7 +1301,37 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
     return candidate_boundary, target_handoff, report, candidate_solution
 
 
-def run_endpoint_rpt_and_prepare(
+@dataclass(frozen=True)
+class PostRPTPreparedState:
+    """Native post-RPT state and accounting ready for a cycle engine."""
+
+    status: str
+    corrected: Any
+    rpt: Mapping[str, Any]
+    native_state: Any = None
+    candidate_engine_state: Any = None
+    boundary: Any = None
+    pending_handoff: Any = None
+    mechanical_lam_increment_mol: float | None = None
+    zero_anchor_discharge_capacity_ah: float | None = None
+    baseline_0p1c_discharge_capacity_ah: float | None = None
+    model_time_s: float | None = None
+    state_provenance: Mapping[str, Any] | None = None
+    qv_diagnostic: Mapping[str, Any] | None = None
+    observation_qv: Any = None
+    accepted_handoff: Any = None
+    candidate_projection_delta: Any = None
+    equation_diagnostic: Any = None
+    reservoir_injection: Any = None
+    engine_candidate_handoff_rebind: Any = None
+    candidate: Any = None
+    engine_kwargs: Mapping[str, Any] = field(default_factory=dict)
+    engine_diagnostic_kwargs: Mapping[str, Any] = field(default_factory=dict)
+    initialization_semantics: Any = None
+    failure_message: str | None = None
+
+
+def prepare_post_rpt_state(
     request: EndpointStateMappingRequest,
     *,
     forward: Any,
@@ -1309,12 +1339,12 @@ def run_endpoint_rpt_and_prepare(
     reference: Mapping[str, Any],
     rpt_run_kwargs: Mapping[str, Any],
     engine_kwargs: Mapping[str, Any],
-) -> dict[str, Any]:
-    """Correct one RPT full-charge state, run the tail, and build the engine.
+) -> PostRPTPreparedState:
+    """Correct one full-charge state and return the accepted RPT-tail state.
 
-    The caller supplies the target forward and all numerical inputs. This
-    function does not retry, replace candidates, or treat the Q-V diagnostic
-    as acceptance.
+    This is the shared, engine-neutral endpoint preparation boundary used by
+    MSCC and nominal CCCV. It performs no extra preparation cycle and treats
+    Q-V diagnostics as observations rather than acceptance criteria.
     """
     engine_kwargs = dict(engine_kwargs)
     candidate = engine_kwargs.get("candidate")
@@ -1374,16 +1404,19 @@ def run_endpoint_rpt_and_prepare(
     )
     rpt = run_nominal_rpt(**rpt_kwargs)
     if rpt.get("status") != "completed":
-        return {
-            "status": "rpt_failed",
-            "failure_message": rpt.get("failure_message"),
-            "rpt": rpt,
-            "corrected": corrected,
-            "initialization_semantics": corrected.provenance.get("initialization_semantics"),
-            "accepted_handoff": accepted_handoff,
-            "candidate_projection_delta": candidate_projection_delta,
-            "corrected_handoff_delta": candidate_projection_delta,
-        }
+        return PostRPTPreparedState(
+            status="rpt_failed",
+            failure_message=rpt.get("failure_message"),
+            rpt=rpt,
+            corrected=corrected,
+            initialization_semantics=corrected.provenance.get("initialization_semantics"),
+            accepted_handoff=accepted_handoff,
+            candidate_projection_delta=candidate_projection_delta,
+            candidate=candidate,
+            engine_kwargs=engine_kwargs,
+            equation_diagnostic=equation_diagnostic,
+            observation_qv=getattr(request, "observation_qv", None),
+        )
     try:
         anchor = float(
             rpt["batches"][0]["forward"]["step_results"][-1]["discharge_capacity_ah"][-1]
@@ -1482,21 +1515,6 @@ def run_endpoint_rpt_and_prepare(
         if equation_diagnostic is not None
         else {}
     )
-    engine = JouleMj1MSCCEngine.from_rpt_endpoint(
-        native_state=(
-            candidate_engine_state
-            if candidate_engine_state is not None
-            else rpt["continuation_solution"]
-        ),
-        boundary=engine_boundary,
-        mechanical_lam_increment_mol=rpt["mechanical_lam_increment_mol"],
-        pending_handoff=engine_handoff,
-        zero_anchor_discharge_capacity_ah=anchor,
-        model_time_s=model_time_s,
-        state_provenance=engine_state_provenance,
-        **engine_diagnostic_kwargs,
-        **dict(engine_kwargs),
-    )
     qv_diagnostic = _endpoint_qv_diagnostic(
         rpt["batches"][0]["forward"]["step_results"], request.observation_qv
     )
@@ -1506,27 +1524,100 @@ def run_endpoint_rpt_and_prepare(
         and qv_diagnostic.get("model_capacity_ah") is not None
         else float(anchor)
     )
+    return PostRPTPreparedState(
+        status="completed",
+        corrected=corrected,
+        rpt=rpt,
+        native_state=rpt["continuation_solution"],
+        candidate_engine_state=candidate_engine_state,
+        boundary=engine_boundary,
+        pending_handoff=engine_handoff,
+        mechanical_lam_increment_mol=float(rpt["mechanical_lam_increment_mol"]),
+        zero_anchor_discharge_capacity_ah=anchor,
+        baseline_0p1c_discharge_capacity_ah=baseline_cap,
+        model_time_s=model_time_s,
+        state_provenance=engine_state_provenance,
+        qv_diagnostic=qv_diagnostic,
+        observation_qv=getattr(request, "observation_qv", None),
+        accepted_handoff=accepted_handoff,
+        candidate_projection_delta=candidate_projection_delta,
+        equation_diagnostic=equation_diagnostic,
+        reservoir_injection=reservoir_injection,
+        engine_candidate_handoff_rebind=engine_candidate_handoff_rebind,
+        candidate=candidate,
+        engine_kwargs=engine_kwargs,
+        engine_diagnostic_kwargs=engine_diagnostic_kwargs,
+        initialization_semantics=corrected.provenance.get("initialization_semantics"),
+    )
+
+
+def run_endpoint_rpt_and_prepare(
+    request: EndpointStateMappingRequest,
+    *,
+    forward: Any,
+    accessible_fraction: float,
+    reference: Mapping[str, Any],
+    rpt_run_kwargs: Mapping[str, Any],
+    engine_kwargs: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Run the shared post-RPT preparation and assemble the legacy MSCC engine."""
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
+
+    prepared = prepare_post_rpt_state(
+        request,
+        forward=forward,
+        accessible_fraction=accessible_fraction,
+        reference=reference,
+        rpt_run_kwargs=rpt_run_kwargs,
+        engine_kwargs=engine_kwargs,
+    )
+    if prepared.status != "completed":
+        return {
+            "status": "rpt_failed",
+            "failure_message": prepared.failure_message,
+            "rpt": prepared.rpt,
+            "corrected": prepared.corrected,
+            "initialization_semantics": prepared.initialization_semantics,
+            "accepted_handoff": prepared.accepted_handoff,
+            "candidate_projection_delta": prepared.candidate_projection_delta,
+            "corrected_handoff_delta": prepared.candidate_projection_delta,
+        }
+    engine = JouleMj1MSCCEngine.from_rpt_endpoint(
+        native_state=(
+            prepared.candidate_engine_state
+            if prepared.candidate_engine_state is not None
+            else prepared.native_state
+        ),
+        boundary=prepared.boundary,
+        mechanical_lam_increment_mol=prepared.mechanical_lam_increment_mol,
+        pending_handoff=prepared.pending_handoff,
+        zero_anchor_discharge_capacity_ah=prepared.zero_anchor_discharge_capacity_ah,
+        model_time_s=prepared.model_time_s,
+        state_provenance=prepared.state_provenance,
+        **dict(prepared.engine_diagnostic_kwargs),
+        **dict(prepared.engine_kwargs),
+    )
     if hasattr(engine, "__dict__") or hasattr(type(engine), "_baseline_0p1c_discharge_capacity_ah"):
-        engine._baseline_0p1c_discharge_capacity_ah = baseline_cap
+        engine._baseline_0p1c_discharge_capacity_ah = prepared.baseline_0p1c_discharge_capacity_ah
     workflow = {
         "status": "completed",
-        "corrected": corrected,
-        "rpt": rpt,
+        "corrected": prepared.corrected,
+        "rpt": prepared.rpt,
         "engine": engine,
-        "anchor": anchor,
-        "anchor_delta_capacity_ah": baseline_cap,
-        "model_time_s": model_time_s,
-        "qv_diagnostic": qv_diagnostic,
-        "initialization_semantics": corrected.provenance.get("initialization_semantics"),
-        "accepted_handoff": accepted_handoff,
-        "candidate_projection_delta": candidate_projection_delta,
-        "corrected_handoff_delta": candidate_projection_delta,
-        "engine_candidate_handoff_rebind": engine_candidate_handoff_rebind,
+        "anchor": prepared.zero_anchor_discharge_capacity_ah,
+        "anchor_delta_capacity_ah": prepared.baseline_0p1c_discharge_capacity_ah,
+        "model_time_s": prepared.model_time_s,
+        "qv_diagnostic": prepared.qv_diagnostic,
+        "initialization_semantics": prepared.initialization_semantics,
+        "accepted_handoff": prepared.accepted_handoff,
+        "candidate_projection_delta": prepared.candidate_projection_delta,
+        "corrected_handoff_delta": prepared.candidate_projection_delta,
+        "engine_candidate_handoff_rebind": prepared.engine_candidate_handoff_rebind,
     }
-    if equation_diagnostic is not None:
+    if prepared.equation_diagnostic is not None:
         workflow.update({
-            "equation_diagnostic_reservoir_injection": reservoir_injection,
-            "equation_diagnostic": equation_diagnostic.as_record(),
+            "equation_diagnostic_reservoir_injection": prepared.reservoir_injection,
+            "equation_diagnostic": prepared.equation_diagnostic.as_record(),
         })
     return workflow
 
