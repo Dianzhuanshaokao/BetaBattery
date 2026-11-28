@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -3134,3 +3135,374 @@ def test_direction_a_roster_q_over_f_and_aggregate(tmp_path: Path) -> None:
     assert all(row["track"] == "direction_a_asym_stress_reservoir" for row in preflight_dir_a)
     with pytest.raises(ValueError, match="unsupported equation diagnostic preflight track"):
         diagnostic._preflight_rows("unknown_track")
+
+
+def test_summarize_stress_lam_cycle_broadcasts_weights_and_fails_honestly() -> None:
+    from mscc_simulation.equation_diagnostic import summarize_stress_lam_cycle
+
+    class Variable:
+        def __init__(self, entries, mesh=None):
+            self.entries = np.asarray(entries, dtype=np.float64)
+            self.mesh = mesh
+
+    class Solution:
+        def __init__(self, values, *, d_edges=(0.25, 0.75)):
+            self.t = np.array([0.0, 1.0])
+            mesh = SimpleNamespace(d_edges=np.asarray(d_edges, dtype=np.float64))
+            self.all_models = [SimpleNamespace(mesh={"negative electrode": mesh})]
+            self._values = values
+
+        def __getitem__(self, name):
+            return self._values[name]
+
+    radial_name = "Negative particle surface radial stress [Pa]"
+    tangential_name = "Negative particle surface tangential stress [Pa]"
+    parameters = {
+        "Negative electrode critical stress [Pa]": 1.0,
+        "Negative electrode LAM constant exponential term": 1.0,
+    }
+    radial_1d = Variable([-3.0, -3.0])
+    tangential_2d = Variable([[0.0, 0.0], [3.0, 3.0]])
+    summary = summarize_stress_lam_cycle(
+        Solution({radial_name: radial_1d, tangential_name: tangential_2d}),
+        parameters,
+    )
+    assert summary["status"] == "available"
+    assert summary["spatial_average"] == "negative_electrode_axial_cell_width_weighted"
+    assert summary["compressive_stress_pa_s"] == pytest.approx(0.25)
+    assert summary["tensile_stress_pa_s"] == pytest.approx(0.75)
+    assert summary["compressive_stress_power_integral_s"] == pytest.approx(0.25)
+    assert summary["tensile_stress_power_integral_s"] == pytest.approx(0.75)
+
+    two_dimensional = summarize_stress_lam_cycle(
+        Solution({
+            radial_name: Variable([[-3.0, -3.0], [-3.0, -3.0]]),
+            tangential_name: tangential_2d,
+        }),
+        parameters,
+    )
+    assert two_dimensional["status"] == "available"
+    assert two_dimensional["compressive_stress_pa_s"] == pytest.approx(0.25)
+    assert two_dimensional["tensile_stress_pa_s"] == pytest.approx(0.75)
+
+    missing = summarize_stress_lam_cycle(
+        Solution({radial_name: radial_1d}), parameters
+    )
+    assert missing["status"] == "unavailable"
+    assert missing["reason"] == "missing_stress_variables"
+    assert tangential_name in missing["missing_variables"]
+
+    grid_mismatch = summarize_stress_lam_cycle(
+        Solution(
+            {radial_name: radial_1d, tangential_name: tangential_2d},
+            d_edges=(0.2, 0.3, 0.5),
+        ),
+        parameters,
+    )
+    assert grid_mismatch["status"] == "unavailable"
+    assert grid_mismatch["reason"] == "stress_spatial_grid_mismatch"
+
+    nonfinite = summarize_stress_lam_cycle(
+        Solution({
+            radial_name: Variable([[-3.0, np.nan], [-3.0, -3.0]]),
+            tangential_name: tangential_2d,
+        }),
+        parameters,
+    )
+    assert nonfinite["status"] == "unavailable"
+    assert nonfinite["reason"] == "nonfinite_stress_field"
+    for invalid_parameters in (
+        {**parameters, "Negative electrode critical stress [Pa]": 0.0},
+        {**parameters, "Negative electrode LAM constant exponential term": 0.0},
+    ):
+        invalid = summarize_stress_lam_cycle(
+            Solution({radial_name: radial_1d, tangential_name: tangential_2d}),
+            invalid_parameters,
+        )
+        assert invalid["status"] == "unavailable"
+        assert invalid["reason"] == "invalid_stress_lam_parameters"
+
+
+def test_named_mscc_event_check_requires_exact_complete_protocol_events() -> None:
+    from scripts import joule_mj1_mscc_equation_diagnostic as diagnostic
+
+    phases = [
+        ("cc_10_20", "CustomTermination", "mscc_cc_10_20 SOC 0.2 target"),
+        ("cc_20_40", "CustomTermination", "mscc_cc_20_40 SOC 0.4 target"),
+        ("cc_40_60", "CustomTermination", "mscc_cc_40_60 SOC 0.6 target"),
+        ("cc_60_80", "CustomTermination", "mscc_cc_60_80 SOC 0.8 target"),
+        ("cv_4p2v_until_0p05c", "CurrentTermination", "abs(Current [A]) < 0.175 [A]"),
+        (
+            "return_discharge_1c_to_10pct_soc",
+            "CustomTermination",
+            "mscc_return_discharge SOC 0.1 target",
+        ),
+    ]
+
+    def trace(phase, termination_kind, event_name, *, event_completed=True):
+        return {
+            "phase": phase,
+            "forward_status": "completed",
+            "termination_kind": termination_kind,
+            "termination_event_name": event_name,
+            "event_completed": event_completed,
+        }
+
+    full = [trace(*item) for item in phases]
+    assert diagnostic._named_mscc_event_check(full)["pass"] is True
+
+    early = [
+        trace("cc_10_20", "VoltageTermination", "Voltage > 4.2 [V]"),
+        trace(*phases[4]),
+        trace(*phases[5]),
+    ]
+    assert diagnostic._named_mscc_event_check(early)["pass"] is True
+
+    early_425 = [
+        trace("cc_10_20", "VoltageTermination", "Voltage > 4.25 [V]"),
+        trace(*phases[4]),
+        trace(*phases[5]),
+    ]
+    assert diagnostic._named_mscc_event_check(early_425)["pass"] is False
+
+    missing_step = full[:1] + full[2:]
+    assert diagnostic._named_mscc_event_check(missing_step)["pass"] is False
+
+    incomplete_event = [dict(item) for item in full]
+    incomplete_event[1]["event_completed"] = False
+    assert diagnostic._named_mscc_event_check(incomplete_event)["pass"] is False
+    incomplete_event[1]["event_completed"] = 1
+    assert diagnostic._named_mscc_event_check(incomplete_event)["pass"] is False
+
+    low_voltage_return = [dict(item) for item in full]
+    low_voltage_return[-1].update({
+        "termination_kind": "VoltageTermination",
+        "termination_event_name": "Voltage < 2.5 [V]",
+    })
+    assert diagnostic._named_mscc_event_check(low_voltage_return)["pass"] is False
+
+
+def test_lam_lli_merge_preserves_sign_units_and_missingness(tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_equation_diagnostic as diagnostic
+
+    first = diagnostic._lam_lli_from_degradation({
+        "negative_lam_lithium_loss_mol": 2e-6,
+        "planar_sei_lithium_loss_mol": 2e-6,
+        "crack_sei_lithium_loss_mol": 3e-6,
+        "plating_lithium_loss_mol": -10e-6,
+    })
+    second = diagnostic._lam_lli_from_degradation({
+        "negative_lam_lithium_loss_mol": 3e-6,
+        "planar_sei_lithium_loss_mol": 1e-6,
+        "crack_sei_lithium_loss_mol": 2e-6,
+        "plating_lithium_loss_mol": -8e-6,
+    })
+    assert first["LLI_SEI_plus_net_plating_mol"] == pytest.approx(-5e-6)
+    assert second["LLI_SEI_plus_net_plating_mol"] == pytest.approx(-5e-6)
+    merged = diagnostic._merge_lam_lli_records(
+        [
+            {**first, "cycle_number": 1, "cycle_status": "completed"},
+            {**second, "cycle_number": 2, "cycle_status": "completed"},
+        ],
+        expected_cycle_numbers=[1, 2],
+        complete_cycles=2,
+    )
+    assert merged["LAM_NE_lithium_loss_mol"] == pytest.approx(5e-6)
+    assert merged["LLI_SEI_plus_net_plating_mol"] == pytest.approx(-10e-6)
+    assert merged["LAM_PE_lithium_loss_mol"] is None
+    assert merged["available_partial_LAM_PE_lithium_loss_mol"] is None
+
+    run_dir = tmp_path / "lam_cycle_run"
+    run_dir.mkdir()
+    (run_dir / "cycle.json").write_text(
+        json.dumps({
+            "result": {
+                "trajectory": [],
+                "degradation": {
+                    "negative_lam_lithium_loss_mol": 2e-6,
+                    "planar_sei_lithium_loss_mol": 1e-6,
+                    "crack_sei_lithium_loss_mol": 2e-6,
+                    "plating_lithium_loss_mol": -4e-6,
+                },
+            }
+        }),
+        encoding="utf-8",
+    )
+    audited = diagnostic._cycle_diagnostics(
+        {
+            "completed_cycles": 1,
+            "cycles": [{
+                "cycle_number": 1,
+                "status": "completed",
+                "result_path": "cycle.json",
+            }],
+        },
+        run_dir,
+    )
+    assert audited["degradation_lam_lli_total"]["LAM_NE_lithium_loss_mol"] == pytest.approx(2e-6)
+    assert audited["degradation_channel_semantics"]["LAM_NE_lithium_loss_mol"]["unit"] == "mol"
+    assert audited["degradation_channel_semantics"]["LAM_NE_lithium_loss_mol"]["dimensionless_lam_fraction"] is False
+    assert audited["degradation_channel_semantics"]["LLI_SEI_plus_net_plating_mol"]["plating_sign_preserved"] is True
+
+
+def test_cycle_diagnostics_audits_enabled_stress_telemetry(tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_equation_diagnostic as diagnostic
+
+    run_dir = tmp_path / "stress_cycle_run"
+    run_dir.mkdir()
+    cc_phase = "cc_10_20"
+    cv_phase = "cv_4p2v_until_0p05c"
+    return_phase = "return_discharge_1c_to_10pct_soc"
+    stress = {
+        "status": "available",
+        "compressive_stress_pa_s": 1.0,
+        "tensile_stress_pa_s": 2.0,
+        "compressive_stress_power_integral_s": 0.1,
+        "tensile_stress_power_integral_s": 0.2,
+        "peak_compressive_stress_pa": 3.0,
+        "peak_tensile_stress_pa": 4.0,
+    }
+    trajectory = [
+        {
+            "phase": cc_phase,
+            "forward_status": "completed",
+            "termination_kind": "VoltageTermination",
+            "termination_event_name": "Voltage > 4.2 [V]",
+            "event_completed": True,
+            "equation_diagnostic_batch_phases": [cc_phase, cv_phase],
+        },
+        {
+            "phase": cv_phase,
+            "forward_status": "completed",
+            "termination_kind": "CurrentTermination",
+            "termination_event_name": "abs(Current [A]) < 0.175 [A]",
+            "event_completed": True,
+            "equation_diagnostic_batch_phases": [cc_phase, cv_phase],
+            "equation_diagnostic_stress_lam": stress,
+        },
+        {
+            "phase": return_phase,
+            "forward_status": "completed",
+            "termination_kind": "CustomTermination",
+            "termination_event_name": "mscc_return_discharge SOC 0.1 target",
+            "event_completed": True,
+            "equation_diagnostic_batch_phases": [return_phase],
+            "equation_diagnostic_stress_lam": stress,
+        },
+    ]
+    (run_dir / "cycle.json").write_text(
+        json.dumps({"result": {"trajectory": trajectory}}),
+        encoding="utf-8",
+    )
+    audited = diagnostic._cycle_diagnostics(
+        {
+            "completed_cycles": 1,
+            "cycles": [{
+                "cycle_number": 1,
+                "status": "completed",
+                "result_path": "cycle.json",
+            }],
+        },
+        run_dir,
+        stress_telemetry_expected=True,
+    )
+    cycle = audited["cycles"][0]
+    assert cycle["named_event_audit"]["pass"] is True
+    assert cycle["equation_diagnostic_stress_batch_coverage_pass"] is True
+    assert cycle["equation_diagnostic_stress_lam"]["status"] == "available"
+    assert cycle["equation_diagnostic_stress_lam"]["compressive_stress_pa_s"] == pytest.approx(2.0)
+    assert audited["equation_diagnostic_stress_lam_total"]["status"] == "available"
+
+
+def test_mscc_engine_stress_telemetry_keeps_step_event_and_reports_errors(monkeypatch) -> None:
+    from contextlib import nullcontext
+
+    from mscc_simulation import equation_diagnostic, mscc_engine, spatial_average, wetted_domain_forward
+    from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
+
+    class FakeRunner:
+        def __init__(self, **_kwargs):
+            pass
+
+    coupled = {
+        "status": "cycle_physical_state_rejected",
+        "rejection_reasons": ["test_rejection"],
+        "forward": {
+            "status": "completed",
+            "continuation_solution": object(),
+            "step_results": [{
+                "termination_kind": "CustomTermination",
+                "termination_event_name": "mscc_cc_10_20 SOC 0.2 target",
+                "event_completed": True,
+            }],
+        },
+    }
+    monkeypatch.setattr(spatial_average, "corrected_spatial_averages", nullcontext)
+    monkeypatch.setattr(mscc_engine, "_MSCCWettedDomainForward", FakeRunner)
+    monkeypatch.setattr(
+        wetted_domain_forward,
+        "_run_coupled_boundary_cycle",
+        lambda *_args, **_kwargs: coupled,
+    )
+
+    engine = object.__new__(mscc_engine.JouleMj1MSCCEngine)
+    engine._cycles_completed = 0
+    engine._state_provenance = {"cell_id": 1, "rpt_cycle": 100}
+    engine.input_source = None
+    engine.parameter_values = {}
+    engine.log10_7d_parameters = ()
+    engine.solver_factory = object
+    engine.amount_tolerance_mol = 2e-9
+    engine.volume_tolerance_m3 = 1e-11
+    engine.max_step_duration = 600.0
+    engine.var_pts = {}
+    engine.progress_callback = None
+    engine._state = None
+    engine.boundary = object()
+    engine.mechanical_lam_increment_mol = 0.0
+    engine.ec_partial_molar_volume_m3_mol = 1.0
+    engine._trajectory = []
+    engine._call_trajectory = []
+    engine.equation_diagnostic = EquationDiagnosticSpec(
+        "telemetry-probe",
+        "telemetry-probe",
+        enable_stress_lam_telemetry=True,
+    )
+    engine._handoff = lambda: object()
+
+    solution = coupled["forward"]["continuation_solution"]
+    calls = []
+
+    def summary(value, parameter_values):
+        calls.append((value, parameter_values))
+        return {"status": "available", "compressive_stress_pa_s": 1.25}
+
+    monkeypatch.setattr(equation_diagnostic, "summarize_stress_lam_cycle", summary)
+    status = engine._run_segment(
+        spec={"phase": "cc_10_20"},
+        group="mscc_charge",
+    )
+    assert status[0] == "physical_state_rejected"
+    assert calls == [(solution, engine.parameter_values)]
+    trace = engine._trajectory[-1]
+    assert trace["event_completed"] is True
+    assert trace["equation_diagnostic_batch_phases"] == ["cc_10_20"]
+    assert trace["equation_diagnostic_stress_lam"] == {
+        "status": "available",
+        "compressive_stress_pa_s": 1.25,
+    }
+
+    engine._trajectory.clear()
+    engine._call_trajectory.clear()
+
+    def fail_summary(*_args, **_kwargs):
+        raise RuntimeError("telemetry unavailable")
+
+    monkeypatch.setattr(equation_diagnostic, "summarize_stress_lam_cycle", fail_summary)
+    engine._run_segment(spec={"phase": "cc_10_20"}, group="mscc_charge")
+    failed_trace = engine._trajectory[-1]
+    assert failed_trace["event_completed"] is True
+    assert failed_trace["equation_diagnostic_stress_lam"]["status"] == "unavailable"
+    assert failed_trace["equation_diagnostic_stress_lam"]["reason"].startswith(
+        "stress_summary_error:RuntimeError"
+    )

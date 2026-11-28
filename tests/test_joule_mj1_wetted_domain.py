@@ -476,8 +476,28 @@ def test_equation_diagnostic_spec_is_immutable_and_tracks_are_fixed():
     assert spec.requires_cross_option_state_migration is True
     with pytest.raises(TypeError):
         spec.model_option_overrides["SEI"] = "none"
-    with pytest.raises(ValueError, match="graphite-only"):
-        EquationDiagnosticSpec("e2", "siox-probe", graphite_volume_stress_mode="SiOx_composite")
+    descriptive = EquationDiagnosticSpec(
+        "historical_gr_siox_composite_diagnostic",
+        "candidate_gr_siox_composite",
+        graphite_volume_stress_mode=None,
+    )
+    assert descriptive.track.endswith("composite_diagnostic")
+    assert descriptive.candidate_id.endswith("composite")
+    assert EquationDiagnosticSpec("e2", "no-volume-stress").graphite_volume_stress_mode is None
+    assert EquationDiagnosticSpec(
+        "e2", "ai2020-volume-stress", graphite_volume_stress_mode="ai2020"
+    ).graphite_volume_stress_mode == "ai2020"
+    with pytest.raises(ValueError, match="no assembled executable mechanics submodel"):
+        EquationDiagnosticSpec(
+            "e2_gr_siox_composite",
+            "siox-composite-probe",
+            graphite_volume_stress_mode="siox_composite",
+        )
+    for invalid_flag in (1, np.bool_(True)):
+        with pytest.raises(TypeError, match="enable_stress_lam_telemetry"):
+            EquationDiagnosticSpec(
+                "e2", "bad-telemetry-flag", enable_stress_lam_telemetry=invalid_flag
+            )
 
     e1 = build_equation_diagnostic_roster("e1_intermediate_lam")
     e3 = build_equation_diagnostic_roster("e3_mixed_sei_reservoir")

@@ -1,8 +1,9 @@
-"""Pure-graphite negative-electrode mechanics and LAM diagnostic specs for Track E2.
+"""Single-phase graphite-mechanics migration diagnostics for historical Track E2.
 
-Strictly enforces pure-graphite anode mechanics (never SiOx-graphite composite),
-preserving frozen geometry/OCP in ``configs/cell_specs/lg_mj1_spec.py`` and
-registered 7D prior bounds. All helpers are explicit opt-in diagnostic tools.
+This module records a mechanics assumption applied to MJ1, not its actual
+NMC811/Gr–SiOx negative-electrode composition. E2 and Direction A are frozen
+historical diagnostics; registered geometry/OCP and 7D prior bounds are
+preserved. All helpers are explicit opt-in diagnostic tools.
 """
 
 from __future__ import annotations
@@ -91,7 +92,7 @@ def build_graphite_lam_diagnostic_spec(
     beta_n_log10: float = -6.56,
     reaction_factor_m3_mol: float = 1.5e-5,
 ) -> dict[str, Any]:
-    """Return PyBaMM 26.4.3 option overrides and parameter keys for pure-graphite LAM diagnostics."""
+    """Return PyBaMM 26.4.3 overrides for the single-phase graphite LAM assumption."""
     if mode not in ("asymmetric_stress", "stress_and_reaction"):
         raise ValueError(
             f"unsupported graphite LAM diagnostic mode {mode!r}; "
@@ -137,7 +138,7 @@ def build_graphite_lam_diagnostic_spec(
 
 
 class GraphiteVolumeStressCrackPropagation(pybamm.particle_mechanics.CrackPropagation):
-    """Negative-electrode pure-graphite swelling-and-cracking submodel with volume-strain stress.
+    """Single-phase graphite swelling-and-cracking submodel with volume-strain stress.
 
     Computes surface tangential stress from ``E / (3*(1-nu)) * (<v(theta)>_R - v(theta_surf))``
     while keeping radial surface stress zero and preserving all existing states, parameters,
@@ -291,7 +292,7 @@ def _development_cell_ids() -> set[int]:
 
 
 def build_e2_task_specs() -> list[dict[str, Any]]:
-    """Return the 24 Track E2 pure-graphite development-only diagnostic task definitions."""
+    """Return the frozen 24 Track E2 single-phase graphite-assumption tasks."""
     from identification_7d.prior import is_outside_registered_li2025_7d_prior
 
     dev_cells = _development_cell_ids()
@@ -393,7 +394,7 @@ def build_e2_task_specs() -> list[dict[str, Any]]:
                 lam_spec=lam_spec,
             )
 
-    # 1 item: B/D x ai2020 pure-graphite stress feedback (beta_n=-6.56, beta_p=-8, lambda=1)
+    # 1 item: B/D x ai2020 single-phase graphite stress feedback (beta_n=-6.56, beta_p=-8, lambda=1)
     add_task(
         subgroup="graphite_ai2020_stress",
         anchor_code="B",
@@ -431,7 +432,7 @@ DIRECTION_A_REUSED_E2_BASELINE_IDS: dict[str, str] = {
 
 
 def build_direction_a_task_specs() -> list[dict[str, Any]]:
-    """Return the 33 new Direction A pure-graphite asymmetric_stress x reservoir tasks.
+    """Return the 33 frozen Direction A single-phase graphite-assumption tasks.
 
     Full pre-registered grid: Anchor B (cell_17, RPT400->500) x {M, D, H}
     x beta_n in {-6.56, -6.2, -6.0, -5.8} x extra_external_reservoir_ul in {0, 25, 50}.
