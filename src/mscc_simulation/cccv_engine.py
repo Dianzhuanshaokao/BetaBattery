@@ -80,6 +80,13 @@ def _step_target_matches(actual: Any, expected: Mapping[str, Any]) -> bool:
     return all(target.get(key) == value for key, value in expected_target.items())
 
 
+def _expected_step_termination(expected: Mapping[str, Any]) -> str:
+    if expected["control"] == "CC":
+        operator = ">" if expected["direction"] == "charge" else "<"
+        return f"event: Voltage {operator} {float(expected['until_voltage_v'])} [V] [experiment]"
+    return "event: C-rate cut-off [experiment]"
+
+
 def _validate_nominal_cycle_record(
     record: Mapping[str, Any],
     *,
@@ -121,9 +128,20 @@ def _validate_nominal_cycle_record(
         raise ValueError(
             f"historical cycle {cycle_number} waveform differs from registered nominal {code}"
         )
+    for actual, expected in zip(steps, expected_steps):
+        expected_term = _expected_step_termination(expected)
+        actual_term = actual.get("actual_termination")
+        step_expected_term = actual.get("expected_termination")
+        if actual_term != expected_term or (
+            step_expected_term is not None and step_expected_term != expected_term
+        ):
+            raise ValueError(
+                f"historical cycle {cycle_number} termination differs from registered nominal {code}"
+            )
     state_prov = forward.get("continuation_state_provenance")
     if (
         not isinstance(state_prov, Mapping)
+        or state_prov.get("cell_id") != cell_id
         or state_prov.get("completed_cycle") != cycle_number
         or state_prov.get("completed_event") != "m_cycle_complete"
         or state_prov.get("protocol_code") != code
@@ -463,6 +481,7 @@ class JouleMj1CCCVEngine:
         self._terminal = False
         self.post_rpt_state: PostRPTPreparedState | None = None
         self.provenance_validation: Mapping[str, Any] | None = None
+        self._diagnostic_mscc_override = False
 
     @classmethod
     def from_post_rpt_state(
@@ -581,6 +600,7 @@ class JouleMj1CCCVEngine:
         engine.provenance_validation = validation
         engine.post_rpt_state = prepared
         engine.checkpoint_path = path
+        engine._diagnostic_mscc_override = bool(allow_mscc_upstream_diagnostic)
         return engine
 
     @property
@@ -895,13 +915,20 @@ class JouleMj1CCCVEngine:
         if isinstance(probe_every, bool) or not isinstance(probe_every, int) or probe_every <= 0:
             raise ValueError("probe_every must be a positive integer")
         available = end_rpt_cycle - self._starting_rpt_cycle
-        if end_rpt_cycle not in (200, 300, 400, 500) or available <= 0:
-            raise ValueError("end_rpt_cycle must be a later registered RPT milestone")
+        if end_rpt_cycle not in (200, 300, 400, 500) or available != 100:
+            raise ValueError(
+                "CCCV interval requires adjacent 100-cycle RPT milestones "
+                "(end_rpt_cycle == start_rpt_cycle + 100)"
+            )
         cycles_to_run = min(max_cycles, available)
         if full_two_mode_rpt and (not run_terminal_rpt or cycles_to_run != available):
             raise ValueError("complete two-mode terminal RPT requires reaching end_rpt_cycle")
         if run_terminal_rpt and cycles_to_run != available:
             raise ValueError("terminal RPT may run only after reaching end_rpt_cycle")
+        if checkpoint_dir is not None and self._diagnostic_mscc_override:
+            raise ValueError(
+                "diagnostic MSCC-upstream override runs cannot export nominal CCCV continuation checkpoints"
+            )
         started = time.perf_counter()
         initial_state = self._snapshot()
         probes: list[dict[str, Any]] = []
@@ -954,12 +981,17 @@ class JouleMj1CCCVEngine:
         status = (
             "completed"
             if len(cycle_records) == cycles_to_run
-            and all(r.get("status") == "completed" for r in cycle_records)
+            and all(
+                r.get("status") == "completed" and r.get("accepted_for_continuation") is True
+                for r in cycle_records
+            )
             else "cycle_failed"
         )
         if run_terminal_rpt and status == "completed" and rpt_result is not None:
             if rpt_result.get("status") != "completed":
                 status = "terminal_rpt_failed"
+        cycle0_probe = next((p for p in probes if p.get("cycle_index") == 0), None)
+        end_probe = next((p for p in reversed(probes) if int(p.get("cycle_index", 0)) > 0), None)
         return {
             "status": status,
             "cell_id": self.cell_id,
@@ -971,7 +1003,11 @@ class JouleMj1CCCVEngine:
             "end_rpt_cycle": end_rpt_cycle,
             "requested_max_cycles": max_cycles,
             "attempted_cycles": len(cycle_records),
-            "completed_cycles": sum(record.get("status") == "completed" for record in cycle_records),
+            "completed_cycles": sum(
+                record.get("status") == "completed"
+                and record.get("accepted_for_continuation") is True
+                for record in cycle_records
+            ),
             "last_accepted_cycle": self.last_accepted_cycle,
             "initial_model_time_s": initial_state.model_time_s,
             "model_time_s": self._model_time_s,
@@ -983,13 +1019,16 @@ class JouleMj1CCCVEngine:
             "reload_error_mah": start_err,
             "q0_minus_qend_probe_mah": (
                 None
-                if len(probes) < 2 or probes[0].get("capacity_ah") is None
-                or probes[-1].get("capacity_ah") is None
-                else 1000.0 * (float(probes[0]["capacity_ah"]) - float(probes[-1]["capacity_ah"]))
+                if cycle0_probe is None
+                or end_probe is None
+                or cycle0_probe.get("capacity_ah") is None
+                or end_probe.get("capacity_ah") is None
+                else 1000.0 * (float(cycle0_probe["capacity_ah"]) - float(end_probe["capacity_ah"]))
             ),
             "terminal_rpt": rpt_result,
             "terminal_checkpoint_path": checkpoint_path_result,
             **metrics,
+            "exact_waveform_match": False,
             "parameter_truth_available": False,
             "verdict_emitted": False,
         }
@@ -1000,7 +1039,10 @@ class JouleMj1CCCVEngine:
         volume_residuals: list[float] = []
         total_ec_consumed = 0.0
         for record in cycle_records:
-            if record.get("status") != "completed":
+            if (
+                record.get("status") != "completed"
+                or record.get("accepted_for_continuation") is not True
+            ):
                 continue
             if record.get("whole_cell_lithium_balance_residual_mol") is not None:
                 li_residuals.append(float(record["whole_cell_lithium_balance_residual_mol"]))
@@ -1035,21 +1077,23 @@ class JouleMj1CCCVEngine:
                         for path in ("planar_sei", "crack_sei")
                     )
                     total_ec_consumed += consumption
+        named_event_passed = sum(
+            sum(
+                1
+                for step in ((record.get("forward") or {}).get("step_results") or [])
+                if isinstance(step, Mapping) and step.get("event_completed") is True
+            )
+            for record in cycle_records
+            if record.get("status") == "completed"
+            and record.get("accepted_for_continuation") is True
+        )
         return {
-            "named_event_passed": sum(
-                len((record.get("forward") or {}).get("step_results") or [])
-                for record in cycle_records
-                if record.get("status") == "completed"
-            ),
+            "named_event_passed": named_event_passed,
             "named_event_expected": len(_CYCLE_PHASES) * len(cycle_records),
             "named_event_pass_rate": (
                 1.0
                 if not cycle_records
-                else sum(
-                    len((record.get("forward") or {}).get("step_results") or [])
-                    for record in cycle_records
-                    if record.get("status") == "completed"
-                ) / (len(_CYCLE_PHASES) * len(cycle_records))
+                else named_event_passed / (len(_CYCLE_PHASES) * len(cycle_records))
             ),
             "li_balance_residual_cumulative_mol": float(sum(li_residuals)),
             "ec_balance_residual_cumulative_mol": float(sum(ec_residuals)),
@@ -1073,11 +1117,16 @@ class JouleMj1CCCVEngine:
     ) -> tuple[dict[str, Any], str | None]:
         if reference is None or method_contract is None:
             raise ValueError("terminal RPT requires its registered reference and method contract")
+        if self._diagnostic_mscc_override and checkpoint_dir is not None:
+            raise ValueError(
+                "diagnostic MSCC-upstream override runs cannot export nominal CCCV continuation checkpoints"
+            )
         from mscc_simulation.endpoint_state import save_endpoint_checkpoint
         from mscc_simulation.rpt_protocol import run_nominal_rpt
 
         staged: list[dict[str, Any]] = []
         starting_model_time_s = float(self._model_time_s)
+        can_stage_checkpoint = full_two_mode and not self._diagnostic_mscc_override
 
         def stage_checkpoint(payload: Mapping[str, Any]) -> None:
             staged_payload = dict(payload)
@@ -1109,7 +1158,7 @@ class JouleMj1CCCVEngine:
             incoming_protocol_mode="nominal_cccv",
             method_contract=method_contract,
             observed=None,
-            on_full_charge_state=stage_checkpoint if full_two_mode else None,
+            on_full_charge_state=stage_checkpoint if can_stage_checkpoint else None,
             mode_c_rates=None if full_two_mode else (0.1,),
             equation_diagnostic=self.equation_diagnostic,
         )
@@ -1122,12 +1171,13 @@ class JouleMj1CCCVEngine:
                 "failure_message": rpt.get("failure_message"),
                 "failure_traceback": rpt.get("failure_traceback"),
                 "wall_time_s": time.perf_counter() - started,
-            "rpt": _jsonable(rpt),
+                "rpt": _jsonable(rpt),
+                "exact_waveform_match": False,
                 "parameter_truth_available": False,
                 "verdict_emitted": False,
             }, None
         full = rpt.get("full_rpt_protocol_complete") is True
-        if full_two_mode and (not full or len(staged) != 1):
+        if can_stage_checkpoint and (not full or len(staged) != 1):
             return {
                 "status": "checkpoint_staging_rejected",
                 "rpt_cycle": rpt_cycle,
@@ -1136,6 +1186,7 @@ class JouleMj1CCCVEngine:
                 "failure_message": "complete two-mode RPT did not stage exactly one checkpoint",
                 "wall_time_s": time.perf_counter() - started,
                 "rpt": _compact_rpt(rpt),
+                "exact_waveform_match": False,
                 "parameter_truth_available": False,
                 "verdict_emitted": False,
             }, None
@@ -1197,6 +1248,8 @@ class JouleMj1CCCVEngine:
             "completed_model_time_s": completed_time,
             "wall_time_s": time.perf_counter() - started,
             "continuation_state_provenance": _jsonable(rpt.get("continuation_state_provenance")),
+            "diagnostic_mscc_upstream_override": self._diagnostic_mscc_override,
+            "exact_waveform_match": False,
             "parameter_truth_available": False,
             "verdict_emitted": False,
         }

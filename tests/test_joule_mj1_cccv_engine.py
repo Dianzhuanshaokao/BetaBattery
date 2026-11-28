@@ -111,6 +111,7 @@ def _engine(forward_factory=None):
 
 
 def _nominal_step_results(code="D"):
+    from mscc_simulation.cccv_engine import _expected_step_termination
     from mscc_simulation.rpt_protocol import cycle_step_list
 
     values = []
@@ -129,12 +130,15 @@ def _nominal_step_results(code="D"):
                 "current_cutoff_c_rate": float(step["until_current_c_rate"]),
                 "duration_s": None,
             }
+        expected_term = _expected_step_termination(step)
         values.append(
             {
                 "phase": step["phase"],
                 "control": step["control"],
                 "direction": step["direction"],
                 "target": target,
+                "expected_termination": expected_term,
+                "actual_termination": expected_term,
                 "event_completed": True,
                 "start_time_s": float(index * 100),
                 "end_time_s": float((index + 1) * 100),
@@ -307,6 +311,7 @@ def test_nominal_source_validation_requires_exact_prior_mdh_records():
             "all_named_events_completed": True,
             "step_results": _nominal_step_results(code),
             "continuation_state_provenance": {
+                "cell_id": 8,
                 "completed_cycle": cycle,
                 "completed_event": "m_cycle_complete",
                 "protocol_code": code,
@@ -849,3 +854,260 @@ def test_partial_terminal_rpt_never_stages_or_exports_a_checkpoint(monkeypatch, 
     assert report["checkpoint_exported"] is False
     assert checkpoint is None
     assert not checkpoint_dir.exists()
+
+
+def test_historical_termination_and_cell_id_mismatches_are_rejected():
+    from mscc_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
+
+    protocol_history = "DMMHD"
+    records = []
+    previous_code = None
+    for cycle in range(301, 401):
+        code = protocol_history[(cycle - 1) // 100]
+        records.append({
+            "status": "completed",
+            "accepted_for_continuation": True,
+            "cycle_number": cycle,
+            "forward": {
+                "status": "completed",
+                "cell_id": 8,
+                "cycle_number": cycle,
+                "phase": "ageing_cycle",
+                "protocol_code": code,
+                "completed_event_count": 6,
+                "all_named_events_completed": True,
+                "step_results": _nominal_step_results(code),
+                "continuation_state_provenance": {
+                    "cell_id": 8,
+                    "completed_cycle": cycle,
+                    "completed_event": "m_cycle_complete",
+                    "protocol_code": code,
+                    "state_kind": "pybamm_solution",
+                    "source": "joule_mj1_7d_forward.run_m_cycle",
+                },
+                "starting_state_provenance": (
+                    {
+                        "cell_id": 8,
+                        "completed_cycle": 300,
+                        "completed_event": "rpt300_two_mode_protocol_complete",
+                        "protocol_code": protocol_history,
+                        "full_rpt_protocol_complete": True,
+                        "next_m_cycle": 301,
+                        "state_kind": "pybamm_solution",
+                    }
+                    if cycle == 301
+                    else {
+                        "cell_id": 8,
+                        "completed_cycle": cycle - 1,
+                        "completed_event": "m_cycle_complete",
+                        "protocol_code": previous_code,
+                        "state_kind": "pybamm_solution",
+                    }
+                ),
+            },
+        })
+        previous_code = code
+
+    checkpoint = {
+        "cell_id": 8,
+        "rpt_cycle": 400,
+        "provenance": {
+            "cell_id": 8,
+            "rpt_cycle": 400,
+            "completed_event": "rpt400_full_charge_after_soc_pulses",
+            "protocol_code": protocol_history,
+            "state_kind": "pybamm_solution",
+            "source": "joule_mj1_7d_forward.run_rpt_batch",
+        },
+        "batch": {
+            "cell_id": 8,
+            "rpt_cycle": 400,
+            "history_code": protocol_history,
+            "mode_c_rate": 0.1,
+            "kind": "full_charge",
+            "batch_index": 17,
+        },
+    }
+
+    bad_term = [dict(item) for item in records]
+    bad_term[-1] = {
+        **bad_term[-1],
+        "forward": {
+            **bad_term[-1]["forward"],
+            "step_results": [
+                {**s, "actual_termination": "event: Voltage > 4.25 [V] [experiment]"}
+                if s["phase"] == "CC2"
+                else s
+                for s in bad_term[-1]["forward"]["step_results"]
+            ],
+        },
+    }
+    with pytest.raises(ValueError, match="termination differs"):
+        validate_nominal_cccv_checkpoint_provenance(
+            checkpoint,
+            cell_id=8,
+            rpt_cycle=400,
+            protocol_history=protocol_history,
+            source_evidence={"cycle_records": bad_term},
+        )
+
+    bad_cell = [dict(item) for item in records]
+    bad_cell[0] = {
+        **bad_cell[0],
+        "forward": {
+            **bad_cell[0]["forward"],
+            "continuation_state_provenance": {
+                **bad_cell[0]["forward"]["continuation_state_provenance"],
+                "cell_id": 99,
+            },
+        },
+    }
+    with pytest.raises(ValueError, match="completion provenance"):
+        validate_nominal_cccv_checkpoint_provenance(
+            checkpoint,
+            cell_id=8,
+            rpt_cycle=400,
+            protocol_history=protocol_history,
+            source_evidence={"cycle_records": bad_cell},
+        )
+
+
+def test_review_hardening_override_export_nonadjacent_rpt_and_summary_truth(monkeypatch, tmp_path):
+    from scripts import joule_mj1_cccv_interval as cli
+    import mscc_simulation.rpt_protocol as rpt
+
+    engine = _engine()
+    with pytest.raises(ValueError, match="adjacent 100-cycle RPT"):
+        engine.run_cycles(max_cycles=1, end_rpt_cycle=400)
+
+    prepared = _prepared_state()
+    prepared = type(prepared)(
+        **{
+            **prepared.__dict__,
+            "state_provenance": {
+                "cell_id": 8,
+                "rpt_cycle": 200,
+                "completed_cycle": 200,
+                "completed_event": "rpt200_two_mode_protocol_complete",
+                "full_rpt_protocol_complete": True,
+                "completed_mode_rates": [0.1, 0.5],
+                "expected_step_count": 74,
+                "completed_step_count": 74,
+                "expected_batch_count": 20,
+                "completed_batch_count": 20,
+                "next_m_cycle": 201,
+                "scope": "conditioned_rpt200_tail",
+                "state_kind": "pybamm_solution",
+                "protocol_code": "DMMHD",
+                "source": "joule_mj1_rpt.run_nominal_rpt",
+            },
+        }
+    )
+    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
+
+    engine_200 = JouleMj1CCCVEngine.from_post_rpt_state(prepared, protocol_history="DMMHD")
+    with pytest.raises(ValueError, match="adjacent 100-cycle RPT"):
+        engine_200.run_cycles(max_cycles=1, end_rpt_cycle=400)
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    parser = cli._parser()
+    args = parser.parse_args([
+        "--cell-id", "8",
+        "--start-rpt", "200",
+        "--end-rpt", "400",
+        "--max-cycles", "1",
+        "--data-dir", str(data_dir),
+        "--results-dir", str(results_dir),
+        "--output-dir", str(results_dir / "bad_interval"),
+    ])
+    with pytest.raises(ValueError, match="end_rpt == start_rpt \\+ 100"):
+        cli.run(args)
+
+    engine._diagnostic_mscc_override = True
+    with pytest.raises(ValueError, match="diagnostic MSCC-upstream override"):
+        engine.run_cycles(
+            max_cycles=100,
+            end_rpt_cycle=500,
+            run_terminal_rpt=True,
+            full_two_mode_rpt=True,
+            rpt_reference={},
+            rpt_method_contract={},
+            checkpoint_dir=tmp_path / "blocked_export",
+        )
+    with pytest.raises(ValueError, match="diagnostic MSCC-upstream override"):
+        engine.run_terminal_rpt(
+            rpt_cycle=500,
+            reference={},
+            method_contract={},
+            full_two_mode=True,
+            checkpoint_dir=tmp_path / "blocked_export",
+        )
+
+    saw_no_stage = []
+    monkeypatch.setattr(
+        rpt,
+        "run_nominal_rpt",
+        lambda **kwargs: (
+            saw_no_stage.append(kwargs["on_full_charge_state"])
+            or {
+                "status": "completed",
+                "full_rpt_protocol_complete": True,
+                "completed_mode_rates": [0.1, 0.5],
+                "completed_step_count": 144,
+                "accepted_batch_count": 38,
+                "completed_model_time_s": 100.0,
+                "continuation_solution": object(),
+                "continuation_state_provenance": {"rpt_cycle": 500, "full_rpt_protocol_complete": True},
+                "final_boundary": engine.boundary,
+                "final_handoff": engine._pending_handoff,
+                "mechanical_lam_increment_mol": 1e-9,
+                "capacity_observation_record": {"forward": {"step_results": []}},
+            }
+        ),
+    )
+    term_report, saved = engine.run_terminal_rpt(
+        rpt_cycle=500,
+        reference={},
+        method_contract={},
+        full_two_mode=True,
+        checkpoint_dir=None,
+    )
+    assert saw_no_stage == [None]
+    assert saved is None
+    assert term_report["checkpoint_exported"] is False
+    assert term_report["diagnostic_mscc_upstream_override"] is True
+    assert term_report["exact_waveform_match"] is False
+
+    clean_engine = _engine()
+    monkeypatch.setattr(
+        clean_engine,
+        "run_cycle",
+        lambda cycle_number: {
+            "cycle_number": cycle_number,
+            "protocol_code": "D",
+            "status": "completed",
+            "accepted_for_continuation": False,
+            "forward": {"step_results": _nominal_step_results("D")},
+        },
+    )
+    monkeypatch.setattr(
+        clean_engine,
+        "probe_capacity",
+        lambda *, cycle_index, probe_rate_c=0.1: {
+            "cycle_index": cycle_index,
+            "capacity_ah": 3.0 - 0.01 * cycle_index,
+        },
+    )
+    bad_summary = clean_engine.run_cycles(
+        max_cycles=1,
+        end_rpt_cycle=500,
+        probe_at_start=False,
+    )
+    assert bad_summary["status"] == "cycle_failed"
+    assert bad_summary["completed_cycles"] == 0
+    assert bad_summary["named_event_passed"] == 0
+    assert bad_summary["q0_minus_qend_probe_mah"] is None
+    assert bad_summary["exact_waveform_match"] is False

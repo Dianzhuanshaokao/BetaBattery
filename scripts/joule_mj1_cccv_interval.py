@@ -138,8 +138,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     os.environ["BETABATTERY_RESULTS_DIR"] = str(results_dir)
     if args.start_rpt not in (100, 200, 300, 400) or args.end_rpt not in (200, 300, 400, 500):
         raise ValueError("start/end RPT must be registered adjacent milestones")
-    if args.end_rpt <= args.start_rpt or args.max_cycles <= 0:
-        raise ValueError("end RPT must exceed start RPT and max cycles must be positive")
+    if args.end_rpt != args.start_rpt + 100 or args.max_cycles <= 0:
+        raise ValueError(
+            "end RPT must immediately follow start RPT (end_rpt == start_rpt + 100) and max cycles must be positive"
+        )
     if args.max_cycles > args.end_rpt - args.start_rpt:
         raise ValueError("max cycles cannot exceed the selected RPT interval length")
     if args.probe_every <= 0:
@@ -271,6 +273,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "data_dir": str(data_dir),
         "results_dir": str(results_dir),
         "output_dir": str(output_dir),
+        "exact_waveform_match": False,
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }
@@ -313,6 +316,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "qv_diagnostic": prepared.qv_diagnostic,
             "candidate_projection_delta": prepared.candidate_projection_delta,
             "engine_candidate_handoff_rebind": prepared.engine_candidate_handoff_rebind,
+            "exact_waveform_match": False,
             "parameter_truth_available": False,
             "verdict_emitted": False,
         }
@@ -334,7 +338,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         run_terminal_rpt = args.max_cycles == args.end_rpt - args.start_rpt
         terminal_checkpoint_dir = (
             output_dir / f"rpt_{args.end_rpt}_checkpoint"
-            if args.full_two_mode_rpt
+            if args.full_two_mode_rpt and not args.allow_mscc_upstream_diagnostic
             else None
         )
         report = engine.run_cycles(
@@ -368,6 +372,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 ),
             },
             wall_time_s=time.perf_counter() - started,
+            exact_waveform_match=False,
             parameter_truth_available=False,
             verdict_emitted=False,
         )
