@@ -973,8 +973,11 @@ def test_historical_termination_and_cell_id_mismatches_are_rejected():
 
 
 def test_review_hardening_override_export_nonadjacent_rpt_and_summary_truth(monkeypatch, tmp_path):
+    import os
     from scripts import joule_mj1_cccv_interval as cli
     import mscc_simulation.rpt_protocol as rpt
+
+    monkeypatch.setattr(os, "environ", os.environ.copy())
 
     engine = _engine()
     with pytest.raises(ValueError, match="adjacent 100-cycle RPT"):
@@ -1025,6 +1028,8 @@ def test_review_hardening_override_export_nonadjacent_rpt_and_summary_truth(monk
     ])
     with pytest.raises(ValueError, match="end_rpt == start_rpt \\+ 100"):
         cli.run(args)
+    assert os.environ.get("BETABATTERY_DATA_DIR") != str(data_dir)
+    assert os.environ.get("BETABATTERY_RESULTS_DIR") != str(results_dir)
 
     engine._diagnostic_mscc_override = True
     with pytest.raises(ValueError, match="diagnostic MSCC-upstream override"):

@@ -134,8 +134,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     results_dir = Path(args.results_dir).expanduser().resolve()
     if not data_dir.is_dir() or not results_dir.is_dir():
         raise FileNotFoundError("configured data/results directories must already exist")
-    os.environ["BETABATTERY_DATA_DIR"] = str(data_dir)
-    os.environ["BETABATTERY_RESULTS_DIR"] = str(results_dir)
     if args.start_rpt not in (100, 200, 300, 400) or args.end_rpt not in (200, 300, 400, 500):
         raise ValueError("start/end RPT must be registered adjacent milestones")
     if args.end_rpt != args.start_rpt + 100 or args.max_cycles <= 0:
@@ -156,6 +154,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError("output-dir must be inside BETABATTERY_RESULTS_DIR")
     if output_dir.exists():
         raise FileExistsError(f"refusing to overwrite CCCV output directory: {output_dir}")
+    os.environ["BETABATTERY_DATA_DIR"] = str(data_dir)
+    os.environ["BETABATTERY_RESULTS_DIR"] = str(results_dir)
     checkpoint_path = resolve_endpoint_checkpoint_path(
         results_dir=results_dir,
         cell_id=args.cell_id,
