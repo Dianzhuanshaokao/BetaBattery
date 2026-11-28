@@ -1,0 +1,1203 @@
+"""Nominal Joule MJ1 CCCV ageing from a completed native RPT endpoint."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from copy import copy, deepcopy
+from dataclasses import asdict, dataclass, is_dataclass
+import json
+import math
+from numbers import Real
+from pathlib import Path
+import time
+import traceback
+from typing import Any
+
+import numpy as np
+
+from mscc_simulation.endpoint_initial_state import (
+    PostRPTPreparedState,
+    compute_0p1c_qv_summary,
+    prepare_post_rpt_state,
+)
+from mscc_simulation.rpt_protocol import (
+    cell_stage_list,
+    cycle_step_list,
+    rebuild_boundary_and_handoff,
+)
+from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+from mscc_simulation.wetted_domain_forward import (
+    JouleMj1WettedDomainForward,
+    WettedDomainHandoff,
+)
+
+
+_CYCLE_PHASES = ("CC1", "CV1", "CC2", "CV2", "discharge_CC", "discharge_CV")
+_NOMINAL_CAPACITY_AH = 3.5
+
+
+def _contains_mscc_upstream(value: Any) -> bool:
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            if key == "upstream_protocol_mode" and item == "mscc_interval":
+                return True
+            if key == "incoming_protocol_code" and item == "MSCC":
+                return True
+            if key == "protocol_code" and item == "MSCC":
+                return True
+            if _contains_mscc_upstream(item):
+                return True
+    elif isinstance(value, (tuple, list)):
+        return any(_contains_mscc_upstream(item) for item in value)
+    return False
+
+
+def _step_target_matches(actual: Any, expected: Mapping[str, Any]) -> bool:
+    if not isinstance(actual, Mapping):
+        return False
+    expected_control = expected["control"]
+    target = actual.get("target")
+    if not isinstance(target, Mapping):
+        return False
+    if actual.get("phase") != expected["phase"]:
+        return False
+    if actual.get("control") != expected_control or actual.get("direction") != expected["direction"]:
+        return False
+    if expected_control == "CC":
+        expected_target = {
+            "c_rate": float(expected["c_rate"]),
+            "voltage_v": float(expected["until_voltage_v"]),
+            "current_cutoff_c_rate": None,
+            "duration_s": None,
+        }
+    else:
+        expected_target = {
+            "c_rate": None,
+            "voltage_v": float(expected["voltage_v"]),
+            "current_cutoff_c_rate": float(expected["until_current_c_rate"]),
+            "duration_s": None,
+        }
+    return all(target.get(key) == value for key, value in expected_target.items())
+
+
+def _validate_nominal_cycle_record(
+    record: Mapping[str, Any],
+    *,
+    cell_id: int,
+    protocol_history: str,
+    cycle_number: int,
+    code: str,
+    expected_previous_code: str | None,
+) -> None:
+    if (
+        record.get("status") != "completed"
+        or record.get("accepted_for_continuation") is not True
+        or record.get("cycle_number") != cycle_number
+    ):
+        raise ValueError(f"historical nominal source cycle {cycle_number} is incomplete")
+    forward = record.get("forward")
+    if not isinstance(forward, Mapping):
+        raise ValueError(f"historical nominal source cycle {cycle_number} has no forward record")
+    expected_steps = cycle_step_list(code)
+    steps = forward.get("step_results")
+    if (
+        forward.get("status") != "completed"
+        or forward.get("phase") != "ageing_cycle"
+        or forward.get("cell_id") != cell_id
+        or forward.get("cycle_number") != cycle_number
+        or forward.get("protocol_code") != code
+        or forward.get("all_named_events_completed") is not True
+        or forward.get("completed_event_count") != len(_CYCLE_PHASES)
+        or not isinstance(steps, list)
+        or len(steps) != len(expected_steps)
+        or tuple(step.get("phase") for step in steps if isinstance(step, Mapping)) != _CYCLE_PHASES
+    ):
+        raise ValueError(
+            f"historical cycle {cycle_number} does not match the nominal {code} CCCV contract"
+        )
+    if any(step.get("event_completed") is not True for step in steps):
+        raise ValueError(f"historical nominal source cycle {cycle_number} missed a named event")
+    if any(not _step_target_matches(actual, expected) for actual, expected in zip(steps, expected_steps)):
+        raise ValueError(
+            f"historical cycle {cycle_number} waveform differs from registered nominal {code}"
+        )
+    state_prov = forward.get("continuation_state_provenance")
+    if (
+        not isinstance(state_prov, Mapping)
+        or state_prov.get("completed_cycle") != cycle_number
+        or state_prov.get("completed_event") != "m_cycle_complete"
+        or state_prov.get("protocol_code") != code
+        or state_prov.get("state_kind") != "pybamm_solution"
+        or state_prov.get("source") != "joule_mj1_7d_forward.run_m_cycle"
+    ):
+        raise ValueError(f"historical cycle {cycle_number} lacks nominal M/D/H completion provenance")
+    if _contains_mscc_upstream(record):
+        raise ValueError(f"historical cycle {cycle_number} contains MSCC upstream provenance")
+    if expected_previous_code is not None:
+        starting = forward.get("starting_state_provenance")
+        if not isinstance(starting, Mapping):
+            raise ValueError(f"historical cycle {cycle_number} lacks its starting provenance")
+        if (
+            starting.get("cell_id") != cell_id
+            or starting.get("completed_cycle") != cycle_number - 1
+            or starting.get("completed_event") != "m_cycle_complete"
+            or starting.get("protocol_code") != expected_previous_code
+            or starting.get("state_kind") != "pybamm_solution"
+        ):
+            raise ValueError(f"historical cycle {cycle_number} does not continue the nominal history")
+    else:
+        starting = forward.get("starting_state_provenance")
+        if (
+            not isinstance(starting, Mapping)
+            or starting.get("cell_id") != cell_id
+            or starting.get("completed_cycle") != cycle_number - 1
+            or starting.get("completed_event") != f"rpt{cycle_number - 1}_two_mode_protocol_complete"
+            or starting.get("protocol_code") != protocol_history
+            or starting.get("full_rpt_protocol_complete") is not True
+            or starting.get("next_m_cycle") != cycle_number
+            or starting.get("state_kind") != "pybamm_solution"
+        ):
+            raise ValueError(f"historical cycle {cycle_number} lacks its completed RPT start source")
+
+
+def _historical_source_records(
+    *, checkpoint_path: Path | None, rpt_cycle: int, source_evidence: Mapping[str, Any] | None,
+) -> Sequence[Mapping[str, Any]]:
+    if source_evidence is not None:
+        records = source_evidence.get("cycle_records")
+        if isinstance(records, Sequence) and not isinstance(records, (str, bytes)):
+            return records
+        raise ValueError("source_evidence must contain the nominal cycle_records sequence")
+    if checkpoint_path is None:
+        raise ValueError("nominal CCCV checkpoint requires verifiable upstream source evidence")
+    interval_dir = checkpoint_path.resolve().parent.parent
+    first_cycle = rpt_cycle - 99
+    expected_count = 100
+    paths = [interval_dir / f"m_cycle_{cycle}.json" for cycle in range(first_cycle, rpt_cycle + 1)]
+    if len(paths) != expected_count or any(not path.is_file() for path in paths):
+        raise ValueError(
+            "checkpoint has no complete adjacent 100-cycle nominal M/D/H source history; "
+            "provide explicit source_evidence"
+        )
+    records: list[Mapping[str, Any]] = []
+    for path in paths:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, Mapping):
+            raise ValueError(f"historical cycle source must be a JSON object: {path}")
+        records.append(payload)
+    return records
+
+
+def validate_nominal_cccv_checkpoint_provenance(
+    checkpoint: Mapping[str, Any],
+    *,
+    cell_id: int,
+    rpt_cycle: int,
+    protocol_history: str,
+    checkpoint_path: str | Path | None = None,
+    source_evidence: Mapping[str, Any] | None = None,
+    allow_mscc_upstream_diagnostic: bool = False,
+) -> dict[str, Any]:
+    """Fail closed unless this is a traceable, nominal 0.1C full-charge endpoint."""
+    if type(allow_mscc_upstream_diagnostic) is not bool:
+        raise TypeError("allow_mscc_upstream_diagnostic must be a bool")
+    if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
+        raise ValueError("cell_id must be a positive integer")
+    if isinstance(rpt_cycle, bool) or not isinstance(rpt_cycle, int) or rpt_cycle not in (100, 200, 300, 400, 500):
+        raise ValueError("rpt_cycle must be one of the registered RPT endpoints")
+    cell_stage_list(protocol_history, cell_id, start_cycle=101, end_cycle=500)
+    metadata = dict(checkpoint)
+    provenance = metadata.get("provenance")
+    if not isinstance(provenance, Mapping):
+        raise ValueError("nominal CCCV checkpoint has no provenance mapping")
+    expected_event = f"rpt{rpt_cycle}_full_charge_after_soc_pulses"
+    for record, label in ((metadata, "checkpoint"), (provenance, "checkpoint provenance")):
+        if record.get("cell_id") != cell_id or record.get("rpt_cycle") != rpt_cycle:
+            raise ValueError(f"{label} cell_id/RPT cycle identity does not match the request")
+    has_mscc_marker = _contains_mscc_upstream(metadata)
+    if has_mscc_marker and not allow_mscc_upstream_diagnostic:
+        raise ValueError("MSCC-upstream checkpoint is not eligible for nominal CCCV")
+    if (
+        provenance.get("completed_event") != expected_event
+        or provenance.get("state_kind") != "pybamm_solution"
+        or provenance.get("source") != "joule_mj1_7d_forward.run_rpt_batch"
+        or provenance.get("protocol_code") != protocol_history
+    ):
+        raise ValueError(
+            "checkpoint must identify the nominal 0.1C RPT full-charge event, protocol_code and source"
+        )
+    batch = metadata.get("batch")
+    if (
+        not isinstance(batch, Mapping)
+        or batch.get("rpt_cycle") != rpt_cycle
+        or batch.get("cell_id") != cell_id
+        or batch.get("history_code") != protocol_history
+        or batch.get("mode_c_rate") != 0.1
+        or batch.get("kind") != "full_charge"
+        or batch.get("batch_index") != 17
+    ):
+        raise ValueError("checkpoint batch does not prove the registered 0.1C full-charge endpoint")
+    source = provenance.get("source")
+    if not isinstance(source, str) or not source.strip() or "run_rpt_batch" not in source:
+        raise ValueError("checkpoint source must identify a nominal RPT batch producer")
+
+    if allow_mscc_upstream_diagnostic:
+        return {
+            "status": "accepted_diagnostic_override",
+            "cell_id": cell_id,
+            "rpt_cycle": rpt_cycle,
+            "protocol_history": protocol_history,
+            "upstream_source_verified": False,
+            "allow_mscc_upstream_diagnostic": True,
+        }
+
+    if checkpoint_path is None:
+        resolved_path = None
+    else:
+        resolved_path = Path(checkpoint_path).expanduser().resolve()
+    records = _historical_source_records(
+        checkpoint_path=resolved_path,
+        rpt_cycle=rpt_cycle,
+        source_evidence=source_evidence,
+    )
+    first_cycle = rpt_cycle - 99
+    if len(records) != 100:
+        raise ValueError("nominal upstream evidence must cover exactly the preceding 100 cycles")
+    for offset, record in enumerate(records):
+        cycle = first_cycle + offset
+        code = protocol_history[(cycle - 1) // 100]
+        previous_code = (
+            protocol_history[(cycle - 2) // 100]
+            if cycle > first_cycle
+            else None
+        )
+        _validate_nominal_cycle_record(
+            record,
+            cell_id=cell_id,
+            protocol_history=protocol_history,
+            cycle_number=cycle,
+            code=code,
+            expected_previous_code=previous_code,
+        )
+    return {
+        "status": "accepted",
+        "cell_id": cell_id,
+        "rpt_cycle": rpt_cycle,
+        "protocol_history": protocol_history,
+        "upstream_source_verified": True,
+        "source_cycle_count": len(records),
+        "source_cycle_range": [first_cycle, rpt_cycle],
+        "allow_mscc_upstream_diagnostic": False,
+    }
+
+
+def _jsonable(value: Any, *, omit_native: bool = True) -> Any:
+    if is_dataclass(value):
+        return _jsonable(asdict(value), omit_native=omit_native)
+    if isinstance(value, Mapping):
+        result = {}
+        for key, item in value.items():
+            if omit_native and key in {"continuation_solution", "final_state", "native_state"}:
+                continue
+            result[str(key)] = _jsonable(item, omit_native=omit_native)
+        return result
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, (tuple, list)):
+        return [_jsonable(item, omit_native=omit_native) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
+def _compact_forward(forward: Mapping[str, Any]) -> dict[str, Any]:
+    """Keep event evidence and boundary diagnostics without copying signal arrays."""
+    record = _jsonable(forward)
+    for step in record.get("step_results", []):
+        if isinstance(step, dict):
+            for key in ("time_s", "voltage_v", "current_a", "discharge_capacity_ah", "throughput_capacity_ah"):
+                step.pop(key, None)
+    return record
+
+
+def _compact_rpt(rpt: Mapping[str, Any]) -> dict[str, Any]:
+    record = _jsonable(rpt)
+    for batch in record.get("batches", []):
+        forward = batch.get("forward") if isinstance(batch, Mapping) else None
+        if isinstance(forward, dict):
+            forward["step_results"] = [
+                {
+                    key: value
+                    for key, value in step.items()
+                    if key not in {
+                        "time_s", "voltage_v", "current_a", "discharge_capacity_ah",
+                        "throughput_capacity_ah",
+                    }
+                }
+                for step in (forward.get("step_results") or [])
+            ]
+    return record
+
+
+@dataclass(frozen=True)
+class ProbeSnapshot:
+    state: Any
+    model_time_s: float
+    boundary: Any
+    handoff: Any
+    mechanical_lam_increment_mol: float
+    provenance: Mapping[str, Any]
+
+
+class JouleMj1CCCVEngine:
+    """Atomically advance nominal M/D/H cycles from an accepted RPT tail."""
+
+    def __init__(
+        self,
+        *,
+        candidate: Any,
+        state: Any,
+        boundary: AccessibleDomainBoundary,
+        pending_handoff: WettedDomainHandoff,
+        mechanical_lam_increment_mol: float,
+        model_time_s: float,
+        state_provenance: Mapping[str, Any],
+        protocol_history: str,
+        solver_factory: Callable[[], Any],
+        var_pts: Mapping[str, int],
+        amount_tolerance_mol: float,
+        volume_tolerance_m3: float,
+        ec_partial_molar_volume_m3_mol: float,
+        max_step_duration: str | float = "48 hours",
+        forward_factory: Callable[..., Any] | None = None,
+        progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
+        equation_diagnostic: Any | None = None,
+        seven_d_source: Mapping[str, Any] | None = None,
+    ) -> None:
+        if state is None:
+            raise ValueError("CCCV engine requires the native post-RPT PyBaMM state")
+        if not isinstance(boundary, AccessibleDomainBoundary):
+            raise TypeError("CCCV engine requires an explicit AccessibleDomainBoundary")
+        if not isinstance(pending_handoff, WettedDomainHandoff):
+            raise TypeError("CCCV engine requires an explicit pending WettedDomainHandoff")
+        if not isinstance(state_provenance, Mapping):
+            raise TypeError("state_provenance must be a mapping")
+        if not isinstance(protocol_history, str) or len(protocol_history) != 5:
+            raise ValueError("protocol_history must be a registered five-letter M/D/H code")
+        self._starting_rpt_cycle = state_provenance.get("rpt_cycle")
+        if isinstance(self._starting_rpt_cycle, bool) or not isinstance(self._starting_rpt_cycle, int):
+            raise ValueError("post-RPT state provenance must identify rpt_cycle")
+        if self._starting_rpt_cycle not in (100, 200, 300, 400):
+            raise ValueError("CCCV continuation requires an RPT100-400 start")
+        expected_event = f"rpt{self._starting_rpt_cycle}_two_mode_protocol_complete"
+        if (
+            state_provenance.get("completed_event") != expected_event
+            or state_provenance.get("full_rpt_protocol_complete") is not True
+            or state_provenance.get("next_m_cycle") != self._starting_rpt_cycle + 1
+            or state_provenance.get("scope") != f"conditioned_rpt{self._starting_rpt_cycle}_tail"
+        ):
+            raise ValueError("CCCV start must be a completed conditioned two-mode RPT tail")
+        cell_id = state_provenance.get("cell_id")
+        if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
+            raise ValueError("post-RPT provenance must identify a positive cell_id")
+        seven_d = tuple(float(value) for value in getattr(candidate, "seven_d_log10_values", ()))
+        if len(seven_d) != 7 or not np.isfinite(seven_d).all():
+            raise ValueError("candidate must retain seven finite log10 degradation parameters")
+        parameter_values = getattr(candidate, "parameter_values", None)
+        if parameter_values is None:
+            raise ValueError("candidate must carry complete fixed ParameterValues")
+        if not callable(solver_factory):
+            raise TypeError("solver_factory must return a registered PyBaMM solver")
+        if not isinstance(var_pts, Mapping) or not var_pts:
+            raise ValueError("var_pts must explicitly define the registered spatial mesh")
+        for name, value in (
+            ("amount_tolerance_mol", amount_tolerance_mol),
+            ("volume_tolerance_m3", volume_tolerance_m3),
+            ("ec_partial_molar_volume_m3_mol", ec_partial_molar_volume_m3_mol),
+        ):
+            if isinstance(value, bool) or not isinstance(value, Real):
+                raise ValueError(f"{name} must be a positive finite scalar")
+            if not math.isfinite(float(value)) or float(value) <= 0:
+                raise ValueError(f"{name} must be a positive finite scalar")
+        lam = float(mechanical_lam_increment_mol)
+        model_time = float(model_time_s)
+        if not math.isfinite(lam) or lam < 0:
+            raise ValueError("mechanical_lam_increment_mol must be finite and nonnegative")
+        if not math.isfinite(model_time) or model_time < 0:
+            raise ValueError("model_time_s must be finite and nonnegative")
+        if forward_factory is not None and not callable(forward_factory):
+            raise TypeError("forward_factory must be callable")
+        if progress_callback is not None and not callable(progress_callback):
+            raise TypeError("progress_callback must be callable")
+        self.candidate = candidate
+        self.parameter_values = parameter_values
+        self.log10_7d_parameters = seven_d
+        self.cell_id = cell_id
+        self.protocol_history = protocol_history
+        self.boundary = boundary
+        self._pending_handoff = pending_handoff
+        self.mechanical_lam_increment_mol = lam
+        self._model_time_s = model_time
+        self._state = state
+        self._state_provenance = dict(state_provenance)
+        self.solver_factory = solver_factory
+        self.var_pts = dict(var_pts)
+        self.amount_tolerance_mol = float(amount_tolerance_mol)
+        self.volume_tolerance_m3 = float(volume_tolerance_m3)
+        self.ec_partial_molar_volume_m3_mol = float(ec_partial_molar_volume_m3_mol)
+        self.max_step_duration = max_step_duration
+        self.forward_factory = forward_factory
+        self.progress_callback = progress_callback
+        self.equation_diagnostic = equation_diagnostic
+        self.seven_d_source = dict(seven_d_source or {})
+        self.sei_reference_thickness_m = float(
+            parameter_values["Initial SEI thickness [m]"]
+        )
+        if not math.isfinite(self.sei_reference_thickness_m) or self.sei_reference_thickness_m <= 0:
+            raise ValueError("candidate must preserve a positive L_SEI,ref")
+        self._trajectory: list[dict[str, Any]] = []
+        self._terminal = False
+        self.post_rpt_state: PostRPTPreparedState | None = None
+        self.provenance_validation: Mapping[str, Any] | None = None
+
+    @classmethod
+    def from_post_rpt_state(
+        cls,
+        prepared_state: PostRPTPreparedState,
+        *,
+        protocol_history: str,
+        candidate: Any | None = None,
+        forward_factory: Callable[..., Any] | None = None,
+        progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
+        seven_d_source: Mapping[str, Any] | None = None,
+    ) -> "JouleMj1CCCVEngine":
+        if not isinstance(prepared_state, PostRPTPreparedState):
+            raise TypeError("prepared_state must be a PostRPTPreparedState")
+        if prepared_state.status != "completed":
+            raise ValueError("post-RPT preparation did not complete")
+        candidate = candidate or prepared_state.candidate
+        if candidate is None:
+            raise ValueError("post-RPT preparation has no fixed candidate")
+        state = (
+            prepared_state.candidate_engine_state
+            if prepared_state.candidate_engine_state is not None
+            else prepared_state.native_state
+        )
+        if prepared_state.mechanical_lam_increment_mol is None or prepared_state.model_time_s is None:
+            raise ValueError("post-RPT preparation is missing mechanical LAM or cumulative time")
+        engine = cls(
+            candidate=candidate,
+            state=state,
+            boundary=prepared_state.boundary,
+            pending_handoff=prepared_state.pending_handoff,
+            mechanical_lam_increment_mol=prepared_state.mechanical_lam_increment_mol,
+            model_time_s=prepared_state.model_time_s,
+            state_provenance=prepared_state.state_provenance,
+            protocol_history=protocol_history,
+            solver_factory=prepared_state.engine_kwargs["solver_factory"],
+            var_pts=prepared_state.engine_kwargs["var_pts"],
+            amount_tolerance_mol=prepared_state.engine_kwargs["amount_tolerance_mol"],
+            volume_tolerance_m3=prepared_state.engine_kwargs["volume_tolerance_m3"],
+            ec_partial_molar_volume_m3_mol=prepared_state.engine_kwargs[
+                "ec_partial_molar_volume_m3_mol"
+            ],
+            max_step_duration=prepared_state.engine_kwargs.get("max_step_duration", "48 hours"),
+            forward_factory=forward_factory,
+            progress_callback=progress_callback,
+            equation_diagnostic=prepared_state.equation_diagnostic,
+            seven_d_source=seven_d_source,
+        )
+        engine._baseline_0p1c_discharge_capacity_ah = (
+            prepared_state.baseline_0p1c_discharge_capacity_ah
+        )
+        engine.post_rpt_state = prepared_state
+        return engine
+
+    @classmethod
+    def from_nominal_checkpoint(
+        cls,
+        checkpoint_path: str | Path,
+        *,
+        cell_id: int,
+        rpt_cycle: int,
+        protocol_history: str,
+        target_builder: Callable[[Any, Any], Any],
+        source_evidence: Mapping[str, Any] | None = None,
+        allow_mscc_upstream_diagnostic: bool = False,
+        forward_factory: Callable[..., Any] | None = None,
+        progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
+        seven_d_source: Mapping[str, Any] | None = None,
+    ) -> "JouleMj1CCCVEngine":
+        """Validate the checkpoint before unpickling or projecting its state."""
+        from mscc_simulation.endpoint_state import (
+            NativeEndpointContext,
+            load_endpoint_checkpoint,
+        )
+
+        path = Path(checkpoint_path).expanduser().resolve()
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(metadata, Mapping):
+            raise ValueError("endpoint checkpoint metadata must be a JSON object")
+        validation = validate_nominal_cccv_checkpoint_provenance(
+            metadata,
+            cell_id=cell_id,
+            rpt_cycle=rpt_cycle,
+            protocol_history=protocol_history,
+            checkpoint_path=path,
+            source_evidence=source_evidence,
+            allow_mscc_upstream_diagnostic=allow_mscc_upstream_diagnostic,
+        )
+        checkpoint = load_endpoint_checkpoint(path)
+        context = NativeEndpointContext.from_rpt_checkpoint(checkpoint)
+        if not callable(target_builder):
+            raise TypeError("target_builder must be callable")
+        target = target_builder(checkpoint, context)
+        required = (
+            "request", "forward", "accessible_fraction", "reference", "rpt_run_kwargs", "engine_kwargs"
+        )
+        missing = [name for name in required if not hasattr(target, name)]
+        if missing:
+            raise TypeError(f"target_builder result is missing endpoint fields: {missing}")
+        prepared = prepare_post_rpt_state(
+            target.request,
+            forward=target.forward,
+            accessible_fraction=target.accessible_fraction,
+            reference=target.reference,
+            rpt_run_kwargs=target.rpt_run_kwargs,
+            engine_kwargs=target.engine_kwargs,
+        )
+        engine = cls.from_post_rpt_state(
+            prepared,
+            protocol_history=protocol_history,
+            candidate=getattr(target, "candidate", None),
+            forward_factory=forward_factory,
+            progress_callback=progress_callback,
+            seven_d_source=seven_d_source,
+        )
+        engine.provenance_validation = validation
+        engine.post_rpt_state = prepared
+        engine.checkpoint_path = path
+        return engine
+
+    @property
+    def state(self) -> Any:
+        return self._state
+
+    @property
+    def state_provenance(self) -> Mapping[str, Any]:
+        return dict(self._state_provenance)
+
+    @property
+    def model_time_s(self) -> float:
+        return float(self._model_time_s)
+
+    @property
+    def last_accepted_cycle(self) -> int:
+        return int(self._state_provenance.get("completed_cycle", self._starting_rpt_cycle))
+
+    def fork(self) -> "JouleMj1CCCVEngine":
+        branch = copy(self)
+        branch._state_provenance = dict(self._state_provenance)
+        branch._trajectory = deepcopy(self._trajectory)
+        branch.seven_d_source = dict(self.seven_d_source)
+        return branch
+
+    def _snapshot(self) -> ProbeSnapshot:
+        return ProbeSnapshot(
+            state=self._state,
+            model_time_s=self._model_time_s,
+            boundary=self.boundary,
+            handoff=self._pending_handoff,
+            mechanical_lam_increment_mol=self.mechanical_lam_increment_mol,
+            provenance=dict(self._state_provenance),
+        )
+
+    def _make_forward(self) -> Any:
+        kwargs = dict(
+            full_parameter_values=self.parameter_values,
+            log10_7d_parameters=self.log10_7d_parameters,
+            solver=self.solver_factory(),
+            handoff=self._pending_handoff,
+            amount_tolerance_mol=self.amount_tolerance_mol,
+            volume_tolerance_m3=self.volume_tolerance_m3,
+            max_step_duration=self.max_step_duration,
+            var_pts=self.var_pts,
+            progress_callback=self.progress_callback,
+            positive_current_candidate=True,
+            material_volume_porosity_candidate=True,
+            negative_jtot_atol_a_m2=1e-10,
+            negative_jtot_atol_allow_cv=True,
+        )
+        if self.equation_diagnostic is not None:
+            kwargs["equation_diagnostic"] = self.equation_diagnostic
+        if self.forward_factory is not None:
+            return self.forward_factory(**kwargs)
+        return JouleMj1WettedDomainForward(**kwargs)
+
+    def _cycle_code(self, cycle_number: int) -> str:
+        if isinstance(cycle_number, bool) or not isinstance(cycle_number, int):
+            raise ValueError("cycle_number must be an integer")
+        block = cell_stage_list(
+            self.protocol_history,
+            self.cell_id,
+            start_cycle=cycle_number,
+            end_cycle=cycle_number,
+        )
+        if len(block) != 1:
+            raise ValueError(f"cycle {cycle_number} is outside the registered nominal M/D/H stages")
+        return str(block[0]["protocol_code"])
+
+    def run_cycle(self, cycle_number: int) -> dict[str, Any]:
+        if self._terminal:
+            raise RuntimeError("cannot continue a CCCV engine after terminal RPT")
+        if cycle_number != self.last_accepted_cycle + 1:
+            raise ValueError(
+                f"cycle {cycle_number} must immediately follow accepted cycle {self.last_accepted_cycle}"
+            )
+        code = self._cycle_code(cycle_number)
+        snapshot = self._snapshot()
+        started = time.perf_counter()
+        record: dict[str, Any] = {
+            "cycle_number": cycle_number,
+            "protocol_code": code,
+            "status": "running",
+            "accepted_for_continuation": False,
+            "last_accepted_cycle_before": self.last_accepted_cycle,
+        }
+        try:
+            runner = self._make_forward()
+            coupled = runner.run_coupled_m_cycle(
+                cycle_number=cycle_number,
+                starting_solution=self._state,
+                starting_state_provenance=dict(self._state_provenance),
+                boundary=self.boundary,
+                mechanical_lam_increment_mol=self.mechanical_lam_increment_mol,
+                ec_partial_molar_volume_m3_mol=self.ec_partial_molar_volume_m3_mol,
+                protocol_code=code,
+                cell_id=self.cell_id,
+                history_code=self.protocol_history,
+            )
+            record.update(_jsonable(coupled))
+            record["protocol_code"] = code
+            forward = coupled.get("forward")
+            if (
+                coupled.get("status") != "completed"
+                or coupled.get("accepted_for_continuation") is not True
+                or not isinstance(forward, Mapping)
+            ):
+                record["status"] = coupled.get("status", "cycle_rejected")
+                record["failure_traceback"] = coupled.get("failure_traceback")
+                record["last_accepted_cycle"] = self.last_accepted_cycle
+                return record
+            step_results = forward.get("step_results")
+            if (
+                forward.get("status") != "completed"
+                or forward.get("all_named_events_completed") is not True
+                or not isinstance(step_results, list)
+                or len(step_results) != len(_CYCLE_PHASES)
+                or tuple(step.get("phase") for step in step_results) != _CYCLE_PHASES
+                or any(step.get("event_completed") is not True for step in step_results)
+            ):
+                record.update(
+                    status="cycle_named_event_rejected",
+                    accepted_for_continuation=False,
+                    failure_message="cycle must complete all six registered nominal events",
+                    last_accepted_cycle=self.last_accepted_cycle,
+                )
+                return record
+            native_state = forward.get("continuation_solution")
+            if native_state is None:
+                record.update(
+                    status="cycle_missing_native_state",
+                    accepted_for_continuation=False,
+                    failure_message="accepted nominal cycle has no native continuation Solution",
+                    last_accepted_cycle=self.last_accepted_cycle,
+                )
+                return record
+            boundary_update = coupled.get("boundary_update")
+            if isinstance(boundary_update, Mapping):
+                if boundary_update.get("accepted") is not True:
+                    raise ValueError("cycle boundary update is not accepted")
+            elif not getattr(boundary_update, "accepted", False):
+                raise ValueError("cycle boundary update is not accepted")
+            rebuild_record = dict(coupled)
+            if is_dataclass(boundary_update):
+                rebuild_record["boundary_update"] = asdict(boundary_update)
+            next_boundary, next_handoff = rebuild_boundary_and_handoff(rebuild_record)
+            durations = [
+                float(step["end_time_s"]) - float(step["start_time_s"])
+                for step in step_results
+            ]
+            if any(not math.isfinite(value) or value < 0 for value in durations):
+                raise ValueError("cycle step times must be finite and nonnegative")
+            elapsed_model_s = float(sum(durations))
+            if not math.isfinite(elapsed_model_s):
+                raise ValueError("cycle model elapsed time must be finite")
+            provenance = dict(forward["continuation_state_provenance"])
+            provenance["upstream_protocol_mode"] = "nominal_cccv"
+            provenance["incoming_protocol_code"] = code
+            provenance["protocol_history"] = self.protocol_history
+            if provenance.get("completed_cycle") != cycle_number or provenance.get("protocol_code") != code:
+                raise ValueError("cycle continuation provenance differs from nominal identity")
+            if self._state is not snapshot.state or self._model_time_s != snapshot.model_time_s:
+                raise RuntimeError("forward modified the engine source state before cycle acceptance")
+            self._state = native_state
+            self._state_provenance = provenance
+            self.boundary = next_boundary
+            self._pending_handoff = next_handoff
+            self.mechanical_lam_increment_mol = float(
+                coupled["mechanical_lam_increment_mol"]
+            )
+            self._model_time_s = snapshot.model_time_s + elapsed_model_s
+            record.update(
+                status="completed",
+                accepted_for_continuation=True,
+                completed_model_time_s=elapsed_model_s,
+                model_time_s=self._model_time_s,
+                last_accepted_cycle=cycle_number,
+                whole_cell_lithium_balance_residual_mol=float(
+                    coupled["whole_cell_lithium_balance_residual_mol"]
+                ),
+            )
+            record["forward"] = _compact_forward(forward)
+            self._trajectory.append(record)
+            return record
+        except Exception as exc:
+            record.update(
+                status="cycle_execution_error",
+                accepted_for_continuation=False,
+                failure_message=f"{type(exc).__name__}: {exc}",
+                failure_traceback=traceback.format_exc(),
+                last_accepted_cycle=self.last_accepted_cycle,
+            )
+            return record
+        finally:
+            record["wall_time_s"] = time.perf_counter() - started
+            if record.get("status") != "completed":
+                # Failed attempts never advance any accepted state or ledger.
+                self._state = snapshot.state
+                self._state_provenance = dict(snapshot.provenance)
+                self.boundary = snapshot.boundary
+                self._pending_handoff = snapshot.handoff
+                self.mechanical_lam_increment_mol = snapshot.mechanical_lam_increment_mol
+                self._model_time_s = snapshot.model_time_s
+
+    def probe_capacity(self, *, cycle_index: int, probe_rate_c: float = 0.1) -> dict[str, Any]:
+        """Measure a non-mutating full 0.1C charge/discharge on a fork."""
+        if probe_rate_c != 0.1:
+            raise ValueError("the registered first version supports only a 0.1C capacity probe")
+        main_before = self._snapshot()
+        branch = self.fork()
+        branch_before = branch._snapshot()
+        modes = __import__("mscc_simulation.rpt_protocol", fromlist=["rpt_mode_list"]).rpt_mode_list()
+        mode = next(item for item in modes if float(item["charge_c_rate"]) == 0.1)
+        specs = []
+        for group in ("full_charge_steps", "full_discharge_steps"):
+            specs.extend(dict(step) for step in mode[group])
+        for step in specs:
+            step["termination_kind"] = "event"
+        started = time.perf_counter()
+        record: dict[str, Any] = {
+            "cycle_index": int(cycle_index),
+            "rpt_cycle": self._starting_rpt_cycle,
+            "measurement_protocol": (
+                "0.1C CC to 4.2V, CV to 0.175A; 0.1C CC to 2.5V, CV to 0.175A"
+            ),
+            "protocol_tag": "nominal_cccv_0p1c_capacity_probe",
+            "status": "probe_failed",
+            "fork_independent": True,
+        }
+        try:
+            runner = branch._make_forward()
+            completion = {
+                "cell_id": self.cell_id,
+                "completed_cycle": self.last_accepted_cycle,
+                "completed_event": f"cccv_capacity_probe_{cycle_index}_complete",
+                "protocol_code": self._state_provenance.get("protocol_code"),
+                "state_kind": "pybamm_solution",
+                "source": "joule_mj1_cccv_engine.probe_capacity",
+            }
+            forward = runner._run(
+                key=f"cccv_capacity_probe_{cycle_index}",
+                phase="capacity_probe",
+                cycle_number=self.last_accepted_cycle,
+                protocol_code=str(self._state_provenance.get("protocol_code", "")),
+                specs=specs,
+                starting_solution=branch._state,
+                starting_state_provenance=dict(branch._state_provenance),
+                completion_provenance=completion,
+            )
+            if forward.get("status") != "completed" or not forward.get("all_named_events_completed"):
+                record.update(
+                    status=forward.get("status", "probe_failed"),
+                    failure_message=forward.get("failure_message"),
+                    failure_traceback=forward.get("failure_traceback"),
+                    forward=_jsonable(forward),
+                )
+                return record
+            steps = forward.get("step_results") or []
+            qv = compute_0p1c_qv_summary(steps[2:])
+            record.update(
+                status=qv.get("status"),
+                qv_summary=_jsonable(qv),
+                capacity_ah=qv.get("model_capacity_ah"),
+                failure_message=qv.get("error"),
+                forward=_jsonable(forward),
+            )
+            return record
+        except Exception as exc:
+            record.update(
+                failure_message=f"{type(exc).__name__}: {exc}",
+                failure_traceback=traceback.format_exc(),
+            )
+            return record
+        finally:
+            main_after = self._snapshot()
+            record["main_state_isolated"] = (
+                main_after.state is main_before.state
+                and main_after.boundary is main_before.boundary
+                and main_after.handoff is main_before.handoff
+                and main_after.model_time_s == main_before.model_time_s
+                and main_after.mechanical_lam_increment_mol
+                == main_before.mechanical_lam_increment_mol
+                and dict(main_after.provenance) == dict(main_before.provenance)
+            )
+            record["branch_state_isolated"] = (
+                branch._state is branch_before.state
+                and branch.boundary is branch_before.boundary
+                and branch._pending_handoff is branch_before.handoff
+                and branch._model_time_s == branch_before.model_time_s
+                and branch.mechanical_lam_increment_mol
+                == branch_before.mechanical_lam_increment_mol
+            )
+            record["wall_time_s"] = time.perf_counter() - started
+
+    def run_cycles(
+        self,
+        *,
+        max_cycles: int,
+        end_rpt_cycle: int,
+        probe_every: int = 1,
+        probe_at_start: bool = True,
+        run_terminal_rpt: bool = False,
+        full_two_mode_rpt: bool = False,
+        rpt_reference: Mapping[str, Any] | None = None,
+        rpt_method_contract: Mapping[str, Any] | None = None,
+        end_observation_qv: Any | None = None,
+        checkpoint_dir: str | Path | None = None,
+    ) -> dict[str, Any]:
+        if isinstance(max_cycles, bool) or not isinstance(max_cycles, int) or max_cycles < 1:
+            raise ValueError("max_cycles must be a positive integer")
+        if isinstance(probe_every, bool) or not isinstance(probe_every, int) or probe_every <= 0:
+            raise ValueError("probe_every must be a positive integer")
+        available = end_rpt_cycle - self._starting_rpt_cycle
+        if end_rpt_cycle not in (200, 300, 400, 500) or available <= 0:
+            raise ValueError("end_rpt_cycle must be a later registered RPT milestone")
+        cycles_to_run = min(max_cycles, available)
+        if full_two_mode_rpt and (not run_terminal_rpt or cycles_to_run != available):
+            raise ValueError("complete two-mode terminal RPT requires reaching end_rpt_cycle")
+        if run_terminal_rpt and cycles_to_run != available:
+            raise ValueError("terminal RPT may run only after reaching end_rpt_cycle")
+        started = time.perf_counter()
+        initial_state = self._snapshot()
+        probes: list[dict[str, Any]] = []
+        if probe_at_start:
+            probes.append(self.probe_capacity(cycle_index=0))
+            probes[-1]["absolute_cycle"] = self._starting_rpt_cycle
+        cycle_records = []
+        next_cycle = self._starting_rpt_cycle + 1
+        for offset in range(1, cycles_to_run + 1):
+            cycle = next_cycle + offset - 1
+            record = self.run_cycle(cycle)
+            record["cycle_index"] = offset
+            cycle_records.append(record)
+            if record.get("status") != "completed" or record.get("accepted_for_continuation") is not True:
+                break
+            if offset % probe_every == 0 or offset == cycles_to_run:
+                probe = self.probe_capacity(cycle_index=offset)
+                probe["absolute_cycle"] = cycle
+                probes.append(probe)
+        probes.sort(key=lambda entry: int(entry["cycle_index"]))
+        baseline = next((p.get("capacity_ah") for p in probes if p.get("cycle_index") == 0), None)
+        for probe in probes:
+            capacity = probe.get("capacity_ah")
+            probe["capacity_loss_from_probe0_mah"] = (
+                None if baseline is None or capacity is None else 1000.0 * (baseline - capacity)
+            )
+        rpt_result = None
+        checkpoint_path_result = None
+        if run_terminal_rpt and self.last_accepted_cycle == end_rpt_cycle:
+            rpt_result, checkpoint_path_result = self.run_terminal_rpt(
+                rpt_cycle=end_rpt_cycle,
+                reference=rpt_reference,
+                method_contract=rpt_method_contract,
+                observation_qv=end_observation_qv,
+                full_two_mode=full_two_mode_rpt,
+                checkpoint_dir=checkpoint_dir,
+            )
+        metrics = self._aggregate_metrics(cycle_records)
+        start_q = None
+        start_obs = None
+        start_err = None
+        if self.post_rpt_state is not None:
+            qv = dict(self.post_rpt_state.qv_diagnostic or {})
+            start_q = qv.get("model_capacity_ah")
+            observation_qv = self.post_rpt_state.observation_qv
+            if observation_qv is not None:
+                start_obs = float(np.asarray(observation_qv, dtype=np.float64)[-1, 0]) * _NOMINAL_CAPACITY_AH
+                if start_q is not None:
+                    start_err = (float(start_q) - start_obs) * 1000.0
+        status = (
+            "completed"
+            if len(cycle_records) == cycles_to_run
+            and all(r.get("status") == "completed" for r in cycle_records)
+            else "cycle_failed"
+        )
+        if run_terminal_rpt and status == "completed" and rpt_result is not None:
+            if rpt_result.get("status") != "completed":
+                status = "terminal_rpt_failed"
+        return {
+            "status": status,
+            "cell_id": self.cell_id,
+            "protocol_history": self.protocol_history,
+            "protocol_code_by_cycle": {
+                str(record["cycle_number"]): record["protocol_code"] for record in cycle_records
+            },
+            "start_rpt_cycle": self._starting_rpt_cycle,
+            "end_rpt_cycle": end_rpt_cycle,
+            "requested_max_cycles": max_cycles,
+            "attempted_cycles": len(cycle_records),
+            "completed_cycles": sum(record.get("status") == "completed" for record in cycle_records),
+            "last_accepted_cycle": self.last_accepted_cycle,
+            "initial_model_time_s": initial_state.model_time_s,
+            "model_time_s": self._model_time_s,
+            "wall_time_s": time.perf_counter() - started,
+            "cycle_records": cycle_records,
+            "capacity_probes": probes,
+            "q_reload_ah": start_q,
+            "q_obs_start_ah": start_obs,
+            "reload_error_mah": start_err,
+            "q0_minus_qend_probe_mah": (
+                None
+                if len(probes) < 2 or probes[0].get("capacity_ah") is None
+                or probes[-1].get("capacity_ah") is None
+                else 1000.0 * (float(probes[0]["capacity_ah"]) - float(probes[-1]["capacity_ah"]))
+            ),
+            "terminal_rpt": rpt_result,
+            "terminal_checkpoint_path": checkpoint_path_result,
+            **metrics,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+
+    def _aggregate_metrics(self, cycle_records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+        li_residuals: list[float] = []
+        ec_residuals: list[float] = []
+        volume_residuals: list[float] = []
+        total_ec_consumed = 0.0
+        for record in cycle_records:
+            if record.get("status") != "completed":
+                continue
+            if record.get("whole_cell_lithium_balance_residual_mol") is not None:
+                li_residuals.append(float(record["whole_cell_lithium_balance_residual_mol"]))
+            coupled = record
+            boundary_update = coupled.get("boundary_update")
+            if not isinstance(boundary_update, Mapping):
+                continue
+            diagnostics = boundary_update.get("diagnostics") or {}
+            if isinstance(diagnostics, Mapping):
+                value = diagnostics.get("physical_pore_volume_conservation_residual_m3")
+                if value is not None:
+                    volume_residuals.append(float(value))
+            external_update = boundary_update.get("external_update") or {}
+            external_diagnostics = (
+                external_update.get("diagnostics", {})
+                if isinstance(external_update, Mapping)
+                else {}
+            )
+            if isinstance(external_diagnostics, Mapping):
+                for name, target in (
+                    ("reaction_lithium_balance_residual_mol", li_residuals),
+                    ("reaction_ec_balance_residual_mol", ec_residuals),
+                    ("post_reservoir_ec_candidate_residual_mol", ec_residuals),
+                    ("post_reservoir_volume_candidate_residual_m3", volume_residuals),
+                ):
+                    if external_diagnostics.get(name) is not None:
+                        target.append(float(external_diagnostics[name]))
+                external_batch = boundary_update.get("external_batch")
+                if isinstance(external_batch, Mapping):
+                    consumption = sum(
+                        float(external_batch.get(path, {}).get("ec_mol", 0.0))
+                        for path in ("planar_sei", "crack_sei")
+                    )
+                    total_ec_consumed += consumption
+        return {
+            "named_event_passed": sum(
+                len((record.get("forward") or {}).get("step_results") or [])
+                for record in cycle_records
+                if record.get("status") == "completed"
+            ),
+            "named_event_expected": len(_CYCLE_PHASES) * len(cycle_records),
+            "named_event_pass_rate": (
+                1.0
+                if not cycle_records
+                else sum(
+                    len((record.get("forward") or {}).get("step_results") or [])
+                    for record in cycle_records
+                    if record.get("status") == "completed"
+                ) / (len(_CYCLE_PHASES) * len(cycle_records))
+            ),
+            "li_balance_residual_cumulative_mol": float(sum(li_residuals)),
+            "ec_balance_residual_cumulative_mol": float(sum(ec_residuals)),
+            "pore_volume_residual_cumulative_m3": float(sum(volume_residuals)),
+            "ec_consumption_cumulative_mol": total_ec_consumed,
+            "max_abs_li_balance_residual_mol": max((abs(x) for x in li_residuals), default=0.0),
+            "max_abs_ec_balance_residual_mol": max((abs(x) for x in ec_residuals), default=0.0),
+            "max_abs_pore_volume_residual_m3": max((abs(x) for x in volume_residuals), default=0.0),
+            "mechanical_lam_increment_mol": self.mechanical_lam_increment_mol,
+        }
+
+    def run_terminal_rpt(
+        self,
+        *,
+        rpt_cycle: int,
+        reference: Mapping[str, Any] | None,
+        method_contract: Mapping[str, Any] | None,
+        observation_qv: Any | None = None,
+        full_two_mode: bool = False,
+        checkpoint_dir: str | Path | None = None,
+    ) -> tuple[dict[str, Any], str | None]:
+        if reference is None or method_contract is None:
+            raise ValueError("terminal RPT requires its registered reference and method contract")
+        from mscc_simulation.endpoint_state import save_endpoint_checkpoint
+        from mscc_simulation.rpt_protocol import run_nominal_rpt
+
+        staged: list[dict[str, Any]] = []
+        starting_model_time_s = float(self._model_time_s)
+
+        def stage_checkpoint(payload: Mapping[str, Any]) -> None:
+            staged_payload = dict(payload)
+            staged_payload["model_time_s"] = starting_model_time_s + float(
+                payload["model_time_s"]
+            )
+            staged.append(staged_payload)
+
+        started = time.perf_counter()
+        rpt = run_nominal_rpt(
+            rpt_cycle=rpt_cycle,
+            reference=reference,
+            starting_solution=self._state,
+            starting_state_provenance=dict(self._state_provenance),
+            boundary=self.boundary,
+            handoff=self._pending_handoff,
+            mechanical_lam_increment_mol=self.mechanical_lam_increment_mol,
+            full_parameter_values=self.parameter_values,
+            log10_7d_parameters=self.log10_7d_parameters,
+            solver_factory=self.solver_factory,
+            max_step_duration=self.max_step_duration,
+            var_pts=self.var_pts,
+            amount_tolerance_mol=self.amount_tolerance_mol,
+            volume_tolerance_m3=self.volume_tolerance_m3,
+            ec_partial_molar_volume_m3_mol=self.ec_partial_molar_volume_m3_mol,
+            positive_current_candidate=True,
+            material_volume_porosity_candidate=True,
+            negative_jtot_atol_a_m2=1e-10,
+            incoming_protocol_mode="nominal_cccv",
+            method_contract=method_contract,
+            observed=None,
+            on_full_charge_state=stage_checkpoint if full_two_mode else None,
+            mode_c_rates=None if full_two_mode else (0.1,),
+            equation_diagnostic=self.equation_diagnostic,
+        )
+        if rpt.get("status") != "completed":
+            return {
+                "status": rpt.get("status"),
+                "rpt_cycle": rpt_cycle,
+                "full_rpt_protocol_complete": False,
+                "checkpoint_exported": False,
+                "failure_message": rpt.get("failure_message"),
+                "failure_traceback": rpt.get("failure_traceback"),
+                "wall_time_s": time.perf_counter() - started,
+            "rpt": _jsonable(rpt),
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }, None
+        full = rpt.get("full_rpt_protocol_complete") is True
+        if full_two_mode and (not full or len(staged) != 1):
+            return {
+                "status": "checkpoint_staging_rejected",
+                "rpt_cycle": rpt_cycle,
+                "full_rpt_protocol_complete": full,
+                "checkpoint_exported": False,
+                "failure_message": "complete two-mode RPT did not stage exactly one checkpoint",
+                "wall_time_s": time.perf_counter() - started,
+                "rpt": _compact_rpt(rpt),
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }, None
+        cap_record = rpt.get("capacity_observation_record") or {}
+        steps = (cap_record.get("forward") or {}).get("step_results")
+        qv = compute_0p1c_qv_summary(steps, observation_qv)
+        predicted_end = qv.get("model_capacity_ah") if qv.get("status") == "completed" else None
+        observed_end = (
+            float(np.asarray(observation_qv, dtype=np.float64)[-1, 0]) * _NOMINAL_CAPACITY_AH
+            if observation_qv is not None
+            else None
+        )
+        saved_path: str | None = None
+        if staged and checkpoint_dir is not None:
+            staged_checkpoint = staged[0]
+            save_payload = {
+                "cell_id": int(staged_checkpoint["cell_id"]),
+                "rpt_cycle": int(staged_checkpoint["rpt_cycle"]),
+                "batch": dict(staged_checkpoint["batch"]),
+                "provenance": dict(staged_checkpoint["provenance"]),
+                "solution": staged_checkpoint["solution"],
+                "boundary": staged_checkpoint["boundary"],
+                "handoff": staged_checkpoint["handoff"],
+                "mechanical_lam_increment_mol": float(
+                    staged_checkpoint["mechanical_lam_increment_mol"]
+                ),
+                "model_time_s": float(staged_checkpoint["model_time_s"]),
+                "seven_d_log10_values": tuple(staged_checkpoint["seven_d_log10_values"]),
+                "sei_reference_thickness_m": float(staged_checkpoint["sei_reference_thickness_m"]),
+            }
+            saved_path = str(save_endpoint_checkpoint(checkpoint_dir, save_payload))
+        completed_time = float(rpt.get("completed_model_time_s", 0.0))
+        self._model_time_s += completed_time
+        self._state = rpt["continuation_solution"]
+        self._state_provenance = dict(rpt["continuation_state_provenance"])
+        self.boundary = rpt["final_boundary"]
+        self._pending_handoff = rpt["final_handoff"]
+        self.mechanical_lam_increment_mol = float(rpt["mechanical_lam_increment_mol"])
+        self._terminal = True
+        record = {
+            "status": "completed",
+            "rpt_cycle": rpt_cycle,
+            "full_rpt_protocol_complete": full,
+            "completed_mode_rates": rpt.get("continuation_state_provenance", {}).get(
+                "completed_mode_rates"
+            ),
+            "checkpoint_exported": saved_path is not None,
+            "checkpoint_path": saved_path,
+            "q_pred_end_ah": predicted_end,
+            "q_obs_end_ah": observed_end,
+            "end_error_mah": (
+                None
+                if predicted_end is None or observed_end is None
+                else 1000.0 * (float(predicted_end) - observed_end)
+            ),
+            "capacity_qv": _jsonable(qv),
+            "completed_step_count": rpt.get("completed_step_count"),
+            "completed_batch_count": rpt.get("accepted_batch_count"),
+            "completed_model_time_s": completed_time,
+            "wall_time_s": time.perf_counter() - started,
+            "continuation_state_provenance": _jsonable(rpt.get("continuation_state_provenance")),
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+        return record, saved_path

@@ -1,0 +1,436 @@
+#!/usr/bin/env python3
+"""Run a nominal Joule MJ1 CCCV interval from a verified native RPT checkpoint."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import time
+from typing import Any, Mapping
+
+
+def _json(path: Path) -> dict[str, Any]:
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, Mapping):
+        raise ValueError(f"expected a JSON object in {path}")
+    return dict(value)
+
+
+def _write_json(path: Path, value: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pending = path.with_name(f".{path.name}.pending")
+    pending.write_text(
+        json.dumps(value, ensure_ascii=False, indent=2, default=str, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+    os.replace(pending, path)
+
+
+def _seven_d_info(args: argparse.Namespace) -> dict[str, Any]:
+    if args.seven_d_mode == "b0_corner":
+        from mscc_simulation.equation_diagnostic import B0_LOG10
+
+        values = [float(value) for value in B0_LOG10]
+        role = "feasibility_seed"
+        source = "b0_corner"
+    elif args.seven_d_mode == "prior_mode":
+        from identification_7d.prior import DEFAULT_PRIOR_PATH, load_li2025_7d_prior
+
+        values = [float(spec.mode) for spec in load_li2025_7d_prior(DEFAULT_PRIOR_PATH)]
+        role = "explicit_prior_draw"
+        source = "prior_mode"
+    else:
+        if args.seven_d_values is None or len(args.seven_d_values) != 7:
+            raise ValueError("--seven-d-mode explicit requires seven --seven-d-values")
+        values = [float(value) for value in args.seven_d_values]
+        role = "feasibility_seed"
+        source = "explicit"
+    if len(values) != 7:
+        raise ValueError("seven-D vector must contain exactly seven values")
+    return {
+        "seven_d_log10": values,
+        "seven_d_role": role,
+        "seven_d_source": source,
+        "seven_d_mode": args.seven_d_mode,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+
+
+def _explicit_eleven_d_info(args: argparse.Namespace) -> dict[str, Any] | None:
+    if args.eleven_d_mode != "explicit":
+        return None
+    if args.eleven_d_values is None or len(args.eleven_d_values) != 11:
+        raise ValueError("--eleven-d-mode explicit requires eleven --eleven-d-values")
+    return {
+        "sampling_coordinates_11d": [float(value) for value in args.eleven_d_values],
+        "eleven_d_source": "explicit_coordinates",
+        "eleven_d_mode": "explicit",
+        "summary_role": "user_supplied_coordinates",
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cell-id", type=int, required=True)
+    parser.add_argument("--start-rpt", type=int, required=True)
+    parser.add_argument("--end-rpt", type=int, required=True)
+    parser.add_argument("--max-cycles", type=int, required=True)
+    parser.add_argument("--checkpoint-path", type=Path)
+    parser.add_argument("--eleven-d-mode", choices=("B2", "explicit"), default="B2")
+    parser.add_argument(
+        "--eleven-d-selection",
+        choices=("draw0", "capacity_weighted_medoid"),
+        default="draw0",
+    )
+    parser.add_argument("--eleven-d-values", type=float, nargs=11)
+    parser.add_argument("--eleven-d-seed", type=int, default=0)
+    parser.add_argument("--eleven-d-count", type=int, default=64)
+    parser.add_argument("--model-dir", type=Path)
+    parser.add_argument("--capacity-surrogate", type=Path)
+    parser.add_argument(
+        "--seven-d-mode", choices=("b0_corner", "prior_mode", "explicit"), default="b0_corner"
+    )
+    parser.add_argument("--seven-d-values", type=float, nargs=7)
+    parser.add_argument("--probe-every", type=int, default=1)
+    parser.add_argument("--full-two-mode-rpt", action="store_true")
+    parser.add_argument("--source-evidence-path", type=Path)
+    parser.add_argument("--data-dir", type=Path, default=os.environ.get("BETABATTERY_DATA_DIR"))
+    parser.add_argument("--results-dir", type=Path, default=os.environ.get("BETABATTERY_RESULTS_DIR"))
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--allow-mscc-upstream-diagnostic", action="store_true")
+    return parser
+
+
+def run(args: argparse.Namespace) -> dict[str, Any]:
+    from mscc_simulation.arbitrary_rpt_runner import (
+        DEFAULT_PRIOR_CONFIG,
+        DEFAULT_SIMULATION_CONFIG,
+        _build_default_target_assembler,
+        _resolve_rpt_reference,
+        load_observation_qv,
+        resolve_endpoint_checkpoint_path,
+    )
+    from mscc_simulation.config import load_mscc_runtime_config
+    from mscc_simulation.cccv_engine import (
+        JouleMj1CCCVEngine,
+        validate_nominal_cccv_checkpoint_provenance,
+    )
+    from mscc_simulation.rpt_protocol import load_nominal_rpt_method_contract
+    from mscc_simulation.wetted_domain_forward import (
+        JouleMj1WettedDomainForward,
+        build_registered_idaklu_solver,
+    )
+    from project_paths import PROJECT_ROOT
+
+    if args.data_dir is None or args.results_dir is None:
+        raise ValueError("set BETABATTERY_DATA_DIR and BETABATTERY_RESULTS_DIR explicitly")
+    data_dir = Path(args.data_dir).expanduser().resolve()
+    results_dir = Path(args.results_dir).expanduser().resolve()
+    if not data_dir.is_dir() or not results_dir.is_dir():
+        raise FileNotFoundError("configured data/results directories must already exist")
+    os.environ["BETABATTERY_DATA_DIR"] = str(data_dir)
+    os.environ["BETABATTERY_RESULTS_DIR"] = str(results_dir)
+    if args.start_rpt not in (100, 200, 300, 400) or args.end_rpt not in (200, 300, 400, 500):
+        raise ValueError("start/end RPT must be registered adjacent milestones")
+    if args.end_rpt <= args.start_rpt or args.max_cycles <= 0:
+        raise ValueError("end RPT must exceed start RPT and max cycles must be positive")
+    if args.max_cycles > args.end_rpt - args.start_rpt:
+        raise ValueError("max cycles cannot exceed the selected RPT interval length")
+    if args.probe_every <= 0:
+        raise ValueError("probe-every must be positive")
+    if args.eleven_d_mode == "B2":
+        if args.model_dir is None:
+            raise ValueError("--eleven-d-mode B2 requires --model-dir")
+        if args.eleven_d_selection == "capacity_weighted_medoid" and args.capacity_surrogate is None:
+            raise ValueError("capacity_weighted_medoid requires --capacity-surrogate")
+    output_dir = Path(args.output_dir).expanduser().resolve()
+    if not output_dir.is_relative_to(results_dir):
+        raise ValueError("output-dir must be inside BETABATTERY_RESULTS_DIR")
+    if output_dir.exists():
+        raise FileExistsError(f"refusing to overwrite CCCV output directory: {output_dir}")
+    checkpoint_path = resolve_endpoint_checkpoint_path(
+        results_dir=results_dir,
+        cell_id=args.cell_id,
+        start_rpt_cycle=args.start_rpt,
+        checkpoint_path=args.checkpoint_path,
+    )
+    checkpoint_metadata = _json(checkpoint_path)
+    provenance = checkpoint_metadata.get("provenance")
+    if not isinstance(provenance, Mapping):
+        raise ValueError("checkpoint metadata lacks source provenance")
+    history = str(provenance.get("protocol_code", ""))
+    source_evidence = (
+        _json(Path(args.source_evidence_path).expanduser().resolve())
+        if args.source_evidence_path is not None
+        else None
+    )
+    provenance_validation = validate_nominal_cccv_checkpoint_provenance(
+        checkpoint_metadata,
+        cell_id=args.cell_id,
+        rpt_cycle=args.start_rpt,
+        protocol_history=history,
+        checkpoint_path=checkpoint_path,
+        source_evidence=source_evidence,
+        allow_mscc_upstream_diagnostic=args.allow_mscc_upstream_diagnostic,
+    )
+    start_observation = load_observation_qv(
+        data_dir=data_dir, cell_id=args.cell_id, rpt_cycle=args.start_rpt
+    )
+    end_observation = load_observation_qv(
+        data_dir=data_dir, cell_id=args.cell_id, rpt_cycle=args.end_rpt
+    )
+    seven_d_info = _seven_d_info(args)
+    eleven_d_info = _explicit_eleven_d_info(args)
+    mode = "draw" if args.eleven_d_selection == "draw0" else "capacity_weighted_medoid"
+    draw_count = 1 if mode == "draw" else args.eleven_d_count
+    capacity_surrogate = (
+        None if args.capacity_surrogate is None else Path(args.capacity_surrogate).expanduser().resolve()
+    )
+    reference = _resolve_rpt_reference(
+        cell_id=args.cell_id,
+        protocol_code=history,
+        data_dir=data_dir,
+    )
+    sim_cfg, _, domain_cfg, sim_cfg_path = load_mscc_runtime_config(
+        PROJECT_ROOT / DEFAULT_SIMULATION_CONFIG, root=PROJECT_ROOT
+    )
+    method_contract = load_nominal_rpt_method_contract(
+        PROJECT_ROOT
+        / sim_cfg["source_contracts"].get("method_contract", "configs/internal/joule_mj1_rpt_protocol.json")
+    )
+    solver_cfg = dict(sim_cfg["solver"])
+
+    def solver_factory():
+        return build_registered_idaklu_solver(
+            rtol=float(solver_cfg["rtol"]),
+            atol=float(solver_cfg["atol"]),
+            root_tol=float(solver_cfg["registered_algebraic_root_tol"]),
+            root_step_tol=float(solver_cfg["registered_algebraic_root_step_tol"]),
+        )
+
+    def target_builder(checkpoint: Any, context: Any):
+        assembler, _meta = _build_default_target_assembler(
+            root=PROJECT_ROOT,
+            data_dir=data_dir,
+            results_dir=results_dir,
+            simulation_config_path=Path(sim_cfg_path),
+            prior_config_path=(PROJECT_ROOT / DEFAULT_PRIOR_CONFIG).resolve(),
+            cell_id=args.cell_id,
+            start_rpt_cycle=args.start_rpt,
+            end_rpt_cycle=args.end_rpt,
+            protocol_history=history,
+            seven_d_info=seven_d_info,
+            eleven_d_source="conditional_sbi",
+            eleven_d_model_dir=(
+                None if args.model_dir is None else Path(args.model_dir).expanduser().resolve()
+            ),
+            eleven_d_mode=mode,
+            eleven_d_draw_count=draw_count,
+            eleven_d_draw_index=0,
+            eleven_d_seed=args.eleven_d_seed,
+            eleven_d_capacity_surrogate=capacity_surrogate,
+            eleven_d_info=eleven_d_info,
+            start_observation_qv=start_observation,
+            context=context,
+            rpt_reference=reference,
+            dry_run=False,
+        )
+        target = assembler(checkpoint, context)
+        return replace(
+            target,
+            reference={**dict(target.reference), "protocol_code": history},
+        )
+
+    def forward_factory(**kwargs: Any):
+        return JouleMj1WettedDomainForward(**kwargs)
+
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=False, exist_ok=False)
+    manifest = {
+        "status": "running",
+        "purpose": "nominal_joule_mj1_cccv_interval",
+        "cell_id": args.cell_id,
+        "start_rpt_cycle": args.start_rpt,
+        "end_rpt_cycle": args.end_rpt,
+        "max_cycles": args.max_cycles,
+        "checkpoint_path": str(checkpoint_path),
+        "checkpoint_source_validation": provenance_validation,
+        "protocol_history": history,
+        "eleven_d_mode": args.eleven_d_mode,
+        "eleven_d_selection": mode,
+        "eleven_d_seed": args.eleven_d_seed,
+        "seven_d_source": seven_d_info,
+        "model_dir": None if args.model_dir is None else str(Path(args.model_dir).resolve()),
+        "simulation_config_path": str(sim_cfg_path),
+        "data_dir": str(data_dir),
+        "results_dir": str(results_dir),
+        "output_dir": str(output_dir),
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    _write_json(output_dir / "run_manifest.json", manifest)
+    started = time.perf_counter()
+    try:
+        engine = JouleMj1CCCVEngine.from_nominal_checkpoint(
+            checkpoint_path,
+            cell_id=args.cell_id,
+            rpt_cycle=args.start_rpt,
+            protocol_history=history,
+            target_builder=target_builder,
+            source_evidence=source_evidence,
+            allow_mscc_upstream_diagnostic=args.allow_mscc_upstream_diagnostic,
+            forward_factory=forward_factory,
+            seven_d_source=seven_d_info,
+        )
+        prepared = engine.post_rpt_state
+        q_reload = (prepared.qv_diagnostic or {}).get("model_capacity_ah")
+        q_obs_start = (
+            None
+            if prepared.observation_qv is None
+            else float(prepared.observation_qv[-1, 0]) * 3.5
+        )
+        reload_error_mah = (
+            None
+            if q_reload is None or q_obs_start is None
+            else 1000.0 * (float(q_reload) - q_obs_start)
+        )
+        preparation_record = {
+            "status": "completed",
+            "cell_id": args.cell_id,
+            "rpt_cycle": args.start_rpt,
+            "rpt_batches": prepared.rpt.get("accepted_batch_count"),
+            "rpt_steps": prepared.rpt.get("completed_step_count"),
+            "full_rpt_protocol_complete": prepared.rpt.get("full_rpt_protocol_complete"),
+            "q_reload_ah": q_reload,
+            "q_obs_start_ah": q_obs_start,
+            "reload_error_mah": reload_error_mah,
+            "qv_diagnostic": prepared.qv_diagnostic,
+            "candidate_projection_delta": prepared.candidate_projection_delta,
+            "engine_candidate_handoff_rebind": prepared.engine_candidate_handoff_rebind,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+        _write_json(output_dir / "preparation.json", preparation_record)
+        print(
+            json.dumps(
+                {
+                    "status": "post_rpt_prepared",
+                    "cell_id": args.cell_id,
+                    "rpt_cycle": args.start_rpt,
+                    "q_reload_ah": q_reload,
+                    "q_obs_start_ah": q_obs_start,
+                    "reload_error_mah": reload_error_mah,
+                    "output_dir": str(output_dir),
+                },
+                ensure_ascii=False,
+            )
+        )
+        run_terminal_rpt = args.max_cycles == args.end_rpt - args.start_rpt
+        terminal_checkpoint_dir = (
+            output_dir / f"rpt_{args.end_rpt}_checkpoint"
+            if args.full_two_mode_rpt
+            else None
+        )
+        report = engine.run_cycles(
+            max_cycles=args.max_cycles,
+            end_rpt_cycle=args.end_rpt,
+            probe_every=args.probe_every,
+            run_terminal_rpt=run_terminal_rpt,
+            full_two_mode_rpt=args.full_two_mode_rpt,
+            rpt_reference=reference,
+            rpt_method_contract=method_contract,
+            end_observation_qv=end_observation,
+            checkpoint_dir=terminal_checkpoint_dir,
+        )
+        report.update(
+            checkpoint_source_validation=provenance_validation,
+            initial_post_rpt= {
+                "status": engine.post_rpt_state.status,
+                "rpt_batches": engine.post_rpt_state.rpt.get("accepted_batch_count"),
+                "rpt_steps": engine.post_rpt_state.rpt.get("completed_step_count"),
+                "full_rpt_protocol_complete": engine.post_rpt_state.rpt.get(
+                    "full_rpt_protocol_complete"
+                ),
+                "qv_diagnostic": engine.post_rpt_state.qv_diagnostic,
+                "zero_anchor_discharge_capacity_ah": engine.post_rpt_state.zero_anchor_discharge_capacity_ah,
+                "candidate_projection_delta": engine.post_rpt_state.candidate_projection_delta,
+                "engine_candidate_handoff_rebind": engine.post_rpt_state.engine_candidate_handoff_rebind,
+                "equation_diagnostic": (
+                    None
+                    if engine.post_rpt_state.equation_diagnostic is None
+                    else engine.post_rpt_state.equation_diagnostic.as_record()
+                ),
+            },
+            wall_time_s=time.perf_counter() - started,
+            parameter_truth_available=False,
+            verdict_emitted=False,
+        )
+        for cycle_record in report.get("cycle_records", []):
+            cycle_path = output_dir / f"m_cycle_{int(cycle_record['cycle_number'])}.json"
+            _write_json(cycle_path, cycle_record)
+        _write_json(output_dir / "cccv_interval_report.json", report)
+        manifest.update(status=report["status"], report_path=str(output_dir / "cccv_interval_report.json"))
+    except Exception as exc:
+        report = {
+            "status": "failed",
+            "failure_message": f"{type(exc).__name__}: {exc}",
+            "traceback": __import__("traceback").format_exc(),
+            "checkpoint_source_validation": provenance_validation,
+            "wall_time_s": time.perf_counter() - started,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+        _write_json(output_dir / "cccv_interval_report.json", report)
+        manifest.update(status="failed", report_path=str(output_dir / "cccv_interval_report.json"))
+    _write_json(output_dir / "run_manifest.json", manifest)
+    print(
+        json.dumps(
+            {
+                "status": report.get("status"),
+                "cell_id": args.cell_id,
+                "start_rpt_cycle": args.start_rpt,
+                "last_accepted_cycle": report.get("last_accepted_cycle"),
+                "q_reload_ah": report.get("q_reload_ah"),
+                "q_obs_start_ah": report.get("q_obs_start_ah"),
+                "reload_error_mah": report.get("reload_error_mah"),
+                "named_event_passed": report.get("named_event_passed"),
+                "named_event_expected": report.get("named_event_expected"),
+                "max_abs_li_balance_residual_mol": report.get(
+                    "max_abs_li_balance_residual_mol"
+                ),
+                "max_abs_ec_balance_residual_mol": report.get(
+                    "max_abs_ec_balance_residual_mol"
+                ),
+                "max_abs_pore_volume_residual_m3": report.get(
+                    "max_abs_pore_volume_residual_m3"
+                ),
+                "terminal_rpt": report.get("terminal_rpt"),
+                "wall_time_s": report.get("wall_time_s"),
+                "output_dir": str(output_dir),
+            },
+            ensure_ascii=False,
+            default=str,
+        )
+    )
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    # Set both path variables before importing project modules or loading data.
+    if args.data_dir is None or args.results_dir is None:
+        _parser().error("set BETABATTERY_DATA_DIR and BETABATTERY_RESULTS_DIR explicitly")
+    os.environ["BETABATTERY_DATA_DIR"] = str(Path(args.data_dir).expanduser().resolve())
+    os.environ["BETABATTERY_RESULTS_DIR"] = str(Path(args.results_dir).expanduser().resolve())
+    report = run(args)
+    return 0 if report.get("status") == "completed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
