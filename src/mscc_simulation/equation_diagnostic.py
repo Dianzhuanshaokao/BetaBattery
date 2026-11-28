@@ -32,6 +32,7 @@ LAM_CASES = (
     (-6.56, -6.56),
 )
 ELECTROLYTE_AMOUNT_STATE_NAME = "Porosity times concentration [mol.m-3]"
+SUPPORTED_VOLUME_STRESS_MODES = ("ai2020",)
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,7 @@ class EquationDiagnosticSpec:
     metal_porosity_lambda: float = 1.0
     metal_porosity_reference_profile: tuple[float, ...] | None = None
     graphite_volume_stress_mode: str | None = None
+    enable_stress_lam_telemetry: bool = False
     submodel_hook: Callable[[Any], None] | None = field(default=None, repr=False, compare=False)
     allow_outside_registered_7d_prior: bool = False
     development_only: bool = field(default=True, init=False)
@@ -110,15 +112,20 @@ class EquationDiagnosticSpec:
             or not self.graphite_volume_stress_mode.strip()
         ):
             raise ValueError("graphite_volume_stress_mode must be a nonempty string or None")
-        if self.graphite_volume_stress_mode is not None and any(
-            token in self.graphite_volume_stress_mode.lower()
-            for token in ("siox", "silicon", "composite")
+        if (
+            self.graphite_volume_stress_mode is not None
+            and self.graphite_volume_stress_mode not in SUPPORTED_VOLUME_STRESS_MODES
         ):
-            raise ValueError("LG MJ1 equation diagnostics use the graphite-only negative electrode")
+            raise ValueError(
+                f"graphite_volume_stress_mode {self.graphite_volume_stress_mode!r} has no assembled "
+                "executable mechanics submodel; supported modes are None or 'ai2020'"
+            )
         if self.submodel_hook is not None and not callable(self.submodel_hook):
             raise TypeError("submodel_hook must be callable or None")
         if type(self.allow_outside_registered_7d_prior) is not bool:
             raise TypeError("allow_outside_registered_7d_prior must be boolean")
+        if type(self.enable_stress_lam_telemetry) is not bool:
+            raise TypeError("enable_stress_lam_telemetry must be boolean")
 
     @property
     def requires_cross_option_state_migration(self) -> bool:
@@ -142,6 +149,7 @@ class EquationDiagnosticSpec:
                 else None
             ),
             "graphite_volume_stress_mode": self.graphite_volume_stress_mode,
+            "enable_stress_lam_telemetry": self.enable_stress_lam_telemetry,
             "allow_outside_registered_7d_prior": self.allow_outside_registered_7d_prior,
             "development_only": True,
         }
@@ -769,7 +777,178 @@ def equation_diagnostic_from_row(row: Mapping[str, Any]) -> EquationDiagnosticSp
         graphite_volume_stress_mode=graphite_mode,
         submodel_hook=submodel_hook,
         allow_outside_registered_7d_prior=row.get("allow_outside_registered_7d_prior", False),
+        enable_stress_lam_telemetry=row.get("enable_stress_lam_telemetry", False),
     )
+
+
+def summarize_stress_lam_cycle(solution: Any, parameter_values: Any) -> dict[str, Any]:
+    """Summarize negative-electrode stress exposure used by stress-driven LAM.
+
+    Radial and tangential fields are broadcast over their shared axial/time grid,
+    then integrated with the negative-electrode axial cell-width weights.
+    """
+    unavailable = {
+        "status": "unavailable",
+        "reason": None,
+        "missing_variables": [],
+        "compressive_stress_pa_s": None,
+        "tensile_stress_pa_s": None,
+        "compressive_stress_power_integral_s": None,
+        "tensile_stress_power_integral_s": None,
+        "peak_compressive_stress_pa": None,
+        "peak_tensile_stress_pa": None,
+    }
+    try:
+        batches = list(getattr(solution, "cycles", None) or [])
+        batch = batches[-1] if batches else solution
+        times = np.asarray(batch.t, dtype=np.float64).reshape(-1)
+        if times.size < 2 or not np.isfinite(times).all() or np.any(np.diff(times) <= 0.0):
+            return {**unavailable, "reason": "invalid_solution_time"}
+
+        stress_names = (
+            "Negative particle surface radial stress [Pa]",
+            "Negative particle surface tangential stress [Pa]",
+        )
+        variables: dict[str, Any] = {}
+        missing = []
+        for name in stress_names:
+            try:
+                variables[name] = batch[name]
+            except (KeyError, TypeError, AttributeError):
+                missing.append(name)
+        if missing:
+            return {
+                **unavailable,
+                "reason": "missing_stress_variables",
+                "missing_variables": missing,
+            }
+
+        def time_by_space(name: str) -> np.ndarray | None:
+            entries = np.asarray(variables[name].entries, dtype=np.float64)
+            if entries.ndim == 1 and entries.shape == (times.size,):
+                return entries.reshape(1, times.size)
+            if entries.ndim == 2 and entries.shape[1] == times.size:
+                return entries
+            return None
+
+        radial = time_by_space(stress_names[0])
+        tangential = time_by_space(stress_names[1])
+        if radial is None or tangential is None:
+            return {**unavailable, "reason": "stress_time_shape_mismatch"}
+        try:
+            radial, tangential = np.broadcast_arrays(radial, tangential)
+        except ValueError:
+            return {**unavailable, "reason": "stress_field_shape_mismatch"}
+        if not np.isfinite(radial).all() or not np.isfinite(tangential).all():
+            return {**unavailable, "reason": "nonfinite_stress_field"}
+
+        models = list(getattr(batch, "all_models", None) or [])
+        model = models[-1] if models else None
+        model_mesh = getattr(model, "mesh", None)
+        mesh_candidates = []
+        if model_mesh is not None:
+            try:
+                mesh_candidates.append(model_mesh["negative electrode"])
+            except (KeyError, TypeError, AttributeError):
+                pass
+        n_space = radial.shape[0]
+        weight_candidates = [variables[stress_names[1]], variables[stress_names[0]], *mesh_candidates]
+        mesh_weight_vectors = []
+        for candidate in weight_candidates:
+            mesh = getattr(candidate, "mesh", candidate)
+            d_edges = getattr(mesh, "d_edges", None)
+            if d_edges is not None:
+                candidate_weights = np.asarray(d_edges, dtype=np.float64).reshape(-1)
+                if candidate_weights.shape != (n_space,):
+                    return {**unavailable, "reason": "stress_spatial_grid_mismatch"}
+                if not np.isfinite(candidate_weights).all() or np.any(candidate_weights <= 0.0):
+                    return {**unavailable, "reason": "invalid_stress_spatial_weights"}
+                if mesh_weight_vectors and not np.allclose(
+                    candidate_weights,
+                    mesh_weight_vectors[0],
+                    rtol=0.0,
+                    atol=1e-15,
+                ):
+                    return {**unavailable, "reason": "stress_spatial_grid_mismatch"}
+                mesh_weight_vectors.append(candidate_weights)
+        from mscc_simulation.dryout_observables import _normalized_axial_weights
+
+        weights = _normalized_axial_weights(
+            n_space,
+            *weight_candidates,
+            submesh_name="negative electrode",
+            model=model,
+        )
+        if weights.shape != (n_space,) or not np.isfinite(weights).all() or np.any(weights <= 0.0):
+            return {**unavailable, "reason": "invalid_stress_spatial_weights"}
+
+        hydrostatic = (radial + 2.0 * tangential) / 3.0
+        compressive = np.maximum(-hydrostatic, 0.0)
+        tensile = np.maximum(hydrostatic, 0.0)
+        comp_average = np.average(compressive, axis=0, weights=weights)
+        tens_average = np.average(tensile, axis=0, weights=weights)
+
+        def parameter(name: str) -> float:
+            value = parameter_values[name]
+            if isinstance(value, Real) and not isinstance(value, (bool, np.bool_)):
+                result = float(value)
+            else:
+                result = float(np.asarray(value).reshape(-1)[0])
+            if not math.isfinite(result):
+                raise ValueError(f"nonfinite parameter {name}")
+            return result
+
+        try:
+            critical_stress = parameter("Negative electrode critical stress [Pa]")
+            exponent = parameter("Negative electrode LAM constant exponential term")
+        except (KeyError, TypeError, ValueError, IndexError):
+            return {**unavailable, "reason": "stress_lam_parameters_unavailable"}
+        if critical_stress <= 0.0 or exponent <= 0.0:
+            return {**unavailable, "reason": "invalid_stress_lam_parameters"}
+
+        comp_power_average = np.average(
+            (compressive / critical_stress) ** exponent, axis=0, weights=weights
+        )
+        tens_power_average = np.average(
+            (tensile / critical_stress) ** exponent, axis=0, weights=weights
+        )
+        result = {
+            "status": "available",
+            "reason": None,
+            "spatial_average": "negative_electrode_axial_cell_width_weighted",
+            "time_interval_s": [float(times[0]), float(times[-1])],
+            "stress_critical_pa": critical_stress,
+            "stress_exponent": exponent,
+            "compressive_stress_pa_s": float(np.trapezoid(comp_average, times)),
+            "tensile_stress_pa_s": float(np.trapezoid(tens_average, times)),
+            "compressive_stress_power_integral_s": float(
+                np.trapezoid(comp_power_average, times)
+            ),
+            "tensile_stress_power_integral_s": float(
+                np.trapezoid(tens_power_average, times)
+            ),
+            "peak_compressive_stress_pa": float(np.max(compressive)),
+            "peak_tensile_stress_pa": float(np.max(tensile)),
+        }
+        if not np.isfinite(
+            [
+                result[name]
+                for name in (
+                    "stress_critical_pa",
+                    "stress_exponent",
+                    "compressive_stress_pa_s",
+                    "tensile_stress_pa_s",
+                    "compressive_stress_power_integral_s",
+                    "tensile_stress_power_integral_s",
+                    "peak_compressive_stress_pa",
+                    "peak_tensile_stress_pa",
+                )
+            ]
+        ).all():
+            return {**unavailable, "reason": "nonfinite_stress_integral"}
+        return result
+    except (AttributeError, TypeError, ValueError, IndexError, KeyError, OverflowError) as exc:
+        return {**unavailable, "reason": f"stress_summary_error:{type(exc).__name__}"}
 
 
 def summarize_vonkolzenberg_cycle(solution: Any, parameter_values: Any) -> dict[str, Any]:

@@ -4,7 +4,7 @@
 
 ## 1. 范围与工程适度性
 
-- 主线为Joule MJ1、25°C真实11D+7D P2D MSCC；分别说明有效初态、动力学、隐态/储液假设及求解设置，不用经验退化或无权重代理替代。
+- 主线为25°C Joule MJ1真实11D+7D P2D。Stage A 7D区间辨识按各电芯真实历史两段CCCV的有效初态、动力学和储液边界复现；MSCC阶段由独立四段控制引擎从接受的11D端点状态与显式7D参数初态延续原生P2D动力学，并保留隐态/储液边界外账及守恒合同。两者分别说明求解设置与周期终态，不互称实测协议。
 - 以已交付可用能力为基线，完成确认范围即收尾。校准、泛化或后续学习未完成，不阻塞基础引擎；局部失败只影响相关路径，不扩张完成条件。
 - 最小修复、复用入口，不增未来框架、冗余审计、SHA/job强绑定或手动放行字段。硬阻断限于必需输入/语义不兼容或求解/结果失效；研究指标及非必要metadata仅评价/诊断。
 - 验证与改动相称，通过即收尾；适用旧证据直接引用，不自动全量重跑。常规实现自主推进，只有新增科学取舍或已确认范围/资源约束变化再询问；失败不造值、不改标成功。
@@ -19,7 +19,7 @@
 
 ## 3. 11D与固定模型
 
-- 固定物理以[spec](configs/cell_specs/lg_mj1_spec.py)为准：3.5Ah、298.15K、2.5–4.2V、本地Si–graphite/NMC811 OCP；不换OCP/加偏置，固定几何不冻结活性分数。
+- 固定物理以[spec](configs/cell_specs/lg_mj1_spec.py)为准：注册材料为NMC811 / Gr–SiOx，3.5Ah、298.15K、2.5–4.2V，使用本地Si–graphite / NMC811 OCP；材料身份与当前求解采用的单相有效石墨力学迁移假设分开表述，不推称纯石墨或零SiOx。不换OCP/加偏置，固定几何不冻结活性分数。
 - 顺序/坐标/范围见[11D prior](configs/sbi_0p1c_prior.json)，不覆盖作者box基线。物理prior为box在几何/OCV域的联合条件化；不clip、不逐theta条件均匀，不按solver成功定义prior。
 - D_s乘固定sto函数，D_e/sigma_e为缩放，R_f为5nm参考界面比膜电阻。快照为恒定5nm SEI/均匀有效theta，无7D老化；不用initial_soc覆盖或补造准备史。
 - 沿用[simulation](configs/sbi_0p1c_simulation.json)、[posterior](configs/sbi_0p1c_posterior.json)、[split](configs/internal/sbi_0p1c_real_split.json)：固定尝试、全部终结后合并成功项，保留失败/选择效应。TARP为UNSUPPORTED，训练loss不代验证。
@@ -29,15 +29,15 @@
 - [7D prior](configs/joule_mj1_7d_prior.json)/[边际](configs/internal/joule_mj1_7d_prior_margins.json)：七个log10三角参数，Li2025 best-fit为众数，不改轴/单位/分布。LAM用[s-1]比例项，kcr显式温度函数、25°C冻结既定活化能；不借其他电芯默认物理量。
 - 观测顺序`[SOH,R,LLI,LAM_NE,LAM_PE]`，逐通道mask；特征/行映射见interval_index。验证取实际draw0，不取均值或按真实残差选优，验证候选不collect回训练。324个预期间隔、excluded及失败均保留；30mV/10%仅对应区间开发评价，不作MSCC前置。
 - Joule老化/RPT严格区分MSCC，名义协议不冒充实测波形；M/D/H与S13顺序见[配置规范](configs/AGENTS.md#joule老化与rpt语义)。整场RPT完成才续M，单批/放电完成不升级资格。
-- 后续全电芯开发的 324 个区间统一使用显式 MSCC 4D 动作。原 M/D/H 代码用于确认转换来源，Joule RPT 保留实测标签，转换记录 `exact_waveform_match=false`。新 7D 辨识使用转换后的动作和 MSCC 实际前向，旧名义 M/D/H 结果保留作历史对照。
+- Stage A（7D区间辨识与Joule实测验证，关联#5/#15/#31）按各电芯实际历史名义6步两段CCCV M/D/H执行（RPT及截止见[配置规范](configs/AGENTS.md#joule老化与rpt语义)），固定分母324，缺失/失败均保留。历史MSCC 7D与诊断结果作为具名MSCC协议下的工程和诊断证据（#30）保留，不作CCCV实测验收。
 - 保持区间IDAKLU/分量容差/物质体积孔隙率及项目内corrected_spatial_averages；不改安装的PyBaMM或借重构改模型。Li2025 DOI `10.1038/s41467-025-57968-3`。
 
 ## 5. MSCC与状态合同
 
-### 5.1 基础引擎
+### 5.1 MSCC基础引擎合同
 
 - SOC零点为实际0.1C放电至2.5V/CV 0.175A终态，净电量除3.5Ah；再0.5C充到10%。不用退化容量归一化，不将11D放电初态标100%；准备/返回耗时与退化另记，不额外静置。
-- 动作4D=`[C1,C2,C3,C4]`，SOC为10→20→40→60→80%，范围`[.5,.5,.5,.5]`至`[2,2,1.5,1]`。到80%或提前到4.2V即转4.2V CV至0.175A；无90% SOC截止，提前转CV不算不可行。随后1C回10%；未到命名事件、时长上限/求解错误不算完成。
+- 仅MSCC引擎使用动作4D=`[C1,C2,C3,C4]`，SOC为10→20→40→60→80%，范围`[.5,.5,.5,.5]`至`[2,2,1.5,1]`。到80%或提前到4.2V即转4.2V CV至0.175A；无90% SOC截止，提前转CV不算不可行。随后1C回10%；未到命名事件、时长上限/求解错误不算完成。
 - 单批反应锂账差额与全池锂量变化幅度只记录，非有限拒绝；逐圈反应锂账带符号和保留原amount tolerance。EC、储液混合、孔隙体积、非负状态和事件检查保留；累计仅记录，不新增拒绝阈值。
 - 热续接保留原生场、边界/外账、机械LAM、pending handoff、SOC零点/电量基准和累计时间；参数更新不授权重写theta/eps或均匀化。分叉不回写，首次reset准备后缓存；seed不换物理隐态。环境只收引擎/工厂，五维真实观测非完整状态，缺值不填零；reward=0且禁用，25°C等温不作热安全结论。
 
@@ -49,7 +49,7 @@
 
 ### 5.3 后续学习控制
 
-后续合同按局部规范，不阻塞基础引擎且须遵循上述MSCC协议。P2D9D、belief10D+std9D、privileged6D、代理21D；父轨迹70/15/15，rollout 1/10/100/250步；真实锚点更新belief，500圈非EOL。比较0.5C、1C、无约束SAC及三安全SAC，默认P2D Pareto膝点。
+Stage B–F中，按原文献两段CCCV模式设计的控制引擎与四段MSCC控制引擎优先级平级，共用25°C P2D原生状态、边界外账与守恒口径，各自独立定义动作空间和周期终态。CCCV的RL动作、奖励与代理维度待实现并有相应证据后再正式登记。其余后续学习合同按局部规范，不阻塞基础引擎。现有P2D9D、belief10D+std9D、privileged6D、代理21D及父轨迹70/15/15、rollout 1/10/100/250步、真实锚点更新belief和500圈非EOL均属于已登记的MSCC路线；比较0.5C、1C、无约束SAC及三安全SAC，默认P2D Pareto膝点。
 
 ## 6. 文件与文档
 

@@ -10,6 +10,7 @@ import math
 from numbers import Real
 import os
 from pathlib import Path
+import re
 import traceback
 from typing import Any, Mapping
 
@@ -70,6 +71,181 @@ VOLUME_TOLERANCE_M3 = 1e-11
 _MSCC_CC_PHASES = ("cc_10_20", "cc_20_40", "cc_40_60", "cc_60_80")
 _MSCC_CV_PHASE = "cv_4p2v_until_0p05c"
 _MSCC_RETURN_PHASE = "return_discharge_1c_to_10pct_soc"
+
+
+def _exact_voltage_event(event_name: Any, expected_voltage_v: float) -> bool:
+    if not isinstance(event_name, str):
+        return False
+    lowered = event_name.lower()
+    if (
+        "voltage" not in lowered
+        and "[v]" not in lowered
+        and not re.search(r"\bvolts?\b", lowered)
+        and not re.search(r"\bv\b|(?:\d)v\b", lowered)
+    ):
+        return False
+    tokens = re.findall(
+        r"(?<![\w.])([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(?:\[v\]|v\b|\bvolts?\b)",
+        event_name,
+        flags=re.IGNORECASE,
+    )
+    return len(tokens) == 1 and float(tokens[0]) == expected_voltage_v
+
+
+def _trace_value(trace: Mapping[str, Any], key: str) -> Any:
+    value = trace.get(key)
+    if value is not None:
+        return value
+    step_result = trace.get("step_result")
+    return step_result.get(key) if isinstance(step_result, Mapping) else None
+
+
+def _event_name_matches(actual: Any, expected: str) -> bool:
+    return isinstance(actual, str) and actual in {expected, f"{expected} [experiment]"}
+
+
+def _named_mscc_event_check(trajectory: Any) -> dict[str, Any]:
+    """Validate all named MSCC steps and the exact early 4.2 V cutoff."""
+    traces = trajectory if isinstance(trajectory, list) else []
+    batch_metadata_expected = any(
+        isinstance(trace, Mapping) and "equation_diagnostic_batch_phases" in trace
+        for trace in traces
+    )
+    phases = [trace.get("phase") if isinstance(trace, Mapping) else None for trace in traces]
+    cc_count = 0
+    while cc_count < len(phases) and cc_count < len(_MSCC_CC_PHASES):
+        if phases[cc_count] != _MSCC_CC_PHASES[cc_count]:
+            break
+        cc_count += 1
+    early_cc = False
+    if cc_count and isinstance(traces[cc_count - 1], Mapping):
+        early_cc = _trace_value(traces[cc_count - 1], "termination_kind") == "VoltageTermination"
+    expected_phases = [*_MSCC_CC_PHASES[:cc_count], _MSCC_CV_PHASE, _MSCC_RETURN_PHASE]
+    phase_sequence_pass = (
+        cc_count in range(1, len(_MSCC_CC_PHASES) + 1)
+        and phases == expected_phases
+        and (cc_count == len(_MSCC_CC_PHASES) or early_cc)
+    )
+    records = []
+    step_passes = []
+    for index, trace in enumerate(traces):
+        if not isinstance(trace, Mapping):
+            step_passes.append(False)
+            continue
+        phase = trace.get("phase")
+        termination_kind = _trace_value(trace, "termination_kind")
+        event_name = _trace_value(trace, "termination_event_name")
+        event_completed = _trace_value(trace, "event_completed")
+        passed = (
+            isinstance(phase, str)
+            and event_completed is True
+            and trace.get("forward_status") == "completed"
+        )
+        if phase in _MSCC_CC_PHASES and phase in expected_phases:
+            position = _MSCC_CC_PHASES.index(phase)
+            target = (position + 1) * 0.2
+            expected_event = f"mscc_{phase} SOC {target:g} target"
+            is_early_terminal = early_cc and index == cc_count - 1
+            if is_early_terminal:
+                passed = passed and termination_kind == "VoltageTermination" and _exact_voltage_event(
+                    event_name, 4.2
+                )
+            else:
+                passed = passed and termination_kind == "CustomTermination" and _event_name_matches(
+                    event_name, expected_event
+                )
+        elif phase == _MSCC_CV_PHASE:
+            event_text = event_name.lower() if isinstance(event_name, str) else ""
+            cutoff_match = re.search(r"<\s*(?<![\d.])0?\.175(?![\d.])", event_text) is not None
+            passed = passed and termination_kind == "CurrentTermination" and cutoff_match and (
+                "current" in event_text or "[a]" in event_text
+            )
+        elif phase == _MSCC_RETURN_PHASE:
+            passed = passed and termination_kind == "CustomTermination" and _event_name_matches(
+                event_name, "mscc_return_discharge SOC 0.1 target"
+            )
+        else:
+            passed = False
+        batch_phases = trace.get("equation_diagnostic_batch_phases")
+        if isinstance(batch_phases, list):
+            expected_batch = (
+                [_MSCC_CC_PHASES[cc_count - 1], _MSCC_CV_PHASE]
+                if early_cc and index in (cc_count - 1, cc_count)
+                else [phase]
+            )
+            passed = passed and batch_phases == expected_batch
+        elif batch_metadata_expected:
+            passed = False
+        step_passes.append(bool(passed))
+        records.append({
+            "phase": phase,
+            "termination_event_name": event_name,
+            "termination_kind": termination_kind,
+            "event_completed": event_completed,
+            "forward_status": trace.get("forward_status"),
+            "batch_phases": batch_phases,
+            "pass": bool(passed),
+        })
+    batch_coverage_pass = bool(phase_sequence_pass and len(records) == len(expected_phases))
+    expected_forward_batches = cc_count + 2 - int(early_cc) if phase_sequence_pass else None
+    return {
+        "pass": bool(batch_coverage_pass and all(step_passes) and len(step_passes) == len(expected_phases)),
+        "phase_sequence_pass": phase_sequence_pass,
+        "batch_coverage_pass": batch_coverage_pass,
+        "early_4p2v_cc_cv_batch": early_cc,
+        "expected_forward_batch_count": expected_forward_batches,
+        "records": records,
+    }
+
+
+def _stress_lam_batches_from_trajectory(
+    trajectory: Any, *, expected_batch_count: int | None
+) -> tuple[list[dict[str, Any]], bool]:
+    traces = trajectory if isinstance(trajectory, list) else []
+    records: list[dict[str, Any]] = []
+    covered_indices: set[int] = set()
+    coverage_pass = expected_batch_count is not None
+    for terminal_index, trace in enumerate(traces):
+        if not isinstance(trace, Mapping):
+            coverage_pass = False
+            continue
+        batch_phases = trace.get("equation_diagnostic_batch_phases")
+        phase = trace.get("phase")
+        if not isinstance(batch_phases, list) or not batch_phases or phase != batch_phases[-1]:
+            continue
+        start = terminal_index - len(batch_phases) + 1
+        if start < 0:
+            coverage_pass = False
+            continue
+        actual = [
+            item.get("phase") if isinstance(item, Mapping) else None
+            for item in traces[start : terminal_index + 1]
+        ]
+        if actual != batch_phases:
+            coverage_pass = False
+        for index in range(start, terminal_index + 1):
+            if index in covered_indices:
+                coverage_pass = False
+            covered_indices.add(index)
+            item = traces[index]
+            if not isinstance(item, Mapping) or item.get("equation_diagnostic_batch_phases") != batch_phases:
+                coverage_pass = False
+        summary = trace.get("equation_diagnostic_stress_lam")
+        records.append({
+            "batch_phases": list(batch_phases),
+            "terminal_phase": phase,
+            **(
+                dict(summary)
+                if isinstance(summary, Mapping)
+                else {"status": "unavailable", "reason": "missing_stress_telemetry"}
+            ),
+        })
+    coverage_pass = (
+        coverage_pass
+        and covered_indices == set(range(len(traces)))
+        and len(records) == expected_batch_count
+    )
+    return records, coverage_pass
 
 
 def _strict_nonneg_real(value: Any, *, name: str) -> float:
@@ -454,6 +630,7 @@ def _spec_for_task(
             graphite_volume_stress_mode=graphite_mode,
             submodel_hook=submodel_hook,
             allow_outside_registered_7d_prior=stored.get("allow_outside_registered_7d_prior", False),
+            enable_stress_lam_telemetry=stored.get("enable_stress_lam_telemetry", False),
         )
     if row.get("track") in TRACK_DIRECTORIES:
         return equation_diagnostic_from_row(row)
@@ -474,6 +651,10 @@ def _resolve_and_verify_row_spec(
             or spec.extra_external_reservoir_ul != top_spec.extra_external_reservoir_ul
             or dict(spec.model_option_overrides) != dict(top_spec.model_option_overrides)
             or spec.graphite_volume_stress_mode != top_spec.graphite_volume_stress_mode
+            or (
+                "enable_stress_lam_telemetry" in row
+                and spec.enable_stress_lam_telemetry != top_spec.enable_stress_lam_telemetry
+            )
         ):
             raise ValueError(
                 "top-level row fields disagree with nested equation_diagnostic specification"
@@ -785,8 +966,8 @@ def _validate_completed_mscc_phase_sequence(
     if len(cc_phases) < len(_MSCC_CC_PHASES):
         last_cc = completed_traces[len(cc_phases) - 1]
         kind_text = str(last_cc.get("termination_kind") or "")
-        event_name = str(last_cc.get("termination_event_name") or "")
-        if kind_text != "VoltageTermination" or "4.2" not in event_name:
+        event_name = _trace_value(last_cc, "termination_event_name")
+        if kind_text != "VoltageTermination" or not _exact_voltage_event(event_name, 4.2):
             return False, phases, f"truncated_cc_phases_without_4p2v_cutoff:{list(cc_phases)}"
     return True, phases, None
 
@@ -909,11 +1090,182 @@ def _merge_vonkolzenberg_cycle_audits(
     }
 
 
+def _lam_lli_from_degradation(degradation: Any) -> dict[str, float | None]:
+    """Summarize mol-valued LAM and signed SEI-plus-net-plating increments."""
+    output_keys = (
+        "LAM_NE_lithium_loss_mol",
+        "LAM_PE_lithium_loss_mol",
+        "LLI_SEI_plus_net_plating_mol",
+    )
+    if not isinstance(degradation, Mapping):
+        return {key: None for key in output_keys}
+    lli_components = (
+        "planar_sei_lithium_loss_mol",
+        "crack_sei_lithium_loss_mol",
+        "plating_lithium_loss_mol",
+    )
+    component_names = {
+        "negative_lam_lithium_loss_mol",
+        "positive_lam_lithium_loss_mol",
+        *lli_components,
+    }
+    if any(name in degradation for name in component_names):
+        groups = [degradation]
+    else:
+        groups = [
+            value
+            for name, value in degradation.items()
+            if name != "mechanical_lam_increment_mol" and isinstance(value, Mapping)
+        ]
+    result: dict[str, float | None] = {}
+    for output_name, source_name in (
+        ("LAM_NE_lithium_loss_mol", "negative_lam_lithium_loss_mol"),
+        ("LAM_PE_lithium_loss_mol", "positive_lam_lithium_loss_mol"),
+    ):
+        values = [_number(group.get(source_name)) for group in groups]
+        result[output_name] = (
+            sum(float(value) for value in values)
+            if groups and all(value is not None for value in values)
+            else None
+        )
+    lli_values = [_number(group.get(name)) for group in groups for name in lli_components]
+    result["LLI_SEI_plus_net_plating_mol"] = (
+        sum(float(value) for value in lli_values)
+        if groups and all(value is not None for value in lli_values)
+        else None
+    )
+    return result
+
+
+def _merge_lam_lli_records(
+    records: list[Mapping[str, Any]],
+    *,
+    expected_cycle_numbers: list[int] | None = None,
+    complete_cycles: int | None = None,
+) -> dict[str, Any]:
+    names = (
+        "LAM_NE_lithium_loss_mol",
+        "LAM_PE_lithium_loss_mol",
+        "LLI_SEI_plus_net_plating_mol",
+    )
+    cycle_numbers = [record.get("cycle_number") for record in records]
+    cycle_coverage_pass = (
+        expected_cycle_numbers is None
+        or (
+            cycle_numbers == expected_cycle_numbers
+            and complete_cycles == len(expected_cycle_numbers)
+        )
+    )
+    totals = {}
+    for name in names:
+        values = [_number(record.get(name)) for record in records]
+        valid_values = [float(value) for value in values if value is not None]
+        totals[name] = (
+            sum(valid_values)
+            if values
+            and all(value is not None for value in values)
+            and all(record.get("cycle_status") == "completed" for record in records)
+            and cycle_coverage_pass
+            else None
+        )
+        totals[f"available_partial_{name}"] = sum(valid_values) if valid_values else None
+    return {
+        **totals,
+        "cycle_count": len(records),
+        "cycle_numbers": cycle_numbers,
+        "complete_cycles": complete_cycles,
+        "cycle_coverage_pass": cycle_coverage_pass,
+        "complete_cycle_count": sum(
+            record.get("cycle_status") == "completed"
+            and all(_number(record.get(name)) is not None for name in names)
+            for record in records
+        ),
+    }
+
+
+def _merge_stress_lam_records(
+    records: list[Mapping[str, Any]],
+    *,
+    complete: bool,
+    expected_batch_count: int | None = None,
+    expected_cycle_numbers: list[int] | None = None,
+    complete_cycles: int | None = None,
+) -> dict[str, Any] | None:
+    if not records and expected_batch_count is None and expected_cycle_numbers is None:
+        return None
+    integral_names = (
+        "compressive_stress_pa_s",
+        "tensile_stress_pa_s",
+        "compressive_stress_power_integral_s",
+        "tensile_stress_power_integral_s",
+    )
+    peak_names = ("peak_compressive_stress_pa", "peak_tensile_stress_pa")
+    required_names = (*integral_names, *peak_names)
+    valid_records = [
+        record
+        for record in records
+        if record.get("status") == "available"
+        and all(_number(record.get(name)) is not None for name in required_names)
+    ]
+    integrals = {
+        name: sum(float(_number(record[name])) for record in valid_records)
+        for name in integral_names
+    }
+    peaks = {
+        name: max((float(_number(record[name])) for record in valid_records), default=None)
+        for name in peak_names
+    }
+    expected_count = expected_batch_count if expected_batch_count is not None else len(records)
+    batch_coverage_pass = len(records) == expected_count
+    cycle_coverage_pass = True
+    if expected_cycle_numbers is not None:
+        actual_cycle_numbers = [
+            int(record["cycle_number"])
+            for record in records
+            if _is_nonbool_int(record.get("cycle_number"))
+        ]
+        cycle_coverage_pass = (
+            actual_cycle_numbers == expected_cycle_numbers
+            and complete_cycles == len(expected_cycle_numbers)
+        )
+    all_available = (
+        complete
+        and batch_coverage_pass
+        and cycle_coverage_pass
+        and len(valid_records) == len(records)
+        and bool(records)
+    )
+    status = "available" if all_available else "unavailable" if not valid_records else "partial"
+    return {
+        "status": status,
+        "batch_count": len(records),
+        "expected_batch_count": expected_count,
+        "available_batch_count": len(valid_records),
+        "unavailable_batch_count": len(records) - len(valid_records),
+        "batch_coverage_pass": batch_coverage_pass,
+        "cycle_coverage_pass": cycle_coverage_pass,
+        "cycle_numbers": (
+            [record.get("cycle_number") for record in records]
+            if expected_cycle_numbers is not None
+            else None
+        ),
+        "complete_cycles": complete_cycles,
+        **{name: integrals[name] if all_available else None for name in integral_names},
+        **{name: peaks[name] if all_available else None for name in peak_names},
+        "available_partial_integrals": integrals if valid_records else None,
+    }
+
+
+def _is_nonbool_int(value: Any) -> bool:
+    return isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_))
+
+
 def _cycle_diagnostics(
     continuation: Mapping[str, Any],
     run_dir: Path,
     *,
     initial_reservoir_volume_m3: float | None = None,
+    stress_telemetry_expected: bool = False,
 ) -> dict[str, Any]:
     cycles = continuation.get("cycles")
     cycles = cycles if isinstance(cycles, list) else []
@@ -928,6 +1280,8 @@ def _cycle_diagnostics(
     fractions = []
     reservoir_volumes = []
     sei_records = []
+    lam_lli_records = []
+    stress_cycle_records = []
     for cycle in cycles:
         if not isinstance(cycle, Mapping):
             continue
@@ -936,6 +1290,12 @@ def _cycle_diagnostics(
         result = detail.get("result") if isinstance(detail.get("result"), Mapping) else {}
         trajectory = result.get("trajectory")
         trajectory = trajectory if isinstance(trajectory, list) else []
+        degradation_summary = _lam_lli_from_degradation(result.get("degradation"))
+        lam_lli_records.append({
+            **degradation_summary,
+            "cycle_number": cycle.get("cycle_number"),
+            "cycle_status": cycle.get("status"),
+        })
         for trace in trajectory:
             if not isinstance(trace, Mapping):
                 continue
@@ -959,6 +1319,54 @@ def _cycle_diagnostics(
             )
             if non_transport is not None:
                 non_transport_metal_values.append(non_transport)
+        telemetry_present = any(
+            isinstance(trace, Mapping)
+            and (
+                "equation_diagnostic_batch_phases" in trace
+                or "equation_diagnostic_stress_lam" in trace
+            )
+            for trace in trajectory
+        )
+        telemetry_expected = stress_telemetry_expected or telemetry_present
+        named_event_audit = _named_mscc_event_check(trajectory) if telemetry_expected else None
+        expected_stress_batches = (
+            named_event_audit.get("expected_forward_batch_count")
+            if isinstance(named_event_audit, Mapping)
+            else None
+        )
+        stress_batches, stress_batch_coverage = (
+            _stress_lam_batches_from_trajectory(
+                trajectory, expected_batch_count=expected_stress_batches
+            )
+            if telemetry_expected
+            else ([], True)
+        )
+        stress_cycle = (
+            _merge_stress_lam_records(
+                stress_batches,
+                complete=(
+                    cycle.get("status") == "completed"
+                    and bool(stress_batches)
+                    and stress_batch_coverage
+                    and named_event_audit.get("pass") is True
+                ),
+                expected_batch_count=expected_stress_batches,
+            )
+            if telemetry_expected
+            else None
+        )
+        if stress_cycle is not None:
+            stress_cycle_records.append({
+                "cycle_number": cycle.get("cycle_number"),
+                **stress_cycle,
+            })
+        elif telemetry_expected:
+            stress_cycle_records.append({
+                "cycle_number": cycle.get("cycle_number"),
+                "status": "unavailable",
+                "batch_count": 0,
+                "available_batch_count": 0,
+            })
         final_trace = trajectory[-1] if trajectory and isinstance(trajectory[-1], Mapping) else {}
         phase_ok, observed_phases, phase_error = _validate_completed_mscc_phase_sequence(trajectory)
         expected_audited_segments = len(observed_phases)
@@ -1030,6 +1438,11 @@ def _cycle_diagnostics(
             "accessible_fraction": fraction,
             "reservoir_volume_m3": reservoir,
             "equation_diagnostic": cycle_equation_audit,
+            "equation_diagnostic_stress_lam_by_batch": stress_batches if stress_batches else None,
+            "equation_diagnostic_stress_lam": stress_cycle,
+            "equation_diagnostic_stress_batch_coverage_pass": stress_batch_coverage,
+            "named_event_audit": named_event_audit,
+            "degradation_lam_lli": degradation_summary,
         })
     first_fraction_drop = None
     for record in records:
@@ -1074,8 +1487,61 @@ def _cycle_diagnostics(
         and _number(record["diagnostics"].get("solid_displacement_pore_residual_m3")) is not None
         for record in records
     )
+    complete_cycles = continuation.get("completed_cycles")
+    expected_cycle_numbers = (
+        list(range(1, 101))
+        if complete_cycles == 100 or len(cycles) >= 100
+        else None
+    )
+    degradation_total = (
+        _merge_lam_lli_records(
+            lam_lli_records,
+            expected_cycle_numbers=expected_cycle_numbers,
+            complete_cycles=complete_cycles,
+        )
+        if lam_lli_records
+        else None
+    )
+    stress_total = None
+    if stress_cycle_records:
+        stress_total = _merge_stress_lam_records(
+            stress_cycle_records,
+            complete=(
+                len(stress_cycle_records) == len(records)
+                and all(item.get("status") == "available" for item in stress_cycle_records)
+            ),
+            expected_cycle_numbers=expected_cycle_numbers,
+            complete_cycles=complete_cycles,
+        )
+    elif stress_telemetry_expected:
+        stress_total = {
+            "status": "unavailable",
+            "reason": "no_stress_batch_telemetry",
+            "cycle_numbers": [],
+            "complete_cycles": complete_cycles,
+            "cycle_coverage_pass": False,
+        }
     return {
         "cycles": records,
+        "degradation_lam_lli_total": degradation_total,
+        "degradation_channel_semantics": {
+            "LAM_NE_lithium_loss_mol": {
+                "unit": "mol",
+                "quantity": "summed_lithium_loss_increment_from_negative_LAM",
+                "dimensionless_lam_fraction": False,
+            },
+            "LAM_PE_lithium_loss_mol": {
+                "unit": "mol",
+                "quantity": "summed_lithium_loss_increment_from_positive_LAM",
+                "dimensionless_lam_fraction": False,
+            },
+            "LLI_SEI_plus_net_plating_mol": {
+                "unit": "mol",
+                "quantity": "SEI_lithium_loss_increment_plus_signed_net_plating_increment",
+                "plating_sign_preserved": True,
+            },
+        },
+        "equation_diagnostic_stress_lam_total": stress_total,
         "lithium_balance_max_abs_mol": max(lithium_residuals) if lithium_residuals else None,
         "ec_mixing_balance_max_abs_mol": max(ec_residuals) if ec_residuals else None,
         "volume_balance_max_abs_m3": max(volume_residuals) if volume_residuals else None,
@@ -1395,6 +1861,7 @@ def _metric_row(
         continuation,
         run_dir,
         initial_reservoir_volume_m3=initial_reservoir_volume,
+        stress_telemetry_expected=validated_spec.enable_stress_lam_telemetry,
     )
     rebind_report = rpt_tail.get("engine_candidate_handoff_rebind")
     initial_state_audit = (

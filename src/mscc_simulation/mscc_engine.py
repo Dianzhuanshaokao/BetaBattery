@@ -829,6 +829,31 @@ class JouleMj1MSCCEngine:
             equation_cycle_diagnostic = summarize_vonkolzenberg_cycle(
                 forward["continuation_solution"], self.parameter_values
             )
+        diagnostic_spec = getattr(self, "equation_diagnostic", None)
+        stress_telemetry_enabled = bool(
+            diagnostic_spec is not None
+            and diagnostic_spec.enable_stress_lam_telemetry is True
+        )
+        stress_lam_diagnostic = None
+        if stress_telemetry_enabled:
+            from mscc_simulation.equation_diagnostic import summarize_stress_lam_cycle
+
+            try:
+                stress_lam_diagnostic = summarize_stress_lam_cycle(
+                    forward.get("continuation_solution"), self.parameter_values
+                )
+            except Exception as exc:
+                stress_lam_diagnostic = {
+                    "status": "unavailable",
+                    "reason": f"stress_summary_error:{type(exc).__name__}:{exc}",
+                    "missing_variables": [],
+                    "compressive_stress_pa_s": None,
+                    "tensile_stress_pa_s": None,
+                    "compressive_stress_power_integral_s": None,
+                    "tensile_stress_power_integral_s": None,
+                    "peak_compressive_stress_pa": None,
+                    "peak_tensile_stress_pa": None,
+                }
         traces = []
         batch_ledger_keys = (
             "dryout_observables",
@@ -857,6 +882,16 @@ class JouleMj1MSCCEngine:
             )
             if index == len(step_results) - 1 and equation_cycle_diagnostic is not None:
                 trace["equation_diagnostic"] = equation_cycle_diagnostic
+            if stress_telemetry_enabled:
+                trace["equation_diagnostic_batch_phases"] = [
+                    str(item["phase"]) for item in spec_list
+                ]
+            if (
+                stress_telemetry_enabled
+                and index == len(step_results) - 1
+                and stress_lam_diagnostic is not None
+            ):
+                trace["equation_diagnostic_stress_lam"] = stress_lam_diagnostic
             traces.append((trace, one_step))
         returned = step_results if specs is not None else (step_results[0] if len(step_results) == 1 else None)
         if coupled.get("status") != "completed" or len(step_results) != len(spec_list):
@@ -864,6 +899,7 @@ class JouleMj1MSCCEngine:
                 if one_step is not None:
                     trace["termination_kind"] = one_step.get("termination_kind")
                     trace["termination_event_name"] = one_step.get("termination_event_name")
+                    trace["event_completed"] = one_step.get("event_completed")
                 self._trajectory.append(trace)
                 self._call_trajectory.append(trace)
             if coupled.get("status") == "cycle_solver_failed" or len(step_results) != len(spec_list):
@@ -929,6 +965,7 @@ class JouleMj1MSCCEngine:
                 )
             trace["termination_kind"] = step.get("termination_kind")
             trace["termination_event_name"] = step.get("termination_event_name")
+            trace["event_completed"] = step.get("event_completed")
             self._trajectory.append(trace)
             self._call_trajectory.append(trace)
         return "completed", "named_termination_event_reached", returned, None, None
