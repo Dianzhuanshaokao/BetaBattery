@@ -142,6 +142,23 @@ class EquationDiagnosticSpec:
             )
         if self.submodel_hook is not None and not callable(self.submodel_hook):
             raise TypeError("submodel_hook must be callable or None")
+        if self.volume_change_spec is not None and self.submodel_hook is None:
+            from mscc_simulation.graphite_mechanics_diagnostic import (
+                install_graphite_volume_stress_submodel,
+            )
+
+            volume_change_callable = build_pchip_volume_change_callable(self.volume_change_spec)
+            reference_sto = self.volume_change_spec.reference_sto
+            object.__setattr__(
+                self,
+                "submodel_hook",
+                lambda model: install_graphite_volume_stress_submodel(
+                    model,
+                    volume_change_mode="custom",
+                    volume_change_callable=volume_change_callable,
+                    volume_change_reference_sto=reference_sto,
+                ),
+            )
         if type(self.allow_outside_registered_7d_prior) is not bool:
             raise TypeError("allow_outside_registered_7d_prior must be boolean")
         if type(self.enable_stress_lam_telemetry) is not bool:

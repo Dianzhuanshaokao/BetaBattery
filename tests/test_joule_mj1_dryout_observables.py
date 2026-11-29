@@ -923,6 +923,9 @@ def test_custom_linear_volume_change_matches_linear_mechanics_and_thickness():
 
     json.dumps(diagnostic.as_record(), allow_nan=False)
     assert diagnostic.requires_cross_option_state_migration is True
+    assert callable(diagnostic.submodel_hook)
+    direct_model = _build_mj1_diagnostic_dfn(submodel_hook=diagnostic.submodel_hook)
+    assert direct_model.submodels["negative primaryparticle mechanics"].volume_change_mode == "custom"
     with pytest.raises(TypeError, match="CompositeVolumeStrainSpec"):
         EquationDiagnosticSpec(
             track="synthetic_composite_mechanics",
