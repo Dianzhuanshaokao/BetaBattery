@@ -103,6 +103,23 @@ def _expected_step_termination(expected: Mapping[str, Any]) -> str:
     return "event: C-rate cut-off [experiment]"
 
 
+def _contains_counterfactual_marker(value: Any) -> bool:
+    """Return True if any nested record carries an explicit counterfactual marker."""
+    if isinstance(value, Mapping):
+        if (
+            value.get("is_counterfactual") is True
+            or value.get("nominal_history_matched") is False
+            or value.get("protocol_mode") == "counterfactual_cccv"
+            or value.get("upstream_protocol_mode") == "counterfactual_cccv"
+            or value.get("counterfactual_protocol_code") is not None
+        ):
+            return True
+        return any(_contains_counterfactual_marker(item) for item in value.values())
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        return any(_contains_counterfactual_marker(item) for item in value)
+    return False
+
+
 def _validate_nominal_cycle_record(
     record: Mapping[str, Any],
     *,
@@ -167,6 +184,8 @@ def _validate_nominal_cycle_record(
         raise ValueError(f"historical cycle {cycle_number} lacks nominal M/D/H completion provenance")
     if _contains_mscc_upstream(record):
         raise ValueError(f"historical cycle {cycle_number} contains MSCC upstream provenance")
+    if _contains_counterfactual_marker(record):
+        raise ValueError(f"historical cycle {cycle_number} contains counterfactual provenance")
     if expected_previous_code is not None:
         starting = forward.get("starting_state_provenance")
         if not isinstance(starting, Mapping):
@@ -248,6 +267,8 @@ def validate_nominal_cccv_checkpoint_provenance(
     for record, label in ((metadata, "checkpoint"), (provenance, "checkpoint provenance")):
         if record.get("cell_id") != cell_id or record.get("rpt_cycle") != rpt_cycle:
             raise ValueError(f"{label} cell_id/RPT cycle identity does not match the request")
+    if _contains_counterfactual_marker(metadata):
+        raise ValueError("counterfactual CCCV checkpoint is not eligible for nominal CCCV")
     has_mscc_marker = _contains_mscc_upstream(metadata)
     if has_mscc_marker and not allow_mscc_upstream_diagnostic:
         raise ValueError("MSCC-upstream checkpoint is not eligible for nominal CCCV")

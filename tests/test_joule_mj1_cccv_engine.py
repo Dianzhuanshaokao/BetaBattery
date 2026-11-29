@@ -1715,15 +1715,20 @@ def test_stage_a_run_one_pending_and_output_overwrite_rejection(tmp_path):
 
     results_dir = tmp_path / "results"
     results_dir.mkdir()
-    rows = [
-        {"index": i, "row_id": f"row_{i}", "output_dir": str(results_dir / f"row_{i}"),
-         "run_eligibility": "pending_curve_freeze" if i == 13 else "ready"}
-        for i in range(14)
-    ]
+    rows = screen._registered_rows(
+        checkpoint_by_cell_rpt=_screen_checkpoints(tmp_path),
+        output_root=results_dir / "screen",
+        volume_stress_mode="gr_siox_composite",
+    )
     manifest = results_dir / "manifest.json"
-    manifest.write_text(json.dumps({"rows": rows, "results_dir": str(results_dir)}), encoding="utf-8")
+    manifest.write_text(
+        json.dumps({"rows": rows, "results_dir": str(results_dir), "data_dir": str(tmp_path / "data")}),
+        encoding="utf-8",
+    )
     assert screen.run_one(SimpleNamespace(manifest=manifest, index=13)) == 3
-    pending = json.loads((results_dir / "row_13/stage_a_row_status.json").read_text(encoding="utf-8"))
+    pending = json.loads(
+        (Path(rows[13]["output_dir"]) / "stage_a_row_status.json").read_text(encoding="utf-8")
+    )
     assert pending["status"] == "pending_curve_freeze"
     with pytest.raises(FileExistsError, match="row output"):
         screen.run_one(SimpleNamespace(manifest=manifest, index=13))
@@ -1735,27 +1740,78 @@ def test_stage_a_run_one_delegates_active_rows_to_interval_run(tmp_path, monkeyp
 
     results_dir = tmp_path / "results"
     results_dir.mkdir()
-    rows = [{"index": i, "row_id": f"row_{i}", "output_dir": str(results_dir / f"row_{i}"),
-             "run_eligibility": "ready", "cell_id": 8, "start_rpt": 400, "end_rpt": 500,
-             "max_cycles": 10, "checkpoint_path": str(tmp_path / "endpoint.json"),
-             "eleven_d_mode": "B2", "eleven_d_selection": "draw0", "eleven_d_seed": 0,
-             "eleven_d_count": 64, "model_dir": "/model", "seven_d_mode": "b0_corner",
-             "probe_every": 10, "enable_stress_lam_telemetry": True,
-             "extra_reservoir_ul": 0.0, "counterfactual_protocol_code": None,
-             "lam_mode": None, "volume_stress_mode": None}
-            for i in range(14)]
+    rows = screen._registered_rows(
+        checkpoint_by_cell_rpt=_screen_checkpoints(tmp_path),
+        output_root=results_dir / "screen",
+        volume_stress_mode="gr_siox_composite",
+    )
     manifest = results_dir / "manifest.json"
-    manifest.write_text(json.dumps({
-        "rows": rows, "results_dir": str(results_dir), "data_dir": str(tmp_path / "data")
-    }), encoding="utf-8")
+    manifest.write_text(
+        json.dumps({"rows": rows, "results_dir": str(results_dir), "data_dir": str(tmp_path / "data")}),
+        encoding="utf-8",
+    )
+    complete_report = {
+        "status": "completed",
+        "completed_cycles": 10,
+        "named_event_passed": 60,
+        "named_event_expected": 60,
+        "capacity_probes": [
+            {"cycle_index": 0, "status": "completed", "capacity_ah": 3.1},
+            {"cycle_index": 10, "status": "completed", "capacity_ah": 3.05},
+        ],
+    }
     calls = []
-    monkeypatch.setattr(interval, "run", lambda args: calls.append(args) or {"status": "completed"})
+    monkeypatch.setattr(interval, "run", lambda args: calls.append(args) or complete_report)
     assert screen.run_one(SimpleNamespace(manifest=manifest, index=0)) == 0
     assert len(calls) == 1
-    assert calls[0].cell_id == 8
+    assert calls[0].cell_id == 60
     assert calls[0].max_cycles == 10
     assert calls[0].probe_every == 10
     assert calls[0].enable_stress_lam_telemetry is True
+
+    # Lead A finding #2: probe failure with 10/10 cycles and 60/60 events must return non-zero.
+    broken_probe_report = {
+        **complete_report,
+        "capacity_probes": [
+            {"cycle_index": 0, "status": "completed", "capacity_ah": 3.1},
+            {"cycle_index": 10, "status": "probe_failed", "capacity_ah": None},
+        ],
+    }
+    monkeypatch.setattr(interval, "run", lambda args: broken_probe_report)
+    assert screen.run_one(SimpleNamespace(manifest=manifest, index=4)) == 1
+
+    # Lead A finding #3: tampered sealed test cell in manifest must be rejected at execution time.
+    tampered_rows = [dict(row) for row in rows]
+    tampered_rows[1]["cell_id"] = 22
+    tampered_manifest = results_dir / "tampered_manifest.json"
+    tampered_manifest.write_text(
+        json.dumps({"rows": tampered_rows, "results_dir": str(results_dir), "data_dir": str(tmp_path / "data")}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="sealed test cell"):
+        screen.run_one(SimpleNamespace(manifest=tampered_manifest, index=1))
+
+    # Tampering row 13 run_eligibility='ready' still respects the Gr-SiOx freeze gate.
+    tampered_row13 = [dict(row) for row in rows]
+    tampered_row13[13]["run_eligibility"] = "ready"
+    tampered_row13[13]["output_dir"] = str(results_dir / "screen" / "row_13_tampered")
+    tampered_row13_manifest = results_dir / "tampered_row13.json"
+    tampered_row13_manifest.write_text(
+        json.dumps({"rows": tampered_row13, "results_dir": str(results_dir), "data_dir": str(tmp_path / "data")}),
+        encoding="utf-8",
+    )
+    dispatched = []
+    monkeypatch.setattr(interval, "run", lambda args: dispatched.append(args) or complete_report)
+    assert screen.run_one(SimpleNamespace(manifest=tampered_row13_manifest, index=13)) == 3
+    assert dispatched == []
+
+    # Pure-graphite ai2020 must be rejected for row 13 (l8_ctrl4_gr_siox_composite).
+    with pytest.raises(ValueError, match="rejects non-Gr-SiOx mode"):
+        screen._registered_rows(
+            checkpoint_by_cell_rpt=_screen_checkpoints(tmp_path),
+            output_root=results_dir / "bad_mode",
+            volume_stress_mode="ai2020",
+        )
 
 
 def test_stage_a_aggregate_retains_failures_and_compares_triplets_and_controls(tmp_path):
@@ -1837,6 +1893,126 @@ def test_stage_a_aggregate_retains_failures_and_compares_triplets_and_controls(t
     assert (output_root / "stage_a_screen_summary.json").is_file()
     assert (output_root / "stage_a_screen_table.csv").is_file()
     assert "null" in (output_root / "stage_a_screen_table.csv").read_text(encoding="utf-8")
+    with pytest.raises(FileExistsError, match="overwrite existing Stage A aggregate"):
+        screen.aggregate(SimpleNamespace(
+            manifest=manifest_path, output_dir=output_root, old_step_c_report=old_dir,
+        ))
+    partial_vs_full = screen._metric_delta(
+        {"q0_q10_status": "incomplete", "throughput_capacity_total_ah": 12.0, "stress_lam_summary": {"compressive_stress_pa_s_total": 5.0}},
+        {"q0_q10_status": "complete", "throughput_capacity_total_ah": 60.0, "stress_lam_summary": {"compressive_stress_pa_s_total": 50.0}},
+    )
+    assert partial_vs_full["throughput_capacity_total_ah"] is None
+    assert partial_vs_full["stress_lam_summary"]["compressive_stress_pa_s_total"] is None
+
+
+def test_nominal_provenance_rejects_same_code_counterfactual_markers():
+    from mscc_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
+
+    protocol_history = "DMMHD"
+    records = []
+    previous_code = None
+    for cycle in range(301, 401):
+        code = protocol_history[(cycle - 1) // 100]
+        records.append({
+            "status": "completed",
+            "accepted_for_continuation": True,
+            "cycle_number": cycle,
+            "forward": {
+                "status": "completed",
+                "phase": "ageing_cycle",
+                "cell_id": 8,
+                "cycle_number": cycle,
+                "protocol_code": code,
+                "all_named_events_completed": True,
+                "completed_event_count": 6,
+                "step_results": _nominal_step_results(code),
+                "continuation_state_provenance": {
+                    "cell_id": 8,
+                    "completed_cycle": cycle,
+                    "completed_event": "m_cycle_complete",
+                    "protocol_code": code,
+                    "state_kind": "pybamm_solution",
+                    "source": "joule_mj1_7d_forward.run_m_cycle",
+                },
+                "starting_state_provenance": (
+                    {
+                        "cell_id": 8,
+                        "completed_cycle": 300,
+                        "completed_event": "rpt300_two_mode_protocol_complete",
+                        "protocol_code": protocol_history,
+                        "full_rpt_protocol_complete": True,
+                        "next_m_cycle": 301,
+                        "state_kind": "pybamm_solution",
+                    }
+                    if cycle == 301
+                    else {
+                        "cell_id": 8,
+                        "completed_cycle": cycle - 1,
+                        "completed_event": "m_cycle_complete",
+                        "protocol_code": previous_code,
+                        "state_kind": "pybamm_solution",
+                    }
+                ),
+            },
+        })
+        previous_code = code
+    metadata = {
+        "cell_id": 8,
+        "rpt_cycle": 400,
+        "provenance": {
+            "cell_id": 8,
+            "rpt_cycle": 400,
+            "completed_event": "rpt400_full_charge_after_soc_pulses",
+            "protocol_code": protocol_history,
+            "state_kind": "pybamm_solution",
+            "source": "joule_mj1_7d_forward.run_rpt_batch",
+        },
+        "batch": {
+            "cell_id": 8,
+            "rpt_cycle": 400,
+            "history_code": protocol_history,
+            "mode_c_rate": 0.1,
+            "kind": "full_charge",
+            "batch_index": 17,
+        },
+    }
+    assert (
+        validate_nominal_cccv_checkpoint_provenance(
+            metadata,
+            cell_id=8,
+            rpt_cycle=400,
+            protocol_history=protocol_history,
+            source_evidence={"cycle_records": records},
+        )["status"]
+        == "accepted"
+    )
+    bad_records = [dict(item) for item in records]
+    bad_records[-1] = {
+        **bad_records[-1],
+        "protocol_mode": "counterfactual_cccv",
+        "is_counterfactual": True,
+        "nominal_history_matched": False,
+    }
+    with pytest.raises(ValueError, match="counterfactual provenance"):
+        validate_nominal_cccv_checkpoint_provenance(
+            metadata,
+            cell_id=8,
+            rpt_cycle=400,
+            protocol_history=protocol_history,
+            source_evidence={"cycle_records": bad_records},
+        )
+    bad_meta = {
+        **metadata,
+        "provenance": {**metadata["provenance"], "upstream_protocol_mode": "counterfactual_cccv"},
+    }
+    with pytest.raises(ValueError, match="counterfactual CCCV checkpoint"):
+        validate_nominal_cccv_checkpoint_provenance(
+            bad_meta,
+            cell_id=8,
+            rpt_cycle=400,
+            protocol_history=protocol_history,
+            source_evidence={"cycle_records": records},
+        )
 
 
 def test_stage_a_q0_q10_requires_all_ten_cycles_and_all_sixty_events():

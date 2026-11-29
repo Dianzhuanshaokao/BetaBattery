@@ -24,6 +24,56 @@ LOSS_NAMES = (
     "negative_lam_lithium_loss_mol",
     "positive_lam_lithium_loss_mol",
 )
+_FIXED_ROW_DEFINITIONS: tuple[tuple[str, int, int, str | None, str | None, str | None], ...] = (
+    ("cell60_r200_300_M", 60, 200, "M", None, None),
+    ("cell77_r200_300_H", 77, 200, "H", None, None),
+    ("cell33_r300_400_D", 33, 300, "D", None, None),
+    ("cell47_r300_400_M", 47, 300, "M", None, None),
+    ("cell8_r400_500_D", 8, 400, "D", None, None),
+    ("cell21_r400_500_H", 21, 400, "H", None, None),
+    ("cell8_r400_500_cf_M", 8, 400, None, "M", None),
+    ("cell8_r400_500_cf_H", 8, 400, None, "H", None),
+    ("cell47_r300_400_cf_D", 47, 300, None, "D", None),
+    ("cell47_r300_400_cf_H", 47, 300, None, "H", None),
+    ("l8_ctrl1_prior_mode", 8, 400, "D", None, "prior_mode"),
+    ("l8_ctrl2_reservoir_150ul", 8, 400, "D", None, "reservoir"),
+    ("l8_ctrl3_asymmetric_stress_bnm8", 8, 400, "D", None, "asymmetric_stress"),
+    ("l8_ctrl4_gr_siox_composite", 8, 400, "D", None, "volume_stress"),
+)
+
+
+def _gr_siox_freeze_state(volume_stress_mode: str) -> tuple[bool, str | None]:
+    """Bind row 13 eligibility to an explicitly frozen Gr–SiOx composite mode."""
+    from mscc_simulation.equation_diagnostic import SUPPORTED_VOLUME_STRESS_MODES
+
+    if not isinstance(volume_stress_mode, str) or not volume_stress_mode.strip():
+        raise ValueError("row 13 requires a nonempty Gr–SiOx volume-stress mode name")
+    mode = volume_stress_mode.strip()
+    if "siox" not in mode.lower():
+        raise ValueError(
+            f"row 13 (l8_ctrl4_gr_siox_composite) rejects non-Gr-SiOx mode {mode!r}"
+        )
+    try:
+        from mscc_simulation.composite_anode_mechanics import (
+            FROZEN_GR_SIOX_VOLUME_SPEC,
+            gr_siox_volume_change_provenance,
+        )
+
+        provenance = gr_siox_volume_change_provenance()
+        if FROZEN_GR_SIOX_VOLUME_SPEC is None or provenance.get("frozen") is not True:
+            return (
+                False,
+                "Gr–SiOx composite curve is pending freeze by both project leads "
+                "(FROZEN_GR_SIOX_VOLUME_SPEC is None)",
+            )
+    except ImportError:
+        pass
+    if mode not in tuple(SUPPORTED_VOLUME_STRESS_MODES):
+        return (
+            False,
+            f"{mode!r} is not registered in SUPPORTED_VOLUME_STRESS_MODES",
+        )
+    return True, None
 
 
 def _json(path: Path) -> dict[str, Any]:
@@ -63,23 +113,7 @@ def _registered_rows(
     from mscc_simulation.equation_diagnostic import ACTION_BY_CODE, B0_LOG10, SUPPORTED_VOLUME_STRESS_MODES
 
     _, endpoints = _source_contract()
-    supported_volume_modes = tuple(SUPPORTED_VOLUME_STRESS_MODES)
-    definitions = [
-        ("cell60_r200_300_M", 60, 200, "M", None, None),
-        ("cell77_r200_300_H", 77, 200, "H", None, None),
-        ("cell33_r300_400_D", 33, 300, "D", None, None),
-        ("cell47_r300_400_M", 47, 300, "M", None, None),
-        ("cell8_r400_500_D", 8, 400, "D", None, None),
-        ("cell21_r400_500_H", 21, 400, "H", None, None),
-        ("cell8_r400_500_cf_M", 8, 400, None, "M", None),
-        ("cell8_r400_500_cf_H", 8, 400, None, "H", None),
-        ("cell47_r300_400_cf_D", 47, 300, None, "D", None),
-        ("cell47_r300_400_cf_H", 47, 300, None, "H", None),
-        ("l8_ctrl1_prior_mode", 8, 400, "D", None, "prior_mode"),
-        ("l8_ctrl2_reservoir_150ul", 8, 400, "D", None, "reservoir"),
-        ("l8_ctrl3_asymmetric_stress_bnm8", 8, 400, "D", None, "asymmetric_stress"),
-        ("l8_ctrl4_gr_siox_composite", 8, 400, "D", None, "volume_stress"),
-    ]
+    definitions = _FIXED_ROW_DEFINITIONS
     rows: list[dict[str, Any]] = []
     for index, (name, cell_id, start_rpt, nominal_code, counterfactual_code, control) in enumerate(definitions):
         source = endpoints.get(cell_id)
@@ -171,12 +205,11 @@ def _registered_rows(
             row["lam_mode"] = "asymmetric_stress"
             row["lam_beta_n_log10"] = -8.0
         elif control == "volume_stress":
-            row["volume_stress_mode"] = volume_stress_mode
-            if volume_stress_mode not in supported_volume_modes:
+            frozen_ready, pending_reason = _gr_siox_freeze_state(volume_stress_mode)
+            row["volume_stress_mode"] = volume_stress_mode.strip()
+            if not frozen_ready:
                 row["run_eligibility"] = "pending_curve_freeze"
-                row["pending_reason"] = (
-                    f"{volume_stress_mode!r} is not registered in SUPPORTED_VOLUME_STRESS_MODES"
-                )
+                row["pending_reason"] = pending_reason
         if row["protocol_code"] not in ACTION_BY_CODE:
             raise ValueError(f"screen row {index} has an invalid executed protocol")
         rows.append(row)
@@ -283,6 +316,69 @@ def _args_for_row(row: Mapping[str, Any], manifest: Mapping[str, Any]):
     return interval, interval._parser().parse_args(tokens)
 
 
+def _validate_execution_row(row: Mapping[str, Any], index: int) -> tuple[bool, str | None]:
+    """Re-verify the fixed 14-row identity, split seal, and row-13 freeze gate before execution."""
+    _, endpoints = _source_contract()
+    name, expected_cell, expected_start_rpt, nominal_code, counterfactual_code, control = (
+        _FIXED_ROW_DEFINITIONS[index]
+    )
+    cell_id = row.get("cell_id")
+    if cell_id in TEST_CELL_IDS:
+        raise ValueError(f"Stage A screen refuses sealed test cell {cell_id}")
+    source = endpoints.get(cell_id) if isinstance(cell_id, int) and not isinstance(cell_id, bool) else None
+    if source is None or source.get("group") == "test":
+        raise ValueError(f"Stage A screen refuses unregistered or sealed test cell {cell_id!r}")
+    history = source.get("protocol_history")
+    expected_nominal = history[expected_start_rpt // 100]
+    expected_executed = counterfactual_code or nominal_code
+    expected_mode = "counterfactual_cccv" if counterfactual_code is not None else "nominal_cccv"
+    checks = (
+        row.get("index") == index,
+        row.get("row_id") == name,
+        row.get("cell_id") == expected_cell,
+        row.get("start_rpt") == expected_start_rpt,
+        row.get("end_rpt") == expected_start_rpt + 100,
+        row.get("protocol_history") == history,
+        row.get("nominal_protocol_code") == expected_nominal,
+        row.get("protocol_code") == expected_executed,
+        row.get("counterfactual_protocol_code") == counterfactual_code,
+        row.get("protocol_mode") == expected_mode,
+        row.get("is_counterfactual") is (counterfactual_code is not None),
+        row.get("max_cycles") == 10,
+        row.get("probe_every") == 10,
+    )
+    if not all(checks):
+        raise ValueError(f"manifest row {index} does not match the registered fixed Stage A definition")
+    if control == "prior_mode":
+        if row.get("seven_d_mode") != "prior_mode" or float(row.get("extra_reservoir_ul", 0.0)) != 0.0:
+            raise ValueError("manifest row 10 must run seven_d_mode='prior_mode' with 0 uL reservoir")
+    elif control == "reservoir":
+        if row.get("seven_d_mode") != "b0_corner" or not math.isclose(
+            float(row.get("extra_reservoir_ul", 0.0)), 150.0, rel_tol=0.0, abs_tol=1e-12
+        ):
+            raise ValueError("manifest row 11 must run B0 with +150 uL external reservoir")
+    elif control == "asymmetric_stress":
+        if (
+            row.get("seven_d_mode") != "b0_corner"
+            or row.get("lam_mode") != "asymmetric_stress"
+            or not math.isclose(float(row.get("lam_beta_n_log10", 0.0)), -8.0, rel_tol=0.0, abs_tol=1e-12)
+        ):
+            raise ValueError("manifest row 12 must run B0 with asymmetric_stress at log10 beta_n=-8")
+    elif control == "volume_stress":
+        frozen_ready, pending_reason = _gr_siox_freeze_state(str(row.get("volume_stress_mode") or ""))
+        if not frozen_ready:
+            return False, pending_reason
+    else:
+        if (
+            row.get("seven_d_mode") != "b0_corner"
+            or float(row.get("extra_reservoir_ul", 0.0)) != 0.0
+            or row.get("lam_mode") is not None
+            or row.get("volume_stress_mode") is not None
+        ):
+            raise ValueError(f"manifest row {index} carries unexpected Slice 2 control overrides")
+    return True, None
+
+
 def run_one(args: argparse.Namespace) -> int:
     manifest_path = Path(args.manifest).expanduser().resolve()
     manifest = _json(manifest_path)
@@ -292,22 +388,21 @@ def run_one(args: argparse.Namespace) -> int:
     if args.index < 0 or args.index >= 14:
         raise ValueError("--index must be in [0, 13]")
     row = rows[args.index]
-    if row.get("index") != args.index:
-        raise ValueError("manifest row index does not match its fixed position")
+    frozen_ready, pending_reason = _validate_execution_row(row, args.index)
     output_dir = Path(row["output_dir"]).expanduser().resolve()
     results_dir = Path(manifest["results_dir"]).expanduser().resolve()
     if not output_dir.is_relative_to(results_dir):
         raise ValueError("row output directory must be inside BETABATTERY_RESULTS_DIR")
     if output_dir.exists():
         raise FileExistsError(f"refusing to overwrite Stage A row output: {output_dir}")
-    if row.get("run_eligibility") == "pending_curve_freeze":
+    if not frozen_ready or row.get("run_eligibility") == "pending_curve_freeze":
         _write_json(
             output_dir / "stage_a_row_status.json",
             {
                 "status": "pending_curve_freeze",
                 "index": args.index,
                 "row_id": row["row_id"],
-                "reason": row.get("pending_reason"),
+                "reason": pending_reason or row.get("pending_reason"),
                 "parameter_truth_available": False,
                 "verdict_emitted": False,
                 "exact_waveform_match": False,
@@ -317,7 +412,8 @@ def run_one(args: argparse.Namespace) -> int:
         return 3
     interval, interval_args = _args_for_row(row, manifest)
     report = interval.run(interval_args)
-    return 0 if report.get("status") == "completed" else 1
+    q_status, _, _, _ = _complete_q0_q10(report)
+    return 0 if report.get("status") == "completed" and q_status == "complete" else 1
 
 
 def _read_capacity_probes(report: Mapping[str, Any]) -> dict[int, Mapping[str, Any]]:
@@ -408,6 +504,10 @@ def _row_result(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _metric_delta(left: Mapping[str, Any], right: Mapping[str, Any]) -> dict[str, Any]:
+    both_complete = (
+        left.get("q0_q10_status") == "complete"
+        and right.get("q0_q10_status") == "complete"
+    )
     names = (
         "q0_minus_q10_mah",
         "wetted_fraction_start",
@@ -418,7 +518,11 @@ def _metric_delta(left: Mapping[str, Any], right: Mapping[str, Any]) -> dict[str
     delta: dict[str, Any] = {}
     for name in names:
         a, b = left.get(name), right.get(name)
-        delta[name] = float(a) - float(b) if isinstance(a, (int, float)) and isinstance(b, (int, float)) else None
+        delta[name] = (
+            float(a) - float(b)
+            if both_complete and isinstance(a, (int, float)) and isinstance(b, (int, float))
+            else None
+        )
     left_stress = left.get("stress_lam_summary")
     right_stress = right.get("stress_lam_summary")
     delta["stress_lam_summary"] = {}
@@ -433,7 +537,9 @@ def _metric_delta(left: Mapping[str, Any], right: Mapping[str, Any]) -> dict[str
         a = left_stress.get(name) if isinstance(left_stress, Mapping) else None
         b = right_stress.get(name) if isinstance(right_stress, Mapping) else None
         delta["stress_lam_summary"][name] = (
-            float(a) - float(b) if isinstance(a, (int, float)) and isinstance(b, (int, float)) else None
+            float(a) - float(b)
+            if both_complete and isinstance(a, (int, float)) and isinstance(b, (int, float))
+            else None
         )
     left_loss = left.get("loss_increments_cumulative_mol")
     right_loss = right.get("loss_increments_cumulative_mol")
@@ -442,7 +548,9 @@ def _metric_delta(left: Mapping[str, Any], right: Mapping[str, Any]) -> dict[str
         a = left_loss.get(name) if isinstance(left_loss, Mapping) else None
         b = right_loss.get(name) if isinstance(right_loss, Mapping) else None
         delta["loss_increments_cumulative_mol"][name] = (
-            float(a) - float(b) if isinstance(a, (int, float)) and isinstance(b, (int, float)) else None
+            float(a) - float(b)
+            if both_complete and isinstance(a, (int, float)) and isinstance(b, (int, float))
+            else None
         )
     return delta
 
@@ -541,8 +649,13 @@ def aggregate(args: argparse.Namespace) -> dict[str, Any]:
     results_dir = Path(manifest["results_dir"]).expanduser().resolve()
     if not output_dir.is_relative_to(results_dir):
         raise ValueError("aggregate output-dir must be inside BETABATTERY_RESULTS_DIR")
-    _write_json(output_dir / "stage_a_screen_summary.json", payload)
+    summary_path = output_dir / "stage_a_screen_summary.json"
     csv_path = output_dir / "stage_a_screen_table.csv"
+    if summary_path.exists() or csv_path.exists():
+        raise FileExistsError(
+            f"refusing to overwrite existing Stage A aggregate outputs in {output_dir}"
+        )
+    _write_json(summary_path, payload)
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(results[0]))
         writer.writeheader()
