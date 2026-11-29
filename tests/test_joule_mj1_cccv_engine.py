@@ -2038,6 +2038,74 @@ def test_stage_a_q0_q10_requires_all_ten_cycles_and_all_sixty_events():
     assert _complete_q0_q10(report) == ("incomplete", None, None, None)
 
 
+def _stage_a_7d_nominal_checkpoints(tmp_path):
+    checkpoints = {}
+    for cell_id, rpt_cycle, history in (
+        (60, 200, "DHMDH"),
+        (77, 200, "DHHDD"),
+        (33, 300, "DDMDH"),
+        (47, 300, "DDHMD"),
+        (8, 400, "DMMHD"),
+        (21, 400, "DMHMH"),
+    ):
+        interval_dir = tmp_path / "ckpts_nominal" / f"cell_{cell_id}_rpt_{rpt_cycle}"
+        ckpt_path = interval_dir / f"rpt_{rpt_cycle}_checkpoint" / "endpoint_checkpoint.json"
+        _screen_checkpoint(cell_id, rpt_cycle, history, ckpt_path)
+        first_cycle = rpt_cycle - 99
+        previous_code = None
+        for cycle in range(first_cycle, rpt_cycle + 1):
+            code = history[(cycle - 1) // 100]
+            record = {
+                "cycle_number": cycle,
+                "status": "completed",
+                "accepted_for_continuation": True,
+                "protocol_code": code,
+                "forward": {
+                    "status": "completed",
+                    "phase": "ageing_cycle",
+                    "cell_id": cell_id,
+                    "cycle_number": cycle,
+                    "protocol_code": code,
+                    "all_named_events_completed": True,
+                    "completed_event_count": 6,
+                    "step_results": _nominal_step_results(code),
+                    "continuation_state_provenance": {
+                        "cell_id": cell_id,
+                        "completed_cycle": cycle,
+                        "completed_event": "m_cycle_complete",
+                        "protocol_code": code,
+                        "state_kind": "pybamm_solution",
+                        "source": "joule_mj1_7d_forward.run_m_cycle",
+                    },
+                    "starting_state_provenance": (
+                        {
+                            "cell_id": cell_id,
+                            "completed_cycle": cycle - 1,
+                            "completed_event": f"rpt{cycle - 1}_two_mode_protocol_complete",
+                            "protocol_code": history,
+                            "full_rpt_protocol_complete": True,
+                            "next_m_cycle": cycle,
+                            "state_kind": "pybamm_solution",
+                        }
+                        if cycle == first_cycle
+                        else {
+                            "cell_id": cell_id,
+                            "completed_cycle": cycle - 1,
+                            "completed_event": "m_cycle_complete",
+                            "protocol_code": previous_code,
+                            "state_kind": "pybamm_solution",
+                        }
+                    ),
+                },
+            }
+            (interval_dir / f"m_cycle_{cycle}.json").write_text(
+                json.dumps(record), encoding="utf-8"
+            )
+            previous_code = code
+        checkpoints[(cell_id, rpt_cycle)] = ckpt_path
+    return checkpoints
+
+
 def _stage_a_7d_prepared(tmp_path, monkeypatch):
     from scripts import joule_mj1_cccv_stage_a_7d_scan as scan
 
@@ -2045,7 +2113,7 @@ def _stage_a_7d_prepared(tmp_path, monkeypatch):
     results_dir = tmp_path / "results"
     data_dir.mkdir()
     results_dir.mkdir()
-    checkpoints = _screen_checkpoints(tmp_path)
+    checkpoints = _stage_a_7d_nominal_checkpoints(tmp_path)
     monkeypatch.setattr(scan, "_resolve_checkpoints", lambda _root: checkpoints)
     manifest = results_dir / "stage_a_7d" / "manifest.json"
     scan.prepare(SimpleNamespace(
@@ -2055,6 +2123,55 @@ def _stage_a_7d_prepared(tmp_path, monkeypatch):
         model_dir=tmp_path / "main-model" / "n8",
     ))
     return scan, manifest, checkpoints
+
+
+def _stage_a_7d_run_manifest(row):
+    has_physics = row.get("lam_mode") is not None
+    model_opts = (
+        {"loss of active material": ["asymmetric stress-driven", "stress-driven"]}
+        if row.get("lam_mode") == "asymmetric_stress"
+        else {}
+    )
+    param_opts = (
+        {
+            "Negative electrode LAM constant proportional term (compressive) [s-1]": 10.0
+            ** float(row["lam_beta_n_log10"]),
+            "Negative electrode LAM constant proportional term (tensile) [s-1]": 10.0
+            ** float(row["lam_beta_n_log10"]),
+        }
+        if row.get("lam_mode") == "asymmetric_stress"
+        else {}
+    )
+    return {
+        "status": "completed",
+        "cell_id": row["cell_id"],
+        "start_rpt_cycle": row["start_rpt"],
+        "end_rpt_cycle": row["end_rpt"],
+        "max_cycles": row["max_cycles"],
+        "checkpoint_path": row["checkpoint_path"],
+        "protocol_history": row["protocol_history"],
+        "eleven_d_mode": "B2",
+        "eleven_d_selection": "draw",
+        "eleven_d_seed": 0,
+        "model_dir": row["model_dir"],
+        "seven_d_source": {
+            "seven_d_mode": row["seven_d_mode"],
+            "seven_d_log10": list(row["seven_d_log10"]),
+        },
+        "protocol_mode": row["protocol_mode"],
+        "is_counterfactual": row["is_counterfactual"],
+        "counterfactual_protocol_code": row.get("counterfactual_protocol_code"),
+        "equation_diagnostic": {
+            "model_option_overrides": model_opts,
+            "parameter_overrides": param_opts,
+            "extra_external_reservoir_ul": 0.0,
+            "graphite_volume_stress_mode": None,
+            "volume_change_spec": None,
+            "enable_stress_lam_telemetry": True,
+        },
+        "equation_diagnostic_has_physics_overrides": has_physics,
+        "stress_lam_telemetry_enabled": True,
+    }
 
 
 def _stage_a_7d_report(row, *, e0=None, e100=None, q_decay=None):
@@ -2073,6 +2190,7 @@ def _stage_a_7d_report(row, *, e0=None, e100=None, q_decay=None):
     if not row["is_counterfactual"]:
         terminal = {
             "status": "completed",
+            "rpt_cycle": row["end_rpt"],
             "completed_mode_rates": [0.1],
             "full_rpt_protocol_complete": False,
             "checkpoint_exported": False,
@@ -2084,6 +2202,18 @@ def _stage_a_7d_report(row, *, e0=None, e100=None, q_decay=None):
         }
     return {
         "status": "completed",
+        "cell_id": row["cell_id"],
+        "start_rpt_cycle": row["start_rpt"],
+        "end_rpt_cycle": row["end_rpt"],
+        "protocol_history": row["protocol_history"],
+        "protocol_mode": row["protocol_mode"],
+        "is_counterfactual": row["is_counterfactual"],
+        "counterfactual_protocol_code": row.get("counterfactual_protocol_code"),
+        "stress_lam_telemetry_enabled": True,
+        "protocol_code_by_cycle": {
+            str(c): row["protocol_code"]
+            for c in range(int(row["start_rpt"]) + 1, int(row["end_rpt"]) + 1)
+        },
         "completed_cycles": 100,
         "named_event_passed": 600,
         "named_event_expected": 600,
@@ -2157,12 +2287,13 @@ def test_stage_a_7d_prepare_fixed_48_roster_bounds_checkpoints_and_no_overwrite(
 
     invalid_checkpoints = dict(checkpoints)
     bad_path = tmp_path / "ckpts" / "bad-source.json"
+    bad_path.parent.mkdir(parents=True, exist_ok=True)
     bad = json.loads(checkpoints[(60, 200)].read_text(encoding="utf-8"))
-    bad["provenance"]["source"] = "not_a_rpt_batch"
+    bad["provenance"]["source"] = "spoofed_run_rpt_batch"
     bad_path.write_text(json.dumps(bad), encoding="utf-8")
     invalid_checkpoints[(60, 200)] = bad_path
     monkeypatch.setattr(script, "_resolve_checkpoints", lambda _root: invalid_checkpoints)
-    with pytest.raises(ValueError, match="source/batch"):
+    with pytest.raises(ValueError, match="full-charge event, protocol_code and source"):
         script.prepare(SimpleNamespace(
             data_dir=tmp_path / "data", results_dir=tmp_path / "results",
             manifest=tmp_path / "results" / "bad-checkpoint.json", model_dir=tmp_path / "model",
@@ -2203,9 +2334,12 @@ def test_stage_a_7d_run_one_contract_counterfactual_and_tamper_rejection(tmp_pat
     _, manifest, _ = _stage_a_7d_prepared(tmp_path, monkeypatch)
     payload = json.loads(manifest.read_text(encoding="utf-8"))
     calls = []
-    def complete_report(index):
-        return _stage_a_7d_report(payload["rows"][index])
-    monkeypatch.setattr(interval, "run", lambda parsed: calls.append(parsed) or complete_report(parsed.cell_id == 8 and (44 if parsed.counterfactual_protocol_code else 0)))
+    by_output = {row["output_dir"]: row for row in payload["rows"]}
+    monkeypatch.setattr(
+        interval,
+        "run",
+        lambda parsed: calls.append(parsed) or _stage_a_7d_report(by_output[str(parsed.output_dir)]),
+    )
 
     # Run dispatch uses the required 100-cycle/probe contract and keeps single-mode RPT.
     assert scan.run_one(SimpleNamespace(manifest=manifest, index=0)) == 0
@@ -2243,17 +2377,25 @@ def test_stage_a_7d_run_one_contract_counterfactual_and_tamper_rejection(tmp_pat
     assert cf_report["terminal_rpt"] is None
     assert scan._execution_complete(counterfactual, cf_report) is True
     assert scan._execution_complete(counterfactual, {**cf_report, "terminal_rpt": nominal["terminal_rpt"]}) is False
+    cf_missing_terminal_key = dict(cf_report)
+    cf_missing_terminal_key.pop("terminal_rpt")
+    assert scan._execution_complete(counterfactual, cf_missing_terminal_key) is False
     assert scan._execution_complete(counterfactual, missing_probe) is False
+    # Wrong-cell report dropped into row 0 must fail identity validation.
+    wrong_cell_report = _stage_a_7d_report(payload["rows"][29])
+    assert scan._execution_complete(row0, wrong_cell_report) is False
 
     for row_index, mutation, pattern in (
         (1, lambda row: row.update(cell_id=22), "sealed test cell"),
         (2, lambda row: row["seven_d_log10"].__setitem__(0, -5.0), "seven_d_log10"),
+        (3, lambda row: row["seven_d_log10"].__setitem__(0, -16.999999999999996), "seven_d_log10"),
         (3, lambda row: row.update(full_two_mode_rpt=True), "full_two_mode_rpt"),
         (4, lambda row: row.update(checkpoint_exported=True), "checkpoint_exported"),
+        (42, lambda row: row.update(checkpoint_path=payload["rows"][0]["checkpoint_path"]), "shared interval checkpoint"),
     ):
         tampered = json.loads(manifest.read_text(encoding="utf-8"))
         mutation(tampered["rows"][row_index])
-        path = tmp_path / "results" / "stage_a_7d" / f"tampered-{row_index}.json"
+        path = tmp_path / "results" / "stage_a_7d" / f"tampered-{row_index}-{pattern[:6].strip()}.json"
         tampered["manifest_path"] = str(path)
         path.write_text(json.dumps(tampered), encoding="utf-8")
         with pytest.raises(ValueError, match=pattern):
@@ -2278,16 +2420,28 @@ def test_stage_a_7d_aggregate_and_loo_keep_controls_out_and_compute_comparisons(
             report = _stage_a_7d_report(row, q_decay=10.0)
         output_dir = Path(row["output_dir"])
         output_dir.mkdir(parents=True)
+        (output_dir / "run_manifest.json").write_text(
+            json.dumps(_stage_a_7d_run_manifest(row)), encoding="utf-8"
+        )
         (output_dir / "cccv_interval_report.json").write_text(json.dumps(report), encoding="utf-8")
     step_dir = tmp_path / "step_d"
     step_dir.mkdir()
     step_d = {
+        "cell_id": 8,
+        "start_rpt_cycle": 400,
+        "end_rpt_cycle": 500,
+        "protocol_history": "DMMHD",
         "q_reload_ah": 3.1,
         "capacity_probes": [
             {"cycle_index": 0, "capacity_ah": 3.0},
             {"cycle_index": 100, "capacity_ah": 2.9},
         ],
-        "terminal_rpt": {"q_pred_end_ah": 2.8, "q_obs_end_ah": 2.79, "end_error_mah": 10.0},
+        "terminal_rpt": {
+            "completed_mode_rates": [0.1, 0.5],
+            "q_pred_end_ah": 2.8,
+            "q_obs_end_ah": 2.79,
+            "end_error_mah": 10.0,
+        },
     }
     (step_dir / "cccv_interval_report.json").write_text(json.dumps(step_d), encoding="utf-8")
     summary = scan.aggregate(SimpleNamespace(manifest=manifest, output_dir=tmp_path / "results" / "stage_a_7d", step_d_report=step_dir))
@@ -2323,8 +2477,52 @@ def test_stage_a_7d_aggregate_and_loo_keep_controls_out_and_compute_comparisons(
     assert old["status"] == "available"
     assert old["b0_index"] == 29
     assert old["b0_row_id"] == "cell8_r400_500_D_B0"
+    assert old["step_d_rpt_mode_rates"] == [0.1, 0.5]
+    assert old["b0_rpt_mode_rates"] == [0.1]
+    assert "two-mode RPT" in old["comparison_scope_note"]
     assert summary["rows"][29]["seven_d_point"] == "B0"
     assert old["b0_minus_step_d"]["q_reload_ah"] == pytest.approx(summary["rows"][29]["q_reload_ah"] - 3.1)
+    bad_step_dir = tmp_path / "bad_step_d"
+    bad_step_dir.mkdir()
+    (bad_step_dir / "cccv_interval_report.json").write_text(
+        json.dumps({**step_d, "cell_id": 60}), encoding="utf-8"
+    )
+    assert scan._step_d_comparison(bad_step_dir, summary["rows"][29])["status"] == "invalid_reference"
+
+    # Mismatched report identity or run_manifest in aggregate is flagged and kept in denominator.
+    wrong_row0_dir = Path(payload["rows"][0]["output_dir"])
+    saved_row0 = (wrong_row0_dir / "cccv_interval_report.json").read_text(encoding="utf-8")
+    (wrong_row0_dir / "cccv_interval_report.json").write_text(
+        json.dumps(_stage_a_7d_report(payload["rows"][29])), encoding="utf-8"
+    )
+    mismatch_summary = scan.aggregate(
+        SimpleNamespace(
+            manifest=manifest,
+            output_dir=tmp_path / "results" / "stage_a_7d_mismatch",
+            step_d_report=None,
+        )
+    )
+    assert mismatch_summary["rows"][0]["status"] == "report_identity_mismatch"
+    assert mismatch_summary["rows"][0]["run_complete"] is False
+    assert mismatch_summary["rows"][0]["r_delta_mah"] is None
+    assert "cell_id" in str(mismatch_summary["rows"][0]["failure_message"])
+    (wrong_row0_dir / "cccv_interval_report.json").write_text(saved_row0, encoding="utf-8")
+
+    saved_manifest0 = (wrong_row0_dir / "run_manifest.json").read_text(encoding="utf-8")
+    bad_m0 = _stage_a_7d_run_manifest(payload["rows"][0])
+    bad_m0["seven_d_source"]["seven_d_log10"][0] = -17.0
+    (wrong_row0_dir / "run_manifest.json").write_text(json.dumps(bad_m0), encoding="utf-8")
+    bad_m_summary = scan.aggregate(
+        SimpleNamespace(
+            manifest=manifest,
+            output_dir=tmp_path / "results" / "stage_a_7d_bad_manifest",
+            step_d_report=None,
+        )
+    )
+    assert bad_m_summary["rows"][0]["status"] == "report_identity_mismatch"
+    assert bad_m_summary["rows"][0]["run_complete"] is False
+    assert "seven_d_log10" in str(bad_m_summary["rows"][0]["failure_message"])
+    (wrong_row0_dir / "run_manifest.json").write_text(saved_manifest0, encoding="utf-8")
     assert (tmp_path / "results" / "stage_a_7d" / "stage_a_7d_scan_summary.json").is_file()
     assert (tmp_path / "results" / "stage_a_7d" / "stage_a_7d_scan_table.csv").is_file()
     with pytest.raises(FileExistsError, match="overwrite"):
@@ -2470,4 +2668,7 @@ def test_stage_a_7d_loo_is_holdout_independent_and_keeps_failures_in_six_cell_de
     assert boundary_fit["leave_one_cell_out"]["folds"][0]["evaluation"]["strict_lt_5mah_r_delta"] is False
     assert boundary_fit["leave_one_cell_out"]["folds"][0]["evaluation"]["strict_lt_5mah_e100"] is False
     assert boundary_fit["leave_one_cell_out"]["strict_lt_5mah_r_delta_hits"] == {"hits": 5, "denominator": 6}
+    assert boundary_fit["leave_one_cell_out"]["strict_lt_5mah_e0_hits"]["denominator"] == 6
+    assert boundary_fit["leave_one_cell_out"]["mae_abs_r_delta_expected_folds"] == 6
+    assert boundary_fit["full_six_cell_dev_fit"]["strict_lt_5mah_e0_hits"]["denominator"] == 6
     assert boundary_fit["same_interval_reachability"]["strict_lt_5mah_r_delta_hits"]["denominator"] == 6

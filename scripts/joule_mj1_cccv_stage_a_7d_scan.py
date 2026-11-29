@@ -161,29 +161,17 @@ def _resolve_checkpoints(results_dir: Path) -> dict[tuple[int, int], Path]:
 def _validate_checkpoint(path: Path, cell_id: int, start_rpt: int, history: str) -> None:
     if not path.is_file():
         raise FileNotFoundError(f"native RPT{start_rpt} checkpoint missing for cell {cell_id}: {path}")
+    from mscc_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
+
     metadata = _json(path)
-    provenance = metadata.get("provenance")
-    batch = metadata.get("batch")
-    expected = (
-        metadata.get("cell_id") == cell_id,
-        metadata.get("rpt_cycle") == start_rpt,
-        isinstance(provenance, Mapping),
-        isinstance(provenance, Mapping) and provenance.get("cell_id") == cell_id,
-        isinstance(provenance, Mapping) and provenance.get("rpt_cycle") == start_rpt,
-        isinstance(provenance, Mapping) and provenance.get("protocol_code") == history,
-        isinstance(provenance, Mapping)
-        and provenance.get("completed_event") == f"rpt{start_rpt}_full_charge_after_soc_pulses",
-        isinstance(provenance, Mapping) and provenance.get("state_kind") == "pybamm_solution",
-        isinstance(provenance, Mapping) and "run_rpt_batch" in str(provenance.get("source", "")),
-        isinstance(batch, Mapping) and batch.get("cell_id") == cell_id,
-        isinstance(batch, Mapping) and batch.get("rpt_cycle") == start_rpt,
-        isinstance(batch, Mapping) and batch.get("history_code") == history,
-        isinstance(batch, Mapping) and batch.get("mode_c_rate") == 0.1,
-        isinstance(batch, Mapping) and batch.get("kind") == "full_charge",
-        isinstance(batch, Mapping) and batch.get("batch_index") == 17,
+    validate_nominal_cccv_checkpoint_provenance(
+        metadata,
+        cell_id=cell_id,
+        rpt_cycle=start_rpt,
+        protocol_history=history,
+        checkpoint_path=path,
+        allow_mscc_upstream_diagnostic=False,
     )
-    if not all(expected):
-        raise ValueError(f"checkpoint {path} cell/RPT/history/source/batch does not match shared config")
 
 
 def _row_id(cell_id: int, start_rpt: int, code: str, point: str, suffix: str = "") -> str:
@@ -381,6 +369,7 @@ def _validate_roster(
     _, endpoints = _source_contract()
     seen_ids: set[str] = set()
     cache: set[tuple[str, int, int, str]] = set()
+    checkpoint_by_interval: dict[tuple[int, int], Path] = {}
     prior = _prior()
     for index, row in enumerate(rows):
         if not isinstance(row, Mapping):
@@ -400,14 +389,24 @@ def _validate_roster(
             raise ValueError(f"shared endpoint config has no valid history for cell {cell_id}")
         nominal_code = history[start_rpt // 100]
         checkpoint = Path(str(row.get("checkpoint_path", ""))).expanduser().resolve()
+        interval_key = (cell_id, start_rpt)
+        prior_checkpoint = checkpoint_by_interval.get(interval_key)
+        if prior_checkpoint is None:
+            checkpoint_by_interval[interval_key] = checkpoint
+        elif checkpoint != prior_checkpoint:
+            raise ValueError(
+                f"manifest row {index} checkpoint {checkpoint} differs from shared interval checkpoint {prior_checkpoint}"
+            )
         output_expected = (output_root / f"row_{index:02d}_{row['row_id']}").resolve()
         expected = _expected_row(index, cell_id, start_rpt, nominal_code, history, checkpoint, output_root, model_dir, points)
         for key, value in expected.items():
             actual = row.get(key)
             if key == "seven_d_log10":
                 valid = isinstance(actual, list) and len(actual) == 7 and all(
-                    _finite(a) and math.isclose(float(a), float(b), rel_tol=0.0, abs_tol=1e-12)
-                    for a, b in zip(actual, value)
+                    _finite(a)
+                    and float(spec.lower) <= float(a) <= float(spec.upper)
+                    and float(a) == float(b)
+                    for a, b, spec in zip(actual, value, prior)
                 )
             else:
                 valid = actual == value
@@ -426,9 +425,13 @@ def _validate_roster(
         point = points.get(point_name)
         if point is None:
             raise ValueError(f"manifest row {index} has an unregistered 7D point")
-        if len(point["values"]) != 7:
+        actual_values = row.get("seven_d_log10")
+        if not isinstance(actual_values, list) or len(actual_values) != 7:
             raise ValueError(f"manifest row {index} does not have seven coordinates")
-        if any(not float(spec.lower) <= value <= float(spec.upper) for value, spec in zip(point["values"], prior)):
+        if any(
+            not _finite(value) or not float(spec.lower) <= float(value) <= float(spec.upper)
+            for value, spec in zip(actual_values, prior)
+        ):
             raise ValueError(f"manifest row {index} lies outside the registered closed 7D prior")
     expected_counts = {name: sum(row.get("row_group") == name for row in rows) for name in ROW_GROUP_COUNTS}
     if expected_counts != ROW_GROUP_COUNTS:
@@ -576,7 +579,154 @@ def _capacity_probes(report: Mapping[str, Any]) -> dict[int, Mapping[str, Any]]:
     }
 
 
-def _execution_complete(row: Mapping[str, Any], report: Mapping[str, Any]) -> bool:
+def _report_identity_errors(
+    row: Mapping[str, Any],
+    report: Mapping[str, Any],
+    run_manifest: Mapping[str, Any] | None = None,
+    *,
+    require_run_manifest: bool = False,
+) -> list[str]:
+    errors: list[str] = []
+    if report.get("cell_id") != row["cell_id"]:
+        errors.append(f"report cell_id={report.get('cell_id')!r} != {row['cell_id']!r}")
+    if report.get("start_rpt_cycle") != row["start_rpt"]:
+        errors.append(f"report start_rpt_cycle={report.get('start_rpt_cycle')!r} != {row['start_rpt']!r}")
+    if report.get("end_rpt_cycle") != row["end_rpt"]:
+        errors.append(f"report end_rpt_cycle={report.get('end_rpt_cycle')!r} != {row['end_rpt']!r}")
+    if report.get("protocol_history") != row["protocol_history"]:
+        errors.append(f"report protocol_history={report.get('protocol_history')!r} != {row['protocol_history']!r}")
+    if report.get("protocol_mode") != row["protocol_mode"]:
+        errors.append(f"report protocol_mode={report.get('protocol_mode')!r} != {row['protocol_mode']!r}")
+    if report.get("is_counterfactual") is not bool(row["is_counterfactual"]):
+        errors.append("report is_counterfactual mismatch")
+    if report.get("counterfactual_protocol_code") != row.get("counterfactual_protocol_code"):
+        errors.append("report counterfactual_protocol_code mismatch")
+    if report.get("stress_lam_telemetry_enabled") is not True:
+        errors.append("report stress_lam_telemetry_enabled is not True")
+    pbc = report.get("protocol_code_by_cycle")
+    expected_cycles = {
+        cycle: row["protocol_code"]
+        for cycle in range(int(row["start_rpt"]) + 1, int(row["end_rpt"]) + 1)
+    }
+    if not isinstance(pbc, Mapping):
+        errors.append("report lacks protocol_code_by_cycle")
+    else:
+        try:
+            normalized_pbc = {int(k): v for k, v in pbc.items()}
+        except (TypeError, ValueError):
+            normalized_pbc = {}
+        if normalized_pbc != expected_cycles:
+            errors.append("report protocol_code_by_cycle does not match executed interval protocol")
+    if "terminal_rpt" not in report:
+        errors.append("report lacks terminal_rpt key")
+    elif not row.get("is_counterfactual"):
+        terminal = report.get("terminal_rpt")
+        if isinstance(terminal, Mapping) and terminal.get("rpt_cycle") != row["end_rpt"]:
+            errors.append(f"terminal_rpt rpt_cycle={terminal.get('rpt_cycle')!r} != {row['end_rpt']!r}")
+
+    if require_run_manifest and run_manifest is None:
+        errors.append("run_manifest.json is missing")
+    if run_manifest is not None:
+        for report_key, row_key in (
+            ("cell_id", "cell_id"),
+            ("start_rpt_cycle", "start_rpt"),
+            ("end_rpt_cycle", "end_rpt"),
+            ("max_cycles", "max_cycles"),
+            ("protocol_history", "protocol_history"),
+            ("protocol_mode", "protocol_mode"),
+            ("counterfactual_protocol_code", "counterfactual_protocol_code"),
+        ):
+            if run_manifest.get(report_key) != row.get(row_key):
+                errors.append(f"run_manifest {report_key} mismatch")
+        if run_manifest.get("is_counterfactual") is not bool(row["is_counterfactual"]):
+            errors.append("run_manifest is_counterfactual mismatch")
+        if run_manifest.get("eleven_d_mode") != "B2" or run_manifest.get("eleven_d_seed") != 0:
+            errors.append("run_manifest eleven_d mode/seed mismatch")
+        if run_manifest.get("eleven_d_selection") not in ("draw", "draw0"):
+            errors.append("run_manifest eleven_d_selection mismatch")
+        if run_manifest.get("stress_lam_telemetry_enabled") is not True:
+            errors.append("run_manifest stress_lam_telemetry_enabled is not True")
+        manifest_ckpt = run_manifest.get("checkpoint_path")
+        if (
+            not isinstance(manifest_ckpt, str)
+            or Path(manifest_ckpt).expanduser().resolve() != Path(row["checkpoint_path"]).expanduser().resolve()
+        ):
+            errors.append("run_manifest checkpoint_path mismatch")
+        manifest_model_dir = run_manifest.get("model_dir")
+        if (
+            not isinstance(manifest_model_dir, str)
+            or Path(manifest_model_dir).expanduser().resolve() != Path(row["model_dir"]).expanduser().resolve()
+        ):
+            errors.append("run_manifest model_dir mismatch")
+        seven_d_src = run_manifest.get("seven_d_source")
+        if not isinstance(seven_d_src, Mapping) or seven_d_src.get("seven_d_mode") != row["seven_d_mode"]:
+            errors.append("run_manifest seven_d_mode mismatch")
+        else:
+            actual_7d = seven_d_src.get("seven_d_log10")
+            prior = _prior()
+            if not isinstance(actual_7d, list) or len(actual_7d) != 7 or any(
+                not _finite(a)
+                or not float(spec.lower) <= float(a) <= float(spec.upper)
+                or not math.isclose(float(a), float(b), rel_tol=0.0, abs_tol=1e-12)
+                for a, b, spec in zip(actual_7d, row["seven_d_log10"], prior)
+            ):
+                errors.append("run_manifest seven_d_log10 mismatch")
+        diag = run_manifest.get("equation_diagnostic")
+        if not isinstance(diag, Mapping):
+            errors.append("run_manifest lacks equation_diagnostic")
+        else:
+            if (
+                diag.get("extra_external_reservoir_ul") != 0.0
+                or diag.get("graphite_volume_stress_mode") is not None
+                or diag.get("volume_change_spec") is not None
+                or diag.get("enable_stress_lam_telemetry") is not True
+            ):
+                errors.append("run_manifest equation_diagnostic unexpected override")
+            model_opts = diag.get("model_option_overrides") or {}
+            param_opts = diag.get("parameter_overrides") or {}
+            if row.get("lam_mode") is None:
+                if (
+                    run_manifest.get("equation_diagnostic_has_physics_overrides") is not False
+                    or bool(model_opts)
+                    or bool(param_opts)
+                ):
+                    errors.append("run_manifest nominal row has unexpected physics overrides")
+            elif row.get("lam_mode") == "asymmetric_stress":
+                lam_opt = model_opts.get("loss of active material")
+                expected_beta = 10.0 ** float(row["lam_beta_n_log10"])
+                comp_rate = param_opts.get(
+                    "Negative electrode LAM constant proportional term (compressive) [s-1]"
+                )
+                tens_rate = param_opts.get(
+                    "Negative electrode LAM constant proportional term (tensile) [s-1]"
+                )
+                if (
+                    run_manifest.get("equation_diagnostic_has_physics_overrides") is not True
+                    or not isinstance(lam_opt, (list, tuple))
+                    or list(lam_opt) != ["asymmetric stress-driven", "stress-driven"]
+                ):
+                    errors.append("run_manifest asymmetric_stress model option mismatch")
+                elif not (
+                    _finite(comp_rate)
+                    and _finite(tens_rate)
+                    and math.isclose(float(comp_rate), expected_beta, rel_tol=1e-9, abs_tol=0.0)
+                    and math.isclose(float(tens_rate), expected_beta, rel_tol=1e-9, abs_tol=0.0)
+                ):
+                    errors.append("run_manifest asymmetric_stress LAM rate mismatch")
+    return errors
+
+
+def _execution_complete(
+    row: Mapping[str, Any],
+    report: Mapping[str, Any],
+    run_manifest: Mapping[str, Any] | None = None,
+    *,
+    require_run_manifest: bool = False,
+) -> bool:
+    if _report_identity_errors(
+        row, report, run_manifest, require_run_manifest=require_run_manifest
+    ):
+        return False
     probes = _capacity_probes(report)
     q0, q100 = probes.get(0), probes.get(100)
     core = (
@@ -597,10 +747,11 @@ def _execution_complete(row: Mapping[str, Any], report: Mapping[str, Any]) -> bo
         return False
     terminal = report.get("terminal_rpt")
     if row.get("is_counterfactual"):
-        return terminal is None
+        return "terminal_rpt" in report and terminal is None
     return (
         isinstance(terminal, Mapping)
         and terminal.get("status") == "completed"
+        and terminal.get("rpt_cycle") == row["end_rpt"]
         and terminal.get("completed_mode_rates") == [0.1]
         and terminal.get("full_rpt_protocol_complete") is False
         and terminal.get("checkpoint_exported") is False
@@ -629,40 +780,73 @@ def run_one(args: argparse.Namespace) -> int:
     return 0 if _execution_complete(row, report) else 1
 
 
-def _read_report(output_dir: Path) -> tuple[dict[str, Any], str | None, Path]:
+def _read_report(
+    output_dir: Path,
+) -> tuple[dict[str, Any], dict[str, Any] | None, str | None, Path]:
     report_path = output_dir / "cccv_interval_report.json"
+    manifest_path = output_dir / "run_manifest.json"
     if not report_path.is_file():
-        return {"status": "missing"}, "report_missing", report_path
+        return {"status": "missing"}, None, "report_missing", report_path
     try:
-        return _json(report_path), None, report_path
+        report = _json(report_path)
     except (OSError, json.JSONDecodeError, ValueError) as exc:
-        return {"status": "invalid_report"}, f"{type(exc).__name__}: {exc}", report_path
+        return {"status": "invalid_report"}, None, f"{type(exc).__name__}: {exc}", report_path
+    run_manifest: dict[str, Any] | None = None
+    manifest_error: str | None = None
+    if manifest_path.is_file():
+        try:
+            run_manifest = _json(manifest_path)
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            manifest_error = f"invalid_run_manifest:{type(exc).__name__}: {exc}"
+    return report, run_manifest, manifest_error, report_path
 
 
-def _report_metrics(row: Mapping[str, Any], report: Mapping[str, Any], report_error: str | None, report_path: Path) -> dict[str, Any]:
+def _report_metrics(
+    row: Mapping[str, Any],
+    report: Mapping[str, Any],
+    report_error: str | None,
+    report_path: Path,
+    run_manifest: Mapping[str, Any] | None = None,
+    *,
+    require_run_manifest: bool = False,
+) -> dict[str, Any]:
     terminal = report.get("terminal_rpt")
     terminal = terminal if isinstance(terminal, Mapping) else None
-    q_reload = _number(report.get("q_reload_ah"))
-    q_obs_start = _number(report.get("q_obs_start_ah"))
+    identity_errors = (
+        _report_identity_errors(
+            row, report, run_manifest, require_run_manifest=require_run_manifest
+        )
+        if report_path.is_file() and report.get("status") not in ("missing", "invalid_report")
+        else []
+    )
+    identity_mismatch = bool(identity_errors)
+    q_reload = None if identity_mismatch else _number(report.get("q_reload_ah"))
+    q_obs_start = None if identity_mismatch else _number(report.get("q_obs_start_ah"))
     e0 = None if q_reload is None or q_obs_start is None else 1000.0 * (q_reload - q_obs_start)
-    q_pred_end = None if terminal is None else _number(terminal.get("q_pred_end_ah"))
-    q_obs_end = None if terminal is None else _number(terminal.get("q_obs_end_ah"))
-    e100 = None if terminal is None else _number(terminal.get("end_error_mah"))
-    if e100 is None and q_pred_end is not None and q_obs_end is not None:
+    q_pred_end = None if identity_mismatch or terminal is None else _number(terminal.get("q_pred_end_ah"))
+    q_obs_end = None if identity_mismatch or terminal is None else _number(terminal.get("q_obs_end_ah"))
+    e100 = None if identity_mismatch or terminal is None else _number(terminal.get("end_error_mah"))
+    if not identity_mismatch and e100 is None and q_pred_end is not None and q_obs_end is not None:
         e100 = 1000.0 * (q_pred_end - q_obs_end)
-    probes = _capacity_probes(report)
+    probes = {} if identity_mismatch else _capacity_probes(report)
     p0, p100 = probes.get(0), probes.get(100)
     q0 = _number(p0.get("capacity_ah")) if isinstance(p0, Mapping) and p0.get("status") == "completed" else None
     q100 = _number(p100.get("capacity_ah")) if isinstance(p100, Mapping) and p100.get("status") == "completed" else None
-    complete = _execution_complete(row, report)
-    losses = report.get("loss_increments_cumulative_mol")
+    complete = (
+        not identity_mismatch
+        and report_error is None
+        and _execution_complete(
+            row, report, run_manifest, require_run_manifest=require_run_manifest
+        )
+    )
+    losses = report.get("loss_increments_cumulative_mol") if not identity_mismatch else {}
     losses = losses if isinstance(losses, Mapping) else {}
-    stress = report.get("stress_lam_summary")
-    initial = report.get("initial_post_rpt")
+    stress = report.get("stress_lam_summary") if not identity_mismatch else None
+    initial = report.get("initial_post_rpt") if not identity_mismatch else {}
     initial = initial if isinstance(initial, Mapping) else {}
     qv_start = initial.get("qv_diagnostic")
     qv_start = qv_start if isinstance(qv_start, Mapping) else {}
-    qv_end = terminal.get("capacity_qv") if terminal is not None else None
+    qv_end = terminal.get("capacity_qv") if terminal is not None and not identity_mismatch else None
     qv_end = qv_end if isinstance(qv_end, Mapping) else {}
     checkpoint_exported = None
     terminal_path = report.get("terminal_checkpoint_path")
@@ -677,6 +861,9 @@ def _report_metrics(row: Mapping[str, Any], report: Mapping[str, Any], report_er
         and "terminal_checkpoint_path" in report
     ):
         checkpoint_exported = terminal.get("checkpoint_exported")
+    status = "report_identity_mismatch" if identity_mismatch else report.get("status", "missing")
+    failure_parts = [part for part in (report.get("failure_message"), report_error, "; ".join(identity_errors) or None) if part]
+    failure_message = "; ".join(failure_parts) if failure_parts else None
     return {
         "index": row["index"],
         "row_id": row["row_id"],
@@ -691,8 +878,8 @@ def _report_metrics(row: Mapping[str, Any], report: Mapping[str, Any], report_er
         "seven_d_point": row["seven_d_point"],
         "seven_d_mode": row["seven_d_mode"],
         "seven_d_log10": list(row["seven_d_log10"]),
-        "status": report.get("status", "missing"),
-        "failure_message": report.get("failure_message") or report_error,
+        "status": status,
+        "failure_message": failure_message,
         "completed_cycles": report.get("completed_cycles"),
         "named_event_passed": report.get("named_event_passed"),
         "named_event_expected": report.get("named_event_expected"),
@@ -700,7 +887,13 @@ def _report_metrics(row: Mapping[str, Any], report: Mapping[str, Any], report_er
         "q_reload_ah": q_reload,
         "q_obs_start_ah": q_obs_start,
         "e0_mah": e0,
-        "reload_error_mah": _number(report.get("reload_error_mah")) if _finite(report.get("reload_error_mah")) else e0,
+        "reload_error_mah": (
+            None
+            if identity_mismatch
+            else _number(report.get("reload_error_mah"))
+            if _finite(report.get("reload_error_mah"))
+            else e0
+        ),
         "q_pred_end_ah": q_pred_end,
         "q_obs_end_ah": q_obs_end,
         "e100_mah": e100,
@@ -714,13 +907,13 @@ def _report_metrics(row: Mapping[str, Any], report: Mapping[str, Any], report_er
         "q0_minus_q100_probe_mah": 1000.0 * (q0 - q100) if complete and q0 is not None and q100 is not None else None,
         "loss_increments_cumulative_mol": {name: _number(losses.get(name)) for name in LOSS_NAMES},
         "stress_lam_summary": _json_safe(stress),
-        "wetted_fraction_start": _number(report.get("wetted_fraction_start")),
-        "wetted_fraction_end": _number(report.get("wetted_fraction_end")),
-        "wetted_fraction_min": _number(report.get("wetted_fraction_min")),
-        "throughput_capacity_total_ah": _number(report.get("throughput_capacity_total_ah")),
-        "max_abs_li_balance_residual_mol": _number(report.get("max_abs_li_balance_residual_mol")),
-        "max_abs_ec_balance_residual_mol": _number(report.get("max_abs_ec_balance_residual_mol")),
-        "max_abs_pore_volume_residual_m3": _number(report.get("max_abs_pore_volume_residual_m3")),
+        "wetted_fraction_start": None if identity_mismatch else _number(report.get("wetted_fraction_start")),
+        "wetted_fraction_end": None if identity_mismatch else _number(report.get("wetted_fraction_end")),
+        "wetted_fraction_min": None if identity_mismatch else _number(report.get("wetted_fraction_min")),
+        "throughput_capacity_total_ah": None if identity_mismatch else _number(report.get("throughput_capacity_total_ah")),
+        "max_abs_li_balance_residual_mol": None if identity_mismatch else _number(report.get("max_abs_li_balance_residual_mol")),
+        "max_abs_ec_balance_residual_mol": None if identity_mismatch else _number(report.get("max_abs_ec_balance_residual_mol")),
+        "max_abs_pore_volume_residual_m3": None if identity_mismatch else _number(report.get("max_abs_pore_volume_residual_m3")),
         "checkpoint_exported": checkpoint_exported,
         "report_path": str(report_path) if report_path.is_file() else None,
         "parameter_truth_available": False,
@@ -784,6 +977,19 @@ def _step_d_comparison(path: str | Path | None, b0_row: Mapping[str, Any]) -> di
         report = _json(report_path)
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         return {"status": "invalid_reference", "step_d_report_path": str(report_path), "error": str(exc), "step_d": None, "b0_minus_step_d": None}
+    if (
+        report.get("cell_id") != 8
+        or report.get("start_rpt_cycle") != 400
+        or report.get("end_rpt_cycle") != 500
+        or report.get("protocol_history") != "DMMHD"
+    ):
+        return {
+            "status": "invalid_reference",
+            "step_d_report_path": str(report_path),
+            "error": "step_d reference report does not match cell 8 RPT400->500 DMMHD",
+            "step_d": None,
+            "b0_minus_step_d": None,
+        }
     terminal = report.get("terminal_rpt")
     terminal = terminal if isinstance(terminal, Mapping) else {}
     q0, q100, qdelta = _probe_values(report)
@@ -805,6 +1011,12 @@ def _step_d_comparison(path: str | Path | None, b0_row: Mapping[str, Any]) -> di
         "step_d_report_path": str(report_path),
         "b0_index": b0_row.get("index"),
         "b0_row_id": b0_row.get("row_id"),
+        "step_d_rpt_mode_rates": terminal.get("completed_mode_rates"),
+        "b0_rpt_mode_rates": [0.1],
+        "comparison_scope_note": (
+            "Historical step_d used two-mode RPT [0.1, 0.5] with checkpoint export; "
+            "Stage A 7D scan B0 uses single-mode [0.1] terminal RPT without checkpoint export."
+        ),
         "step_d": step,
         "B0": b0_values,
         "b0_minus_step_d": deltas,
@@ -941,8 +1153,17 @@ def aggregate(args: argparse.Namespace) -> dict[str, Any]:
         raise FileExistsError(f"refusing to overwrite existing Stage A 7D aggregate outputs in {output_dir}")
     results = []
     for row in raw_rows:
-        report, error, report_path = _read_report(Path(row["output_dir"]))
-        results.append(_report_metrics(row, report, error, report_path))
+        report, run_manifest, error, report_path = _read_report(Path(row["output_dir"]))
+        results.append(
+            _report_metrics(
+                row,
+                report,
+                error,
+                report_path,
+                run_manifest=run_manifest,
+                require_run_manifest=True,
+            )
+        )
     return _summary_for_rows(
         manifest=manifest,
         rows=results,
@@ -1030,8 +1251,8 @@ def _evaluation(row: Mapping[str, Any] | None) -> dict[str, Any]:
         return {"status": "missing_row", "row_id": None, "run_status": "missing", "run_complete": False,
                 "r_delta_mah": None, "e0_mah": None, "e100_mah": None,
                 "start_encoded_qv_rmse": None, "end_encoded_qv_rmse": None,
-                "strict_lt_5mah_r_delta": None, "strict_lt_5mah_e100": None}
-    rd, e100 = _number(row.get("r_delta_mah")), _number(row.get("e100_mah"))
+                "strict_lt_5mah_r_delta": None, "strict_lt_5mah_e0": None, "strict_lt_5mah_e100": None}
+    rd, e0, e100 = _number(row.get("r_delta_mah")), _number(row.get("e0_mah")), _number(row.get("e100_mah"))
     evaluated = row.get("run_complete") is True and rd is not None
     return {
         "status": "evaluated" if evaluated else "failed_or_missing",
@@ -1039,22 +1260,30 @@ def _evaluation(row: Mapping[str, Any] | None) -> dict[str, Any]:
         "run_status": row.get("status", "missing"),
         "run_complete": row.get("run_complete") is True,
         "r_delta_mah": rd,
-        "e0_mah": _number(row.get("e0_mah")),
+        "e0_mah": e0,
         "e100_mah": e100,
         "start_encoded_qv_rmse": _number(row.get("start_encoded_qv_rmse")),
         "end_encoded_qv_rmse": _number(row.get("end_encoded_qv_rmse")),
         "strict_lt_5mah_r_delta": abs(rd) < 5.0 if evaluated else None,
+        "strict_lt_5mah_e0": abs(e0) < 5.0 if row.get("run_complete") is True and e0 is not None else None,
         "strict_lt_5mah_e100": abs(e100) < 5.0 if row.get("run_complete") is True and e100 is not None else None,
     }
 
 
 def _loo_metric_summary(evaluations: Sequence[Mapping[str, Any]], *, eligible_folds: int) -> dict[str, Any]:
     r_values = [abs(float(item["r_delta_mah"])) for item in evaluations if item.get("run_complete") is True and _finite(item.get("r_delta_mah"))]
+    e0_values = [abs(float(item["e0_mah"])) for item in evaluations if item.get("run_complete") is True and _finite(item.get("e0_mah"))]
     end_values = [abs(float(item["e100_mah"])) for item in evaluations if item.get("run_complete") is True and _finite(item.get("e100_mah"))]
     r_hits = sum(
         item.get("run_complete") is True
         and _finite(item.get("r_delta_mah"))
         and abs(float(item["r_delta_mah"])) < 5.0
+        for item in evaluations
+    )
+    e0_hits = sum(
+        item.get("run_complete") is True
+        and _finite(item.get("e0_mah"))
+        and abs(float(item["e0_mah"])) < 5.0
         for item in evaluations
     )
     end_hits = sum(
@@ -1070,11 +1299,15 @@ def _loo_metric_summary(evaluations: Sequence[Mapping[str, Any]], *, eligible_fo
         "evaluated_folds_denominator": 6,
         "mae_abs_r_delta_mah": sum(r_values) / len(r_values) if r_values else None,
         "mae_abs_r_delta_n": len(r_values),
-        "mae_abs_r_delta_denominator": 6,
+        "mae_abs_r_delta_expected_folds": 6,
+        "mae_abs_e0_mah": sum(e0_values) / len(e0_values) if e0_values else None,
+        "mae_abs_e0_n": len(e0_values),
+        "mae_abs_e0_expected_folds": 6,
         "mae_abs_e100_mah": sum(end_values) / len(end_values) if end_values else None,
         "mae_abs_e100_n": len(end_values),
-        "mae_abs_e100_denominator": 6,
+        "mae_abs_e100_expected_folds": 6,
         "strict_lt_5mah_r_delta_hits": {"hits": r_hits, "denominator": 6},
+        "strict_lt_5mah_e0_hits": {"hits": e0_hits, "denominator": 6},
         "strict_lt_5mah_e100_hits": {"hits": end_hits, "denominator": 6},
     }
 
@@ -1197,6 +1430,10 @@ def _fit_loo(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             "hits": sum(item.get("strict_lt_5mah_r_delta") is True for item in full_evaluations),
             "denominator": 6,
         },
+        "strict_lt_5mah_e0_hits": {
+            "hits": sum(item.get("strict_lt_5mah_e0") is True for item in full_evaluations),
+            "denominator": 6,
+        },
         "strict_lt_5mah_e100_hits": {
             "hits": sum(item.get("strict_lt_5mah_e100") is True for item in full_evaluations),
             "denominator": 6,
@@ -1229,8 +1466,17 @@ def fit_loo(args: argparse.Namespace) -> dict[str, Any]:
         raw_rows = _validate_roster(manifest, verify_checkpoints=False, manifest_path=source_path)
         rows = []
         for row in raw_rows:
-            report, error, report_path = _read_report(Path(row["output_dir"]))
-            rows.append(_report_metrics(row, report, error, report_path))
+            report, run_manifest, error, report_path = _read_report(Path(row["output_dir"]))
+            rows.append(
+                _report_metrics(
+                    row,
+                    report,
+                    error,
+                    report_path,
+                    run_manifest=run_manifest,
+                    require_run_manifest=True,
+                )
+            )
         results_dir = Path(manifest["results_dir"]).expanduser().resolve()
         source_kind = "manifest"
         manifest_path = str(source_path)
