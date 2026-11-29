@@ -1,24 +1,25 @@
 # 当前任务
 
-## Stage A 纠偏实算首波完成与下一步决策（[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31) · 2026-11-29）
+## Stage A 路线 A+B 并行实算收口与根因定位（[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31) · 2026-11-29）
 
-Stage A 名义 6 步两段 CCCV 筛选首波（Slurm `55738_[0-12]` + 聚合 `55751`）已全部完成并核验；`test=[22,43,66]` 保持 0 前向封存，`configs/` 零改动，`parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。详情见 [Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31)、[Achieve](Achieve.md) 与 [筛选汇总](results/MSCC/joule_mj1_cccv_stage_a_screen/summary/stage_a_screen_summary.json)。
+路线 A（冻结 `gr_siox_garrick2024_sturm2019` 复合负极力学曲线 + `L8/D` 2×2 实算：`55806_[13-14]` + `55807`）与路线 B（6 开发区间 × 48 路百圈盒内 7D 扫描与 LOO：`55809_[0-47]` + `55810` + `55811`）已全部 **`50/50 COMPLETED 0:0`** 完成；`test=[22,43,66]` 保持 0 前向封存，`configs/` 零改动，`parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。详情见 [Achieve](Achieve.md)、[路线 A 汇总](results/MSCC/joule_mj1_cccv_stage_a_gr_siox/summary/stage_a_screen_summary.json)、[路线 B 汇总](results/MSCC/joule_mj1_cccv_stage_a_7d_scan/summary/stage_a_7d_scan_summary.json) 与 [LOO 报告](results/MSCC/joule_mj1_cccv_stage_a_7d_scan/summary/stage_a_7d_loo_report.json)。
 
-### 已核实核心进展（`codex/mscc-engine@6d62082`）
+### 本轮已核实核心结论（`codex/mscc-engine@a2f78f4`，10 套件回归 `308 passed, 1 skipped`）
 
-1. **双工作树合入与全量回归**：Worker A 复合负极 PCHIP 力学接线（`68c85cb` → `22241e2`，保持 `FROZEN_GR_SIOX_VOLUME_SPEC=None`、`SUPPORTED_VOLUME_STRESS_MODES=("ai2020",)`）与 Worker B CCCV 反事实分叉/应力遥测/14 行批次入口（`7e7a5a4` → `d5c56cd` + 环境隔离 `6d62082`）经 Lead A 联合终审修补全部 5 处边界后合入；10 组全量回归 **`329 passed, 1 skipped`**，两临时 worktree 已清理。
-2. **`55738_[0-12]`（13/13 `COMPLETED 0:0`、`10/10` 圈、`60/60` 事件、`10/10` 应力遥测）核心物理结论**：
-   - **重现 `row_04` vs 旧 `step_c` 零漂移**：`Q0 = 3.054770294 Ah`, `Q10 = 3.040966325 Ah`, `Q0−Q10 = 13.803969 mAh`（三项差值均为 `0.0 mAh`）；6 个名义起点 `B2 draw0 (seed=0)` 中 `5/6` 严格 `< 5 mAh`（`-2.125` 至 `-4.842 mAh`，仅 `cell_60/R200` `-5.815 mAh`）；全 13 路残差 Li `≤ 1.75e-12 mol` / EC `≤ 3.14e-18 mol` / 体积 `≤ 4.24e-22 m³`。
-   - **关键物理翻转**：回到 Joule 真实 6 步两段 CCCV 后，**两组同初态 `B0` 三联对照均已自然呈 `H > D > M`**（`cell_8/R400`: `15.482 > 13.804 > 13.131 mAh`；`cell_47/R300`: `12.360 > 10.367 > 9.638 mAh`），由 `CV1` 电位阶梯（`4.0/3.9/3.8 V`）驱动的 SEI + 裂纹 SEI + 干涸差值直接恢复排序；同时 2C `CC1` 使峰值压应力由 `M` `109–114 MPa` 跃升至 `D/H` `267–277 MPa`（压应力幂积分 `2.41–2.45×`）。
-   - **L8/D 单因子对照（`row_10–12` vs `row_04` `13.804 mAh`）**：
-     - ① `prior_mode` 7D：`0.893 mAh`（`-12.911 mAh`），实测 `cell_8 R400→500` 百圈均值 `3.55 mAh/10 圈` 完整落在注册 7D 先验盒内；
-     - ② `+150 μL` 匹配储液：`4.390 mAh`（`-9.414 mAh`, `-68.2%`），湿润率保持 `0.98435` 零干涸，定量分离干涸（~68%）与化学/机械本底（~32%）；
-     - ③ 盒内对称 `asymmetric_stress`（`log10 β_n = -8.0`）：`15.802 mAh`（`+1.998 mAh`），负极机械 LAM 增至 `3.10×`（`69.74 → 215.95 μmol`）；
-     - ④ 行 `13`（`l8_ctrl4_gr_siox_composite`）保持 `pending_curve_freeze`（`Pegel 2022` 全文表未取得、`Willenberg 2020` 为 Samsung 35E）。
+1. **路线 A — `gr_siox_garrick2024_sturm2019` 冻结与 `L8/D` 2×2（`55806_[13-14]`, `55807`, `10/10` 圈/`60/60` 事件/`10/10` 遥测）**：
+   - 两 Lead 依据开放文献（Sturm 2019 §3.1 + Garrick 2024 表 II/IV/V + Garrick 2023 表 IV/式 34 + Qiao 2022 DOI `10.13208/j.electrochem.210812` + Schamel 2025 式 6）独立复算并冻结 201 节点单调 PCHIP 曲线（7 校验点差 `< 1e-12`，最小斜率 `0.0503`），修复区间 CLI 重建 `EquationDiagnosticSpec` 漏传 `volume_change_spec` 与 `replace` 模式切换 hook 脱节缺陷。
+   - `row_13`（复合曲线 + `stress-driven`, `B0`）得 `Q0−Q10 = 15.593 mAh`（较 `row_04` `13.804 mAh` 增 **`+1.789 mAh`**），主因低锂化 SiOₓ 陡斜率把**拉应力幂积分放大 `2.63×`**（`72,800 → 191,714 s`，峰拉应力 `148.0 → 246.7 MPa`），驱动 `LAM_NE +67.2%`（`69.74 → 116.60 μmol`）与裂纹 SEI `+9.6%`（`171.7 → 188.2 μmol`）；`row_14`（复合曲线 + `asymmetric_stress β_n=10⁻⁸`）得 `17.278 mAh`（`LAM_NE 235.02 μmol`）。
+   - **2×2 交互量 `I = Y_14 − Y_13 − Y_12 + Y_04`**：`Q0−Q10 = -0.312 mAh`、`LAM_NE = -27.78 μmol`（轻度亚加性、无爆炸耦合），`comp_pow = +15.0 s`（`+0.01%`）。
 
-### 待人类拍板 / 下一步
+2. **路线 B — 48 路百圈盒内 7D 扫描与 LOO（`55809_[0-47]`, `55810`, `55811`, `48/48` 完成、`0` 导出检查点，最大残差 Li `6.45e-12 mol`/EC `3.47e-18 mol`/Vol `0`）**：
+   - **完全可复现与协议排序**：`cell_8 B0`（`row_29`）与历史 `step_d` 四项容量指标差值均为 **`0.0`**；百圈同初态 `S` 三联在两组锚点均严格保持 **`H > D > M`**（`cell_8`: `68.17 > 60.76 > 58.20 mAh`；`cell_47`: `58.94 > 48.77 > 45.57 mAh`）。
+   - **单轴灵敏度（百圈 vs `S`）**：`S_D−S`（`+0.25 dex`）`+28.1 ~ +59.6 mAh`、`S_V−S`（`+0.24 dex`）`-19.8 ~ -58.1 mAh`、`S_cr−S` `+16.5 ~ +80.5 mAh`、`S_lam−S` `+8.8 ~ +18.5 mAh`；同坐标 `S_lam` 下 `asymmetric_stress` 百圈增幅 `cell_8/D +32.58 mAh`（`LAM_NE 3.14×`）、`cell_47/M +15.65 mAh`（`2.13×`）。
+   - **LOO 与跨芯离散根因定位**：共享盒内点 `S` 将全 6 芯开发 `MAE(|r_Δ|)` 从 `B0` `108.75` / `prior_mode` `47.21` 降至 **`19.90 mAh`**（剔除 `cell_77` 的 5 芯仅 **`9.78 mAh`**, `MAE(|e_100|) = 9.07 mAh`，其中 `c21 e_100 = +0.38`、`c47 e_100 = +4.41 mAh` 命中 `<5 mAh`）；但 6 折 LOO 与同协议 LOO 均为 `MAE(|r_Δ|) ≈ 30.0 mAh`（`<5 mAh` 命中 `0/6`，同区间可达 `2/6` `r_Δ` / `3/6` `e_100`）。**已定位直接物理根因**：Phase 2 上游检查点由各芯独立随机 7D 先验滚动生成，`c77/R200` 上游抽得 `ckpt_logV = -4.197`、初始平面 SEI 仅 `0.213 mmol`（`c33/c21` 为 `-4.513/-4.522`、`0.671 mmol`，差 `3.15×`）；按 §5.2 锂池守恒切至共享 `S`（`logV = -4.523`）时，`c77` 的 `L_SEI ∝ V_SEI·c_SEI` 瞬间缩薄导致首圈 SEI 速率飙至 `15.30 μmol`（为 `c21` `2.56 μmol` 的 `6.0×`），产生 `+70.52 mAh` 离群残差并将 3 折 LOO 拉偏至 `S_V`。
 
-1. **行 13 ④（`Gr–SiOx` 有效力学曲线冻结）**：是否与 Lead A 依据开放获取的 **Garrick 2024（Eqs. 3–6, Tables I–V, Eqs. 23–24）+ Sturm 2019（`3.5 wt% Si`, `x=1` → `f_SiO=6.272%`）** 离线冻结 `v_eff(θ)` PCHIP 节点并补跑行 `13` 及 `③+④` 交互对照（2 路 ~4 分钟）？
-2. **Stage A 名义 CCCV 百圈验证与 7D 盒内辨识推进**：既然实测速率与 `H > D > M` 排序已在真实 CCCV + 注册 7D 盒内就位，是否优先将 6 个开发区间推进至 100 圈 + 完整两 mode RPT 盒内 7D 辨识/标定（`test=[22,43,66]` 继续封存）？
+### 下一步待决方向
 
-入口：[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31) · [Achieve](Achieve.md) · [MSCC 索引](results/MSCC/README.md) · [14 行汇总 JSON](results/MSCC/joule_mj1_cccv_stage_a_screen/summary/stage_a_screen_summary.json)
+1. **统一上游检查点 7D 历史（根治 `c77` 类上游 `ckpt_logV / L_SEI` 异质性）**：从 `RPT0`（或一致的共享盒内 7D，例如 `S` 邻域）按各芯真实两段 CCCV 历史生成统一 7D 口径的 `RPT100/200/300/400` 原生检查点，再在该一致检查点集合上做连续盒内 7D 标定（`S` 附近细化 `D_SEI/V_SEI/β_n/k_cr`）与 6 折 LOO 验收；或
+2. **条件于上游检查点 SEI 状态的区间 7D 预测器（Stage A CCCV 版 Predictor）**：若短期复用现有 Phase 2 检查点，需显式将检查点 `pSEI_mol0 / L_SEI` 纳入条件映射，避免把不同 `ckpt_logV` 生成的检查点强行共享同一 `V_SEI` 标定。
+3. **验证与 `test` 边界**：在开发集 LOO 达标前，继续封存 `test=[22,43,66]`（0 前向）；确认方向后再对代表点补做完整两 mode RPT 导出检查点。
+
+入口：[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31) · [Achieve](Achieve.md) · [MSCC 索引](results/MSCC/README.md) · [路线 A 汇总](results/MSCC/joule_mj1_cccv_stage_a_gr_siox/summary/stage_a_screen_summary.json) · [路线 B 汇总](results/MSCC/joule_mj1_cccv_stage_a_7d_scan/summary/stage_a_7d_scan_summary.json) · [LOO 报告](results/MSCC/joule_mj1_cccv_stage_a_7d_scan/summary/stage_a_7d_loo_report.json)
