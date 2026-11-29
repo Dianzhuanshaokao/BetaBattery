@@ -887,8 +887,16 @@ def test_frozen_gr_siox_curve_201_node_reproducibility_and_callable_forms():
     assert FROZEN_GR_SIOX_VOLUME_SPEC.from_record(spec.as_record()) == spec
     provenance = json.loads(json.dumps(spec.as_record()["provenance"], allow_nan=False))
     assert set(provenance["sources"]) == {
-        "sturm_2019", "garrick_2024", "garrick_2023", "qiao_2022", "schamel_2025"
+        "sturm_2019",
+        "project_assumptions",
+        "garrick_2024",
+        "garrick_2023",
+        "qiao_2022",
+        "schamel_2025",
     }
+    assert provenance["sources"]["sturm_2019"]["icp_oes_reported"]["si_wt_frac"] == pytest.approx(0.035)
+    assert provenance["sources"]["sturm_2019"]["author_assumed"]["inactive_wt_frac"] == pytest.approx(0.09)
+    assert provenance["sources"]["project_assumptions"]["oxygen_stoich_x"] == pytest.approx(1.0)
     assert provenance["sources"]["garrick_2024"]["tables"] == {
         "II": "graphite deintercalation MSMR parameters",
         "IV": "SiOx deintercalation MSMR parameters",
@@ -929,6 +937,7 @@ def test_frozen_gr_siox_equation_spec_and_interval_cli_wiring(tmp_path):
     from mscc_simulation.equation_diagnostic import (
         SUPPORTED_VOLUME_STRESS_MODES,
         EquationDiagnosticSpec,
+        _Ai2020VolumeStressSubmodelHook,
         _VolumeChangeSubmodelHook,
         apply_diagnostic_parameter_overrides,
         equation_diagnostic_from_row,
@@ -948,6 +957,22 @@ def test_frozen_gr_siox_equation_spec_and_interval_cli_wiring(tmp_path):
     assert replaced.volume_change_spec == FROZEN_GR_SIOX_VOLUME_SPEC
     assert isinstance(replaced.submodel_hook, _VolumeChangeSubmodelHook)
     assert replaced.submodel_hook.spec == FROZEN_GR_SIOX_VOLUME_SPEC
+    switched_ai2020 = dc_replace(
+        spec, graphite_volume_stress_mode="ai2020", volume_change_spec=None
+    )
+    assert switched_ai2020.volume_change_spec is None
+    assert isinstance(switched_ai2020.submodel_hook, _Ai2020VolumeStressSubmodelHook)
+    cleared_from_ai2020 = dc_replace(switched_ai2020, graphite_volume_stress_mode=None)
+    assert cleared_from_ai2020.submodel_hook is None
+    switched_back_frozen = dc_replace(
+        switched_ai2020, graphite_volume_stress_mode=FROZEN_GR_SIOX_MODE_NAME
+    )
+    assert switched_back_frozen.volume_change_spec == FROZEN_GR_SIOX_VOLUME_SPEC
+    assert isinstance(switched_back_frozen.submodel_hook, _VolumeChangeSubmodelHook)
+    cleared_from_frozen = dc_replace(
+        switched_back_frozen, graphite_volume_stress_mode=None, volume_change_spec=None
+    )
+    assert cleared_from_frozen.submodel_hook is None
     explicit = equation_diagnostic_from_row(
         {
             "track": "frozen_curve_test",
@@ -1555,7 +1580,17 @@ def _stage_a_test_checkpoints(tmp_path):
     return checkpoints
 
 
-def _stage_a_write_complete_report(row, *, delta_mah, negative_lam, stress_power, peak_stress, wetted_end):
+def _stage_a_write_complete_report(
+    row,
+    *,
+    delta_mah,
+    negative_lam,
+    stress_power,
+    peak_stress,
+    wetted_end,
+    status="completed",
+    available_cycles=10,
+):
     import json
     from pathlib import Path
 
@@ -1563,7 +1598,7 @@ def _stage_a_write_complete_report(row, *, delta_mah, negative_lam, stress_power
     output_dir.mkdir(parents=True, exist_ok=True)
     q0 = 3.5
     report = {
-        "status": "completed",
+        "status": status,
         "completed_cycles": 10,
         "named_event_passed": 60,
         "named_event_expected": 60,
@@ -1572,9 +1607,14 @@ def _stage_a_write_complete_report(row, *, delta_mah, negative_lam, stress_power
             {"cycle_index": 10, "status": "completed", "capacity_ah": q0 - delta_mah / 1000.0},
         ],
         "stress_lam_summary": {
-            "status": "available",
+            "available_cycles": available_cycles,
+            "total_cycles": 10,
+            "compressive_stress_pa_s_total": stress_power * 1e6,
+            "tensile_stress_pa_s_total": stress_power * 0.5e6,
             "compressive_stress_power_integral_s_total": stress_power,
+            "tensile_stress_power_integral_s_total": stress_power * 0.5,
             "peak_compressive_stress_pa": peak_stress,
+            "peak_tensile_stress_pa": peak_stress * 0.5,
         },
         "loss_increments_cumulative_mol": {
             "negative_lam_lithium_loss_mol": negative_lam,
@@ -1672,6 +1712,16 @@ def test_stage_a_legacy_14_rows_and_frozen_asymmetric_15_row_interaction(
             {"cycle_index": 0, "status": "completed", "capacity_ah": 3.5},
             {"cycle_index": 10, "status": "completed", "capacity_ah": 3.49},
         ],
+        "stress_lam_summary": {
+            "available_cycles": 10,
+            "total_cycles": 10,
+            "compressive_stress_pa_s_total": 1.0e8,
+            "tensile_stress_pa_s_total": 5.0e7,
+            "compressive_stress_power_integral_s_total": 1.0e5,
+            "tensile_stress_power_integral_s_total": 2.0e4,
+            "peak_compressive_stress_pa": 2.0e8,
+            "peak_tensile_stress_pa": 1.0e8,
+        },
     }
     monkeypatch.setattr(
         interval,
@@ -1687,6 +1737,12 @@ def test_stage_a_legacy_14_rows_and_frozen_asymmetric_15_row_interaction(
     assert interval_calls[0].lam_beta_n_log10 == -8.0
     assert interval_calls[0].volume_stress_mode == FROZEN_GR_SIOX_MODE_NAME
     assert Path(interval_calls[0].model_dir) == model_dir.resolve()
+    partial_telemetry_report = {
+        **complete_report,
+        "stress_lam_summary": {**complete_report["stress_lam_summary"], "available_cycles": 9},
+    }
+    monkeypatch.setattr(interval, "run", lambda args: partial_telemetry_report)
+    assert screen.run_one(SimpleNamespace(manifest=current_manifest, index=13)) == 1
 
     reference_rows = screen._registered_rows(
         checkpoint_by_cell_rpt=checkpoints,
@@ -1751,8 +1807,9 @@ def test_stage_a_legacy_14_rows_and_frozen_asymmetric_15_row_interaction(
     assert summary["rows"][4]["status"] == "missing"
     assert summary["rows"][12]["status"] == "missing"
     baseline_comparison = summary["comparisons"]["l8_d_single_factor_controls_vs_row4"]
-    assert baseline_comparison["14"]["deltas"]["q0_minus_q10_mah"] == pytest.approx(10.0)
-    assert baseline_comparison["14"]["baseline_source"]["source_manifest"] == str(
+    assert "14" not in baseline_comparison
+    assert baseline_comparison["13"]["deltas"]["q0_minus_q10_mah"] == pytest.approx(2.0)
+    assert baseline_comparison["13"]["baseline_source"]["source_manifest"] == str(
         reference_manifest.resolve()
     )
     interaction = summary["comparisons"]["gr_siox_2x2_interaction"]
@@ -1783,6 +1840,34 @@ def test_stage_a_legacy_14_rows_and_frozen_asymmetric_15_row_interaction(
         for metric_effects in incomplete["effects"].values()
         for value in metric_effects.values()
     )
+    failed_status_components = {
+        4: interaction["rows"]["row_04"],
+        12: interaction["rows"]["row_12"],
+        13: interaction["rows"]["row_13"],
+        14: dict(interaction["rows"]["row_14"], status="cycle_failed"),
+    }
+    assert screen._gr_siox_interaction(failed_status_components)["status"] == "incomplete"
+    partial_telem_components = {
+        4: interaction["rows"]["row_04"],
+        12: interaction["rows"]["row_12"],
+        13: dict(interaction["rows"]["row_13"], stress_telemetry_complete=False),
+        14: interaction["rows"]["row_14"],
+    }
+    assert screen._gr_siox_interaction(partial_telem_components)["status"] == "incomplete"
+
+    bad_row14_manifest_payload = json.loads(current_manifest.read_text(encoding="utf-8"))
+    bad_row14_manifest_payload["rows"][14]["eleven_d_seed"] = 7
+    bad_row14_manifest = results_dir / "bad_row14_manifest.json"
+    bad_row14_manifest.write_text(json.dumps(bad_row14_manifest_payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="differs from current manifest row 14 on 'eleven_d_seed'"):
+        screen.aggregate(
+            SimpleNamespace(
+                manifest=bad_row14_manifest,
+                output_dir=results_dir / "aggregate_bad_row14",
+                old_step_c_report=None,
+                reference_manifest=reference_manifest,
+            )
+        )
 
     summary_14 = screen.aggregate(
         SimpleNamespace(

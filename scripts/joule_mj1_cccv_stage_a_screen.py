@@ -481,6 +481,8 @@ def run_one(args: argparse.Namespace) -> int:
         return 3
     interval, interval_args = _args_for_row(row, manifest)
     report = interval.run(interval_args)
+    if args.index in (13, 14):
+        return 0 if _row_complete_with_telemetry(report) else 1
     q_status, _, _, _ = _complete_q0_q10(report)
     return 0 if report.get("status") == "completed" and q_status == "complete" else 1
 
@@ -496,28 +498,56 @@ def _read_capacity_probes(report: Mapping[str, Any]) -> dict[int, Mapping[str, A
     }
 
 
+def _complete_stress_telemetry(report: Mapping[str, Any]) -> bool:
+    stress = report.get("stress_lam_summary")
+    if not isinstance(stress, Mapping):
+        return False
+    if stress.get("available_cycles") != 10 or stress.get("total_cycles") != 10:
+        return False
+    return all(
+        _finite_metric(stress.get(name))
+        for name in (
+            "compressive_stress_pa_s_total",
+            "tensile_stress_pa_s_total",
+            "compressive_stress_power_integral_s_total",
+            "tensile_stress_power_integral_s_total",
+            "peak_compressive_stress_pa",
+            "peak_tensile_stress_pa",
+        )
+    )
+
+
 def _complete_q0_q10(report: Mapping[str, Any]) -> tuple[str, float | None, float | None, float | None]:
     probes = _read_capacity_probes(report)
     q0_probe = probes.get(0)
     q10_probe = probes.get(10)
+    status_ok = "status" not in report or report.get("status") == "completed"
     complete = (
-        report.get("completed_cycles") == 10
+        status_ok
+        and report.get("completed_cycles") == 10
         and report.get("named_event_passed") == 60
         and report.get("named_event_expected") == 60
         and isinstance(q0_probe, Mapping)
         and isinstance(q10_probe, Mapping)
         and q0_probe.get("status") == "completed"
         and q10_probe.get("status") == "completed"
-        and isinstance(q0_probe.get("capacity_ah"), (int, float))
-        and isinstance(q10_probe.get("capacity_ah"), (int, float))
-        and math.isfinite(float(q0_probe["capacity_ah"]))
-        and math.isfinite(float(q10_probe["capacity_ah"]))
+        and _finite_metric(q0_probe.get("capacity_ah"))
+        and _finite_metric(q10_probe.get("capacity_ah"))
     )
     if not complete:
         return "incomplete", None, None, None
     q0 = float(q0_probe["capacity_ah"])
     q10 = float(q10_probe["capacity_ah"])
     return "complete", q0, q10, 1000.0 * (q0 - q10)
+
+
+def _row_complete_with_telemetry(report: Mapping[str, Any]) -> bool:
+    q_status, _, _, _ = _complete_q0_q10(report)
+    return (
+        report.get("status") == "completed"
+        and q_status == "complete"
+        and _complete_stress_telemetry(report)
+    )
 
 
 def _row_result(row: Mapping[str, Any]) -> dict[str, Any]:
@@ -533,6 +563,7 @@ def _row_result(row: Mapping[str, Any]) -> dict[str, Any]:
     else:
         report = {"status": "missing"}
     q_status, q0, q10, delta = _complete_q0_q10(report)
+    telemetry_complete = _complete_stress_telemetry(report)
     return {
         "index": row["index"],
         "row_id": row["row_id"],
@@ -549,6 +580,7 @@ def _row_result(row: Mapping[str, Any]) -> dict[str, Any]:
         "named_event_passed": report.get("named_event_passed"),
         "named_event_expected": report.get("named_event_expected"),
         "q0_q10_status": q_status,
+        "stress_telemetry_complete": telemetry_complete,
         "q_reload_ah": report.get("q_reload_ah"),
         "q_obs_start_ah": report.get("q_obs_start_ah"),
         "reload_error_mah": report.get("reload_error_mah"),
@@ -633,7 +665,9 @@ def _interaction_component(
         "row_id": row_id,
         "source_manifest": str(source_manifest),
         "report_path": result.get("report_path"),
+        "status": result.get("status", "missing"),
         "q0_q10_status": result.get("q0_q10_status"),
+        "stress_telemetry_complete": bool(result.get("stress_telemetry_complete")),
         "q0_ah": _finite_value(result.get("q0_ah")),
         "q10_ah": _finite_value(result.get("q10_ah")),
         "q0_minus_q10_mah": _finite_value(result.get("q0_minus_q10_mah")),
@@ -679,7 +713,9 @@ def _gr_siox_interaction(
         "wetted_fraction_end",
     )
     complete = all(
-        components[index].get("q0_q10_status") == "complete"
+        components[index].get("status") == "completed"
+        and components[index].get("q0_q10_status") == "complete"
+        and components[index].get("stress_telemetry_complete") is True
         and all(_finite_metric(components[index].get(name)) for name in metric_names)
         for index in (4, 12, 13, 14)
     )
@@ -781,25 +817,48 @@ def aggregate(args: argparse.Namespace) -> dict[str, Any]:
         reference_manifest = _json(reference_path)
         reference_rows = _manifest_rows(reference_manifest)
         ref_raw_by_index = {int(row["index"]): row for row in reference_rows}
-        anchor_row = rows[13]
+        anchor_indices = (13, 14) if len(rows) == 15 else (13,)
+        for anchor_index in anchor_indices:
+            _validate_execution_row(rows[anchor_index], anchor_index)
+        shared_keys = (
+            "cell_id",
+            "start_rpt",
+            "end_rpt",
+            "checkpoint_path",
+            "eleven_d_mode",
+            "eleven_d_selection",
+            "eleven_d_seed",
+            "model_dir",
+            "seven_d_mode",
+        )
         for ref_index in (4, 12):
             ref_row = ref_raw_by_index.get(ref_index)
             if ref_row is None:
                 raise ValueError(f"reference manifest is missing row {ref_index}")
             _validate_execution_row(ref_row, ref_index)
-            for key in (
-                "cell_id",
-                "start_rpt",
-                "end_rpt",
-                "checkpoint_path",
-                "eleven_d_mode",
-                "eleven_d_selection",
-                "eleven_d_seed",
-                "model_dir",
-            ):
-                if ref_row.get(key) != anchor_row.get(key):
+            ref_7d = ref_row.get("seven_d_log10")
+            for anchor_index in anchor_indices:
+                anchor_row = rows[anchor_index]
+                for key in shared_keys:
+                    if ref_row.get(key) != anchor_row.get(key):
+                        raise ValueError(
+                            f"reference manifest row {ref_index} differs from current manifest row {anchor_index} on {key!r}"
+                        )
+                anchor_7d = anchor_row.get("seven_d_log10")
+                if (
+                    not isinstance(ref_7d, list)
+                    or not isinstance(anchor_7d, list)
+                    or len(ref_7d) != 7
+                    or len(anchor_7d) != 7
+                    or any(
+                        not _finite_metric(a)
+                        or not _finite_metric(b)
+                        or not math.isclose(float(a), float(b), rel_tol=0.0, abs_tol=1e-12)
+                        for a, b in zip(ref_7d, anchor_7d)
+                    )
+                ):
                     raise ValueError(
-                        f"reference manifest row {ref_index} differs from current manifest row 13 on {key!r}"
+                        f"reference manifest row {ref_index} differs from current manifest row {anchor_index} on 'seven_d_log10'"
                     )
         reference_by_index = {
             int(row["index"]): _row_result(row) for row in reference_rows
@@ -854,7 +913,7 @@ def aggregate(args: argparse.Namespace) -> dict[str, Any]:
                 else _metric_delta(by_index[index], {})
             ),
         }
-        for index in range(10, len(rows))
+        for index in range(10, 14)
         if index in by_index
     }
     if len(rows) == 15:

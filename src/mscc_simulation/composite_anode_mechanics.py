@@ -432,11 +432,16 @@ def build_garrick2024_sturm2019_gr_siox_volume_spec() -> CompositeVolumeStrainSp
                 "sturm_2019": {
                     "doi": "10.1016/j.jpowsour.2018.11.043",
                     "section": "3.1",
-                    "reported_inputs": {
+                    "icp_oes_reported": {
                         "si_wt_frac": composition["si_wt_frac"],
-                        "inactive_wt_frac": composition["inactive_wt_frac"],
-                        "oxygen_stoich_x": composition["oxygen_stoich_x"],
                     },
+                    "author_assumed": {
+                        "inactive_wt_frac": composition["inactive_wt_frac"],
+                    },
+                },
+                "project_assumptions": {
+                    "oxygen_stoich_x": composition["oxygen_stoich_x"],
+                    "note": "Elemental Si to SiOx conversion uses project-assumed x=1; active-material balance closes between graphite and SiO.",
                 },
                 "garrick_2024": {
                     "doi": "10.1149/1945-7111/ad7982",
@@ -510,7 +515,7 @@ def build_garrick2024_sturm2019_gr_siox_volume_spec() -> CompositeVolumeStrainSp
                 "knot_count": FROZEN_GR_SIOX_KNOT_COUNT,
             },
             "explicit_boundaries": [
-                "P2D electrode thickness uses v_eff(<theta>_R); stress and displacement use <v_eff(theta)>_R and surface v_eff(theta_s), which may differ when radial gradients exist.",
+                "P2D electrode thickness uses v_eff(<theta>_R); surface tangential stress uses <v_eff(theta)>_R - v_eff(theta_s); surface displacement uses <v_eff(theta)>_R - v_eff(theta_init), which may differ from v_eff(<theta>_R) when radial gradients exist.",
                 "Existing negative-electrode OCP, lithium-pool, and electrolyte/reservoir contracts are unchanged.",
                 "The source tables and project transfer assumptions define a development diagnostic curve, not material truth.",
             ],
