@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -250,7 +252,9 @@ def test_from_nominal_checkpoint_reuses_shared_post_rpt_preparation(tmp_path, mo
     monkeypatch.setattr(
         cccv,
         "validate_nominal_cccv_checkpoint_provenance",
-        lambda *args, **kwargs: calls.append("validate") or {"status": "accepted"},
+        lambda *args, **kwargs: calls.append(
+            f"validate:{kwargs['protocol_history']}"
+        ) or {"status": "accepted"},
     )
     monkeypatch.setattr(
         endpoint_state, "load_endpoint_checkpoint", lambda _path: calls.append("load") or checkpoint
@@ -285,11 +289,13 @@ def test_from_nominal_checkpoint_reuses_shared_post_rpt_preparation(tmp_path, mo
             if got_checkpoint is checkpoint and got_context is context
             else pytest.fail("target builder received the wrong checkpoint/context")
         ),
+        counterfactual_protocol_code="M",
     )
-    assert calls == ["validate", "load", "target", "prepare"]
+    assert calls == ["validate:DMMHD", "load", "target", "prepare"]
     assert engine.state is prepared.native_state
     assert engine.post_rpt_state is prepared
     assert engine.provenance_validation["status"] == "accepted"
+    assert engine.counterfactual_protocol_code == "M"
 
 
 def test_nominal_source_validation_requires_exact_prior_mdh_records():
@@ -685,15 +691,24 @@ def test_fork_and_capacity_probe_do_not_write_to_main_trajectory(monkeypatch):
 def test_terminal_rpt_exports_checkpoint_only_after_complete_two_mode_protocol(
     monkeypatch, tmp_path
 ):
+    from dataclasses import replace
     import mscc_simulation.cccv_engine as cccv
     import mscc_simulation.rpt_protocol as rpt
+    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
+    from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
 
     monkeypatch.setattr(
         cccv,
         "compute_0p1c_qv_summary",
         lambda _steps, _obs=None: {"status": "completed", "model_capacity_ah": 2.9},
     )
-    engine = _engine()
+    readonly_telemetry = EquationDiagnosticSpec(
+        track="test", candidate_id="readonly", enable_stress_lam_telemetry=True
+    )
+    engine = JouleMj1CCCVEngine.from_post_rpt_state(
+        replace(_prepared_state(), equation_diagnostic=readonly_telemetry),
+        protocol_history="DMMHD",
+    )
     engine._state_provenance = {
         "cell_id": 8,
         "completed_cycle": 500,
@@ -1050,6 +1065,13 @@ def test_review_hardening_override_export_nonadjacent_rpt_and_summary_truth(monk
             full_two_mode=True,
             checkpoint_dir=tmp_path / "blocked_export",
         )
+    with pytest.raises(ValueError, match="diagnostic MSCC-upstream override"):
+        engine.run_terminal_rpt(
+            rpt_cycle=500,
+            reference={},
+            method_contract={},
+            full_two_mode=True,
+        )
 
     saw_no_stage = []
     monkeypatch.setattr(
@@ -1077,7 +1099,7 @@ def test_review_hardening_override_export_nonadjacent_rpt_and_summary_truth(monk
         rpt_cycle=500,
         reference={},
         method_contract={},
-        full_two_mode=True,
+        full_two_mode=False,
         checkpoint_dir=None,
     )
     assert saw_no_stage == [None]
@@ -1116,3 +1138,895 @@ def test_review_hardening_override_export_nonadjacent_rpt_and_summary_truth(monk
     assert bad_summary["named_event_passed"] == 0
     assert bad_summary["q0_minus_qend_probe_mah"] is None
     assert bad_summary["exact_waveform_match"] is False
+
+
+def test_counterfactual_protocol_validation_and_source_history_are_strict(tmp_path, monkeypatch):
+    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
+    import mscc_simulation.cccv_engine as cccv
+    import mscc_simulation.endpoint_state as endpoint_state
+
+    with pytest.raises(ValueError, match="counterfactual_protocol_code"):
+        JouleMj1CCCVEngine.from_post_rpt_state(
+            _prepared_state(), protocol_history="DMMHD", counterfactual_protocol_code="X"
+        )
+
+    path = tmp_path / "endpoint_checkpoint.json"
+    path.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="cannot be combined"):
+        JouleMj1CCCVEngine.from_nominal_checkpoint(
+            path,
+            cell_id=8,
+            rpt_cycle=400,
+            protocol_history="DMMHD",
+            target_builder=lambda *_: pytest.fail("must reject before loading"),
+            allow_mscc_upstream_diagnostic=True,
+            counterfactual_protocol_code="D",
+        )
+
+    monkeypatch.setattr(
+        endpoint_state,
+        "load_endpoint_checkpoint",
+        lambda _path: pytest.fail("strict source evidence must validate before checkpoint load"),
+    )
+    monkeypatch.setattr(
+        cccv,
+        "validate_nominal_cccv_checkpoint_provenance",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(ValueError("bad nominal source history")),
+    )
+    with pytest.raises(ValueError, match="bad nominal source history"):
+        JouleMj1CCCVEngine.from_nominal_checkpoint(
+            path,
+            cell_id=8,
+            rpt_cycle=400,
+            protocol_history="DMMHD",
+            target_builder=lambda *_: pytest.fail("must reject before target assembly"),
+            source_evidence={"cycle_records": []},
+            counterfactual_protocol_code="M",
+        )
+
+
+def test_counterfactual_same_code_marks_branch_and_continues_actual_provenance(monkeypatch):
+    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
+    import mscc_simulation.cccv_engine as cccv
+
+    boundary, handoff = _boundary_pair()
+    states = [object(), object(), object()]
+    calls = []
+
+    class FakeForward:
+        parameter_values = {}
+
+        def run_coupled_m_cycle(self, **kwargs):
+            calls.append(kwargs)
+            cycle_number = kwargs["cycle_number"]
+            forward = {
+                "status": "completed",
+                "all_named_events_completed": True,
+                "step_results": _nominal_step_results("D"),
+                "continuation_solution": states[cycle_number - 401],
+                "continuation_state_provenance": {
+                    "cell_id": 8,
+                    "completed_cycle": cycle_number,
+                    "completed_event": "m_cycle_complete",
+                    "protocol_code": "D",
+                    "state_kind": "pybamm_solution",
+                    "source": "joule_mj1_7d_forward.run_m_cycle",
+                },
+            }
+            return {
+                "status": "completed",
+                "accepted_for_continuation": True,
+                "forward": forward,
+                "handoff": {"source_fraction": 1.0, "target_fraction": 1.0},
+                "boundary_update": {"accepted": True},
+                "mechanical_lam_increment_mol": 2e-9,
+                "whole_cell_lithium_balance_residual_mol": 0.0,
+            }
+
+    monkeypatch.setattr(cccv, "rebuild_boundary_and_handoff", lambda _record: (boundary, handoff))
+    engine = JouleMj1CCCVEngine.from_post_rpt_state(
+        _prepared_state(),
+        protocol_history="DMMHD",
+        forward_factory=lambda **_kwargs: FakeForward(),
+        counterfactual_protocol_code="D",  # same as the nominal stage code
+    )
+    first = engine.run_cycle(401)
+    second = engine.run_cycle(402)
+    assert first["status"] == second["status"] == "completed"
+    assert first["protocol_mode"] == "counterfactual_cccv"
+    assert first["is_counterfactual"] is True
+    assert first["nominal_history_matched"] is False
+    assert first["forward"]["continuation_state_provenance"]["protocol_history"] == "DMMHD"
+    assert first["forward"]["continuation_state_provenance"]["protocol_code"] == "D"
+    assert first["forward"]["continuation_state_provenance"]["upstream_protocol_mode"] == "counterfactual_cccv"
+    assert engine.state_provenance["upstream_protocol_mode"] == "counterfactual_cccv"
+    assert engine.state_provenance["protocol_history"] == "DMMHD"
+    assert engine.state_provenance["protocol_code"] == "D"
+    assert engine.state_provenance["is_counterfactual"] is True
+    assert calls[0]["starting_state_provenance"]["protocol_code"] == "DMMHD"
+    assert calls[0]["history_code"] == "DMMHD"
+    assert calls[1]["starting_state_provenance"]["protocol_code"] == "D"
+    summary_engine = JouleMj1CCCVEngine.from_post_rpt_state(
+        _prepared_state(),
+        protocol_history="DMMHD",
+        forward_factory=lambda **_kwargs: FakeForward(),
+        counterfactual_protocol_code="D",
+    )
+    report = summary_engine.run_cycles(max_cycles=1, end_rpt_cycle=500, probe_at_start=False)
+    assert report["protocol_mode"] == "counterfactual_cccv"
+    assert report["is_counterfactual"] is True
+    assert report["counterfactual_protocol_code"] == "D"
+    assert report["nominal_history_matched"] is False
+
+
+def test_counterfactual_rejection_rolls_back_all_engine_state():
+    class RejectingForward:
+        def run_coupled_m_cycle(self, **_kwargs):
+            return {
+                "status": "cycle_boundary_rejected",
+                "accepted_for_continuation": False,
+                "forward": {"failure_traceback": "rejected"},
+            }
+
+    engine = _engine(lambda **_kwargs: RejectingForward())
+    engine.counterfactual_protocol_code = "M"
+    before = (
+        engine.state,
+        engine.state_provenance,
+        engine.model_time_s,
+        engine.boundary,
+        engine._pending_handoff,
+        engine.mechanical_lam_increment_mol,
+    )
+    result = engine.run_cycle(401)
+    assert result["status"] == "cycle_boundary_rejected"
+    assert result["accepted_for_continuation"] is False
+    assert engine.state is before[0]
+    assert engine.state_provenance == before[1]
+    assert engine.model_time_s == before[2]
+    assert engine.boundary is before[3]
+    assert engine._pending_handoff is before[4]
+    assert engine.mechanical_lam_increment_mol == before[5]
+
+
+def test_terminal_export_gates_and_readonly_telemetry_exception(tmp_path):
+    from dataclasses import replace
+    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine, _has_non_readonly_equation_overrides
+    from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
+
+    readonly = EquationDiagnosticSpec(
+        track="test", candidate_id="telemetry", enable_stress_lam_telemetry=True
+    )
+    assert _has_non_readonly_equation_overrides(readonly) is False
+    engine = JouleMj1CCCVEngine.from_post_rpt_state(
+        replace(_prepared_state(), equation_diagnostic=readonly), protocol_history="DMMHD"
+    )
+    engine._validate_terminal_export_options(
+        run_terminal_rpt=True,
+        full_two_mode_rpt=True,
+        checkpoint_dir=tmp_path / "readonly_checkpoint",
+    )
+
+    physical = EquationDiagnosticSpec(
+        track="test", candidate_id="reservoir", extra_external_reservoir_ul=1.0
+    )
+    physical_engine = JouleMj1CCCVEngine.from_post_rpt_state(
+        replace(_prepared_state(), equation_diagnostic=physical), protocol_history="DMMHD"
+    )
+    with pytest.raises(ValueError, match="physical overrides"):
+        physical_engine.run_cycles(
+            max_cycles=10, end_rpt_cycle=500, full_two_mode_rpt=True, run_terminal_rpt=True
+        )
+    with pytest.raises(ValueError, match="physical overrides"):
+        physical_engine.run_cycles(
+            max_cycles=10, end_rpt_cycle=500, checkpoint_dir=tmp_path / "physical_checkpoint"
+        )
+    with pytest.raises(ValueError, match="physical overrides"):
+        physical_engine.run_terminal_rpt(
+            rpt_cycle=500, reference={}, method_contract={}, full_two_mode=True
+        )
+    with pytest.raises(ValueError, match="physical overrides"):
+        physical_engine.run_terminal_rpt(
+            rpt_cycle=500,
+            reference={},
+            method_contract={},
+            checkpoint_dir=tmp_path / "physical_terminal_checkpoint",
+        )
+
+    counterfactual = JouleMj1CCCVEngine.from_post_rpt_state(
+        _prepared_state(), protocol_history="DMMHD", counterfactual_protocol_code="H"
+    )
+    with pytest.raises(ValueError, match="counterfactual CCCV"):
+        counterfactual.run_cycles(max_cycles=10, end_rpt_cycle=500, run_terminal_rpt=True)
+    with pytest.raises(ValueError, match="counterfactual CCCV"):
+        counterfactual.run_cycles(
+            max_cycles=10, end_rpt_cycle=500, checkpoint_dir=tmp_path / "counterfactual_checkpoint"
+        )
+    with pytest.raises(ValueError, match="counterfactual CCCV"):
+        counterfactual.run_terminal_rpt(
+            rpt_cycle=500, reference={}, method_contract={}, checkpoint_dir=None
+        )
+
+
+def test_stress_lam_telemetry_error_is_diagnostic_only(monkeypatch):
+    from dataclasses import replace
+    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
+    from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
+    import mscc_simulation.cccv_engine as cccv
+
+    boundary, handoff = _boundary_pair()
+    next_state = object()
+
+    class FakeForward:
+        parameter_values = {"actual": "runner parameters"}
+
+        def run_coupled_m_cycle(self, **_kwargs):
+            return {
+                "status": "completed",
+                "accepted_for_continuation": True,
+                "forward": {
+                    "status": "completed",
+                    "all_named_events_completed": True,
+                    "step_results": _nominal_step_results("D"),
+                    "continuation_solution": next_state,
+                    "continuation_state_provenance": {
+                        "cell_id": 8,
+                        "completed_cycle": 401,
+                        "completed_event": "m_cycle_complete",
+                        "protocol_code": "D",
+                        "state_kind": "pybamm_solution",
+                        "source": "joule_mj1_7d_forward.run_m_cycle",
+                    },
+                },
+                "boundary_update": {"accepted": True},
+                "mechanical_lam_increment_mol": 2e-9,
+                "whole_cell_lithium_balance_residual_mol": 0.0,
+            }
+
+    monkeypatch.setattr(cccv, "rebuild_boundary_and_handoff", lambda _record: (boundary, handoff))
+    monkeypatch.setattr(
+        "mscc_simulation.equation_diagnostic.summarize_stress_lam_cycle",
+        lambda *_args: (_ for _ in ()).throw(RuntimeError("telemetry broke")),
+    )
+    spec = EquationDiagnosticSpec(
+        track="test", candidate_id="telemetry", enable_stress_lam_telemetry=True
+    )
+    engine = JouleMj1CCCVEngine.from_post_rpt_state(
+        replace(_prepared_state(), equation_diagnostic=spec),
+        protocol_history="DMMHD",
+        forward_factory=lambda **_kwargs: FakeForward(),
+    )
+    result = engine.run_cycle(401)
+    assert result["status"] == "completed"
+    assert result["accepted_for_continuation"] is True
+    assert result["stress_lam_telemetry"] == {
+        "status": "unavailable", "reason": "RuntimeError: telemetry broke"
+    }
+
+
+def test_cccv_metric_aggregation_uses_accepted_cycles_and_keeps_missing_values_null():
+    engine = _engine()
+    telemetry_a = {
+        "status": "available", "compressive_stress_pa_s": 2.0,
+        "tensile_stress_pa_s": 3.0, "compressive_stress_power_integral_s": 4.0,
+        "tensile_stress_power_integral_s": 5.0, "peak_compressive_stress_pa": 7.0,
+        "peak_tensile_stress_pa": 8.0,
+    }
+    telemetry_b = {**telemetry_a, "compressive_stress_pa_s": 6.0, "peak_tensile_stress_pa": 12.0}
+    names = (
+        "planar_sei_lithium_loss_mol", "crack_sei_lithium_loss_mol",
+        "plating_lithium_loss_mol", "negative_lam_lithium_loss_mol",
+        "positive_lam_lithium_loss_mol",
+    )
+    losses = {name: index * 1e-9 for index, name in enumerate(names, start=1)}
+
+    def accepted(cycle, telemetry, incoming_fraction, post_cycle_fraction, throughput_total):
+        steps = _nominal_step_results("D")
+        per_step = throughput_total / len(steps)
+        steps = [{**step, "throughput_capacity_change_ah": per_step} for step in steps]
+        return {
+            "cycle_number": cycle, "status": "completed", "accepted_for_continuation": True,
+            "forward": {"step_results": steps},
+            "handoff": {"source_fraction": incoming_fraction + 0.01, "target_fraction": incoming_fraction},
+            "boundary_update": {"accepted": True, "state": {"accessible_fraction": post_cycle_fraction}},
+            "dryout_observables": {"loss_increments_mol": losses},
+            "stress_lam_telemetry": telemetry,
+        }
+
+    first = accepted(401, telemetry_a, 0.99, 0.90, 0.24)
+    second = accepted(402, telemetry_b, 0.90, 0.80, 0.36)
+    rejected = {**accepted(403, telemetry_b, 0.80, 0.70, 0.42), "status": "cycle_rejected", "accepted_for_continuation": False}
+    summary = engine._aggregate_metrics([first, second, rejected])
+    assert summary["stress_lam_summary"] == {
+        "available_cycles": 2, "total_cycles": 2,
+        "compressive_stress_pa_s_total": 8.0, "tensile_stress_pa_s_total": 6.0,
+        "compressive_stress_power_integral_s_total": 8.0,
+        "tensile_stress_power_integral_s_total": 10.0,
+        "peak_compressive_stress_pa": 7.0, "peak_tensile_stress_pa": 12.0,
+    }
+    assert summary["loss_increments_cumulative_mol"][names[0]] == pytest.approx(2e-9)
+    assert summary["wetted_fraction_start"] == pytest.approx(0.99)
+    assert summary["wetted_fraction_end"] == pytest.approx(0.80)
+    assert summary["wetted_fraction_min"] == pytest.approx(0.80)
+    assert summary["throughput_capacity_total_ah"] == pytest.approx(0.60)
+    partial = engine._aggregate_metrics([first, accepted(402, {"status": "unavailable"}, 0.90, 0.80, 0.36)])
+    assert partial["stress_lam_summary"]["available_cycles"] == 1
+    assert partial["stress_lam_summary"]["total_cycles"] == 2
+    assert partial["stress_lam_summary"]["compressive_stress_pa_s_total"] is None
+    assert partial["stress_lam_summary"]["peak_tensile_stress_pa"] is None
+    missing = engine._aggregate_metrics([{
+        "status": "completed", "accepted_for_continuation": True,
+        "stress_lam_telemetry": {"status": "unavailable"},
+    }])
+    assert missing["stress_lam_summary"]["compressive_stress_pa_s_total"] is None
+    assert missing["loss_increments_cumulative_mol"][names[0]] is None
+    assert missing["wetted_fraction_start"] is None
+    assert missing["wetted_fraction_end"] is None
+    assert missing["wetted_fraction_min"] is None
+    assert missing["throughput_capacity_total_ah"] is None
+
+
+def test_interval_cli_rejects_export_overrides_before_environment_writes(tmp_path):
+    import os
+    from scripts import joule_mj1_cccv_interval as cli
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    old_data = os.environ.get("BETABATTERY_DATA_DIR")
+    old_results = os.environ.get("BETABATTERY_RESULTS_DIR")
+    parser = cli._parser()
+    base = [
+        "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "10",
+        "--eleven-d-mode", "explicit", "--eleven-d-values", *(["0"] * 11),
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+        "--output-dir", str(results_dir / "candidate"), "--full-two-mode-rpt",
+    ]
+    with pytest.raises(ValueError, match="cannot export a full two-mode"):
+        cli.run(parser.parse_args(base + ["--counterfactual-protocol-code", "M"]))
+    with pytest.raises(ValueError, match="cannot export a full two-mode"):
+        cli.run(parser.parse_args(base + ["--extra-reservoir-ul", "150"]))
+    assert os.environ.get("BETABATTERY_DATA_DIR") == old_data
+    assert os.environ.get("BETABATTERY_RESULTS_DIR") == old_results
+    assert not (results_dir / "candidate").exists()
+
+
+def test_export_override_detector_checks_every_registered_physical_override():
+    from mscc_simulation.cccv_engine import _has_non_readonly_equation_overrides
+
+    assert _has_non_readonly_equation_overrides(None) is False
+    assert _has_non_readonly_equation_overrides(SimpleNamespace(
+        enable_stress_lam_telemetry=True,
+    )) is False
+    cases = (
+        {"model_option_overrides": {"LAM": "changed"}},
+        {"parameter_overrides": {"param": 1.0}},
+        {"extra_external_reservoir_ul": 1.0},
+        {"metal_porosity_lambda": 0.9},
+        {"metal_porosity_reference_profile": (0.1,)},
+        {"graphite_volume_stress_mode": "ai2020"},
+        {"submodel_hook": lambda _model: None},
+        {"volume_change_spec": object()},
+    )
+    for fields in cases:
+        assert _has_non_readonly_equation_overrides(SimpleNamespace(**fields)) is True
+
+
+def test_interval_cli_lam_beta_must_match_registered_7d_coordinate_and_box(tmp_path):
+    from scripts import joule_mj1_cccv_interval as cli
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    base = [
+        "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+        "--output-dir", str(results_dir / "unused"), "--model-dir", str(tmp_path / "model"),
+        "--lam-mode", "asymmetric_stress",
+    ]
+    parser = cli._parser()
+    mismatch = parser.parse_args(base + ["--lam-beta-n-log10", "-8.1"])
+    with pytest.raises(ValueError, match=r"must match seven_d_log10\[5\]"):
+        cli._validate_cli_args(mismatch)
+    outside = parser.parse_args(base + ["--lam-beta-n-log10", "-7.9"])
+    with pytest.raises(ValueError, match="outside the registered 7D prior"):
+        cli._validate_cli_args(outside)
+    accepted = parser.parse_args(base + ["--lam-beta-n-log10", "-8.0"])
+    seven_d = cli._seven_d_info(accepted)
+    spec = cli._equation_diagnostic_spec(accepted, seven_d)
+    assert spec.parameter_overrides[
+        "Negative electrode LAM constant proportional term (compressive) [s-1]"
+    ] == pytest.approx(1e-8)
+
+
+def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assembler(tmp_path, monkeypatch):
+    from scripts import joule_mj1_cccv_interval as cli
+    import mscc_simulation.arbitrary_rpt_runner as runner
+    import mscc_simulation.cccv_engine as cccv
+    import mscc_simulation.config as config
+    import mscc_simulation.rpt_protocol as rpt
+    from mscc_simulation.equation_diagnostic import SUPPORTED_VOLUME_STRESS_MODES
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    checkpoint = results_dir / "checkpoint.json"
+    checkpoint.write_text(json.dumps({"provenance": {"protocol_code": "DMMHD"}}), encoding="utf-8")
+    monkeypatch.setattr(runner, "resolve_endpoint_checkpoint_path", lambda **_kwargs: checkpoint)
+    monkeypatch.setattr(cccv, "validate_nominal_cccv_checkpoint_provenance", lambda *_args, **_kwargs: {"status": "accepted"})
+    monkeypatch.setattr(runner, "load_observation_qv", lambda **_kwargs: None)
+    monkeypatch.setattr(runner, "_resolve_rpt_reference", lambda **_kwargs: {"protocol_code": "DMMHD"})
+    monkeypatch.setattr(
+        config,
+        "load_mscc_runtime_config",
+        lambda *_args, **_kwargs: (
+            {"source_contracts": {"method_contract": "method.json"}, "solver": {
+                "rtol": 1e-6, "atol": 1e-6,
+                "registered_algebraic_root_tol": 1e-9,
+                "registered_algebraic_root_step_tol": 1e-9,
+            }}, None, None, tmp_path / "simulation.json",
+        ),
+    )
+    monkeypatch.setattr(rpt, "load_nominal_rpt_method_contract", lambda *_args, **_kwargs: {})
+    observed = {}
+    monkeypatch.setattr(
+        runner,
+        "_build_default_target_assembler",
+        lambda **kwargs: (observed.update(kwargs) or (lambda *_args: SimpleNamespace(reference={})), {}),
+    )
+    monkeypatch.setattr(cli, "replace", lambda target, **_kwargs: target)
+    prepared = SimpleNamespace(
+        status="completed",
+        rpt={"accepted_batch_count": 20, "completed_step_count": 74, "full_rpt_protocol_complete": True},
+        qv_diagnostic={}, observation_qv=None, candidate_projection_delta=None,
+        engine_candidate_handoff_rebind=None, equation_diagnostic=None,
+        zero_anchor_discharge_capacity_ah=3.1,
+    )
+
+    class FakeEngine:
+        post_rpt_state = prepared
+
+        def run_cycles(self, **_kwargs):
+            return {"status": "completed", "cycle_records": [], "completed_cycles": 0}
+
+    monkeypatch.setattr(
+        cccv.JouleMj1CCCVEngine,
+        "from_nominal_checkpoint",
+        classmethod(lambda _cls, *_args, **kwargs: (
+            kwargs["target_builder"](object(), object()), FakeEngine()
+        )[1]),
+    )
+    assert "ai2020" in SUPPORTED_VOLUME_STRESS_MODES
+    args = cli._parser().parse_args([
+        "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
+        "--eleven-d-mode", "explicit", "--eleven-d-values", *(["0"] * 11),
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+        "--output-dir", str(results_dir / "ai2020_run"), "--volume-stress-mode", "ai2020",
+        "--enable-stress-lam-telemetry",
+    ])
+    result = cli.run(args)
+    assert result["status"] == "completed"
+    spec = observed["equation_diagnostic"]
+    assert spec.graphite_volume_stress_mode == "ai2020"
+    assert callable(spec.submodel_hook)
+    assert spec.enable_stress_lam_telemetry is True
+
+
+def _screen_checkpoint(cell_id, rpt_cycle, history, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({
+        "cell_id": cell_id,
+        "rpt_cycle": rpt_cycle,
+        "provenance": {
+            "cell_id": cell_id, "rpt_cycle": rpt_cycle,
+            "protocol_code": history,
+            "completed_event": f"rpt{rpt_cycle}_full_charge_after_soc_pulses",
+            "state_kind": "pybamm_solution",
+            "source": "joule_mj1_7d_forward.run_rpt_batch",
+        },
+        "batch": {
+            "cell_id": cell_id, "rpt_cycle": rpt_cycle, "history_code": history,
+            "mode_c_rate": 0.1, "kind": "full_charge", "batch_index": 17,
+        },
+    }), encoding="utf-8")
+    return path
+
+
+def _screen_checkpoints(tmp_path):
+    return {
+        (60, 200): _screen_checkpoint(60, 200, "DHMDH", tmp_path / "ckpts/60-200.json"),
+        (77, 200): _screen_checkpoint(77, 200, "DHHDD", tmp_path / "ckpts/77-200.json"),
+        (33, 300): _screen_checkpoint(33, 300, "DDMDH", tmp_path / "ckpts/33-300.json"),
+        (47, 300): _screen_checkpoint(47, 300, "DDHMD", tmp_path / "ckpts/47-300.json"),
+        (8, 400): _screen_checkpoint(8, 400, "DMMHD", tmp_path / "ckpts/8-400.json"),
+        (21, 400): _screen_checkpoint(21, 400, "DMHMH", tmp_path / "ckpts/21-400.json"),
+    }
+
+
+def test_stage_a_prepare_has_fixed_10_plus_4_roster_pending_row_and_no_overwrite(tmp_path, monkeypatch):
+    from scripts import joule_mj1_cccv_stage_a_screen as screen
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    monkeypatch.setattr(screen, "_resolve_checkpoints", lambda _root: _screen_checkpoints(tmp_path))
+    manifest_path = results_dir / "stage_a" / "manifest.json"
+    args = SimpleNamespace(
+        data_dir=data_dir, results_dir=results_dir, manifest=manifest_path,
+        volume_stress_mode="gr_siox_composite",
+    )
+    path = screen.prepare(args)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert len(payload["rows"]) == 14
+    assert [sum(row["slice"] == i for row in payload["rows"]) for i in (1, 2)] == [10, 4]
+    assert [row["index"] for row in payload["rows"] if row["is_counterfactual"]] == [6, 7, 8, 9]
+    assert payload["rows"][13]["run_eligibility"] == "pending_curve_freeze"
+    assert all(row["max_cycles"] == 10 and row["probe_every"] == 10 for row in payload["rows"])
+    assert all(row["cell_id"] not in (22, 43, 66) for row in payload["rows"])
+    with pytest.raises(FileExistsError, match="manifest"):
+        screen.prepare(args)
+
+
+def test_stage_a_prepare_refuses_test_split_cells_and_existing_row_output(tmp_path, monkeypatch):
+    from scripts import joule_mj1_cccv_stage_a_screen as screen
+
+    checkpoints = _screen_checkpoints(tmp_path)
+    original = screen._source_contract
+
+    def test_cell_contract():
+        payload, endpoints = original()
+        endpoints[8]["group"] = "test"
+        return payload, endpoints
+
+    monkeypatch.setattr(screen, "_source_contract", test_cell_contract)
+    with pytest.raises(ValueError, match="refuses sealed test cell 8"):
+        screen._registered_rows(
+            checkpoint_by_cell_rpt=checkpoints,
+            output_root=tmp_path / "screen",
+            volume_stress_mode="gr_siox_composite",
+        )
+
+    monkeypatch.setattr(screen, "_source_contract", original)
+    results_dir = tmp_path / "results"
+    data_dir = tmp_path / "data"
+    results_dir.mkdir()
+    data_dir.mkdir()
+    rows = screen._registered_rows(
+        checkpoint_by_cell_rpt=checkpoints,
+        output_root=results_dir,
+        volume_stress_mode="gr_siox_composite",
+    )
+    Path(rows[0]["output_dir"]).mkdir(parents=True)
+    manifest = results_dir / "manifest.json"
+    monkeypatch.setattr(screen, "_resolve_checkpoints", lambda _root: checkpoints)
+    with pytest.raises(FileExistsError, match="row output"):
+        screen.prepare(SimpleNamespace(
+            data_dir=data_dir, results_dir=results_dir, manifest=manifest,
+            volume_stress_mode="gr_siox_composite",
+        ))
+
+
+def test_stage_a_run_one_pending_and_output_overwrite_rejection(tmp_path):
+    from scripts import joule_mj1_cccv_stage_a_screen as screen
+
+    results_dir = tmp_path / "results"
+    results_dir.mkdir()
+    rows = screen._registered_rows(
+        checkpoint_by_cell_rpt=_screen_checkpoints(tmp_path),
+        output_root=results_dir / "screen",
+        volume_stress_mode="gr_siox_composite",
+    )
+    manifest = results_dir / "manifest.json"
+    manifest.write_text(
+        json.dumps({"rows": rows, "results_dir": str(results_dir), "data_dir": str(tmp_path / "data")}),
+        encoding="utf-8",
+    )
+    assert screen.run_one(SimpleNamespace(manifest=manifest, index=13)) == 3
+    pending = json.loads(
+        (Path(rows[13]["output_dir"]) / "stage_a_row_status.json").read_text(encoding="utf-8")
+    )
+    assert pending["status"] == "pending_curve_freeze"
+    with pytest.raises(FileExistsError, match="row output"):
+        screen.run_one(SimpleNamespace(manifest=manifest, index=13))
+
+
+def test_stage_a_run_one_delegates_active_rows_to_interval_run(tmp_path, monkeypatch):
+    from scripts import joule_mj1_cccv_interval as interval
+    from scripts import joule_mj1_cccv_stage_a_screen as screen
+
+    results_dir = tmp_path / "results"
+    results_dir.mkdir()
+    rows = screen._registered_rows(
+        checkpoint_by_cell_rpt=_screen_checkpoints(tmp_path),
+        output_root=results_dir / "screen",
+        volume_stress_mode="gr_siox_composite",
+    )
+    manifest = results_dir / "manifest.json"
+    manifest.write_text(
+        json.dumps({"rows": rows, "results_dir": str(results_dir), "data_dir": str(tmp_path / "data")}),
+        encoding="utf-8",
+    )
+    complete_report = {
+        "status": "completed",
+        "completed_cycles": 10,
+        "named_event_passed": 60,
+        "named_event_expected": 60,
+        "capacity_probes": [
+            {"cycle_index": 0, "status": "completed", "capacity_ah": 3.1},
+            {"cycle_index": 10, "status": "completed", "capacity_ah": 3.05},
+        ],
+    }
+    calls = []
+    monkeypatch.setattr(interval, "run", lambda args: calls.append(args) or complete_report)
+    assert screen.run_one(SimpleNamespace(manifest=manifest, index=0)) == 0
+    assert len(calls) == 1
+    assert calls[0].cell_id == 60
+    assert calls[0].max_cycles == 10
+    assert calls[0].probe_every == 10
+    assert calls[0].enable_stress_lam_telemetry is True
+
+    # Lead A finding #2: probe failure with 10/10 cycles and 60/60 events must return non-zero.
+    broken_probe_report = {
+        **complete_report,
+        "capacity_probes": [
+            {"cycle_index": 0, "status": "completed", "capacity_ah": 3.1},
+            {"cycle_index": 10, "status": "probe_failed", "capacity_ah": None},
+        ],
+    }
+    monkeypatch.setattr(interval, "run", lambda args: broken_probe_report)
+    assert screen.run_one(SimpleNamespace(manifest=manifest, index=4)) == 1
+
+    # Lead A finding #3: tampered sealed test cell in manifest must be rejected at execution time.
+    tampered_rows = [dict(row) for row in rows]
+    tampered_rows[1]["cell_id"] = 22
+    tampered_manifest = results_dir / "tampered_manifest.json"
+    tampered_manifest.write_text(
+        json.dumps({"rows": tampered_rows, "results_dir": str(results_dir), "data_dir": str(tmp_path / "data")}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="sealed test cell"):
+        screen.run_one(SimpleNamespace(manifest=tampered_manifest, index=1))
+
+    # Tampering row 13 run_eligibility='ready' still respects the Gr-SiOx freeze gate.
+    tampered_row13 = [dict(row) for row in rows]
+    tampered_row13[13]["run_eligibility"] = "ready"
+    tampered_row13[13]["output_dir"] = str(results_dir / "screen" / "row_13_tampered")
+    tampered_row13_manifest = results_dir / "tampered_row13.json"
+    tampered_row13_manifest.write_text(
+        json.dumps({"rows": tampered_row13, "results_dir": str(results_dir), "data_dir": str(tmp_path / "data")}),
+        encoding="utf-8",
+    )
+    dispatched = []
+    monkeypatch.setattr(interval, "run", lambda args: dispatched.append(args) or complete_report)
+    assert screen.run_one(SimpleNamespace(manifest=tampered_row13_manifest, index=13)) == 3
+    assert dispatched == []
+
+    # Pure-graphite ai2020 must be rejected for row 13 (l8_ctrl4_gr_siox_composite).
+    with pytest.raises(ValueError, match="rejects non-Gr-SiOx mode"):
+        screen._registered_rows(
+            checkpoint_by_cell_rpt=_screen_checkpoints(tmp_path),
+            output_root=results_dir / "bad_mode",
+            volume_stress_mode="ai2020",
+        )
+
+
+def test_stage_a_aggregate_retains_failures_and_compares_triplets_and_controls(tmp_path):
+    from scripts import joule_mj1_cccv_stage_a_screen as screen
+
+    results_dir = tmp_path / "results"
+    output_root = results_dir / "screen"
+    results_dir.mkdir()
+    rows = screen._registered_rows(
+        checkpoint_by_cell_rpt=_screen_checkpoints(tmp_path),
+        output_root=output_root,
+        volume_stress_mode="gr_siox_composite",
+    )
+    manifest_path = results_dir / "manifest.json"
+    manifest_path.write_text(json.dumps({
+        "rows": rows, "results_dir": str(results_dir), "data_dir": str(tmp_path / "data")
+    }), encoding="utf-8")
+    loss_names = (
+        "planar_sei_lithium_loss_mol", "crack_sei_lithium_loss_mol",
+        "plating_lithium_loss_mol", "negative_lam_lithium_loss_mol",
+        "positive_lam_lithium_loss_mol",
+    )
+    for row in rows:
+        if row["index"] == 1:
+            continue
+        out = Path(row["output_dir"])
+        out.mkdir(parents=True)
+        if row["index"] == 13:
+            pass
+        elif row["index"] == 0:
+            (out / "cccv_interval_report.json").write_text(json.dumps({
+                "status": "cycle_failed", "completed_cycles": 2,
+                "named_event_passed": 12, "named_event_expected": 12,
+            }), encoding="utf-8")
+        else:
+            q0 = 3.0 + 0.001 * row["index"]
+            q10 = q0 - (0.01 + 0.001 * row["index"])
+            if row["index"] == 4:
+                q0, q10 = 3.054770294, 3.040966325
+            report = {
+                "status": "completed", "completed_cycles": 10,
+                "named_event_passed": 60, "named_event_expected": 60,
+                "capacity_probes": [
+                    {"cycle_index": 0, "status": "completed", "capacity_ah": q0},
+                    {"cycle_index": 10, "status": "completed", "capacity_ah": q10},
+                ],
+                "stress_lam_summary": {"compressive_stress_pa_s_total": row["index"]},
+                "loss_increments_cumulative_mol": {name: row["index"] * 1e-9 for name in loss_names},
+            }
+            (out / "cccv_interval_report.json").write_text(json.dumps(report), encoding="utf-8")
+    old_dir = results_dir / "old_step_c"
+    old_dir.mkdir()
+    (old_dir / "cccv_interval_report.json").write_text(json.dumps({
+        "capacity_probes": [
+            {"cycle_index": 0, "capacity_ah": 3.054770294},
+            {"cycle_index": 10, "capacity_ah": 3.040966325},
+        ]
+    }), encoding="utf-8")
+    summary = screen.aggregate(SimpleNamespace(
+        manifest=manifest_path, output_dir=output_root, old_step_c_report=old_dir,
+    ))
+    assert len(summary["rows"]) == 14
+    assert summary["rows"][0]["status"] == "cycle_failed"
+    assert summary["rows"][0]["q0_q10_status"] == "incomplete"
+    assert summary["rows"][0]["q0_minus_q10_mah"] is None
+    assert summary["rows"][1]["status"] == "missing"
+    assert summary["rows"][1]["completed_cycles"] is None
+    assert summary["rows"][1]["q0_minus_q10_mah"] is None
+    assert summary["rows"][13]["status"] == "pending_curve_freeze"
+    assert summary["rows"][13]["q0_minus_q10_mah"] is None
+    assert summary["rows"][4]["q0_minus_q10_mah"] == pytest.approx(13.803969)
+    triplet = summary["comparisons"]["same_initial_b0_protocol_triplets"]["cell_8_r400"]["results"]
+    assert set(triplet) == {"M", "D", "H"}
+    assert summary["comparisons"]["l8_d_single_factor_controls_vs_row4"]["10"]["deltas"]["q0_minus_q10_mah"] is not None
+    assert summary["comparisons"]["row4_vs_old_step_c"]["status"] == "available"
+    assert summary["comparisons"]["row4_vs_old_step_c"]["row4_delta_q0_mah"] == pytest.approx(0.0)
+    assert summary["comparisons"]["row4_vs_old_step_c"]["row4_delta_q10_mah"] == pytest.approx(0.0)
+    assert summary["comparisons"]["row4_vs_old_step_c"]["row4_delta_q0_minus_q10_mah"] == pytest.approx(0.0)
+    assert (output_root / "stage_a_screen_summary.json").is_file()
+    assert (output_root / "stage_a_screen_table.csv").is_file()
+    assert "null" in (output_root / "stage_a_screen_table.csv").read_text(encoding="utf-8")
+    with pytest.raises(FileExistsError, match="overwrite existing Stage A aggregate"):
+        screen.aggregate(SimpleNamespace(
+            manifest=manifest_path, output_dir=output_root, old_step_c_report=old_dir,
+        ))
+    partial_vs_full = screen._metric_delta(
+        {"q0_q10_status": "incomplete", "throughput_capacity_total_ah": 12.0, "stress_lam_summary": {"compressive_stress_pa_s_total": 5.0}},
+        {"q0_q10_status": "complete", "throughput_capacity_total_ah": 60.0, "stress_lam_summary": {"compressive_stress_pa_s_total": 50.0}},
+    )
+    assert partial_vs_full["throughput_capacity_total_ah"] is None
+    assert partial_vs_full["stress_lam_summary"]["compressive_stress_pa_s_total"] is None
+
+
+def test_nominal_provenance_rejects_same_code_counterfactual_markers():
+    from mscc_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
+
+    protocol_history = "DMMHD"
+    records = []
+    previous_code = None
+    for cycle in range(301, 401):
+        code = protocol_history[(cycle - 1) // 100]
+        records.append({
+            "status": "completed",
+            "accepted_for_continuation": True,
+            "cycle_number": cycle,
+            "forward": {
+                "status": "completed",
+                "phase": "ageing_cycle",
+                "cell_id": 8,
+                "cycle_number": cycle,
+                "protocol_code": code,
+                "all_named_events_completed": True,
+                "completed_event_count": 6,
+                "step_results": _nominal_step_results(code),
+                "continuation_state_provenance": {
+                    "cell_id": 8,
+                    "completed_cycle": cycle,
+                    "completed_event": "m_cycle_complete",
+                    "protocol_code": code,
+                    "state_kind": "pybamm_solution",
+                    "source": "joule_mj1_7d_forward.run_m_cycle",
+                },
+                "starting_state_provenance": (
+                    {
+                        "cell_id": 8,
+                        "completed_cycle": 300,
+                        "completed_event": "rpt300_two_mode_protocol_complete",
+                        "protocol_code": protocol_history,
+                        "full_rpt_protocol_complete": True,
+                        "next_m_cycle": 301,
+                        "state_kind": "pybamm_solution",
+                    }
+                    if cycle == 301
+                    else {
+                        "cell_id": 8,
+                        "completed_cycle": cycle - 1,
+                        "completed_event": "m_cycle_complete",
+                        "protocol_code": previous_code,
+                        "state_kind": "pybamm_solution",
+                    }
+                ),
+            },
+        })
+        previous_code = code
+    metadata = {
+        "cell_id": 8,
+        "rpt_cycle": 400,
+        "provenance": {
+            "cell_id": 8,
+            "rpt_cycle": 400,
+            "completed_event": "rpt400_full_charge_after_soc_pulses",
+            "protocol_code": protocol_history,
+            "state_kind": "pybamm_solution",
+            "source": "joule_mj1_7d_forward.run_rpt_batch",
+        },
+        "batch": {
+            "cell_id": 8,
+            "rpt_cycle": 400,
+            "history_code": protocol_history,
+            "mode_c_rate": 0.1,
+            "kind": "full_charge",
+            "batch_index": 17,
+        },
+    }
+    assert (
+        validate_nominal_cccv_checkpoint_provenance(
+            metadata,
+            cell_id=8,
+            rpt_cycle=400,
+            protocol_history=protocol_history,
+            source_evidence={"cycle_records": records},
+        )["status"]
+        == "accepted"
+    )
+    bad_records = [dict(item) for item in records]
+    bad_records[-1] = {
+        **bad_records[-1],
+        "protocol_mode": "counterfactual_cccv",
+        "is_counterfactual": True,
+        "nominal_history_matched": False,
+    }
+    with pytest.raises(ValueError, match="counterfactual provenance"):
+        validate_nominal_cccv_checkpoint_provenance(
+            metadata,
+            cell_id=8,
+            rpt_cycle=400,
+            protocol_history=protocol_history,
+            source_evidence={"cycle_records": bad_records},
+        )
+    bad_meta = {
+        **metadata,
+        "provenance": {**metadata["provenance"], "upstream_protocol_mode": "counterfactual_cccv"},
+    }
+    with pytest.raises(ValueError, match="counterfactual CCCV checkpoint"):
+        validate_nominal_cccv_checkpoint_provenance(
+            bad_meta,
+            cell_id=8,
+            rpt_cycle=400,
+            protocol_history=protocol_history,
+            source_evidence={"cycle_records": records},
+        )
+
+
+def test_stage_a_q0_q10_requires_all_ten_cycles_and_all_sixty_events():
+    from scripts.joule_mj1_cccv_stage_a_screen import _complete_q0_q10
+
+    report = {
+        "completed_cycles": 10, "named_event_passed": 60, "named_event_expected": 60,
+        "capacity_probes": [
+            {"cycle_index": 0, "status": "completed", "capacity_ah": 3.1},
+            {"cycle_index": 10, "status": "completed", "capacity_ah": 3.0},
+        ],
+    }
+    status, q0, q10, delta = _complete_q0_q10(report)
+    assert (status, q0, q10) == ("complete", 3.1, 3.0)
+    assert delta == pytest.approx(100.0)
+    report["named_event_passed"] = 59
+    assert _complete_q0_q10(report) == ("incomplete", None, None, None)
