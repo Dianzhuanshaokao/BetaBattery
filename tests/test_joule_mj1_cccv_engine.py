@@ -2321,7 +2321,10 @@ def test_stage_a_7d_aggregate_and_loo_keep_controls_out_and_compute_comparisons(
     assert summary["comparisons"]["cell60_reload_offset_note"]["e0_mah"] == pytest.approx(-5.815)
     old = summary["comparisons"]["cell8_b0_vs_step_d"]
     assert old["status"] == "available"
-    assert old["b0_minus_step_d"]["q_reload_ah"] == pytest.approx(summary["rows"][28]["q_reload_ah"] - 3.1)
+    assert old["b0_index"] == 29
+    assert old["b0_row_id"] == "cell8_r400_500_D_B0"
+    assert summary["rows"][29]["seven_d_point"] == "B0"
+    assert old["b0_minus_step_d"]["q_reload_ah"] == pytest.approx(summary["rows"][29]["q_reload_ah"] - 3.1)
     assert (tmp_path / "results" / "stage_a_7d" / "stage_a_7d_scan_summary.json").is_file()
     assert (tmp_path / "results" / "stage_a_7d" / "stage_a_7d_scan_table.csv").is_file()
     with pytest.raises(FileExistsError, match="overwrite"):

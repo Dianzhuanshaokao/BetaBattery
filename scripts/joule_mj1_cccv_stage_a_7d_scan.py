@@ -469,23 +469,25 @@ def _expected_row(
             checkpoint_path=checkpoint, output_root=output_root, model_dir=model_dir, history=history,
         )
     if index in (42, 43):
-        cell_id, start_rpt, code = ((8, 400, "D"), (47, 300, "M"))[index - 42]
+        exp_cell, exp_start, code = ((8, 400, "D"), (47, 300, "M"))[index - 42]
+        if (cell_id, start_rpt, nominal_code) != (exp_cell, exp_start, code):
+            raise ValueError(f"manifest row {index} does not match its fixed LAM control cell/interval/protocol")
         point_name = "S_lam"
         return _make_row(
-            index=index, row_id=_row_id(cell_id, start_rpt, code, point_name, "asymmetric_stress"),
-            row_group="lam_diagnostic_control", in_calibration_grid=False, cell_id=cell_id,
-            start_rpt=start_rpt, nominal_code=code, protocol_code=code, counterfactual_code=None,
+            index=index, row_id=_row_id(exp_cell, exp_start, code, point_name, "asymmetric_stress"),
+            row_group="lam_diagnostic_control", in_calibration_grid=False, cell_id=exp_cell,
+            start_rpt=exp_start, nominal_code=code, protocol_code=code, counterfactual_code=None,
             point_name=point_name, point=points[point_name], checkpoint_path=checkpoint,
             output_root=output_root, model_dir=model_dir, history=history, lam_mode="asymmetric_stress",
         )
-    cell_id, start_rpt, code = ((8, 400, "M"), (8, 400, "H"), (47, 300, "D"), (47, 300, "H"))[index - 44]
-    source_cell, source_start, source_code = CELL_INTERVALS[4 if cell_id == 8 else 3]
-    if (cell_id, start_rpt) != (source_cell, source_start):
+    exp_cell, exp_start, code = ((8, 400, "M"), (8, 400, "H"), (47, 300, "D"), (47, 300, "H"))[index - 44]
+    source_cell, source_start, source_code = CELL_INTERVALS[4 if exp_cell == 8 else 3]
+    if (cell_id, start_rpt, nominal_code) != (source_cell, source_start, source_code):
         raise ValueError(f"manifest row {index} does not match its fixed counterfactual cell/interval")
     return _make_row(
-        index=index, row_id=_row_id(cell_id, start_rpt, code, "S", "counterfactual"),
-        row_group="counterfactual_protocol_control", in_calibration_grid=False, cell_id=cell_id,
-        start_rpt=start_rpt, nominal_code=source_code, protocol_code=code, counterfactual_code=code,
+        index=index, row_id=_row_id(exp_cell, exp_start, code, "S", "counterfactual"),
+        row_group="counterfactual_protocol_control", in_calibration_grid=False, cell_id=exp_cell,
+        start_rpt=exp_start, nominal_code=source_code, protocol_code=code, counterfactual_code=code,
         point_name="S", point=points["S"], checkpoint_path=checkpoint, output_root=output_root,
         model_dir=model_dir, history=history,
     )
@@ -801,6 +803,8 @@ def _step_d_comparison(path: str | Path | None, b0_row: Mapping[str, Any]) -> di
     return {
         "status": "available",
         "step_d_report_path": str(report_path),
+        "b0_index": b0_row.get("index"),
+        "b0_row_id": b0_row.get("row_id"),
         "step_d": step,
         "B0": b0_values,
         "b0_minus_step_d": deltas,
@@ -869,7 +873,12 @@ def _summary_for_rows(
                 for code, row in results.items()
             },
         }
-    cell60 = by_index[0]
+    cell60_rows = [row for row in rows[:42] if row["cell_id"] == 60]
+    cell60 = next((row for row in cell60_rows if _finite(row.get("e0_mah"))), cell60_rows[0])
+    cell8_b0_row = next(
+        row for row in rows[:42]
+        if row["cell_id"] == 8 and row["seven_d_point"] == "B0" and row["row_group"] == "nominal_7d_scan"
+    )
     payload = {
         "schema_version": 1,
         "purpose": "development_only_joule_mj1_cccv_stage_a_7d_scan_summary",
@@ -891,10 +900,11 @@ def _summary_for_rows(
             "cell60_reload_offset_note": {
                 "row_id": cell60["row_id"],
                 "e0_mah": cell60.get("e0_mah"),
+                "by_point_e0_mah": {row["seven_d_point"]: row.get("e0_mah") for row in cell60_rows},
                 "registered_note_mah": -5.815,
                 "note": "cell_60/R200 reload offset is listed separately and remains in every scan and LOO denominator.",
             },
-            "cell8_b0_vs_step_d": _step_d_comparison(step_d_report, by_index[28]),
+            "cell8_b0_vs_step_d": _step_d_comparison(step_d_report, cell8_b0_row),
         },
         "exact_waveform_match": False,
         "parameter_truth_available": False,
