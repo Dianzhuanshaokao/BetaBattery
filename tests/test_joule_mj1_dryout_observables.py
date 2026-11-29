@@ -926,6 +926,24 @@ def test_custom_linear_volume_change_matches_linear_mechanics_and_thickness():
     assert callable(diagnostic.submodel_hook)
     direct_model = _build_mj1_diagnostic_dfn(submodel_hook=diagnostic.submodel_hook)
     assert direct_model.submodels["negative primaryparticle mechanics"].volume_change_mode == "custom"
+    from dataclasses import replace as dc_replace
+
+    other_spec = _synthetic_composite_volume_spec(linear=False)
+    replaced = dc_replace(diagnostic, volume_change_spec=other_spec)
+    assert replaced.submodel_hook is not None
+    assert replaced.submodel_hook.spec == other_spec
+    replaced_model = _build_mj1_diagnostic_dfn(submodel_hook=replaced.submodel_hook)
+    replaced_mech = replaced_model.submodels["negative primaryparticle mechanics"]
+    assert float(replaced_mech.volume_change_callable(0.04)) == pytest.approx(0.03, abs=1e-12)
+    cleared = dc_replace(diagnostic, volume_change_spec=None)
+    assert cleared.submodel_hook is None
+    with pytest.raises(ValueError, match="volume_change_spec owns submodel_hook"):
+        EquationDiagnosticSpec(
+            track="synthetic_composite_mechanics",
+            candidate_id="conflicting-hook",
+            volume_change_spec=spec,
+            submodel_hook=lambda model: None,
+        )
     with pytest.raises(TypeError, match="CompositeVolumeStrainSpec"):
         EquationDiagnosticSpec(
             track="synthetic_composite_mechanics",

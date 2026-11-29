@@ -40,6 +40,26 @@ ELECTROLYTE_AMOUNT_STATE_NAME = "Porosity times concentration [mol.m-3]"
 SUPPORTED_VOLUME_STRESS_MODES = ("ai2020",)
 
 
+class _VolumeChangeSubmodelHook:
+    """Callable submodel hook bound to a single CompositeVolumeStrainSpec."""
+
+    def __init__(self, spec: CompositeVolumeStrainSpec) -> None:
+        self.spec = spec
+        self.volume_change_callable = build_pchip_volume_change_callable(spec)
+
+    def __call__(self, model: Any) -> Any:
+        from mscc_simulation.graphite_mechanics_diagnostic import (
+            install_graphite_volume_stress_submodel,
+        )
+
+        return install_graphite_volume_stress_submodel(
+            model,
+            volume_change_mode="custom",
+            volume_change_callable=self.volume_change_callable,
+            volume_change_reference_sto=self.spec.reference_sto,
+        )
+
+
 @dataclass(frozen=True)
 class EquationDiagnosticSpec:
     """Immutable, explicitly development-only equation diagnostic request."""
@@ -142,23 +162,20 @@ class EquationDiagnosticSpec:
             )
         if self.submodel_hook is not None and not callable(self.submodel_hook):
             raise TypeError("submodel_hook must be callable or None")
-        if self.volume_change_spec is not None and self.submodel_hook is None:
-            from mscc_simulation.graphite_mechanics_diagnostic import (
-                install_graphite_volume_stress_submodel,
-            )
-
-            volume_change_callable = build_pchip_volume_change_callable(self.volume_change_spec)
-            reference_sto = self.volume_change_spec.reference_sto
+        if self.volume_change_spec is not None:
+            if self.submodel_hook is not None and not isinstance(
+                self.submodel_hook, _VolumeChangeSubmodelHook
+            ):
+                raise ValueError(
+                    "volume_change_spec owns submodel_hook; pass submodel_hook=None"
+                )
             object.__setattr__(
                 self,
                 "submodel_hook",
-                lambda model: install_graphite_volume_stress_submodel(
-                    model,
-                    volume_change_mode="custom",
-                    volume_change_callable=volume_change_callable,
-                    volume_change_reference_sto=reference_sto,
-                ),
+                _VolumeChangeSubmodelHook(self.volume_change_spec),
             )
+        elif isinstance(self.submodel_hook, _VolumeChangeSubmodelHook):
+            object.__setattr__(self, "submodel_hook", None)
         if type(self.allow_outside_registered_7d_prior) is not bool:
             raise TypeError("allow_outside_registered_7d_prior must be boolean")
         if type(self.enable_stress_lam_telemetry) is not bool:
@@ -829,17 +846,6 @@ def equation_diagnostic_from_row(row: Mapping[str, Any]) -> EquationDiagnosticSp
             volume_change_spec = CompositeVolumeStrainSpec.from_record(volume_change_spec)
         elif not isinstance(volume_change_spec, CompositeVolumeStrainSpec):
             raise TypeError("volume_change_spec must be a CompositeVolumeStrainSpec")
-        volume_change_callable = build_pchip_volume_change_callable(volume_change_spec)
-        from mscc_simulation.graphite_mechanics_diagnostic import (
-            install_graphite_volume_stress_submodel,
-        )
-
-        submodel_hook = lambda model: install_graphite_volume_stress_submodel(
-            model,
-            volume_change_mode="custom",
-            volume_change_callable=volume_change_callable,
-            volume_change_reference_sto=volume_change_spec.reference_sto,
-        )
     return EquationDiagnosticSpec(
         track=str(row["track"]),
         candidate_id=str(row["candidate_id"]),
