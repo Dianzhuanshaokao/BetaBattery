@@ -895,6 +895,7 @@ def test_frozen_gr_siox_curve_201_node_reproducibility_and_callable_forms():
         "V": "graphite and SiOx densities",
     }
     assert provenance["sources"]["garrick_2023"]["equation"] == "34"
+    assert provenance["sources"]["qiao_2022"]["doi"] == "10.13208/j.electrochem.210812"
     assert provenance["sources"]["schamel_2025"]["equation"] == "6"
     assert provenance["derived"]["q_siox_over_q_total"] == pytest.approx(
         0.202577962089, abs=1e-12
@@ -978,6 +979,15 @@ def test_frozen_gr_siox_equation_spec_and_interval_cli_wiring(tmp_path):
                 "candidate_id": "serialized-conflict",
                 "graphite_volume_stress_mode": FROZEN_GR_SIOX_MODE_NAME,
                 "volume_change_spec": _synthetic_composite_volume_spec(),
+            }
+        )
+    with pytest.raises(ValueError, match="graphite_volume_stress_mode conflicts with volume_change_spec"):
+        equation_diagnostic_from_row(
+            {
+                "track": "frozen_curve_test",
+                "candidate_id": "ai2020-record-conflict",
+                "graphite_volume_stress_mode": "ai2020",
+                "volume_change_spec": FROZEN_GR_SIOX_VOLUME_SPEC.as_record(),
             }
         )
 
@@ -1647,6 +1657,10 @@ def test_stage_a_legacy_14_rows_and_frozen_asymmetric_15_row_interaction(
     invalid_row14 = dict(row14, lam_beta_n_log10=-7.0)
     with pytest.raises(ValueError, match="row 14 must run B0"):
         screen._validate_execution_row(invalid_row14, 14)
+    with pytest.raises(ValueError, match="row 13 must run B0"):
+        screen._validate_execution_row(dict(current["rows"][13], extra_reservoir_ul=25.0), 13)
+    with pytest.raises(ValueError, match="row 14 must run B0"):
+        screen._validate_execution_row(dict(row14, extra_reservoir_ul=25.0), 14)
 
     interval_calls = []
     complete_report = {
@@ -1780,3 +1794,27 @@ def test_stage_a_legacy_14_rows_and_frozen_asymmetric_15_row_interaction(
     assert summary_14["comparisons"]["gr_siox_2x2_interaction"] == {
         "status": "not_in_14_row_manifest"
     }
+
+    bad_ref_rows = [dict(r) for r in reference_rows]
+    bad_ref_rows[4] = dict(bad_ref_rows[4], eleven_d_seed=99)
+    bad_ref_manifest = results_dir / "bad_reference_manifest.json"
+    bad_ref_manifest.write_text(
+        json.dumps(
+            {
+                "row_count": 14,
+                "results_dir": str(results_dir),
+                "data_dir": str(data_dir),
+                "rows": bad_ref_rows,
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="differs from current manifest row 13 on 'eleven_d_seed'"):
+        screen.aggregate(
+            SimpleNamespace(
+                manifest=current_manifest,
+                output_dir=results_dir / "aggregate_bad_ref",
+                old_step_c_report=None,
+                reference_manifest=bad_ref_manifest,
+            )
+        )

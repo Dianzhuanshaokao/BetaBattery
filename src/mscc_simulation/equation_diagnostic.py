@@ -843,6 +843,11 @@ def equation_diagnostic_from_row(row: Mapping[str, Any]) -> EquationDiagnosticSp
     graphite_mode = row.get("graphite_volume_stress_mode")
     volume_change_spec = row.get("volume_change_spec")
     submodel_hook = None
+    if volume_change_spec is not None:
+        if isinstance(volume_change_spec, Mapping):
+            volume_change_spec = CompositeVolumeStrainSpec.from_record(volume_change_spec)
+        elif not isinstance(volume_change_spec, CompositeVolumeStrainSpec):
+            raise TypeError("volume_change_spec must be a CompositeVolumeStrainSpec")
     if graphite_mode == "ai2020":
         from mscc_simulation.graphite_mechanics_diagnostic import (
             install_graphite_volume_stress_submodel,
@@ -851,11 +856,6 @@ def equation_diagnostic_from_row(row: Mapping[str, Any]) -> EquationDiagnosticSp
         submodel_hook = lambda model: install_graphite_volume_stress_submodel(
             model, volume_change_mode="ai2020"
         )
-    elif volume_change_spec is not None:
-        if isinstance(volume_change_spec, Mapping):
-            volume_change_spec = CompositeVolumeStrainSpec.from_record(volume_change_spec)
-        elif not isinstance(volume_change_spec, CompositeVolumeStrainSpec):
-            raise TypeError("volume_change_spec must be a CompositeVolumeStrainSpec")
     return EquationDiagnosticSpec(
         track=str(row["track"]),
         candidate_id=str(row["candidate_id"]),

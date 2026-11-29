@@ -457,7 +457,10 @@ def build_garrick2024_sturm2019_gr_siox_volume_spec() -> CompositeVolumeStrainSp
                     "graphite_strain_msmr_parameters": GRAPHITE_STRAIN_MSMR_PARAMETERS,
                 },
                 "qiao_2022": {
-                    "doi": "10.1016/j.jpowsour.2022.231178",
+                    "doi": "10.13208/j.electrochem.210812",
+                    "journal": "Journal of Electrochemistry",
+                    "citation": "Qiao et al. 2022, Journal of Electrochemistry 28(5): 2108121",
+                    "url": "https://electrochem.xmu.edu.cn/CN/10.13208/j.electrochem.210812",
                     "section": "2.1",
                     "reported_first_deintercalation_capacities_mAh_g": {
                         "graphite": GRAPHITE_FIRST_DEINTERCALATION_CAPACITY_MAH_G,

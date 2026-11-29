@@ -402,6 +402,7 @@ def _validate_execution_row(row: Mapping[str, Any], index: int) -> tuple[bool, s
     elif control == "asymmetric_stress":
         if (
             row.get("seven_d_mode") != "b0_corner"
+            or float(row.get("extra_reservoir_ul", 0.0)) != 0.0
             or row.get("lam_mode") != "asymmetric_stress"
             or not math.isclose(float(row.get("lam_beta_n_log10", 0.0)), -8.0, rel_tol=0.0, abs_tol=1e-12)
         ):
@@ -412,6 +413,7 @@ def _validate_execution_row(row: Mapping[str, Any], index: int) -> tuple[bool, s
             return False, pending_reason
         if (
             row.get("seven_d_mode") != "b0_corner"
+            or float(row.get("extra_reservoir_ul", 0.0)) != 0.0
             or row.get("lam_mode") is not None
             or row.get("enable_stress_lam_telemetry") is not True
         ):
@@ -419,6 +421,7 @@ def _validate_execution_row(row: Mapping[str, Any], index: int) -> tuple[bool, s
     elif control == "gr_siox_asymmetric_stress":
         if (
             row.get("seven_d_mode") != "b0_corner"
+            or float(row.get("extra_reservoir_ul", 0.0)) != 0.0
             or row.get("lam_mode") != "asymmetric_stress"
             or not math.isclose(
                 float(row.get("lam_beta_n_log10", 0.0)),
@@ -777,6 +780,27 @@ def aggregate(args: argparse.Namespace) -> dict[str, Any]:
     if reference_path is not None:
         reference_manifest = _json(reference_path)
         reference_rows = _manifest_rows(reference_manifest)
+        ref_raw_by_index = {int(row["index"]): row for row in reference_rows}
+        anchor_row = rows[13]
+        for ref_index in (4, 12):
+            ref_row = ref_raw_by_index.get(ref_index)
+            if ref_row is None:
+                raise ValueError(f"reference manifest is missing row {ref_index}")
+            _validate_execution_row(ref_row, ref_index)
+            for key in (
+                "cell_id",
+                "start_rpt",
+                "end_rpt",
+                "checkpoint_path",
+                "eleven_d_mode",
+                "eleven_d_selection",
+                "eleven_d_seed",
+                "model_dir",
+            ):
+                if ref_row.get(key) != anchor_row.get(key):
+                    raise ValueError(
+                        f"reference manifest row {ref_index} differs from current manifest row 13 on {key!r}"
+                    )
         reference_by_index = {
             int(row["index"]): _row_result(row) for row in reference_rows
         }
