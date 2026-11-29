@@ -184,8 +184,13 @@ def _equation_diagnostic_spec(args: argparse.Namespace, seven_d_info: Mapping[st
         metal_porosity_lambda=volume_spec.metal_porosity_lambda,
         metal_porosity_reference_profile=volume_spec.metal_porosity_reference_profile,
         graphite_volume_stress_mode=volume_spec.graphite_volume_stress_mode,
+        volume_change_spec=volume_spec.volume_change_spec,
         enable_stress_lam_telemetry=bool(args.enable_stress_lam_telemetry),
-        submodel_hook=volume_spec.submodel_hook,
+        submodel_hook=(
+            None
+            if volume_spec.volume_change_spec is not None
+            else volume_spec.submodel_hook
+        ),
     )
 
 

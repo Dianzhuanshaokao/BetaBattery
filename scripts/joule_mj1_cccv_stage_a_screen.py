@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare, run, and aggregate the fixed 14-row Stage A CCCV screen."""
+"""Prepare, run, and aggregate the 14- or 15-row Stage A CCCV screen."""
 
 from __future__ import annotations
 
@@ -40,6 +40,17 @@ _FIXED_ROW_DEFINITIONS: tuple[tuple[str, int, int, str | None, str | None, str |
     ("l8_ctrl3_asymmetric_stress_bnm8", 8, 400, "D", None, "asymmetric_stress"),
     ("l8_ctrl4_gr_siox_composite", 8, 400, "D", None, "volume_stress"),
 )
+_GR_SIOX_ASYM_ROW_ID = "l8_ctrl5_gr_siox_asymmetric_stress_bnm8"
+
+
+def _manifest_rows(manifest: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    rows = manifest.get("rows")
+    if not isinstance(rows, list) or len(rows) not in (14, 15):
+        raise ValueError("Stage A manifest must contain 14 or 15 registered rows")
+    declared_count = manifest.get("row_count")
+    if declared_count is not None and declared_count != len(rows):
+        raise ValueError("Stage A manifest row_count does not match its rows")
+    return rows
 
 
 def _gr_siox_freeze_state(volume_stress_mode: str) -> tuple[bool, str | None]:
@@ -109,11 +120,14 @@ def _registered_rows(
     checkpoint_by_cell_rpt: Mapping[tuple[int, int], Path],
     output_root: Path,
     volume_stress_mode: str,
+    model_dir: Path | str | None = None,
+    include_gr_siox_asym_row: bool = False,
 ) -> list[dict[str, Any]]:
-    from mscc_simulation.equation_diagnostic import ACTION_BY_CODE, B0_LOG10, SUPPORTED_VOLUME_STRESS_MODES
+    from mscc_simulation.equation_diagnostic import ACTION_BY_CODE, B0_LOG10
 
     _, endpoints = _source_contract()
     definitions = _FIXED_ROW_DEFINITIONS
+    resolved_model_dir = Path(MODEL_DIR if model_dir is None else model_dir).expanduser().resolve()
     rows: list[dict[str, Any]] = []
     for index, (name, cell_id, start_rpt, nominal_code, counterfactual_code, control) in enumerate(definitions):
         source = endpoints.get(cell_id)
@@ -180,7 +194,7 @@ def _registered_rows(
             "eleven_d_selection": "draw0",
             "eleven_d_seed": 0,
             "eleven_d_count": 64,
-            "model_dir": str(MODEL_DIR),
+            "model_dir": str(resolved_model_dir),
             "seven_d_mode": "b0_corner",
             "seven_d_log10": [float(value) for value in B0_LOG10],
             "seven_d_source": "B0",
@@ -215,6 +229,21 @@ def _registered_rows(
         rows.append(row)
     if len(rows) != 14:
         raise RuntimeError(f"fixed Stage A roster must have 14 rows, got {len(rows)}")
+    if include_gr_siox_asym_row:
+        asym_row = dict(rows[13])
+        asym_row.update(
+            {
+                "index": 14,
+                "row_id": _GR_SIOX_ASYM_ROW_ID,
+                "slice": 2,
+                "output_dir": str(
+                    (output_root / f"row_14_{_GR_SIOX_ASYM_ROW_ID}").resolve()
+                ),
+                "lam_mode": "asymmetric_stress",
+                "lam_beta_n_log10": -8.0,
+            }
+        )
+        rows.append(asym_row)
     return rows
 
 
@@ -255,6 +284,10 @@ def prepare(args: argparse.Namespace) -> Path:
         checkpoint_by_cell_rpt=checkpoints,
         output_root=output_root,
         volume_stress_mode=args.volume_stress_mode,
+        model_dir=getattr(args, "model_dir", None),
+        include_gr_siox_asym_row=bool(
+            getattr(args, "include_gr_siox_asym_row", False)
+        ),
     )
     for row in rows:
         output_dir = Path(row["output_dir"])
@@ -265,12 +298,12 @@ def prepare(args: argparse.Namespace) -> Path:
     payload = {
         "schema_version": 1,
         "purpose": "development_only_joule_mj1_cccv_stage_a_screen",
-        "row_count": 14,
-        "slice_counts": {"slice_1": 10, "slice_2": 4},
+        "row_count": len(rows),
+        "slice_counts": {"slice_1": 10, "slice_2": len(rows) - 10},
         "sealed_test_cells": list(TEST_CELL_IDS),
         "results_dir": str(results_dir),
         "data_dir": str(data_dir),
-        "model_dir": str(MODEL_DIR),
+        "model_dir": str(Path(getattr(args, "model_dir", None) or MODEL_DIR).expanduser().resolve()),
         "rows": rows,
         "exact_waveform_match": False,
         "parameter_truth_available": False,
@@ -317,11 +350,20 @@ def _args_for_row(row: Mapping[str, Any], manifest: Mapping[str, Any]):
 
 
 def _validate_execution_row(row: Mapping[str, Any], index: int) -> tuple[bool, str | None]:
-    """Re-verify the fixed 14-row identity, split seal, and row-13 freeze gate before execution."""
+    """Re-verify row identity, split seal, and any Gr–SiOx freeze gate."""
     _, endpoints = _source_contract()
-    name, expected_cell, expected_start_rpt, nominal_code, counterfactual_code, control = (
-        _FIXED_ROW_DEFINITIONS[index]
-    )
+    if index == 14:
+        _, expected_cell, expected_start_rpt, nominal_code, counterfactual_code, _ = (
+            _FIXED_ROW_DEFINITIONS[13]
+        )
+        name = _GR_SIOX_ASYM_ROW_ID
+        control = "gr_siox_asymmetric_stress"
+    elif 0 <= index < len(_FIXED_ROW_DEFINITIONS):
+        name, expected_cell, expected_start_rpt, nominal_code, counterfactual_code, control = (
+            _FIXED_ROW_DEFINITIONS[index]
+        )
+    else:
+        raise ValueError(f"manifest row index {index} is outside the registered Stage A roster")
     cell_id = row.get("cell_id")
     if cell_id in TEST_CELL_IDS:
         raise ValueError(f"Stage A screen refuses sealed test cell {cell_id}")
@@ -360,12 +402,41 @@ def _validate_execution_row(row: Mapping[str, Any], index: int) -> tuple[bool, s
     elif control == "asymmetric_stress":
         if (
             row.get("seven_d_mode") != "b0_corner"
+            or float(row.get("extra_reservoir_ul", 0.0)) != 0.0
             or row.get("lam_mode") != "asymmetric_stress"
             or not math.isclose(float(row.get("lam_beta_n_log10", 0.0)), -8.0, rel_tol=0.0, abs_tol=1e-12)
         ):
             raise ValueError("manifest row 12 must run B0 with asymmetric_stress at log10 beta_n=-8")
     elif control == "volume_stress":
         frozen_ready, pending_reason = _gr_siox_freeze_state(str(row.get("volume_stress_mode") or ""))
+        if not frozen_ready:
+            return False, pending_reason
+        if (
+            row.get("seven_d_mode") != "b0_corner"
+            or float(row.get("extra_reservoir_ul", 0.0)) != 0.0
+            or row.get("lam_mode") is not None
+            or row.get("enable_stress_lam_telemetry") is not True
+        ):
+            raise ValueError("manifest row 13 must run B0 with Gr–SiOx stress and telemetry")
+    elif control == "gr_siox_asymmetric_stress":
+        if (
+            row.get("seven_d_mode") != "b0_corner"
+            or float(row.get("extra_reservoir_ul", 0.0)) != 0.0
+            or row.get("lam_mode") != "asymmetric_stress"
+            or not math.isclose(
+                float(row.get("lam_beta_n_log10", 0.0)),
+                -8.0,
+                rel_tol=0.0,
+                abs_tol=1e-12,
+            )
+            or row.get("enable_stress_lam_telemetry") is not True
+        ):
+            raise ValueError(
+                "manifest row 14 must run B0 with Gr–SiOx and asymmetric_stress at log10 beta_n=-8"
+            )
+        frozen_ready, pending_reason = _gr_siox_freeze_state(
+            str(row.get("volume_stress_mode") or "")
+        )
         if not frozen_ready:
             return False, pending_reason
     else:
@@ -382,11 +453,9 @@ def _validate_execution_row(row: Mapping[str, Any], index: int) -> tuple[bool, s
 def run_one(args: argparse.Namespace) -> int:
     manifest_path = Path(args.manifest).expanduser().resolve()
     manifest = _json(manifest_path)
-    rows = manifest.get("rows")
-    if not isinstance(rows, list) or len(rows) != 14:
-        raise ValueError("Stage A manifest must retain all 14 registered rows")
-    if args.index < 0 or args.index >= 14:
-        raise ValueError("--index must be in [0, 13]")
+    rows = _manifest_rows(manifest)
+    if args.index < 0 or args.index >= len(rows):
+        raise ValueError(f"--index must be in [0, {len(rows) - 1}]")
     row = rows[args.index]
     frozen_ready, pending_reason = _validate_execution_row(row, args.index)
     output_dir = Path(row["output_dir"]).expanduser().resolve()
@@ -412,6 +481,8 @@ def run_one(args: argparse.Namespace) -> int:
         return 3
     interval, interval_args = _args_for_row(row, manifest)
     report = interval.run(interval_args)
+    if args.index in (13, 14):
+        return 0 if _row_complete_with_telemetry(report) else 1
     q_status, _, _, _ = _complete_q0_q10(report)
     return 0 if report.get("status") == "completed" and q_status == "complete" else 1
 
@@ -427,28 +498,56 @@ def _read_capacity_probes(report: Mapping[str, Any]) -> dict[int, Mapping[str, A
     }
 
 
+def _complete_stress_telemetry(report: Mapping[str, Any]) -> bool:
+    stress = report.get("stress_lam_summary")
+    if not isinstance(stress, Mapping):
+        return False
+    if stress.get("available_cycles") != 10 or stress.get("total_cycles") != 10:
+        return False
+    return all(
+        _finite_metric(stress.get(name))
+        for name in (
+            "compressive_stress_pa_s_total",
+            "tensile_stress_pa_s_total",
+            "compressive_stress_power_integral_s_total",
+            "tensile_stress_power_integral_s_total",
+            "peak_compressive_stress_pa",
+            "peak_tensile_stress_pa",
+        )
+    )
+
+
 def _complete_q0_q10(report: Mapping[str, Any]) -> tuple[str, float | None, float | None, float | None]:
     probes = _read_capacity_probes(report)
     q0_probe = probes.get(0)
     q10_probe = probes.get(10)
+    status_ok = "status" not in report or report.get("status") == "completed"
     complete = (
-        report.get("completed_cycles") == 10
+        status_ok
+        and report.get("completed_cycles") == 10
         and report.get("named_event_passed") == 60
         and report.get("named_event_expected") == 60
         and isinstance(q0_probe, Mapping)
         and isinstance(q10_probe, Mapping)
         and q0_probe.get("status") == "completed"
         and q10_probe.get("status") == "completed"
-        and isinstance(q0_probe.get("capacity_ah"), (int, float))
-        and isinstance(q10_probe.get("capacity_ah"), (int, float))
-        and math.isfinite(float(q0_probe["capacity_ah"]))
-        and math.isfinite(float(q10_probe["capacity_ah"]))
+        and _finite_metric(q0_probe.get("capacity_ah"))
+        and _finite_metric(q10_probe.get("capacity_ah"))
     )
     if not complete:
         return "incomplete", None, None, None
     q0 = float(q0_probe["capacity_ah"])
     q10 = float(q10_probe["capacity_ah"])
     return "complete", q0, q10, 1000.0 * (q0 - q10)
+
+
+def _row_complete_with_telemetry(report: Mapping[str, Any]) -> bool:
+    q_status, _, _, _ = _complete_q0_q10(report)
+    return (
+        report.get("status") == "completed"
+        and q_status == "complete"
+        and _complete_stress_telemetry(report)
+    )
 
 
 def _row_result(row: Mapping[str, Any]) -> dict[str, Any]:
@@ -464,6 +563,7 @@ def _row_result(row: Mapping[str, Any]) -> dict[str, Any]:
     else:
         report = {"status": "missing"}
     q_status, q0, q10, delta = _complete_q0_q10(report)
+    telemetry_complete = _complete_stress_telemetry(report)
     return {
         "index": row["index"],
         "row_id": row["row_id"],
@@ -480,6 +580,7 @@ def _row_result(row: Mapping[str, Any]) -> dict[str, Any]:
         "named_event_passed": report.get("named_event_passed"),
         "named_event_expected": report.get("named_event_expected"),
         "q0_q10_status": q_status,
+        "stress_telemetry_complete": telemetry_complete,
         "q_reload_ah": report.get("q_reload_ah"),
         "q_obs_start_ah": report.get("q_obs_start_ah"),
         "reload_error_mah": report.get("reload_error_mah"),
@@ -520,7 +621,7 @@ def _metric_delta(left: Mapping[str, Any], right: Mapping[str, Any]) -> dict[str
         a, b = left.get(name), right.get(name)
         delta[name] = (
             float(a) - float(b)
-            if both_complete and isinstance(a, (int, float)) and isinstance(b, (int, float))
+            if both_complete and _finite_metric(a) and _finite_metric(b)
             else None
         )
     left_stress = left.get("stress_lam_summary")
@@ -538,7 +639,7 @@ def _metric_delta(left: Mapping[str, Any], right: Mapping[str, Any]) -> dict[str
         b = right_stress.get(name) if isinstance(right_stress, Mapping) else None
         delta["stress_lam_summary"][name] = (
             float(a) - float(b)
-            if both_complete and isinstance(a, (int, float)) and isinstance(b, (int, float))
+            if both_complete and _finite_metric(a) and _finite_metric(b)
             else None
         )
     left_loss = left.get("loss_increments_cumulative_mol")
@@ -549,10 +650,108 @@ def _metric_delta(left: Mapping[str, Any], right: Mapping[str, Any]) -> dict[str
         b = right_loss.get(name) if isinstance(right_loss, Mapping) else None
         delta["loss_increments_cumulative_mol"][name] = (
             float(a) - float(b)
-            if both_complete and isinstance(a, (int, float)) and isinstance(b, (int, float))
+            if both_complete and _finite_metric(a) and _finite_metric(b)
             else None
         )
     return delta
+
+
+def _interaction_component(
+    result: Mapping[str, Any], *, row_id: str, source_manifest: Path
+) -> dict[str, Any]:
+    stress = result.get("stress_lam_summary")
+    losses = result.get("loss_increments_cumulative_mol")
+    return {
+        "row_id": row_id,
+        "source_manifest": str(source_manifest),
+        "report_path": result.get("report_path"),
+        "status": result.get("status", "missing"),
+        "q0_q10_status": result.get("q0_q10_status"),
+        "stress_telemetry_complete": bool(result.get("stress_telemetry_complete")),
+        "q0_ah": _finite_value(result.get("q0_ah")),
+        "q10_ah": _finite_value(result.get("q10_ah")),
+        "q0_minus_q10_mah": _finite_value(result.get("q0_minus_q10_mah")),
+        "negative_lam_lithium_loss_mol": _finite_value(
+            losses.get("negative_lam_lithium_loss_mol")
+            if isinstance(losses, Mapping)
+            else None
+        ),
+        "compressive_stress_power_integral_s_total": _finite_value(
+            stress.get("compressive_stress_power_integral_s_total")
+            if isinstance(stress, Mapping)
+            else None
+        ),
+        "peak_compressive_stress_pa": _finite_value(
+            stress.get("peak_compressive_stress_pa")
+            if isinstance(stress, Mapping)
+            else None
+        ),
+        "wetted_fraction_end": _finite_value(result.get("wetted_fraction_end")),
+    }
+
+
+def _finite_metric(value: Any) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+    )
+
+
+def _finite_value(value: Any) -> float | None:
+    return float(value) if _finite_metric(value) else None
+
+
+def _gr_siox_interaction(
+    components: Mapping[int, Mapping[str, Any]],
+) -> dict[str, Any]:
+    metric_names = (
+        "q0_minus_q10_mah",
+        "negative_lam_lithium_loss_mol",
+        "compressive_stress_power_integral_s_total",
+        "peak_compressive_stress_pa",
+        "wetted_fraction_end",
+    )
+    complete = all(
+        components[index].get("status") == "completed"
+        and components[index].get("q0_q10_status") == "complete"
+        and components[index].get("stress_telemetry_complete") is True
+        and all(_finite_metric(components[index].get(name)) for name in metric_names)
+        for index in (4, 12, 13, 14)
+    )
+    effects: dict[str, Any] = {}
+    for metric_name in metric_names:
+        if not complete:
+            effects[metric_name] = {
+                "curve_main_effect": None,
+                "lam_main_effect": None,
+                "lam_under_gr_siox": None,
+                "curve_under_asym_lam": None,
+                "interaction": None,
+            }
+            continue
+        y04 = float(components[4][metric_name])
+        y12 = float(components[12][metric_name])
+        y13 = float(components[13][metric_name])
+        y14 = float(components[14][metric_name])
+        effects[metric_name] = {
+            "curve_main_effect": y13 - y04,
+            "lam_main_effect": y12 - y04,
+            "lam_under_gr_siox": y14 - y13,
+            "curve_under_asym_lam": y14 - y12,
+            "interaction": y14 - y13 - y12 + y04,
+        }
+    return {
+        "status": "complete" if complete else "incomplete",
+        "rows": {
+            f"row_{index:02d}": dict(components[index])
+            for index in (4, 12, 13, 14)
+        },
+        "effects": effects,
+        "exact_waveform_match": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
 
 
 def _old_step_c_summary(path: str | Path | None, row4: Mapping[str, Any]) -> dict[str, Any]:
@@ -603,12 +802,76 @@ def _old_step_c_summary(path: str | Path | None, row4: Mapping[str, Any]) -> dic
 
 
 def aggregate(args: argparse.Namespace) -> dict[str, Any]:
-    manifest = _json(Path(args.manifest).expanduser().resolve())
-    rows = manifest.get("rows")
-    if not isinstance(rows, list) or len(rows) != 14:
-        raise ValueError("Stage A manifest must retain all 14 registered rows")
+    manifest_path = Path(args.manifest).expanduser().resolve()
+    manifest = _json(manifest_path)
+    rows = _manifest_rows(manifest)
     results = [_row_result(row) for row in rows]
     by_index = {int(row["index"]): row for row in results}
+    reference_path = (
+        Path(args.reference_manifest).expanduser().resolve()
+        if getattr(args, "reference_manifest", None) is not None
+        else None
+    )
+    reference_by_index: dict[int, dict[str, Any]] = {}
+    if reference_path is not None:
+        reference_manifest = _json(reference_path)
+        reference_rows = _manifest_rows(reference_manifest)
+        ref_raw_by_index = {int(row["index"]): row for row in reference_rows}
+        anchor_indices = (13, 14) if len(rows) == 15 else (13,)
+        for anchor_index in anchor_indices:
+            _validate_execution_row(rows[anchor_index], anchor_index)
+        shared_keys = (
+            "cell_id",
+            "start_rpt",
+            "end_rpt",
+            "checkpoint_path",
+            "eleven_d_mode",
+            "eleven_d_selection",
+            "eleven_d_seed",
+            "model_dir",
+            "seven_d_mode",
+        )
+        for ref_index in (4, 12):
+            ref_row = ref_raw_by_index.get(ref_index)
+            if ref_row is None:
+                raise ValueError(f"reference manifest is missing row {ref_index}")
+            _validate_execution_row(ref_row, ref_index)
+            ref_7d = ref_row.get("seven_d_log10")
+            for anchor_index in anchor_indices:
+                anchor_row = rows[anchor_index]
+                for key in shared_keys:
+                    if ref_row.get(key) != anchor_row.get(key):
+                        raise ValueError(
+                            f"reference manifest row {ref_index} differs from current manifest row {anchor_index} on {key!r}"
+                        )
+                anchor_7d = anchor_row.get("seven_d_log10")
+                if (
+                    not isinstance(ref_7d, list)
+                    or not isinstance(anchor_7d, list)
+                    or len(ref_7d) != 7
+                    or len(anchor_7d) != 7
+                    or any(
+                        not _finite_metric(a)
+                        or not _finite_metric(b)
+                        or not math.isclose(float(a), float(b), rel_tol=0.0, abs_tol=1e-12)
+                        for a, b in zip(ref_7d, anchor_7d)
+                    )
+                ):
+                    raise ValueError(
+                        f"reference manifest row {ref_index} differs from current manifest row {anchor_index} on 'seven_d_log10'"
+                    )
+        reference_by_index = {
+            int(row["index"]): _row_result(row) for row in reference_rows
+        }
+
+    comparison_baseline = by_index.get(4)
+    comparison_baseline_path = manifest_path
+    if (
+        comparison_baseline is None
+        or comparison_baseline.get("q0_q10_status") != "complete"
+    ) and 4 in reference_by_index:
+        comparison_baseline = reference_by_index[4]
+        comparison_baseline_path = reference_path  # type: ignore[assignment]
     comparisons = {
         "same_initial_b0_protocol_triplets": {
             "cell_8_r400": {
@@ -627,18 +890,71 @@ def aggregate(args: argparse.Namespace) -> dict[str, Any]:
             },
         },
     }
-    baseline = by_index[4]
-    comparisons["l8_d_single_factor_controls_vs_row4"] = {
-        str(index): {"row_id": by_index[index]["row_id"], "deltas": _metric_delta(by_index[index], baseline)}
-        for index in range(10, 14)
+    baseline = comparison_baseline
+    baseline_source = {
+        "row_id": None if comparison_baseline is None else comparison_baseline.get("row_id"),
+        "source_manifest": (
+            None
+            if comparison_baseline is None
+            else str(comparison_baseline_path)
+        ),
+        "report_path": (
+            None if comparison_baseline is None else comparison_baseline.get("report_path")
+        ),
     }
-    comparisons["row4_vs_old_step_c"] = _old_step_c_summary(args.old_step_c_report, baseline)
+    comparisons["l8_d_single_factor_controls_vs_row4"] = {
+        str(index): {
+            "row_id": by_index[index]["row_id"],
+            "source_manifest": str(manifest_path),
+            "baseline_source": baseline_source,
+            "deltas": (
+                _metric_delta(by_index[index], comparison_baseline)
+                if comparison_baseline is not None
+                else _metric_delta(by_index[index], {})
+            ),
+        }
+        for index in range(10, 14)
+        if index in by_index
+    }
+    if len(rows) == 15:
+        interaction_components: dict[int, Mapping[str, Any]] = {}
+        for index in (4, 12, 13, 14):
+            result = by_index.get(index)
+            source_manifest = manifest_path
+            if index in (4, 12) and (
+                result is None or result.get("q0_q10_status") != "complete"
+            ) and index in reference_by_index:
+                result = reference_by_index[index]
+                source_manifest = reference_path  # type: ignore[assignment]
+            if result is None:
+                result = {
+                    "row_id": None,
+                    "report_path": None,
+                    "q0_q10_status": "missing",
+                    "q0_ah": None,
+                    "q10_ah": None,
+                    "q0_minus_q10_mah": None,
+                }
+            row_id = str(result.get("row_id") or rows[index].get("row_id") or f"row_{index:02d}")
+            interaction_components[index] = _interaction_component(
+                result, row_id=row_id, source_manifest=source_manifest
+            )
+        comparisons["gr_siox_2x2_interaction"] = _gr_siox_interaction(
+            interaction_components
+        )
+    else:
+        comparisons["gr_siox_2x2_interaction"] = {
+            "status": "not_in_14_row_manifest"
+        }
+    comparisons["row4_vs_old_step_c"] = _old_step_c_summary(
+        getattr(args, "old_step_c_report", None), baseline or {}
+    )
     payload = {
         "schema_version": 1,
         "purpose": "development_only_joule_mj1_cccv_stage_a_screen_summary",
-        "manifest_path": str(Path(args.manifest).expanduser().resolve()),
-        "row_count": 14,
-        "slice_counts": {"slice_1": 10, "slice_2": 4},
+        "manifest_path": str(manifest_path),
+        "row_count": len(rows),
+        "slice_counts": {"slice_1": 10, "slice_2": len(rows) - 10},
         "rows": results,
         "comparisons": comparisons,
         "exact_waveform_match": False,
@@ -683,6 +999,8 @@ def _parser() -> argparse.ArgumentParser:
     prepare_parser.add_argument("--data-dir", type=Path, default=os.environ.get("BETABATTERY_DATA_DIR"))
     prepare_parser.add_argument("--results-dir", type=Path, default=os.environ.get("BETABATTERY_RESULTS_DIR"))
     prepare_parser.add_argument("--volume-stress-mode", default="gr_siox_composite")
+    prepare_parser.add_argument("--model-dir", type=Path, default=MODEL_DIR)
+    prepare_parser.add_argument("--include-gr-siox-asym-row", action="store_true")
     run_parser = commands.add_parser("run-one")
     run_parser.add_argument("--manifest", type=Path, required=True)
     run_parser.add_argument("--index", type=int, required=True)
@@ -690,6 +1008,7 @@ def _parser() -> argparse.ArgumentParser:
     aggregate_parser.add_argument("--manifest", type=Path, required=True)
     aggregate_parser.add_argument("--output-dir", type=Path, required=True)
     aggregate_parser.add_argument("--old-step-c-report", type=Path)
+    aggregate_parser.add_argument("--reference-manifest", type=Path)
     return parser
 
 
