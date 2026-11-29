@@ -11,7 +11,7 @@ from numbers import Real
 from pathlib import Path
 import time
 import traceback
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -34,6 +34,22 @@ from mscc_simulation.wetted_domain_forward import (
 
 _CYCLE_PHASES = ("CC1", "CV1", "CC2", "CV2", "discharge_CC", "discharge_CV")
 _NOMINAL_CAPACITY_AH = 3.5
+
+
+def _has_non_readonly_equation_overrides(spec: Any | None) -> bool:
+    """Return whether a diagnostic spec changes the solved physical model."""
+    if spec is None:
+        return False
+    return bool(
+        getattr(spec, "model_option_overrides", {})
+        or getattr(spec, "parameter_overrides", {})
+        or getattr(spec, "extra_external_reservoir_ul", 0.0) != 0.0
+        or getattr(spec, "metal_porosity_lambda", 1.0) != 1.0
+        or getattr(spec, "metal_porosity_reference_profile", None) is not None
+        or getattr(spec, "graphite_volume_stress_mode", None) is not None
+        or getattr(spec, "submodel_hook", None) is not None
+        or getattr(spec, "volume_change_spec", None) is not None
+    )
 
 
 def _contains_mscc_upstream(value: Any) -> bool:
@@ -395,6 +411,7 @@ class JouleMj1CCCVEngine:
         progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
         equation_diagnostic: Any | None = None,
         seven_d_source: Mapping[str, Any] | None = None,
+        counterfactual_protocol_code: Literal["M", "D", "H"] | None = None,
     ) -> None:
         if state is None:
             raise ValueError("CCCV engine requires the native post-RPT PyBaMM state")
@@ -406,6 +423,10 @@ class JouleMj1CCCVEngine:
             raise TypeError("state_provenance must be a mapping")
         if not isinstance(protocol_history, str) or len(protocol_history) != 5:
             raise ValueError("protocol_history must be a registered five-letter M/D/H code")
+        if counterfactual_protocol_code is not None and counterfactual_protocol_code not in (
+            "M", "D", "H"
+        ):
+            raise ValueError("counterfactual_protocol_code must be None, 'M', 'D', or 'H'")
         self._starting_rpt_cycle = state_provenance.get("rpt_cycle")
         if isinstance(self._starting_rpt_cycle, bool) or not isinstance(self._starting_rpt_cycle, int):
             raise ValueError("post-RPT state provenance must identify rpt_cycle")
@@ -456,6 +477,7 @@ class JouleMj1CCCVEngine:
         self.log10_7d_parameters = seven_d
         self.cell_id = cell_id
         self.protocol_history = protocol_history
+        self.counterfactual_protocol_code = counterfactual_protocol_code
         self.boundary = boundary
         self._pending_handoff = pending_handoff
         self.mechanical_lam_increment_mol = lam
@@ -493,6 +515,7 @@ class JouleMj1CCCVEngine:
         forward_factory: Callable[..., Any] | None = None,
         progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
         seven_d_source: Mapping[str, Any] | None = None,
+        counterfactual_protocol_code: Literal["M", "D", "H"] | None = None,
     ) -> "JouleMj1CCCVEngine":
         if not isinstance(prepared_state, PostRPTPreparedState):
             raise TypeError("prepared_state must be a PostRPTPreparedState")
@@ -529,6 +552,7 @@ class JouleMj1CCCVEngine:
             progress_callback=progress_callback,
             equation_diagnostic=prepared_state.equation_diagnostic,
             seven_d_source=seven_d_source,
+            counterfactual_protocol_code=counterfactual_protocol_code,
         )
         engine._baseline_0p1c_discharge_capacity_ah = (
             prepared_state.baseline_0p1c_discharge_capacity_ah
@@ -550,6 +574,7 @@ class JouleMj1CCCVEngine:
         forward_factory: Callable[..., Any] | None = None,
         progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
         seven_d_source: Mapping[str, Any] | None = None,
+        counterfactual_protocol_code: Literal["M", "D", "H"] | None = None,
     ) -> "JouleMj1CCCVEngine":
         """Validate the checkpoint before unpickling or projecting its state."""
         from mscc_simulation.endpoint_state import (
@@ -557,6 +582,14 @@ class JouleMj1CCCVEngine:
             load_endpoint_checkpoint,
         )
 
+        if counterfactual_protocol_code is not None and counterfactual_protocol_code not in (
+            "M", "D", "H"
+        ):
+            raise ValueError("counterfactual_protocol_code must be None, 'M', 'D', or 'H'")
+        if counterfactual_protocol_code is not None and allow_mscc_upstream_diagnostic:
+            raise ValueError(
+                "counterfactual CCCV cannot be combined with allow_mscc_upstream_diagnostic"
+            )
         path = Path(checkpoint_path).expanduser().resolve()
         metadata = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(metadata, Mapping):
@@ -596,6 +629,7 @@ class JouleMj1CCCVEngine:
             forward_factory=forward_factory,
             progress_callback=progress_callback,
             seven_d_source=seven_d_source,
+            counterfactual_protocol_code=counterfactual_protocol_code,
         )
         engine.provenance_validation = validation
         engine.post_rpt_state = prepared
@@ -669,6 +703,8 @@ class JouleMj1CCCVEngine:
         )
         if len(block) != 1:
             raise ValueError(f"cycle {cycle_number} is outside the registered nominal M/D/H stages")
+        if self.counterfactual_protocol_code is not None:
+            return self.counterfactual_protocol_code
         return str(block[0]["protocol_code"])
 
     def run_cycle(self, cycle_number: int) -> dict[str, Any]:
@@ -679,11 +715,24 @@ class JouleMj1CCCVEngine:
                 f"cycle {cycle_number} must immediately follow accepted cycle {self.last_accepted_cycle}"
             )
         code = self._cycle_code(cycle_number)
+        nominal_block = cell_stage_list(
+            self.protocol_history,
+            self.cell_id,
+            start_cycle=cycle_number,
+            end_cycle=cycle_number,
+        )
+        nominal_code = str(nominal_block[0]["protocol_code"])
+        is_counterfactual = self.counterfactual_protocol_code is not None
+        nominal_history_matched = not is_counterfactual and code == nominal_code
         snapshot = self._snapshot()
         started = time.perf_counter()
         record: dict[str, Any] = {
             "cycle_number": cycle_number,
             "protocol_code": code,
+            "protocol_history": self.protocol_history,
+            "protocol_mode": "counterfactual_cccv" if is_counterfactual else "nominal_cccv",
+            "is_counterfactual": is_counterfactual,
+            "nominal_history_matched": nominal_history_matched,
             "status": "running",
             "accepted_for_continuation": False,
             "last_accepted_cycle_before": self.last_accepted_cycle,
@@ -738,6 +787,21 @@ class JouleMj1CCCVEngine:
                     last_accepted_cycle=self.last_accepted_cycle,
                 )
                 return record
+            telemetry_requested = bool(
+                getattr(self.equation_diagnostic, "enable_stress_lam_telemetry", False)
+            )
+            if telemetry_requested:
+                try:
+                    from mscc_simulation.equation_diagnostic import summarize_stress_lam_cycle
+
+                    record["stress_lam_telemetry"] = summarize_stress_lam_cycle(
+                        native_state, runner.parameter_values
+                    )
+                except Exception as exc:
+                    record["stress_lam_telemetry"] = {
+                        "status": "unavailable",
+                        "reason": f"{type(exc).__name__}: {exc}",
+                    }
             boundary_update = coupled.get("boundary_update")
             if isinstance(boundary_update, Mapping):
                 if boundary_update.get("accepted") is not True:
@@ -758,11 +822,17 @@ class JouleMj1CCCVEngine:
             if not math.isfinite(elapsed_model_s):
                 raise ValueError("cycle model elapsed time must be finite")
             provenance = dict(forward["continuation_state_provenance"])
-            provenance["upstream_protocol_mode"] = "nominal_cccv"
+            provenance["upstream_protocol_mode"] = (
+                "counterfactual_cccv" if is_counterfactual else "nominal_cccv"
+            )
             provenance["incoming_protocol_code"] = code
             provenance["protocol_history"] = self.protocol_history
+            provenance["is_counterfactual"] = is_counterfactual
+            provenance["nominal_history_matched"] = nominal_history_matched
             if provenance.get("completed_cycle") != cycle_number or provenance.get("protocol_code") != code:
                 raise ValueError("cycle continuation provenance differs from nominal identity")
+            forward_record = dict(forward)
+            forward_record["continuation_state_provenance"] = provenance
             if self._state is not snapshot.state or self._model_time_s != snapshot.model_time_s:
                 raise RuntimeError("forward modified the engine source state before cycle acceptance")
             self._state = native_state
@@ -783,7 +853,7 @@ class JouleMj1CCCVEngine:
                     coupled["whole_cell_lithium_balance_residual_mol"]
                 ),
             )
-            record["forward"] = _compact_forward(forward)
+            record["forward"] = _compact_forward(forward_record)
             self._trajectory.append(record)
             return record
         except Exception as exc:
@@ -910,6 +980,11 @@ class JouleMj1CCCVEngine:
         end_observation_qv: Any | None = None,
         checkpoint_dir: str | Path | None = None,
     ) -> dict[str, Any]:
+        self._validate_terminal_export_options(
+            run_terminal_rpt=run_terminal_rpt,
+            full_two_mode_rpt=full_two_mode_rpt,
+            checkpoint_dir=checkpoint_dir,
+        )
         if isinstance(max_cycles, bool) or not isinstance(max_cycles, int) or max_cycles < 1:
             raise ValueError("max_cycles must be a positive integer")
         if isinstance(probe_every, bool) or not isinstance(probe_every, int) or probe_every <= 0:
@@ -925,10 +1000,6 @@ class JouleMj1CCCVEngine:
             raise ValueError("complete two-mode terminal RPT requires reaching end_rpt_cycle")
         if run_terminal_rpt and cycles_to_run != available:
             raise ValueError("terminal RPT may run only after reaching end_rpt_cycle")
-        if checkpoint_dir is not None and self._diagnostic_mscc_override:
-            raise ValueError(
-                "diagnostic MSCC-upstream override runs cannot export nominal CCCV continuation checkpoints"
-            )
         started = time.perf_counter()
         initial_state = self._snapshot()
         probes: list[dict[str, Any]] = []
@@ -996,6 +1067,25 @@ class JouleMj1CCCVEngine:
             "status": status,
             "cell_id": self.cell_id,
             "protocol_history": self.protocol_history,
+            "protocol_mode": (
+                "counterfactual_cccv"
+                if self.counterfactual_protocol_code is not None
+                else "nominal_cccv"
+            ),
+            "is_counterfactual": self.counterfactual_protocol_code is not None,
+            "counterfactual_protocol_code": self.counterfactual_protocol_code,
+            "nominal_history_matched": self.counterfactual_protocol_code is None,
+            "equation_diagnostic": (
+                None
+                if self.equation_diagnostic is None
+                else self.equation_diagnostic.as_record()
+            ),
+            "equation_diagnostic_has_physics_overrides": _has_non_readonly_equation_overrides(
+                self.equation_diagnostic
+            ),
+            "stress_lam_telemetry_enabled": bool(
+                getattr(self.equation_diagnostic, "enable_stress_lam_telemetry", False)
+            ),
             "protocol_code_by_cycle": {
                 str(record["cycle_number"]): record["protocol_code"] for record in cycle_records
             },
@@ -1038,12 +1128,14 @@ class JouleMj1CCCVEngine:
         ec_residuals: list[float] = []
         volume_residuals: list[float] = []
         total_ec_consumed = 0.0
+        accepted_records: list[Mapping[str, Any]] = []
         for record in cycle_records:
             if (
                 record.get("status") != "completed"
                 or record.get("accepted_for_continuation") is not True
             ):
                 continue
+            accepted_records.append(record)
             if record.get("whole_cell_lithium_balance_residual_mol") is not None:
                 li_residuals.append(float(record["whole_cell_lithium_balance_residual_mol"]))
             coupled = record
@@ -1087,6 +1179,117 @@ class JouleMj1CCCVEngine:
             if record.get("status") == "completed"
             and record.get("accepted_for_continuation") is True
         )
+        stress_fields = (
+            ("compressive_stress_pa_s", "compressive_stress_pa_s_total"),
+            ("tensile_stress_pa_s", "tensile_stress_pa_s_total"),
+            ("compressive_stress_power_integral_s", "compressive_stress_power_integral_s_total"),
+            ("tensile_stress_power_integral_s", "tensile_stress_power_integral_s_total"),
+            ("peak_compressive_stress_pa", "peak_compressive_stress_pa"),
+            ("peak_tensile_stress_pa", "peak_tensile_stress_pa"),
+        )
+        telemetry = [
+            record.get("stress_lam_telemetry")
+            for record in accepted_records
+            if isinstance(record.get("stress_lam_telemetry"), Mapping)
+        ]
+        available_telemetry = [entry for entry in telemetry if entry.get("status") == "available"]
+        stress_summary: dict[str, Any] = {
+            "available_cycles": len(available_telemetry),
+            "total_cycles": len(accepted_records),
+        }
+        for source_name, summary_name in stress_fields:
+            values: list[float] = []
+            complete = bool(available_telemetry)
+            for entry in available_telemetry:
+                value = entry.get(source_name)
+                if (
+                    isinstance(value, Real)
+                    and not isinstance(value, bool)
+                    and math.isfinite(float(value))
+                ):
+                    values.append(float(value))
+                else:
+                    complete = False
+            if source_name.startswith("peak_"):
+                stress_summary[summary_name] = max(values) if complete else None
+            else:
+                stress_summary[summary_name] = sum(values) if complete else None
+
+        loss_names = (
+            "planar_sei_lithium_loss_mol",
+            "crack_sei_lithium_loss_mol",
+            "plating_lithium_loss_mol",
+            "negative_lam_lithium_loss_mol",
+            "positive_lam_lithium_loss_mol",
+        )
+        loss_totals: dict[str, Any] = {}
+        for name in loss_names:
+            values = []
+            complete = bool(accepted_records)
+            for record in accepted_records:
+                losses = (record.get("dryout_observables") or {}).get("loss_increments_mol")
+                value = losses.get(name) if isinstance(losses, Mapping) else None
+                if (
+                    isinstance(value, Real)
+                    and not isinstance(value, bool)
+                    and math.isfinite(float(value))
+                ):
+                    values.append(float(value))
+                else:
+                    complete = False
+            loss_totals[name] = sum(values) if complete else None
+
+        def nested_value(record: Mapping[str, Any], *path: str) -> Any:
+            value: Any = record
+            for key in path:
+                if isinstance(value, Mapping):
+                    value = value.get(key)
+                else:
+                    value = getattr(value, key, None)
+                if value is None:
+                    return None
+            return value
+
+        start_fraction = (
+            nested_value(accepted_records[0], "handoff", "source_fraction")
+            if accepted_records
+            else None
+        )
+        end_fraction = (
+            nested_value(accepted_records[-1], "handoff", "target_fraction")
+            if accepted_records
+            else None
+        )
+        fractions = []
+        fractions_complete = bool(accepted_records)
+        for record in accepted_records:
+            record_fractions = (
+                nested_value(record, "handoff", "source_fraction"),
+                nested_value(record, "handoff", "target_fraction"),
+            )
+            if any(
+                not isinstance(value, Real)
+                or isinstance(value, bool)
+                or not math.isfinite(float(value))
+                for value in record_fractions
+            ):
+                fractions_complete = False
+            for value in (
+                *record_fractions,
+                nested_value(record, "boundary_update", "state", "effective_wetted_fraction"),
+            ):
+                if isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(float(value)):
+                    fractions.append(float(value))
+        if not fractions_complete:
+            fractions = []
+        throughput_values = []
+        throughput_complete = bool(accepted_records)
+        for record in accepted_records:
+            value = nested_value(record, "forward", "throughput_capacity_change_ah")
+            if isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(float(value)):
+                throughput_values.append(float(value))
+            else:
+                throughput_complete = False
         return {
             "named_event_passed": named_event_passed,
             "named_event_expected": len(_CYCLE_PHASES) * len(cycle_records),
@@ -1103,7 +1306,53 @@ class JouleMj1CCCVEngine:
             "max_abs_ec_balance_residual_mol": max((abs(x) for x in ec_residuals), default=0.0),
             "max_abs_pore_volume_residual_m3": max((abs(x) for x in volume_residuals), default=0.0),
             "mechanical_lam_increment_mol": self.mechanical_lam_increment_mol,
+            "stress_lam_summary": stress_summary,
+            "loss_increments_cumulative_mol": loss_totals,
+            "wetted_fraction_start": (
+                float(start_fraction)
+                if isinstance(start_fraction, Real)
+                and not isinstance(start_fraction, bool)
+                and math.isfinite(float(start_fraction))
+                else None
+            ),
+            "wetted_fraction_end": (
+                float(end_fraction)
+                if isinstance(end_fraction, Real)
+                and not isinstance(end_fraction, bool)
+                and math.isfinite(float(end_fraction))
+                else None
+            ),
+            "wetted_fraction_min": min(fractions) if fractions else None,
+            "throughput_capacity_total_ah": (
+                sum(throughput_values) if throughput_complete else None
+            ),
         }
+
+    def _validate_terminal_export_options(
+        self,
+        *,
+        run_terminal_rpt: bool,
+        full_two_mode_rpt: bool,
+        checkpoint_dir: str | Path | None,
+    ) -> None:
+        if self.counterfactual_protocol_code is not None and (
+            run_terminal_rpt or full_two_mode_rpt or checkpoint_dir is not None
+        ):
+            raise ValueError(
+                "counterfactual CCCV does not support terminal RPT or checkpoint export"
+            )
+        if self._diagnostic_mscc_override and (
+            checkpoint_dir is not None or full_two_mode_rpt
+        ):
+            raise ValueError(
+                "diagnostic MSCC-upstream override runs cannot export nominal CCCV continuation checkpoints"
+            )
+        if _has_non_readonly_equation_overrides(self.equation_diagnostic) and (
+            checkpoint_dir is not None or full_two_mode_rpt
+        ):
+            raise ValueError(
+                "diagnostic physical overrides cannot export nominal continuation checkpoints"
+            )
 
     def run_terminal_rpt(
         self,
@@ -1115,12 +1364,22 @@ class JouleMj1CCCVEngine:
         full_two_mode: bool = False,
         checkpoint_dir: str | Path | None = None,
     ) -> tuple[dict[str, Any], str | None]:
-        if reference is None or method_contract is None:
-            raise ValueError("terminal RPT requires its registered reference and method contract")
-        if self._diagnostic_mscc_override and checkpoint_dir is not None:
+        if self.counterfactual_protocol_code is not None:
+            raise ValueError(
+                "counterfactual CCCV does not support terminal RPT or checkpoint export"
+            )
+        if self._diagnostic_mscc_override and (checkpoint_dir is not None or full_two_mode):
             raise ValueError(
                 "diagnostic MSCC-upstream override runs cannot export nominal CCCV continuation checkpoints"
             )
+        if _has_non_readonly_equation_overrides(self.equation_diagnostic) and (
+            checkpoint_dir is not None or full_two_mode
+        ):
+            raise ValueError(
+                "diagnostic physical overrides cannot export nominal continuation checkpoints"
+            )
+        if reference is None or method_contract is None:
+            raise ValueError("terminal RPT requires its registered reference and method contract")
         from mscc_simulation.endpoint_state import save_endpoint_checkpoint
         from mscc_simulation.rpt_protocol import run_nominal_rpt
 

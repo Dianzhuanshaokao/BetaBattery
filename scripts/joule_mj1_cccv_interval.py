@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import replace
 import json
+import math
 import os
 from pathlib import Path
 import time
@@ -104,30 +105,90 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--results-dir", type=Path, default=os.environ.get("BETABATTERY_RESULTS_DIR"))
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--allow-mscc-upstream-diagnostic", action="store_true")
+    parser.add_argument("--counterfactual-protocol-code", choices=("M", "D", "H"))
+    parser.add_argument("--enable-stress-lam-telemetry", action="store_true")
+    parser.add_argument("--extra-reservoir-ul", type=float, default=0.0)
+    parser.add_argument("--lam-mode", choices=("asymmetric_stress", "stress_and_reaction"))
+    parser.add_argument("--lam-beta-n-log10", type=float)
+    parser.add_argument("--volume-stress-mode", type=str)
     return parser
 
 
-def run(args: argparse.Namespace) -> dict[str, Any]:
-    from mscc_simulation.arbitrary_rpt_runner import (
-        DEFAULT_PRIOR_CONFIG,
-        DEFAULT_SIMULATION_CONFIG,
-        _build_default_target_assembler,
-        _resolve_rpt_reference,
-        load_observation_qv,
-        resolve_endpoint_checkpoint_path,
+def _equation_diagnostic_spec(args: argparse.Namespace, seven_d_info: Mapping[str, Any]):
+    requested = bool(
+        args.enable_stress_lam_telemetry
+        or args.extra_reservoir_ul != 0.0
+        or args.lam_mode is not None
+        or args.volume_stress_mode is not None
     )
-    from mscc_simulation.config import load_mscc_runtime_config
-    from mscc_simulation.cccv_engine import (
-        JouleMj1CCCVEngine,
-        validate_nominal_cccv_checkpoint_provenance,
-    )
-    from mscc_simulation.rpt_protocol import load_nominal_rpt_method_contract
-    from mscc_simulation.wetted_domain_forward import (
-        JouleMj1WettedDomainForward,
-        build_registered_idaklu_solver,
-    )
-    from project_paths import PROJECT_ROOT
+    if not requested:
+        if args.lam_beta_n_log10 is not None:
+            raise ValueError("--lam-beta-n-log10 requires --lam-mode")
+        return None
 
+    from identification_7d.prior import load_li2025_7d_prior
+    from mscc_simulation.equation_diagnostic import (
+        SUPPORTED_VOLUME_STRESS_MODES,
+        EquationDiagnosticSpec,
+        equation_diagnostic_from_row,
+    )
+
+    if args.volume_stress_mode is not None and args.volume_stress_mode not in SUPPORTED_VOLUME_STRESS_MODES:
+        raise ValueError(
+            f"unsupported --volume-stress-mode {args.volume_stress_mode!r}; "
+            f"registered modes are {tuple(SUPPORTED_VOLUME_STRESS_MODES)}"
+        )
+    if args.lam_beta_n_log10 is not None and args.lam_mode is None:
+        raise ValueError("--lam-beta-n-log10 requires --lam-mode")
+
+    row = {
+        "track": "joule_mj1_cccv_interval",
+        "candidate_id": "cccv_interval_diagnostic",
+        "graphite_volume_stress_mode": args.volume_stress_mode,
+        "extra_external_reservoir_ul": float(args.extra_reservoir_ul),
+        "enable_stress_lam_telemetry": bool(args.enable_stress_lam_telemetry),
+    }
+    volume_spec = equation_diagnostic_from_row(row)
+    model_options = dict(volume_spec.model_option_overrides)
+    parameter_overrides = dict(volume_spec.parameter_overrides)
+    if args.lam_mode is not None:
+        from mscc_simulation.graphite_mechanics_diagnostic import (
+            build_graphite_lam_diagnostic_spec,
+        )
+
+        seven_d = tuple(float(value) for value in seven_d_info["seven_d_log10"])
+        beta_n_log10 = (
+            seven_d[5]
+            if args.lam_beta_n_log10 is None
+            else float(args.lam_beta_n_log10)
+        )
+        prior = load_li2025_7d_prior()
+        beta_prior = prior[5]
+        if not beta_prior.lower <= beta_n_log10 <= beta_prior.upper:
+            raise ValueError("--lam-beta-n-log10 lies outside the registered 7D prior")
+        if not math.isclose(beta_n_log10, seven_d[5], rel_tol=0.0, abs_tol=1e-12):
+            raise ValueError("--lam-beta-n-log10 must match seven_d_log10[5]")
+        lam_spec = build_graphite_lam_diagnostic_spec(
+            args.lam_mode, beta_n_log10=beta_n_log10
+        )
+        model_options.update(lam_spec["model_option_overrides"])
+        parameter_overrides.update(lam_spec["parameter_updates"])
+
+    return EquationDiagnosticSpec(
+        track=volume_spec.track,
+        candidate_id=volume_spec.candidate_id,
+        model_option_overrides=model_options,
+        parameter_overrides=parameter_overrides,
+        extra_external_reservoir_ul=float(args.extra_reservoir_ul),
+        metal_porosity_lambda=volume_spec.metal_porosity_lambda,
+        metal_porosity_reference_profile=volume_spec.metal_porosity_reference_profile,
+        graphite_volume_stress_mode=volume_spec.graphite_volume_stress_mode,
+        enable_stress_lam_telemetry=bool(args.enable_stress_lam_telemetry),
+        submodel_hook=volume_spec.submodel_hook,
+    )
+
+
+def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | None, Path, Path, Path]:
     if args.data_dir is None or args.results_dir is None:
         raise ValueError("set BETABATTERY_DATA_DIR and BETABATTERY_RESULTS_DIR explicitly")
     data_dir = Path(args.data_dir).expanduser().resolve()
@@ -149,13 +210,61 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError("--eleven-d-mode B2 requires --model-dir")
         if args.eleven_d_selection == "capacity_weighted_medoid" and args.capacity_surrogate is None:
             raise ValueError("capacity_weighted_medoid requires --capacity-surrogate")
+    if not math.isfinite(float(args.extra_reservoir_ul)) or args.extra_reservoir_ul < 0:
+        raise ValueError("--extra-reservoir-ul must be finite and nonnegative")
+    if (
+        args.counterfactual_protocol_code is not None
+        and args.allow_mscc_upstream_diagnostic
+    ):
+        raise ValueError(
+            "--counterfactual-protocol-code cannot be combined with --allow-mscc-upstream-diagnostic"
+        )
+    seven_d_info = _seven_d_info(args)
+    equation_diagnostic = _equation_diagnostic_spec(args, seven_d_info)
+    from mscc_simulation.cccv_engine import _has_non_readonly_equation_overrides
+
+    if args.full_two_mode_rpt and (
+        args.counterfactual_protocol_code is not None
+        or args.allow_mscc_upstream_diagnostic
+        or _has_non_readonly_equation_overrides(equation_diagnostic)
+    ):
+        raise ValueError(
+            "counterfactual or physical diagnostic overrides cannot export a full two-mode nominal RPT checkpoint"
+        )
     output_dir = Path(args.output_dir).expanduser().resolve()
     if not output_dir.is_relative_to(results_dir):
         raise ValueError("output-dir must be inside BETABATTERY_RESULTS_DIR")
     if output_dir.exists():
         raise FileExistsError(f"refusing to overwrite CCCV output directory: {output_dir}")
+    return seven_d_info, equation_diagnostic, data_dir, results_dir, output_dir
+
+
+def run(args: argparse.Namespace) -> dict[str, Any]:
+    seven_d_info, equation_diagnostic, data_dir, results_dir, output_dir = _validate_cli_args(args)
     os.environ["BETABATTERY_DATA_DIR"] = str(data_dir)
     os.environ["BETABATTERY_RESULTS_DIR"] = str(results_dir)
+
+    from mscc_simulation.arbitrary_rpt_runner import (
+        DEFAULT_PRIOR_CONFIG,
+        DEFAULT_SIMULATION_CONFIG,
+        _build_default_target_assembler,
+        _resolve_rpt_reference,
+        load_observation_qv,
+        resolve_endpoint_checkpoint_path,
+    )
+    from mscc_simulation.config import load_mscc_runtime_config
+    from mscc_simulation.cccv_engine import (
+        JouleMj1CCCVEngine,
+        _has_non_readonly_equation_overrides,
+        validate_nominal_cccv_checkpoint_provenance,
+    )
+    from mscc_simulation.rpt_protocol import load_nominal_rpt_method_contract
+    from mscc_simulation.wetted_domain_forward import (
+        JouleMj1WettedDomainForward,
+        build_registered_idaklu_solver,
+    )
+    from project_paths import PROJECT_ROOT
+
     checkpoint_path = resolve_endpoint_checkpoint_path(
         results_dir=results_dir,
         cell_id=args.cell_id,
@@ -187,7 +296,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     end_observation = load_observation_qv(
         data_dir=data_dir, cell_id=args.cell_id, rpt_cycle=args.end_rpt
     )
-    seven_d_info = _seven_d_info(args)
     eleven_d_info = _explicit_eleven_d_info(args)
     mode = "draw" if args.eleven_d_selection == "draw0" else "capacity_weighted_medoid"
     draw_count = 1 if mode == "draw" else args.eleven_d_count
@@ -241,6 +349,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             start_observation_qv=start_observation,
             context=context,
             rpt_reference=reference,
+            equation_diagnostic=equation_diagnostic,
             dry_run=False,
         )
         target = assembler(checkpoint, context)
@@ -256,7 +365,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     output_dir.mkdir(parents=False, exist_ok=False)
     manifest = {
         "status": "running",
-        "purpose": "nominal_joule_mj1_cccv_interval",
+        "purpose": "joule_mj1_cccv_interval",
         "cell_id": args.cell_id,
         "start_rpt_cycle": args.start_rpt,
         "end_rpt_cycle": args.end_rpt,
@@ -268,6 +377,28 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "eleven_d_selection": mode,
         "eleven_d_seed": args.eleven_d_seed,
         "seven_d_source": seven_d_info,
+        "protocol_mode": (
+            "counterfactual_cccv"
+            if args.counterfactual_protocol_code is not None
+            else "nominal_cccv"
+        ),
+        "is_counterfactual": args.counterfactual_protocol_code is not None,
+        "nominal_history_matched": args.counterfactual_protocol_code is None,
+        "counterfactual_protocol_code": args.counterfactual_protocol_code,
+        "equation_diagnostic": (
+            None if equation_diagnostic is None else equation_diagnostic.as_record()
+        ),
+        "equation_diagnostic_has_physics_overrides": _has_non_readonly_equation_overrides(
+            equation_diagnostic
+        ),
+        "stress_lam_telemetry_enabled": bool(
+            getattr(equation_diagnostic, "enable_stress_lam_telemetry", False)
+        ),
+        "diagnostic_reservoir_added": {
+            "volume_m3": float(args.extra_reservoir_ul) * 1e-9,
+            "lithium_mol": float(args.extra_reservoir_ul) * 1e-9 * 1000.0,
+            "ec_mol": float(args.extra_reservoir_ul) * 1e-9 * 4541.0,
+        },
         "model_dir": None if args.model_dir is None else str(Path(args.model_dir).resolve()),
         "simulation_config_path": str(sim_cfg_path),
         "data_dir": str(data_dir),
@@ -290,6 +421,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             allow_mscc_upstream_diagnostic=args.allow_mscc_upstream_diagnostic,
             forward_factory=forward_factory,
             seven_d_source=seven_d_info,
+            counterfactual_protocol_code=args.counterfactual_protocol_code,
         )
         prepared = engine.post_rpt_state
         q_reload = (prepared.qv_diagnostic or {}).get("model_capacity_ah")
@@ -335,7 +467,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 ensure_ascii=False,
             )
         )
-        run_terminal_rpt = args.max_cycles == args.end_rpt - args.start_rpt
+        run_terminal_rpt = (
+            args.max_cycles == args.end_rpt - args.start_rpt
+            and args.counterfactual_protocol_code is None
+        )
         terminal_checkpoint_dir = (
             output_dir / f"rpt_{args.end_rpt}_checkpoint"
             if args.full_two_mode_rpt and not args.allow_mscc_upstream_diagnostic
@@ -375,6 +510,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             exact_waveform_match=False,
             parameter_truth_available=False,
             verdict_emitted=False,
+            diagnostic_reservoir_added=manifest["diagnostic_reservoir_added"],
         )
         for cycle_record in report.get("cycle_records", []):
             cycle_path = output_dir / f"m_cycle_{int(cycle_record['cycle_number'])}.json"
@@ -387,7 +523,26 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "failure_message": f"{type(exc).__name__}: {exc}",
             "traceback": __import__("traceback").format_exc(),
             "checkpoint_source_validation": provenance_validation,
+            "protocol_mode": (
+                "counterfactual_cccv"
+                if args.counterfactual_protocol_code is not None
+                else "nominal_cccv"
+            ),
+            "is_counterfactual": args.counterfactual_protocol_code is not None,
+            "nominal_history_matched": args.counterfactual_protocol_code is None,
+            "counterfactual_protocol_code": args.counterfactual_protocol_code,
+            "equation_diagnostic": (
+                None if equation_diagnostic is None else equation_diagnostic.as_record()
+            ),
+            "equation_diagnostic_has_physics_overrides": _has_non_readonly_equation_overrides(
+                equation_diagnostic
+            ),
+            "stress_lam_telemetry_enabled": bool(
+                getattr(equation_diagnostic, "enable_stress_lam_telemetry", False)
+            ),
+            "diagnostic_reservoir_added": manifest["diagnostic_reservoir_added"],
             "wall_time_s": time.perf_counter() - started,
+            "exact_waveform_match": False,
             "parameter_truth_available": False,
             "verdict_emitted": False,
         }
@@ -416,6 +571,15 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                     "max_abs_pore_volume_residual_m3"
                 ),
                 "terminal_rpt": report.get("terminal_rpt"),
+                "protocol_mode": report.get("protocol_mode"),
+                "is_counterfactual": report.get("is_counterfactual"),
+                "nominal_history_matched": report.get("nominal_history_matched"),
+                "counterfactual_protocol_code": report.get("counterfactual_protocol_code"),
+                "equation_diagnostic": report.get("equation_diagnostic"),
+                "diagnostic_reservoir_added": manifest.get("diagnostic_reservoir_added"),
+                "exact_waveform_match": False,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
                 "wall_time_s": report.get("wall_time_s"),
                 "output_dir": str(output_dir),
             },
@@ -428,11 +592,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    # Set both path variables before importing project modules or loading data.
-    if args.data_dir is None or args.results_dir is None:
-        _parser().error("set BETABATTERY_DATA_DIR and BETABATTERY_RESULTS_DIR explicitly")
-    os.environ["BETABATTERY_DATA_DIR"] = str(Path(args.data_dir).expanduser().resolve())
-    os.environ["BETABATTERY_RESULTS_DIR"] = str(Path(args.results_dir).expanduser().resolve())
     report = run(args)
     return 0 if report.get("status") == "completed" else 1
 
