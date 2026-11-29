@@ -500,6 +500,9 @@ def _build_mj1_diagnostic_dfn(
     metal_porosity_reference_profile: np.ndarray | None = None,
     lam_spec: dict | None = None,
     volume_change_mode: str | None = None,
+    volume_change_callable=None,
+    volume_change_reference_sto: float = 0.0,
+    submodel_hook=None,
 ):
     from identification_7d.prior import li2025_7d_model_options
 
@@ -515,9 +518,14 @@ def _build_mj1_diagnostic_dfn(
             metal_porosity_lambda=metal_porosity_lambda,
             metal_porosity_reference_profile=metal_porosity_reference_profile,
         )
-        if volume_change_mode is not None:
+        if submodel_hook is not None:
+            submodel_hook(model)
+        elif volume_change_mode is not None:
             install_graphite_volume_stress_submodel(
-                model, volume_change_mode=volume_change_mode
+                model,
+                volume_change_mode=volume_change_mode,
+                volume_change_callable=volume_change_callable,
+                volume_change_reference_sto=volume_change_reference_sto,
             )
         model.build_model()
         return model
@@ -783,3 +791,379 @@ def test_graphite_mechanics_diagnostic_fail_closed_and_e2_task_specs():
         "graphite_ai2020_stress": 1,
         "lambda0_c_anchor": 1,
     }
+
+
+def _synthetic_composite_volume_spec(*, linear: bool = False):
+    from mscc_simulation.composite_anode_mechanics import CompositeVolumeStrainSpec
+
+    if linear:
+        knots = (0.0, 0.5, 1.0)
+        volume = tuple(0.1305162 * value for value in knots)
+        name = "synthetic linear composite volume strain"
+    else:
+        knots = (0.0, 0.04, 0.15, 0.4, 0.7, 1.0)
+        volume = (0.0, 0.03, 0.075, 0.125, 0.15, 0.16)
+        name = "synthetic nonlinear composite volume strain"
+    return CompositeVolumeStrainSpec(
+        name=name,
+        sto_knots=knots,
+        volume_strain_knots=volume,
+        provenance={"status": "synthetic_test_curve"},
+    )
+
+
+def test_composite_volume_fraction_and_unfrozen_gr_siox_provenance():
+    import json
+
+    from mscc_simulation.composite_anode_mechanics import (
+        gr_siox_volume_change,
+        gr_siox_volume_change_provenance,
+        sturm_siox_volume_fraction,
+    )
+
+    converted = sturm_siox_volume_fraction()
+    assert converted["w_ox"] == pytest.approx(0.05494, abs=1e-5)
+    assert converted["w_ox_active"] == pytest.approx(0.06037, abs=1e-5)
+    assert converted["f_ox"] == pytest.approx(0.06272, abs=1e-5)
+    assert converted["provenance"]["explicit_assumptions"]
+    for invalid in (
+        {"si_wt_frac": 0.0},
+        {"oxygen_stoich_x": -1.0},
+        {"inactive_wt_frac": 1.0},
+        {"rho_gr_g_cm3": 0.0},
+        {"si_wt_frac": True},
+    ):
+        with pytest.raises((TypeError, ValueError)):
+            sturm_siox_volume_fraction(**invalid)
+
+    provenance = gr_siox_volume_change_provenance()
+    json.dumps(provenance, allow_nan=False)
+    assert provenance["status"] == "pending_lead_curve_freeze"
+    assert provenance["frozen"] is False
+    assert provenance["registered_mode_enabled"] is False
+    assert provenance["parameter_truth_available"] is False
+    assert provenance["verdict_emitted"] is False
+    assert provenance["exact_waveform_match"] is False
+    assert "Pegel et al. 2022 full parameter table has not been obtained" in provenance[
+        "unresolved_evidence"
+    ][0]
+    with pytest.raises(NotImplementedError, match="both project leads must freeze"):
+        gr_siox_volume_change(0.5)
+
+
+def test_composite_pchip_validation_zero_reference_and_custom_stress_signs():
+    from mscc_simulation.composite_anode_mechanics import build_pchip_volume_change_callable
+
+    spec = _synthetic_composite_volume_spec()
+    volume_change = build_pchip_volume_change_callable(spec)
+    assert float(volume_change(0.0)) == pytest.approx(0.0, abs=0.0)
+    assert float(volume_change(pybamm.Scalar(0.0)).evaluate().reshape(-1)[0]) == 0.0
+    values = volume_change(np.linspace(0.0, 1.0, 101))
+    assert np.isfinite(values).all()
+    assert np.all(np.diff(values) >= 0.0)
+
+    with pytest.raises(ValueError, match="equal lengths"):
+        type(spec)("bad", (0.0, 1.0), (0.0, 0.1, 0.2))
+    with pytest.raises(ValueError, match="strictly increasing"):
+        type(spec)("bad", (0.0, 0.5, 0.5, 1.0), (0.0, 0.03, 0.04, 0.1))
+    with pytest.raises(ValueError, match="zero at reference"):
+        type(spec)("bad", (0.0, 1.0), (0.01, 0.1))
+    with pytest.raises(ValueError, match="cover \\[0.0, 1.0\\]"):
+        type(spec)("bad", (0.1, 1.0), (0.0, 0.1))
+    with pytest.raises(ValueError, match="nonnegative and monotone"):
+        type(spec)("bad", (0.0, 0.5, 1.0), (0.0, 0.08, 0.07))
+    with pytest.raises(ValueError, match="interpolator"):
+        type(spec)("bad", (0.0, 1.0), (0.0, 0.1), interpolator="cubic")
+
+    model = _build_mj1_diagnostic_dfn(
+        volume_change_mode="custom", volume_change_callable=volume_change
+    )
+    mechanics = model.submodels["negative primaryparticle mechanics"]
+
+    def stress_at(sto_rav: float, sto_surf: float) -> tuple[float, float]:
+        domain_value = lambda value: pybamm.PrimaryBroadcast(
+            pybamm.Scalar(value), "negative electrode"
+        )
+        result = mechanics._compute_stress_and_displacement(
+            {
+                "E": domain_value(15e9),
+                "nu": domain_value(0.3),
+                "R": pybamm.Scalar(5e-6),
+                "v_rav": domain_value(float(volume_change(sto_rav))),
+                "v_surf": domain_value(float(volume_change(sto_surf))),
+                "v_ref": domain_value(float(volume_change(0.0))),
+                "electrode_thickness_change": pybamm.Scalar(0.0),
+            }
+        )
+        return (
+            float(result["stress_t_surf_av"].evaluate()),
+            float(result["stress_r_surf"].evaluate()),
+        )
+
+    assert stress_at(0.4, 0.4) == pytest.approx((0.0, 0.0), abs=0.0)
+    assert stress_at(0.35, 0.55)[0] < 0.0
+    assert stress_at(0.55, 0.35)[0] > 0.0
+
+
+def test_custom_linear_volume_change_matches_linear_mechanics_and_thickness():
+    from mscc_simulation.composite_anode_mechanics import build_pchip_volume_change_callable
+    from mscc_simulation.equation_diagnostic import (
+        EquationDiagnosticSpec,
+        apply_diagnostic_parameter_overrides,
+    )
+
+    sim_cfg, _, base_pv = _mj1_test_context()
+    spec = _synthetic_composite_volume_spec(linear=True)
+    diagnostic = EquationDiagnosticSpec(
+        track="synthetic_composite_mechanics",
+        candidate_id="linear-equivalence",
+        volume_change_spec=spec,
+    )
+    import json
+
+    json.dumps(diagnostic.as_record(), allow_nan=False)
+    assert diagnostic.requires_cross_option_state_migration is True
+    with pytest.raises(TypeError, match="CompositeVolumeStrainSpec"):
+        EquationDiagnosticSpec(
+            track="synthetic_composite_mechanics",
+            candidate_id="record-is-not-a-spec",
+            volume_change_spec=spec.as_record(),  # type: ignore[arg-type]
+        )
+    original_volume_change = base_pv["Negative electrode volume change"]
+    custom_pv = apply_diagnostic_parameter_overrides(base_pv, diagnostic)
+    assert custom_pv is not base_pv
+    assert base_pv["Negative electrode volume change"] is original_volume_change
+    np.testing.assert_allclose(
+        [custom_pv["Negative electrode volume change"](sto) for sto in (0.0, 0.5, 1.0)],
+        [0.0, 0.0652581, 0.1305162],
+        rtol=0.0,
+        atol=1e-12,
+    )
+
+    curve = build_pchip_volume_change_callable(spec)
+    linear_model = _build_mj1_diagnostic_dfn(volume_change_mode="linear")
+    custom_model = _build_mj1_diagnostic_dfn(
+        volume_change_mode="custom",
+        volume_change_callable=curve,
+        volume_change_reference_sto=spec.reference_sto,
+    )
+    var_pts = sim_cfg["solver"]["var_pts"]
+    solver_factory = lambda: build_registered_idaklu_solver(
+        rtol=float(sim_cfg["solver"]["rtol"]),
+        atol=float(sim_cfg["solver"]["atol"]),
+    )
+    experiment = pybamm.Experiment(
+        ["Discharge at 1C for 25 seconds", "Charge at 1C for 25 seconds"]
+    )
+    linear_solution = pybamm.Simulation(
+        linear_model,
+        parameter_values=custom_pv,
+        experiment=experiment,
+        var_pts=var_pts,
+        solver=solver_factory(),
+    ).solve()
+    custom_solution = pybamm.Simulation(
+        custom_model,
+        parameter_values=custom_pv,
+        experiment=experiment,
+        var_pts=var_pts,
+        solver=solver_factory(),
+    ).solve()
+    t_grid = np.linspace(
+        0.0,
+        min(float(linear_solution.t[-1]), float(custom_solution.t[-1])),
+        21,
+    )
+    for variable in (
+        "Negative particle surface tangential stress [Pa]",
+        "Negative particle surface radial stress [Pa]",
+        "Negative particle surface displacement [m]",
+        "Negative electrode thickness change [m]",
+    ):
+        np.testing.assert_allclose(
+            custom_solution[variable](t=t_grid),
+            linear_solution[variable](t=t_grid),
+            rtol=1e-8,
+            atol=1e-2 if "stress" in variable else 1e-12,
+            err_msg=variable,
+        )
+    assert float(custom_solution["Negative electrode thickness change [m]"].entries[0]) == pytest.approx(
+        0.0, abs=1e-15
+    )
+
+
+def test_custom_composite_curve_real_idaklu_dfn_transfer_cycle_and_conservation():
+    import json
+
+    from mscc_simulation.composite_anode_mechanics import (
+        build_pchip_volume_change_callable,
+    )
+    from mscc_simulation.dryout_bridge import DryoutBoundary, advance_dryout_boundary
+    from mscc_simulation.equation_diagnostic import (
+        EquationDiagnosticSpec,
+        apply_diagnostic_parameter_overrides,
+        audit_differential_physical_state_transfer,
+        equation_diagnostic_from_row,
+        summarize_stress_lam_cycle,
+        transfer_differential_physical_state,
+    )
+
+    sim_cfg, domain_cfg, base_pv = _mj1_test_context()
+    curve_spec = _synthetic_composite_volume_spec()
+    diagnostic = EquationDiagnosticSpec(
+        track="synthetic_composite_mechanics",
+        candidate_id="nonlinear-transfer-cycle",
+        volume_change_spec=curve_spec,
+    )
+    volume_change = build_pchip_volume_change_callable(curve_spec)
+    parameter_values = apply_diagnostic_parameter_overrides(base_pv, diagnostic)
+    row_spec = equation_diagnostic_from_row(
+        {
+            "track": "synthetic_composite_mechanics",
+            "candidate_id": "nonlinear-transfer-cycle",
+            "volume_change_spec": curve_spec,
+        }
+    )
+    assert row_spec.submodel_hook is not None
+    assert row_spec.requires_cross_option_state_migration is True
+    assert row_spec.as_record()["volume_change_spec"]["name"] == curve_spec.name
+    serialized_row_spec = equation_diagnostic_from_row(
+        {
+            "track": "synthetic_composite_mechanics",
+            "candidate_id": "serialized-nonlinear-transfer-cycle",
+            "volume_change_spec": json.loads(json.dumps(curve_spec.as_record())),
+        }
+    )
+    assert serialized_row_spec.volume_change_spec == curve_spec
+    with pytest.raises(ValueError, match="conflicts"):
+        equation_diagnostic_from_row(
+            {
+                "track": "synthetic_composite_mechanics",
+                "candidate_id": "conflict",
+                "graphite_volume_stress_mode": "ai2020",
+                "volume_change_spec": curve_spec,
+            }
+        )
+    with pytest.raises(ValueError, match="requires volume_change_callable"):
+        install_graphite_volume_stress_submodel(
+            pybamm.lithium_ion.DFN(build=False),
+            volume_change_mode="custom",
+        )
+
+    var_pts = sim_cfg["solver"]["var_pts"]
+    rtol = float(sim_cfg["solver"]["rtol"])
+    atol = float(sim_cfg["solver"]["atol"])
+    solver_factory = lambda: build_registered_idaklu_solver(rtol=rtol, atol=atol)
+
+    source_model = _build_mj1_diagnostic_dfn(volume_change_mode="linear")
+    source_solution = pybamm.Simulation(
+        source_model,
+        parameter_values=parameter_values,
+        experiment=pybamm.Experiment(["Discharge at 1C for 20 seconds"]),
+        var_pts=var_pts,
+        solver=solver_factory(),
+    ).solve()
+
+    migration_model = _build_mj1_diagnostic_dfn(
+        submodel_hook=row_spec.submodel_hook,
+    )
+    transfer = transfer_differential_physical_state(source_solution, migration_model)
+    assert transfer["differential_variable_group_count"] == 14
+    assert transfer["differential_state_count"] == 152
+    migration_solution = pybamm.Simulation(
+        migration_model,
+        parameter_values=parameter_values,
+        var_pts=var_pts,
+        solver=solver_factory(),
+    ).solve([0.0, 1e-9])
+    initial_target_solution = SimpleNamespace(
+        all_models=migration_solution.all_models,
+        all_ys=[np.asarray(migration_solution.all_ys[-1])[:, :1]],
+        all_inputs=migration_solution.all_inputs,
+    )
+    migration_audit = audit_differential_physical_state_transfer(
+        source_solution,
+        initial_target_solution,
+        transfer["expected_physical_values"],
+    )
+    assert migration_audit["status"] == "verified"
+    assert migration_audit["differential_variable_group_count"] == 14
+    assert migration_audit["differential_state_count"] == 152
+
+    charge_model = _build_mj1_diagnostic_dfn(
+        submodel_hook=row_spec.submodel_hook,
+    )
+    charge_transfer = transfer_differential_physical_state(source_solution, charge_model)
+    charge_solution = pybamm.Simulation(
+        charge_model,
+        parameter_values=parameter_values,
+        experiment=pybamm.Experiment(["Charge at 1C for 20 seconds"]),
+        var_pts=var_pts,
+        solver=solver_factory(),
+    ).solve()
+    assert charge_transfer["differential_state_count"] == 152
+    stress_summary = summarize_stress_lam_cycle(charge_solution, parameter_values)
+    assert stress_summary["status"] == "available"
+    stress_values = [
+        stress_summary[key]
+        for key in (
+            "compressive_stress_pa_s",
+            "tensile_stress_pa_s",
+            "compressive_stress_power_integral_s",
+            "tensile_stress_power_integral_s",
+            "peak_compressive_stress_pa",
+            "peak_tensile_stress_pa",
+        )
+    ]
+    assert np.isfinite(stress_values).all()
+    assert any(value > 0.0 for value in stress_values)
+
+    observables = extract_joule_mj1_dryout_observables(charge_solution)
+    assert observables["physical_state_valid"] is True
+    assert abs(
+        observables["lithium_balance_diagnostics_mol"][
+            "inventory_vs_side_reactions_plus_lam_residual"
+        ]
+    ) < 1e-11
+    pore_before, _ = observables["pore_volume_m3"]
+    electrolyte_before = observables["endpoint_values"]["electrolyte_lithium_mol"][0]
+    reservoir_volume = 1e-4
+    boundary = DryoutBoundary(
+        pore_volume_m3=pore_before,
+        jelly_roll_liquid_volume_m3=pore_before,
+        reservoir_volume_m3=reservoir_volume,
+        jelly_roll_lithium_mol=electrolyte_before,
+        jelly_roll_ec_mol=4541.0 * pore_before,
+        reservoir_lithium_mol=1000.0 * reservoir_volume,
+        reservoir_ec_mol=4541.0 * reservoir_volume,
+        effective_wetted_fraction=1.0,
+    )
+    _, dryout_update = advance_dryout_boundary(
+        boundary,
+        observables,
+        sei_partial_molar_volume_m3_mol=float(
+            parameter_values["SEI partial molar volume [m3.mol-1]"]
+        ),
+        lithium_metal_partial_molar_volume_m3_mol=float(
+            parameter_values["Lithium metal partial molar volume [m3.mol-1]"]
+        ),
+        ec_partial_molar_volume_m3_mol=float(
+            domain_cfg["ec_partial_molar_volume_m3_mol"]
+        ),
+        amount_tolerance_mol=float(domain_cfg["amount_tolerance_mol"]),
+        volume_tolerance_m3=float(domain_cfg["volume_tolerance_m3"]),
+    )
+    assert dryout_update.accepted, dryout_update.rejection_reasons
+    for key in (
+        "reaction_lithium_balance_residual_mol",
+        "reaction_ec_balance_residual_mol",
+        "post_reservoir_lithium_candidate_residual_mol",
+        "post_reservoir_ec_candidate_residual_mol",
+    ):
+        assert abs(dryout_update.diagnostics[key]) <= float(domain_cfg["amount_tolerance_mol"])
+    assert abs(dryout_update.diagnostics["post_reservoir_volume_candidate_residual_m3"]) <= float(
+        domain_cfg["volume_tolerance_m3"]
+    )
+    assert abs(dryout_update.diagnostics["solid_displacement_pore_residual_m3"]) <= float(
+        domain_cfg["volume_tolerance_m3"]
+    )

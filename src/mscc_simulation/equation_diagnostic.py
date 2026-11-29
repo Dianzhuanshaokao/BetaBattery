@@ -16,6 +16,11 @@ from typing import Any, Callable
 
 import numpy as np
 
+from mscc_simulation.composite_anode_mechanics import (
+    CompositeVolumeStrainSpec,
+    build_pchip_volume_change_callable,
+)
+
 
 B0_LOG10 = (-17.0, -4.522879, -5.60206, -8.60206, -8.0, -8.0, -20.0)
 ACTION_BY_CODE = {
@@ -47,6 +52,7 @@ class EquationDiagnosticSpec:
     metal_porosity_lambda: float = 1.0
     metal_porosity_reference_profile: tuple[float, ...] | None = None
     graphite_volume_stress_mode: str | None = None
+    volume_change_spec: CompositeVolumeStrainSpec | None = None
     enable_stress_lam_telemetry: bool = False
     submodel_hook: Callable[[Any], None] | None = field(default=None, repr=False, compare=False)
     allow_outside_registered_7d_prior: bool = False
@@ -120,6 +126,20 @@ class EquationDiagnosticSpec:
                 f"graphite_volume_stress_mode {self.graphite_volume_stress_mode!r} has no assembled "
                 "executable mechanics submodel; supported modes are None or 'ai2020'"
             )
+        if self.volume_change_spec is not None and not isinstance(
+            self.volume_change_spec, CompositeVolumeStrainSpec
+        ):
+            raise TypeError("volume_change_spec must be a CompositeVolumeStrainSpec or None")
+        if self.volume_change_spec is not None and self.graphite_volume_stress_mode is not None:
+            raise ValueError(
+                "graphite_volume_stress_mode conflicts with volume_change_spec"
+            )
+        if self.volume_change_spec is not None and (
+            "Negative electrode volume change" in self.parameter_overrides
+        ):
+            raise ValueError(
+                "volume_change_spec owns the Negative electrode volume change override"
+            )
         if self.submodel_hook is not None and not callable(self.submodel_hook):
             raise TypeError("submodel_hook must be callable or None")
         if type(self.allow_outside_registered_7d_prior) is not bool:
@@ -133,6 +153,7 @@ class EquationDiagnosticSpec:
             self.model_option_overrides
             or self.submodel_hook is not None
             or self.metal_porosity_lambda != 1.0
+            or self.volume_change_spec is not None
         )
 
     def as_record(self) -> dict[str, Any]:
@@ -149,6 +170,11 @@ class EquationDiagnosticSpec:
                 else None
             ),
             "graphite_volume_stress_mode": self.graphite_volume_stress_mode,
+            "volume_change_spec": (
+                self.volume_change_spec.as_record()
+                if self.volume_change_spec is not None
+                else None
+            ),
             "enable_stress_lam_telemetry": self.enable_stress_lam_telemetry,
             "allow_outside_registered_7d_prior": self.allow_outside_registered_7d_prior,
             "development_only": True,
@@ -157,14 +183,26 @@ class EquationDiagnosticSpec:
 
 def apply_diagnostic_parameter_overrides(parameter_values: Any, spec: EquationDiagnosticSpec | None):
     """Return a copied ParameterValues set with only explicit diagnostic overrides."""
-    if spec is None or not spec.parameter_overrides:
+    if spec is None or (
+        not spec.parameter_overrides and spec.volume_change_spec is None
+    ):
         return parameter_values
     if not callable(getattr(parameter_values, "copy", None)) or not callable(
         getattr(parameter_values, "update", None)
     ):
         raise TypeError("diagnostic parameter overrides require copyable PyBaMM ParameterValues")
     updated = parameter_values.copy()
-    updated.update(dict(spec.parameter_overrides), check_already_exists=False)
+    if spec.parameter_overrides:
+        updated.update(dict(spec.parameter_overrides), check_already_exists=False)
+    if spec.volume_change_spec is not None:
+        updated.update(
+            {
+                "Negative electrode volume change": build_pchip_volume_change_callable(
+                    spec.volume_change_spec
+                )
+            },
+            check_already_exists=False,
+        )
     return updated
 
 
@@ -757,6 +795,9 @@ def build_equation_diagnostic_roster(track: str) -> list[dict[str, Any]]:
 def equation_diagnostic_from_row(row: Mapping[str, Any]) -> EquationDiagnosticSpec:
     """Construct the immutable execution spec represented by a roster row."""
     graphite_mode = row.get("graphite_volume_stress_mode")
+    volume_change_spec = row.get("volume_change_spec")
+    if graphite_mode is not None and volume_change_spec is not None:
+        raise ValueError("graphite_volume_stress_mode conflicts with volume_change_spec")
     submodel_hook = None
     if graphite_mode == "ai2020":
         from mscc_simulation.graphite_mechanics_diagnostic import (
@@ -765,6 +806,22 @@ def equation_diagnostic_from_row(row: Mapping[str, Any]) -> EquationDiagnosticSp
 
         submodel_hook = lambda model: install_graphite_volume_stress_submodel(
             model, volume_change_mode="ai2020"
+        )
+    elif volume_change_spec is not None:
+        if isinstance(volume_change_spec, Mapping):
+            volume_change_spec = CompositeVolumeStrainSpec.from_record(volume_change_spec)
+        elif not isinstance(volume_change_spec, CompositeVolumeStrainSpec):
+            raise TypeError("volume_change_spec must be a CompositeVolumeStrainSpec")
+        volume_change_callable = build_pchip_volume_change_callable(volume_change_spec)
+        from mscc_simulation.graphite_mechanics_diagnostic import (
+            install_graphite_volume_stress_submodel,
+        )
+
+        submodel_hook = lambda model: install_graphite_volume_stress_submodel(
+            model,
+            volume_change_mode="custom",
+            volume_change_callable=volume_change_callable,
+            volume_change_reference_sto=volume_change_spec.reference_sto,
         )
     return EquationDiagnosticSpec(
         track=str(row["track"]),
@@ -775,6 +832,7 @@ def equation_diagnostic_from_row(row: Mapping[str, Any]) -> EquationDiagnosticSp
         metal_porosity_lambda=row.get("metal_porosity_lambda", 1.0),
         metal_porosity_reference_profile=row.get("metal_porosity_reference_profile"),
         graphite_volume_stress_mode=graphite_mode,
+        volume_change_spec=volume_change_spec,
         submodel_hook=submodel_hook,
         allow_outside_registered_7d_prior=row.get("allow_outside_registered_7d_prior", False),
         enable_stress_lam_telemetry=row.get("enable_stress_lam_telemetry", False),
