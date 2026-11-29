@@ -18,6 +18,8 @@ import numpy as np
 
 from mscc_simulation.composite_anode_mechanics import (
     CompositeVolumeStrainSpec,
+    FROZEN_GR_SIOX_MODE_NAME,
+    FROZEN_GR_SIOX_VOLUME_SPEC,
     build_pchip_volume_change_callable,
 )
 
@@ -37,7 +39,7 @@ LAM_CASES = (
     (-6.56, -6.56),
 )
 ELECTROLYTE_AMOUNT_STATE_NAME = "Porosity times concentration [mol.m-3]"
-SUPPORTED_VOLUME_STRESS_MODES = ("ai2020",)
+SUPPORTED_VOLUME_STRESS_MODES = ("ai2020", FROZEN_GR_SIOX_MODE_NAME)
 
 
 class _VolumeChangeSubmodelHook:
@@ -144,13 +146,23 @@ class EquationDiagnosticSpec:
         ):
             raise ValueError(
                 f"graphite_volume_stress_mode {self.graphite_volume_stress_mode!r} has no assembled "
-                "executable mechanics submodel; supported modes are None or 'ai2020'"
+                f"executable mechanics submodel; supported modes are None or {SUPPORTED_VOLUME_STRESS_MODES}"
             )
         if self.volume_change_spec is not None and not isinstance(
             self.volume_change_spec, CompositeVolumeStrainSpec
         ):
             raise TypeError("volume_change_spec must be a CompositeVolumeStrainSpec or None")
-        if self.volume_change_spec is not None and self.graphite_volume_stress_mode is not None:
+        if self.graphite_volume_stress_mode == FROZEN_GR_SIOX_MODE_NAME:
+            if self.volume_change_spec is None:
+                object.__setattr__(self, "volume_change_spec", FROZEN_GR_SIOX_VOLUME_SPEC)
+            elif self.volume_change_spec != FROZEN_GR_SIOX_VOLUME_SPEC:
+                raise ValueError(
+                    "graphite_volume_stress_mode conflicts with volume_change_spec"
+                )
+        if (
+            self.volume_change_spec is not None
+            and self.graphite_volume_stress_mode not in (None, FROZEN_GR_SIOX_MODE_NAME)
+        ):
             raise ValueError(
                 "graphite_volume_stress_mode conflicts with volume_change_spec"
             )
@@ -830,8 +842,6 @@ def equation_diagnostic_from_row(row: Mapping[str, Any]) -> EquationDiagnosticSp
     """Construct the immutable execution spec represented by a roster row."""
     graphite_mode = row.get("graphite_volume_stress_mode")
     volume_change_spec = row.get("volume_change_spec")
-    if graphite_mode is not None and volume_change_spec is not None:
-        raise ValueError("graphite_volume_stress_mode conflicts with volume_change_spec")
     submodel_hook = None
     if graphite_mode == "ai2020":
         from mscc_simulation.graphite_mechanics_diagnostic import (
