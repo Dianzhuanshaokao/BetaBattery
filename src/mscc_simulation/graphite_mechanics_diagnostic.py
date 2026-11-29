@@ -153,13 +153,24 @@ class GraphiteVolumeStressCrackPropagation(pybamm.particle_mechanics.CrackPropag
         options: Any,
         phase: str = "primary",
         *,
-        volume_change_mode: Literal["linear", "ai2020"] = "linear",
+        volume_change_mode: Literal["linear", "ai2020", "custom"] = "linear",
+        volume_change_callable: Any = None,
+        volume_change_reference_sto: float = 0.0,
     ) -> None:
-        if volume_change_mode not in ("linear", "ai2020"):
+        if volume_change_mode not in ("linear", "ai2020", "custom"):
             raise ValueError(
-                f"unsupported volume_change_mode {volume_change_mode!r}; expected 'linear' or 'ai2020'"
+                f"unsupported volume_change_mode {volume_change_mode!r}; expected 'linear', 'ai2020', or 'custom'"
             )
+        if volume_change_mode == "custom" and not callable(volume_change_callable):
+            raise ValueError("custom volume_change_mode requires volume_change_callable")
+        if volume_change_mode != "custom" and volume_change_callable is not None:
+            raise ValueError("volume_change_callable is only valid for custom volume_change_mode")
+        reference_sto = _finite_real(volume_change_reference_sto, "volume_change_reference_sto")
+        if not 0.0 <= reference_sto <= 1.0:
+            raise ValueError("volume_change_reference_sto must be in [0, 1]")
         self.volume_change_mode = volume_change_mode
+        self.volume_change_callable = volume_change_callable
+        self.volume_change_reference_sto = reference_sto
         super().__init__(param, domain, x_average, options, phase=phase)
 
     def _extract_mechanical_variables(self, variables: dict[str, pybamm.Symbol]) -> dict[str, Any]:
@@ -169,7 +180,18 @@ class GraphiteVolumeStressCrackPropagation(pybamm.particle_mechanics.CrackPropag
         phase_param = self.phase_param
         sto = variables[f"{Domain} {phase_name}particle concentration"]
         sto_surf = variables[f"{Domain} {phase_name}particle surface concentration"]
-        if self.volume_change_mode == "linear":
+        if self.volume_change_mode == "custom":
+            def relative_volume_change(sto_value: pybamm.Symbol) -> pybamm.Symbol:
+                return self.volume_change_callable(sto_value) - self.volume_change_callable(
+                    pybamm.Scalar(self.volume_change_reference_sto)
+                )
+
+            sto_ref = phase_param.c_0 / phase_param.c_max
+            v_rav = pybamm.r_average(relative_volume_change(sto))
+            v_surf = relative_volume_change(sto_surf)
+            v_ref = relative_volume_change(sto_ref)
+            mech_vars["v_ref"] = v_ref
+        elif self.volume_change_mode == "linear":
             T = pybamm.PrimaryBroadcast(
                 variables[f"{Domain} electrode temperature [K]"],
                 [f"{domain} {phase_name}particle"],
@@ -193,6 +215,28 @@ class GraphiteVolumeStressCrackPropagation(pybamm.particle_mechanics.CrackPropag
     def _compute_stress_and_displacement(
         self, mech_vars: dict[str, Any]
     ) -> dict[str, pybamm.Symbol]:
+        if self.volume_change_mode == "custom":
+            stress_t_surf = (
+                mech_vars["E"]
+                * (mech_vars["v_rav"] - mech_vars["v_surf"])
+                / self.STRESS_GEOMETRIC_FACTOR
+                / (1.0 - mech_vars["nu"])
+            )
+            stress_r_surf = pybamm.Scalar(0)
+            disp_surf = (
+                mech_vars["R"]
+                * (mech_vars["v_rav"] - mech_vars["v_ref"])
+                / self.DISPLACEMENT_GEOMETRIC_FACTOR
+            )
+            return {
+                "stress_r_surf": stress_r_surf,
+                "stress_t_surf": stress_t_surf,
+                "disp_surf": disp_surf,
+                "stress_r_surf_av": pybamm.x_average(stress_r_surf),
+                "stress_t_surf_av": pybamm.x_average(stress_t_surf),
+                "disp_surf_av": pybamm.x_average(disp_surf),
+                "electrode_thickness_change": mech_vars["electrode_thickness_change"],
+            }
         stress_disp = super()._compute_stress_and_displacement(mech_vars)
         stress_t_surf = (
             mech_vars["E"]
@@ -208,15 +252,24 @@ class GraphiteVolumeStressCrackPropagation(pybamm.particle_mechanics.CrackPropag
 def install_graphite_volume_stress_submodel(
     model: Any,
     *,
-    volume_change_mode: Literal["linear", "ai2020"],
+    volume_change_mode: Literal["linear", "ai2020", "custom"],
+    volume_change_callable: Any = None,
+    volume_change_reference_sto: float = 0.0,
 ) -> GraphiteVolumeStressCrackPropagation:
     """Replace only negative ``swelling and cracking`` mechanics on an unbuilt DFN model."""
     if pybamm.__version__ != "26.4.3":
         raise ValueError("graphite volume-stress submodel requires PyBaMM 26.4.3")
-    if volume_change_mode not in ("linear", "ai2020"):
+    if volume_change_mode not in ("linear", "ai2020", "custom"):
         raise ValueError(
-            f"unsupported volume_change_mode {volume_change_mode!r}; expected 'linear' or 'ai2020'"
+            f"unsupported volume_change_mode {volume_change_mode!r}; expected 'linear', 'ai2020', or 'custom'"
         )
+    if volume_change_mode == "custom" and not callable(volume_change_callable):
+        raise ValueError("custom volume_change_mode requires volume_change_callable")
+    if volume_change_mode != "custom" and volume_change_callable is not None:
+        raise ValueError("volume_change_callable is only valid for custom volume_change_mode")
+    reference_sto = _finite_real(volume_change_reference_sto, "volume_change_reference_sto")
+    if not 0.0 <= reference_sto <= 1.0:
+        raise ValueError("volume_change_reference_sto must be in [0, 1]")
     if (
         getattr(model, "_built", None) is not False
         or getattr(model, "is_discretised", False)
@@ -275,6 +328,8 @@ def install_graphite_volume_stress_submodel(
         model.options,
         phase=neg_original.phase,
         volume_change_mode=volume_change_mode,
+        volume_change_callable=volume_change_callable,
+        volume_change_reference_sto=reference_sto,
     )
     submodels[neg_key] = replacement
     return replacement
