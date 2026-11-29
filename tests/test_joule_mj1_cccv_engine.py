@@ -2036,3 +2036,435 @@ def test_stage_a_q0_q10_requires_all_ten_cycles_and_all_sixty_events():
     assert delta == pytest.approx(100.0)
     report["named_event_passed"] = 59
     assert _complete_q0_q10(report) == ("incomplete", None, None, None)
+
+
+def _stage_a_7d_prepared(tmp_path, monkeypatch):
+    from scripts import joule_mj1_cccv_stage_a_7d_scan as scan
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    checkpoints = _screen_checkpoints(tmp_path)
+    monkeypatch.setattr(scan, "_resolve_checkpoints", lambda _root: checkpoints)
+    manifest = results_dir / "stage_a_7d" / "manifest.json"
+    scan.prepare(SimpleNamespace(
+        data_dir=data_dir,
+        results_dir=results_dir,
+        manifest=manifest,
+        model_dir=tmp_path / "main-model" / "n8",
+    ))
+    return scan, manifest, checkpoints
+
+
+def _stage_a_7d_report(row, *, e0=None, e100=None, q_decay=None):
+    from scripts.joule_mj1_cccv_stage_a_7d_scan import LOSS_NAMES, STRESS_NAMES
+
+    index = row["index"]
+    e0 = (index + 1.0) if e0 is None else float(e0)
+    if index == 0 and e0 == index + 1.0:
+        e0 = -5.815
+    e100 = (0.5 + index / 10.0) if e100 is None else float(e100)
+    q_decay = (index + 1.0) if q_decay is None else float(q_decay)
+    q_reload = 3.0 + index / 1000.0
+    q_obs_start = q_reload - e0 / 1000.0
+    q_pred_end = 2.7 + index / 10000.0
+    terminal = None
+    if not row["is_counterfactual"]:
+        terminal = {
+            "status": "completed",
+            "completed_mode_rates": [0.1],
+            "full_rpt_protocol_complete": False,
+            "checkpoint_exported": False,
+            "checkpoint_path": None,
+            "q_pred_end_ah": q_pred_end,
+            "q_obs_end_ah": q_pred_end - e100 / 1000.0,
+            "end_error_mah": e100,
+            "capacity_qv": {"encoded_qv_rmse": 0.02 + index / 1000.0},
+        }
+    return {
+        "status": "completed",
+        "completed_cycles": 100,
+        "named_event_passed": 600,
+        "named_event_expected": 600,
+        "terminal_checkpoint_path": None,
+        "terminal_rpt": terminal,
+        "q_reload_ah": q_reload,
+        "q_obs_start_ah": q_obs_start,
+        "reload_error_mah": e0,
+        "capacity_probes": [
+            {"cycle_index": 0, "status": "completed", "capacity_ah": 3.2 + index / 10000.0},
+            {"cycle_index": 100, "status": "completed", "capacity_ah": 3.2 + index / 10000.0 - q_decay / 1000.0},
+        ],
+        "initial_post_rpt": {"qv_diagnostic": {"encoded_qv_rmse": 0.01 + index / 1000.0}},
+        "stress_lam_summary": {name: float(index + i) for i, name in enumerate(STRESS_NAMES)},
+        "loss_increments_cumulative_mol": {name: index * (i + 1) * 1e-9 for i, name in enumerate(LOSS_NAMES)},
+        "wetted_fraction_start": 0.99 - index / 10000.0,
+        "wetted_fraction_end": 0.95 - index / 10000.0,
+        "wetted_fraction_min": 0.94 - index / 10000.0,
+        "throughput_capacity_total_ah": 700.0 + index,
+        "max_abs_li_balance_residual_mol": index * 1e-12,
+        "max_abs_ec_balance_residual_mol": index * 1e-18,
+        "max_abs_pore_volume_residual_m3": index * 1e-22,
+    }
+
+
+def test_stage_a_7d_prepare_fixed_48_roster_bounds_checkpoints_and_no_overwrite(tmp_path, monkeypatch):
+    from scripts import joule_mj1_cccv_stage_a_7d_scan as scan
+
+    script, manifest, checkpoints = _stage_a_7d_prepared(tmp_path, monkeypatch)
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    assert payload["row_count"] == 48
+    assert [row["index"] for row in payload["rows"]] == list(range(48))
+    assert len({row["row_id"] for row in payload["rows"]}) == 48
+    assert payload["group_counts"] == {
+        "nominal_7d_scan": 42,
+        "lam_diagnostic_control": 2,
+        "counterfactual_protocol_control": 4,
+    }
+    assert payload["calibration_candidate_count"] == 42
+    assert payload["diagnostic_control_count"] == 6
+    assert payload["sealed_test_cells"] == [22, 43, 66]
+    assert payload["exact_waveform_match"] is False
+    assert payload["parameter_truth_available"] is False
+    assert payload["verdict_emitted"] is False
+    points = scan._registered_points()
+    prior = scan._prior()
+    for cell_index in range(6):
+        rows = payload["rows"][cell_index * 7:(cell_index + 1) * 7]
+        assert [row["seven_d_point"] for row in rows] == list(scan.POINT_ORDER)
+        assert all(row["row_group"] == "nominal_7d_scan" and row["in_calibration_grid"] for row in rows)
+        assert all(row["max_cycles"] == 100 and row["probe_every"] == 100 for row in rows)
+        assert all(row["full_two_mode_rpt"] is False and row["checkpoint_exported"] is False for row in rows)
+        assert all(row["enable_stress_lam_telemetry"] is True and row["extra_reservoir_ul"] == 0.0 for row in rows)
+        assert all(row["cell_id"] not in (22, 43, 66) for row in rows)
+    for row in payload["rows"]:
+        assert row["seven_d_log10"] == points[row["seven_d_point"]]["values"]
+        assert len(row["seven_d_log10"]) == 7
+        for value, spec in zip(row["seven_d_log10"], prior):
+            assert spec.lower <= value <= spec.upper
+    assert payload["rows"][2]["seven_d_log10"][1] == -4.522879
+    assert payload["rows"][42]["seven_d_point"] == "S_lam"
+    assert payload["rows"][42]["lam_mode"] == "asymmetric_stress"
+    assert payload["rows"][42]["lam_beta_n_log10"] == -8.0
+    assert payload["rows"][44]["counterfactual_protocol_code"] == "M"
+    assert payload["rows"][47]["counterfactual_protocol_code"] == "H"
+    with pytest.raises(FileExistsError, match="manifest"):
+        scan.prepare(SimpleNamespace(
+            data_dir=tmp_path / "data", results_dir=tmp_path / "results", manifest=manifest,
+            model_dir=tmp_path / "main-model" / "n8",
+        ))
+
+    invalid_checkpoints = dict(checkpoints)
+    bad_path = tmp_path / "ckpts" / "bad-source.json"
+    bad = json.loads(checkpoints[(60, 200)].read_text(encoding="utf-8"))
+    bad["provenance"]["source"] = "not_a_rpt_batch"
+    bad_path.write_text(json.dumps(bad), encoding="utf-8")
+    invalid_checkpoints[(60, 200)] = bad_path
+    monkeypatch.setattr(script, "_resolve_checkpoints", lambda _root: invalid_checkpoints)
+    with pytest.raises(ValueError, match="source/batch"):
+        script.prepare(SimpleNamespace(
+            data_dir=tmp_path / "data", results_dir=tmp_path / "results",
+            manifest=tmp_path / "results" / "bad-checkpoint.json", model_dir=tmp_path / "model",
+        ))
+
+    monkeypatch.setattr(script, "_resolve_checkpoints", lambda _root: checkpoints)
+    original_source_contract = script._source_contract
+    def sealed_contract():
+        config, endpoints = original_source_contract()
+        endpoints[60]["group"] = "test"
+        return config, endpoints
+    monkeypatch.setattr(script, "_source_contract", sealed_contract)
+    with pytest.raises(ValueError, match="sealed test cell"):
+        script.prepare(SimpleNamespace(
+            data_dir=tmp_path / "data", results_dir=tmp_path / "results",
+            manifest=tmp_path / "results" / "sealed.json", model_dir=tmp_path / "model",
+        ))
+
+    monkeypatch.setattr(script, "_source_contract", original_source_contract)
+    registered = script._registered_rows(
+        checkpoint_by_cell_rpt=checkpoints,
+        output_root=tmp_path / "results" / "stage_a_7d_existing",
+        model_dir=tmp_path / "main-model" / "n8",
+    )
+    Path(registered[0]["output_dir"]).mkdir(parents=True)
+    with pytest.raises(FileExistsError, match="row output directory"):
+        script.prepare(SimpleNamespace(
+            data_dir=tmp_path / "data", results_dir=tmp_path / "results",
+            manifest=tmp_path / "results" / "stage_a_7d_existing" / "other.json",
+            model_dir=tmp_path / "main-model" / "n8",
+        ))
+
+
+def test_stage_a_7d_run_one_contract_counterfactual_and_tamper_rejection(tmp_path, monkeypatch):
+    from scripts import joule_mj1_cccv_interval as interval
+    from scripts import joule_mj1_cccv_stage_a_7d_scan as scan
+
+    _, manifest, _ = _stage_a_7d_prepared(tmp_path, monkeypatch)
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    calls = []
+    def complete_report(index):
+        return _stage_a_7d_report(payload["rows"][index])
+    monkeypatch.setattr(interval, "run", lambda parsed: calls.append(parsed) or complete_report(parsed.cell_id == 8 and (44 if parsed.counterfactual_protocol_code else 0)))
+
+    # Run dispatch uses the required 100-cycle/probe contract and keeps single-mode RPT.
+    assert scan.run_one(SimpleNamespace(manifest=manifest, index=0)) == 0
+    assert calls[-1].max_cycles == 100 and calls[-1].probe_every == 100
+    assert calls[-1].full_two_mode_rpt is False
+    assert calls[-1].seven_d_mode == "prior_mode"
+    assert scan.run_one(SimpleNamespace(manifest=manifest, index=42)) == 0
+    assert calls[-1].lam_mode == "asymmetric_stress"
+    assert calls[-1].seven_d_mode == "explicit"
+    assert calls[-1].seven_d_values[5] == -8.0
+    assert scan.run_one(SimpleNamespace(manifest=manifest, index=44)) == 0
+    assert calls[-1].counterfactual_protocol_code == "M"
+    assert calls[-1].seven_d_mode == "explicit"
+
+    row0 = payload["rows"][0]
+    nominal = _stage_a_7d_report(row0)
+    assert scan._execution_complete(row0, nominal) is True
+    assert scan._execution_complete(row0, {**nominal, "terminal_rpt": None}) is False
+    exported = {**nominal, "terminal_rpt": {**nominal["terminal_rpt"], "checkpoint_exported": True}}
+    assert scan._execution_complete(row0, exported) is False
+    short_events = {**nominal, "named_event_passed": 599}
+    assert scan._execution_complete(row0, short_events) is False
+    short_cycles = {**nominal, "completed_cycles": 99}
+    assert scan._execution_complete(row0, short_cycles) is False
+    bad_end_probe = {
+        **nominal,
+        "capacity_probes": [nominal["capacity_probes"][0], {"cycle_index": 100, "status": "completed", "capacity_ah": float("nan")}],
+    }
+    assert scan._execution_complete(row0, bad_end_probe) is False
+    missing_probe = {**nominal, "capacity_probes": nominal["capacity_probes"][:1]}
+    assert scan._execution_complete(row0, missing_probe) is False
+
+    counterfactual = payload["rows"][44]
+    cf_report = _stage_a_7d_report(counterfactual)
+    assert cf_report["terminal_rpt"] is None
+    assert scan._execution_complete(counterfactual, cf_report) is True
+    assert scan._execution_complete(counterfactual, {**cf_report, "terminal_rpt": nominal["terminal_rpt"]}) is False
+    assert scan._execution_complete(counterfactual, missing_probe) is False
+
+    for row_index, mutation, pattern in (
+        (1, lambda row: row.update(cell_id=22), "sealed test cell"),
+        (2, lambda row: row["seven_d_log10"].__setitem__(0, -5.0), "seven_d_log10"),
+        (3, lambda row: row.update(full_two_mode_rpt=True), "full_two_mode_rpt"),
+        (4, lambda row: row.update(checkpoint_exported=True), "checkpoint_exported"),
+    ):
+        tampered = json.loads(manifest.read_text(encoding="utf-8"))
+        mutation(tampered["rows"][row_index])
+        path = tmp_path / "results" / "stage_a_7d" / f"tampered-{row_index}.json"
+        tampered["manifest_path"] = str(path)
+        path.write_text(json.dumps(tampered), encoding="utf-8")
+        with pytest.raises(ValueError, match=pattern):
+            scan.run_one(SimpleNamespace(manifest=path, index=row_index))
+
+    existing = payload["rows"][5]["output_dir"]
+    Path(existing).mkdir(parents=True)
+    with pytest.raises(FileExistsError, match="row output"):
+        scan.run_one(SimpleNamespace(manifest=manifest, index=5))
+
+
+def test_stage_a_7d_aggregate_and_loo_keep_controls_out_and_compute_comparisons(tmp_path, monkeypatch):
+    from scripts import joule_mj1_cccv_stage_a_7d_scan as scan
+
+    _, manifest, _ = _stage_a_7d_prepared(tmp_path, monkeypatch)
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    for row in payload["rows"]:
+        report = _stage_a_7d_report(row)
+        if row["index"] in (42, 43):
+            report = _stage_a_7d_report(row, e0=0.0, e100=0.0)
+        if row["index"] == 44:
+            report = _stage_a_7d_report(row, q_decay=10.0)
+        output_dir = Path(row["output_dir"])
+        output_dir.mkdir(parents=True)
+        (output_dir / "cccv_interval_report.json").write_text(json.dumps(report), encoding="utf-8")
+    step_dir = tmp_path / "step_d"
+    step_dir.mkdir()
+    step_d = {
+        "q_reload_ah": 3.1,
+        "capacity_probes": [
+            {"cycle_index": 0, "capacity_ah": 3.0},
+            {"cycle_index": 100, "capacity_ah": 2.9},
+        ],
+        "terminal_rpt": {"q_pred_end_ah": 2.8, "q_obs_end_ah": 2.79, "end_error_mah": 10.0},
+    }
+    (step_dir / "cccv_interval_report.json").write_text(json.dumps(step_d), encoding="utf-8")
+    summary = scan.aggregate(SimpleNamespace(manifest=manifest, output_dir=tmp_path / "results" / "stage_a_7d", step_d_report=step_dir))
+    assert len(summary["rows"]) == 48
+    assert sum(row["in_calibration_grid"] for row in summary["rows"]) == 42
+    assert sum(not row["in_calibration_grid"] for row in summary["rows"]) == 6
+    row2 = summary["rows"][2]
+    assert row2["e0_mah"] == pytest.approx(3.0)
+    assert row2["e100_mah"] == pytest.approx(0.7)
+    assert row2["r_delta_mah"] == pytest.approx(2.3)
+    assert row2["dq_sim_rpt_mah"] == pytest.approx(1000 * (row2["q_reload_ah"] - row2["q_pred_end_ah"]))
+    assert row2["dq_obs_rpt_mah"] == pytest.approx(1000 * (row2["q_obs_start_ah"] - row2["q_obs_end_ah"]))
+    assert row2["q0_minus_q100_probe_mah"] == pytest.approx(3.0)
+    assert row2["start_encoded_qv_rmse"] == pytest.approx(0.012)
+    assert row2["end_encoded_qv_rmse"] == pytest.approx(0.022)
+    assert row2["checkpoint_exported"] is False
+    axis = summary["comparisons"]["single_axis_effects_vs_S"]["by_cell"]["cell_60_r200"]
+    assert axis["effects"]["S_D - S"]["delta_vs_S"]["r_delta_mah"] == pytest.approx(0.9)
+    assert axis["effects"]["S_V - S"]["delta_vs_S"]["q0_minus_q100_probe_mah"] == pytest.approx(2.0)
+    assert axis["effects"]["S_cr - S"]["delta_vs_S"]["loss_increments_cumulative_mol"][scan.LOSS_NAMES[0]] == pytest.approx(3e-9)
+    assert axis["effects"]["S_lam - S"]["delta_vs_S"]["stress_lam_summary"][scan.STRESS_NAMES[0]] == pytest.approx(4.0)
+    assert "B0 is a joint-corner control" in summary["comparisons"]["single_axis_effects_vs_S"]["scope"]
+    lam = summary["comparisons"]["lam_controls_vs_nominal_S_lam"]["cell_8_r400_D"]
+    assert lam["asymmetric_stress_row"]["index"] == 42
+    assert lam["nominal_S_lam_row"]["index"] == 34
+    assert lam["delta_asymmetric_stress_minus_nominal"]["r_delta_mah"] is not None
+    cell8_triplet = summary["comparisons"]["same_initial_S_protocol_triplets"]["cell_8_r400"]
+    assert cell8_triplet["protocol_rows"] == {"M": 44, "D": 30, "H": 45}
+    assert cell8_triplet["ordering_by_q0_minus_q100_probe_mah_descending"] == ["H", "D", "M"]
+    assert set(cell8_triplet["telemetry_and_ledger"]) == {"M", "D", "H"}
+    assert summary["comparisons"]["cell60_reload_offset_note"]["e0_mah"] == pytest.approx(-5.815)
+    old = summary["comparisons"]["cell8_b0_vs_step_d"]
+    assert old["status"] == "available"
+    assert old["b0_minus_step_d"]["q_reload_ah"] == pytest.approx(summary["rows"][28]["q_reload_ah"] - 3.1)
+    assert (tmp_path / "results" / "stage_a_7d" / "stage_a_7d_scan_summary.json").is_file()
+    assert (tmp_path / "results" / "stage_a_7d" / "stage_a_7d_scan_table.csv").is_file()
+    with pytest.raises(FileExistsError, match="overwrite"):
+        scan.aggregate(SimpleNamespace(manifest=manifest, output_dir=tmp_path / "results" / "stage_a_7d", step_d_report=step_dir))
+
+    # Diagnostic rows can carry arbitrarily attractive residuals without entering calibration.
+    loo_rows = [dict(row) for row in summary["rows"]]
+    for row in loo_rows[:42]:
+        point_rank = row["index"] % 7
+        cell_rank = row["index"] // 7
+        row["r_delta_mah"] = float(point_rank + 1) + cell_rank / 100.0
+        row["e100_mah"] = float(point_rank + 1) + cell_rank / 100.0
+    control_zero = json.loads(json.dumps(loo_rows))
+    for row in control_zero[42:]:
+        row["run_complete"] = True
+        row["r_delta_mah"] = 0.0
+        row["e100_mah"] = 0.0
+    base_loo = scan._fit_loo(loo_rows)
+    assert base_loo["full_six_cell_dev_fit"]["selected_point"] == "prior_mode"
+    assert base_loo["leave_one_cell_out"]["folds"][0]["selected_point"] == "prior_mode"
+    assert base_loo["same_protocol_loo"]["folds"][0]["selected_point"] == "prior_mode"
+    assert scan._fit_loo(control_zero) == base_loo
+
+    summary_path = tmp_path / "results" / "stage_a_7d" / "stage_a_7d_scan_summary.json"
+    fit_path = tmp_path / "results" / "fit_loo"
+    fit = scan.fit_loo(SimpleNamespace(summary=summary_path, manifest=None, output_dir=fit_path))
+    assert fit["loo_scope"] == "7d_point_selection_under_fixed_upstream_weights"
+    assert fit["sealed_test_cells"] == [22, 43, 66]
+    assert fit["parameter_truth_available"] is False and fit["verdict_emitted"] is False
+    assert fit["full_six_cell_dev_fit"]["selected_point"] in scan.POINT_ORDER
+    assert fit["diagnostic_control_count_excluded"] == 6
+    controls_path = tmp_path / "results" / "stage_a_7d" / "controls_zero_summary.json"
+    controls_summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    for row in controls_summary["rows"][42:]:
+        row["run_complete"] = True
+        row["r_delta_mah"] = 0.0
+        row["e100_mah"] = 0.0
+    controls_path.write_text(json.dumps(controls_summary), encoding="utf-8")
+    fit_controls_zero = scan.fit_loo(SimpleNamespace(
+        summary=controls_path, manifest=None, output_dir=tmp_path / "results" / "fit_loo_controls_zero"
+    ))
+    for section in ("leave_one_cell_out", "same_protocol_loo", "full_six_cell_dev_fit"):
+        assert fit_controls_zero[section] == fit[section]
+    with pytest.raises(FileExistsError, match="overwrite"):
+        scan.fit_loo(SimpleNamespace(summary=summary_path, manifest=None, output_dir=fit_path))
+
+
+def test_stage_a_7d_loo_is_holdout_independent_and_keeps_failures_in_six_cell_denominators(tmp_path, monkeypatch):
+    from scripts import joule_mj1_cccv_stage_a_7d_scan as scan
+
+    _, manifest, _ = _stage_a_7d_prepared(tmp_path, monkeypatch)
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    rows = []
+    for row in payload["rows"]:
+        result = scan._report_metrics(row, _stage_a_7d_report(row), None, Path(row["output_dir"]) / "cccv_interval_report.json")
+        if row["index"] < 42:
+            point_rank = row["index"] % 7
+            cell_rank = row["index"] // 7
+            result["r_delta_mah"] = float(point_rank + 1) + cell_rank / 100.0
+            result["e100_mah"] = float(point_rank + 1) + cell_rank / 100.0
+        rows.append(result)
+    baseline = scan._fit_loo(rows)
+
+    summary_template = {
+        "row_count": 48,
+        "group_counts": dict(scan.ROW_GROUP_COUNTS),
+        "calibration_candidate_count": 42,
+        "diagnostic_control_count": 6,
+        "sealed_test_cells": [22, 43, 66],
+        "results_dir": str(tmp_path / "results"),
+        "manifest_path": str(manifest),
+        "exact_waveform_match": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    def run_public_fit(name, fit_rows):
+        source = tmp_path / "results" / f"{name}_summary.json"
+        source.write_text(json.dumps({**summary_template, "rows": fit_rows}), encoding="utf-8")
+        return scan.fit_loo(SimpleNamespace(
+            summary=source, manifest=None, output_dir=tmp_path / "results" / name
+        ))
+    baseline_public = run_public_fit("loo_baseline", rows)
+
+    # For each held-out cell, changing all seven held-out residuals cannot change either selected point.
+    for cell_rank, (cell_id, _, _) in enumerate(scan.CELL_INTERVALS):
+        mutated = [dict(row) for row in rows]
+        for row in mutated[:42]:
+            if row["cell_id"] == cell_id:
+                row["r_delta_mah"] = (-10000.0 if row["seven_d_point"] == "prior_mode" else 10000.0)
+        changed = scan._fit_loo(mutated)
+        assert changed["leave_one_cell_out"]["folds"][cell_rank]["selected_point"] == baseline["leave_one_cell_out"]["folds"][cell_rank]["selected_point"]
+        assert changed["same_protocol_loo"]["folds"][cell_rank]["selected_point"] == baseline["same_protocol_loo"]["folds"][cell_rank]["selected_point"]
+        changed_public = run_public_fit(f"loo_holdout_{cell_id}", mutated)
+        assert changed_public["leave_one_cell_out"]["folds"][cell_rank]["selected_point"] == baseline_public["leave_one_cell_out"]["folds"][cell_rank]["selected_point"]
+        assert changed_public["same_protocol_loo"]["folds"][cell_rank]["selected_point"] == baseline_public["same_protocol_loo"]["folds"][cell_rank]["selected_point"]
+
+    # Missing one training cell removes that point from eligibility for both selection rules.
+    missing_training = [dict(row) for row in rows]
+    prior_cell77 = next(row for row in missing_training[:42] if row["cell_id"] == 77 and row["seven_d_point"] == "prior_mode")
+    prior_cell77.update(run_complete=False, r_delta_mah=None)
+    loo_missing = scan._fit_loo(missing_training)
+    assert loo_missing["leave_one_cell_out"]["folds"][0]["selected_point"] != "prior_mode"
+
+    missing_pair = [dict(row) for row in rows]
+    prior_cell47 = next(row for row in missing_pair[:42] if row["cell_id"] == 47 and row["seven_d_point"] == "prior_mode")
+    prior_cell47.update(run_complete=False, r_delta_mah=None)
+    same_missing = scan._fit_loo(missing_pair)
+    assert same_missing["same_protocol_loo"]["folds"][0]["selected_point"] != "prior_mode"
+
+    # A failed held-out cell remains one of six, and equality at 5 mAh is not a hit.
+    fixed = [dict(row) for row in rows]
+    for row in fixed[:42]:
+        point_rank = row["index"] % 7
+        row["r_delta_mah"] = float(point_rank)
+        row["e100_mah"] = float(point_rank)
+    for row in fixed[:42]:
+        if row["cell_id"] == 60 and row["seven_d_point"] == "prior_mode":
+            row["r_delta_mah"] = 5.0
+            row["e100_mah"] = 5.0
+        if row["cell_id"] == 60 and row["seven_d_point"] == "prior_mode":
+            row["run_complete"] = False
+            row["r_delta_mah"] = None
+            row["e100_mah"] = None
+    failed_fit = scan._fit_loo(fixed)
+    fold60 = failed_fit["leave_one_cell_out"]["folds"][0]
+    assert fold60["selected_point"] == "prior_mode"
+    assert fold60["evaluation"]["status"] == "failed_or_missing"
+    assert failed_fit["leave_one_cell_out"]["eligible_folds"] == 6
+    assert failed_fit["leave_one_cell_out"]["evaluated_folds"] == 5
+    assert failed_fit["leave_one_cell_out"]["evaluated_folds_denominator"] == 6
+    assert failed_fit["leave_one_cell_out"]["strict_lt_5mah_r_delta_hits"]["denominator"] == 6
+
+    boundary = [dict(row) for row in rows]
+    for row in boundary[:42]:
+        row["r_delta_mah"] = 0.0 if row["seven_d_point"] == "prior_mode" else 10.0
+        row["e100_mah"] = 0.0 if row["seven_d_point"] == "prior_mode" else 10.0
+    for row in boundary[:42]:
+        if row["cell_id"] == 60 and row["seven_d_point"] == "prior_mode":
+            row["r_delta_mah"] = 5.0
+            row["e100_mah"] = 5.0
+    boundary_fit = scan._fit_loo(boundary)
+    assert boundary_fit["leave_one_cell_out"]["folds"][0]["selected_point"] == "prior_mode"
+    assert boundary_fit["leave_one_cell_out"]["folds"][0]["evaluation"]["strict_lt_5mah_r_delta"] is False
+    assert boundary_fit["leave_one_cell_out"]["folds"][0]["evaluation"]["strict_lt_5mah_e100"] is False
+    assert boundary_fit["leave_one_cell_out"]["strict_lt_5mah_r_delta_hits"] == {"hits": 5, "denominator": 6}
+    assert boundary_fit["same_interval_reachability"]["strict_lt_5mah_r_delta_hits"]["denominator"] == 6
