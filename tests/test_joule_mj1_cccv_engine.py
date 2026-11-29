@@ -1420,19 +1420,22 @@ def test_cccv_metric_aggregation_uses_accepted_cycles_and_keeps_missing_values_n
     )
     losses = {name: index * 1e-9 for index, name in enumerate(names, start=1)}
 
-    def accepted(cycle, telemetry, source, target, throughput):
+    def accepted(cycle, telemetry, incoming_fraction, post_cycle_fraction, throughput_total):
+        steps = _nominal_step_results("D")
+        per_step = throughput_total / len(steps)
+        steps = [{**step, "throughput_capacity_change_ah": per_step} for step in steps]
         return {
             "cycle_number": cycle, "status": "completed", "accepted_for_continuation": True,
-            "forward": {"step_results": _nominal_step_results("D"), "throughput_capacity_change_ah": throughput},
-            "handoff": {"source_fraction": source, "target_fraction": target},
-            "boundary_update": {"accepted": True, "state": {"effective_wetted_fraction": target}},
+            "forward": {"step_results": steps},
+            "handoff": {"source_fraction": incoming_fraction + 0.01, "target_fraction": incoming_fraction},
+            "boundary_update": {"accepted": True, "state": {"accessible_fraction": post_cycle_fraction}},
             "dryout_observables": {"loss_increments_mol": losses},
             "stress_lam_telemetry": telemetry,
         }
 
-    first = accepted(401, telemetry_a, 1.0, 0.9, 0.2)
-    second = accepted(402, telemetry_b, 0.9, 0.8, 0.3)
-    rejected = {**accepted(403, telemetry_b, 0.8, 0.7, 0.4), "status": "cycle_rejected", "accepted_for_continuation": False}
+    first = accepted(401, telemetry_a, 0.99, 0.90, 0.24)
+    second = accepted(402, telemetry_b, 0.90, 0.80, 0.36)
+    rejected = {**accepted(403, telemetry_b, 0.80, 0.70, 0.42), "status": "cycle_rejected", "accepted_for_continuation": False}
     summary = engine._aggregate_metrics([first, second, rejected])
     assert summary["stress_lam_summary"] == {
         "available_cycles": 2, "total_cycles": 2,
@@ -1442,10 +1445,15 @@ def test_cccv_metric_aggregation_uses_accepted_cycles_and_keeps_missing_values_n
         "peak_compressive_stress_pa": 7.0, "peak_tensile_stress_pa": 12.0,
     }
     assert summary["loss_increments_cumulative_mol"][names[0]] == pytest.approx(2e-9)
-    assert summary["wetted_fraction_start"] == 1.0
-    assert summary["wetted_fraction_end"] == 0.8
-    assert summary["wetted_fraction_min"] == 0.8
-    assert summary["throughput_capacity_total_ah"] == pytest.approx(0.5)
+    assert summary["wetted_fraction_start"] == pytest.approx(0.99)
+    assert summary["wetted_fraction_end"] == pytest.approx(0.80)
+    assert summary["wetted_fraction_min"] == pytest.approx(0.80)
+    assert summary["throughput_capacity_total_ah"] == pytest.approx(0.60)
+    partial = engine._aggregate_metrics([first, accepted(402, {"status": "unavailable"}, 0.90, 0.80, 0.36)])
+    assert partial["stress_lam_summary"]["available_cycles"] == 1
+    assert partial["stress_lam_summary"]["total_cycles"] == 2
+    assert partial["stress_lam_summary"]["compressive_stress_pa_s_total"] is None
+    assert partial["stress_lam_summary"]["peak_tensile_stress_pa"] is None
     missing = engine._aggregate_metrics([{
         "status": "completed", "accepted_for_continuation": True,
         "stress_lam_telemetry": {"status": "unavailable"},
@@ -1453,6 +1461,8 @@ def test_cccv_metric_aggregation_uses_accepted_cycles_and_keeps_missing_values_n
     assert missing["stress_lam_summary"]["compressive_stress_pa_s_total"] is None
     assert missing["loss_increments_cumulative_mol"][names[0]] is None
     assert missing["wetted_fraction_start"] is None
+    assert missing["wetted_fraction_end"] is None
+    assert missing["wetted_fraction_min"] is None
     assert missing["throughput_capacity_total_ah"] is None
 
 

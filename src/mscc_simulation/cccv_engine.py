@@ -1197,9 +1197,10 @@ class JouleMj1CCCVEngine:
             "available_cycles": len(available_telemetry),
             "total_cycles": len(accepted_records),
         }
+        telemetry_complete = bool(accepted_records) and len(available_telemetry) == len(accepted_records)
         for source_name, summary_name in stress_fields:
             values: list[float] = []
-            complete = bool(available_telemetry)
+            complete = telemetry_complete
             for entry in available_telemetry:
                 value = entry.get(source_name)
                 if (
@@ -1251,12 +1252,12 @@ class JouleMj1CCCVEngine:
             return value
 
         start_fraction = (
-            nested_value(accepted_records[0], "handoff", "source_fraction")
+            nested_value(accepted_records[0], "handoff", "target_fraction")
             if accepted_records
             else None
         )
         end_fraction = (
-            nested_value(accepted_records[-1], "handoff", "target_fraction")
+            nested_value(accepted_records[-1], "boundary_update", "state", "accessible_fraction")
             if accepted_records
             else None
         )
@@ -1264,8 +1265,8 @@ class JouleMj1CCCVEngine:
         fractions_complete = bool(accepted_records)
         for record in accepted_records:
             record_fractions = (
-                nested_value(record, "handoff", "source_fraction"),
                 nested_value(record, "handoff", "target_fraction"),
+                nested_value(record, "boundary_update", "state", "accessible_fraction"),
             )
             if any(
                 not isinstance(value, Real)
@@ -1274,22 +1275,31 @@ class JouleMj1CCCVEngine:
                 for value in record_fractions
             ):
                 fractions_complete = False
-            for value in (
-                *record_fractions,
-                nested_value(record, "boundary_update", "state", "effective_wetted_fraction"),
-            ):
-                if isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(float(value)):
-                    fractions.append(float(value))
+            else:
+                fractions.extend(float(value) for value in record_fractions)
         if not fractions_complete:
             fractions = []
         throughput_values = []
         throughput_complete = bool(accepted_records)
         for record in accepted_records:
-            value = nested_value(record, "forward", "throughput_capacity_change_ah")
-            if isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(float(value)):
-                throughput_values.append(float(value))
-            else:
+            steps = nested_value(record, "forward", "step_results")
+            if not isinstance(steps, list) or len(steps) != len(_CYCLE_PHASES):
                 throughput_complete = False
+                continue
+            cycle_throughput = 0.0
+            for step in steps:
+                value = step.get("throughput_capacity_change_ah") if isinstance(step, Mapping) else None
+                if (
+                    isinstance(value, Real)
+                    and not isinstance(value, bool)
+                    and math.isfinite(float(value))
+                    and float(value) >= 0.0
+                ):
+                    cycle_throughput += float(value)
+                else:
+                    throughput_complete = False
+            if throughput_complete:
+                throughput_values.append(cycle_throughput)
         return {
             "named_event_passed": named_event_passed,
             "named_event_expected": len(_CYCLE_PHASES) * len(cycle_records),
