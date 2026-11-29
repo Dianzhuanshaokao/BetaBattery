@@ -1607,7 +1607,13 @@ def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assemb
         "--output-dir", str(results_dir / "ai2020_run"), "--volume-stress-mode", "ai2020",
         "--enable-stress-lam-telemetry",
     ])
+    import os
+
+    prev_data = os.environ.get("BETABATTERY_DATA_DIR")
+    prev_results = os.environ.get("BETABATTERY_RESULTS_DIR")
     result = cli.run(args)
+    assert os.environ.get("BETABATTERY_DATA_DIR") == prev_data
+    assert os.environ.get("BETABATTERY_RESULTS_DIR") == prev_results
     assert result["status"] == "completed"
     spec = observed["equation_diagnostic"]
     assert spec.graphite_volume_stress_mode == "ai2020"

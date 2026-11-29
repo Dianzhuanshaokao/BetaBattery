@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from dataclasses import replace
 import json
 import math
@@ -239,10 +240,46 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
     return seven_d_info, equation_diagnostic, data_dir, results_dir, output_dir
 
 
-def run(args: argparse.Namespace) -> dict[str, Any]:
-    seven_d_info, equation_diagnostic, data_dir, results_dir, output_dir = _validate_cli_args(args)
+@contextmanager
+def _scoped_path_env(data_dir: Path, results_dir: Path):
+    previous = {
+        "BETABATTERY_DATA_DIR": os.environ.get("BETABATTERY_DATA_DIR"),
+        "BETABATTERY_RESULTS_DIR": os.environ.get("BETABATTERY_RESULTS_DIR"),
+    }
     os.environ["BETABATTERY_DATA_DIR"] = str(data_dir)
     os.environ["BETABATTERY_RESULTS_DIR"] = str(results_dir)
+    try:
+        yield
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def run(args: argparse.Namespace) -> dict[str, Any]:
+    seven_d_info, equation_diagnostic, data_dir, results_dir, output_dir = _validate_cli_args(args)
+    with _scoped_path_env(data_dir, results_dir):
+        return _run_validated(
+            args,
+            seven_d_info=seven_d_info,
+            equation_diagnostic=equation_diagnostic,
+            data_dir=data_dir,
+            results_dir=results_dir,
+            output_dir=output_dir,
+        )
+
+
+def _run_validated(
+    args: argparse.Namespace,
+    *,
+    seven_d_info: dict[str, Any],
+    equation_diagnostic: Any | None,
+    data_dir: Path,
+    results_dir: Path,
+    output_dir: Path,
+) -> dict[str, Any]:
 
     from mscc_simulation.arbitrary_rpt_runner import (
         DEFAULT_PRIOR_CONFIG,
