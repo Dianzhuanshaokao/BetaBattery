@@ -1,44 +1,41 @@
 # 当前任务
 
-## Issue #31 方案 1 自治推进主控台（2026-11-30）
+## Issue #31 方案 1 自治推进主控台 — 硬停等待人工裁决（2026-11-30）
 
-主控锁定执行**[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31) 方案 1**（方案 2 关闭）：按开发集 6 芯真实两段 CCCV 历史生成统一 7D 口径原生检查点（`RPT100/200/300/400`），验收 M1（`6/6 < 5 mAh`）后执行盒内 7D 标定、6 折 LOO 与 100 圈前向验收 M2（`≤1e-6 Ah`）/ M3（`< 5 mAh`）。全程不启 `test=[22,43,66]`、不改已注册 `configs/`、不引入旁路物理、不 push、不合入 `master`、保持 `parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`；引擎合入 `codex/mscc-engine` 前跨家族终审已获授权使用 `claudeAgent`（DeepSeek 通道）。
+主控锁定执行**[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31) 方案 1**（方案 2 关闭）：按开发集 6 芯真实两段 CCCV 历史生成统一 7D 口径原生检查点，验收 M1（`6/6 < 5 mAh`）后执行盒内 7D 标定、6 折 LOO 与 100 圈前向验收 M2（`≤1e-6 Ah`）/ M3（`< 5 mAh`）。全程不启 `test=[22,43,66]`、不改已注册 `configs/`、不引入旁路物理、不 push、不合入 `master`、保持 `parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`；引擎合入 `codex/mscc-engine` 前跨家族终审已获授权使用 `claudeAgent`（DeepSeek 通道）。
 
-### 最新门禁（第 12 轮 · 执行 `attempt_07` 盒内增衰上沿与双芯先行门禁 · 2026-11-30）
+### 最新门禁（第 14 轮 · Lead A 判硬停 · 2026-11-30）
 
-1. **当前 SHA**：主树 `codex/mscc-engine`（本轮提交 `Workthrough.md` / `Achieve.md` 后以当前 HEAD 为准；代码基线 `a2f78f4`、`configs/` 零改动）；第 10 轮隔离 worktree 基线 `feat/mj1-attempt06-bol-11d-template@fedde07`（供本轮新 worktree 经 `git cherry-pick 35e7fc4..fedde07` 承接，本轮 `src/` 与 `configs/` 零改动）
-2. **对照 Issue #31 方向**：仍是**方案 1**（第 11 轮 Lead A 裁定继续方案 1 执行 `attempt_07` 并行双芯门禁，`attempt_06` 复算未触发选项 C；方案 2 关闭，`test=[22,43,66]` 零前向封存）
+1. **当前 SHA**：主树 `codex/mscc-engine@0cdf2c0`（本次提交文档后更新；代码基线 `a2f78f4`、`configs/` 零改动）；第 12 轮隔离 worktree `feat/mj1-attempt07-11d-profile-rpt-range@15d8193`（`/home/zxsun/.t3/worktrees/BetaBattery/t3-be958258-53a4c3d14a60ed32`，相对 `fedde07` 零 `src/`/`configs/` 差异，5 套件 `203 passed, 1 skipped` + `CPUcompute` 真实跨进程 `55939` `1 passed`）
+2. **对照 Issue #31 方向**：仍是**方案 1**，但**触发硬停**（第 13 轮 Lead A 裁定：`attempt_07` 盒内增衰角点双芯 `0/2` 未过 M1 且呈 `47.5 mAh` 异号劈裂，而改以 `RPT100` 锚定起步超出第 0 轮 Fresh-only 冻结契约，须由用户裁决是否变更初始化契约；方案 2 关闭，`test=[22,43,66]` 零前向封存）
 3. **M1 / M2 / M3 实测与状态**：
-   - **M1 热加载**（开发集 6 芯左端 `abs(e0_mAh) < 5.0`）：**`0/6` 未通过**（`attempt_06` `c21` `4/4` 合格检查点、Li `≤6.015e-14 mol`、`100→400` 仅漂 `-7.6 mAh`，但 `RPT400` `e0 = +91.192 mAh` 未过；本轮实算 `attempt_07`）
+   - **M1 热加载**（开发集 6 芯左端 `abs(e0_mAh) < 5.0`）：**`0/6` 未通过**（`attempt_07` 盒内增衰上沿双芯 `55941_0`/`55940_5`/`55942` 均 `COMPLETED 0:0`，`6/24` 检查点合格、Li `≤1.521e-13 mol`、`H` 段均 `100/100` 零崩溃、选项 C 未触发，但 **`c60/RPT200 e0 = +32.895 mAh`**、**`c21/RPT400 e0 = -14.610 mAh`**，余 4 芯未跑）
    - **M2 单调**（冻结容差 `max_{k=1..100}(q[k] − q[k-1]) <= 1e-6 Ah = 0.001 mAh`，永不放宽）：`未跑`（未通过）
    - **M3 终点**（`abs(e100_mAh) < 5.0`）：`未跑`（未通过）
-4. **本轮类型**：**执行**（已落地第 11 轮 Lead A 裁决，交由新一轮 GPT-6-Luna-Max 完成 `--eleven-d-profile option_a_bol` 与 `RPT_START_AGE/RPT_END_AGE` 最小扩展，并在 `CPUcompute` 执行 `attempt_07` `c60 (100..200)` + `c21 (100..400)` 并行双芯门禁与条件放行）
-5. **下一刀交给谁**：**新开 GPT-6-Luna-Max**（`codex / gpt-6-luna / reasoningEffort=max`，`role=implementation`，`isolation=worktree`，`mode=async`）
+4. **本轮类型**：**硬停报告**（已确认 `squeue` 清空，保留 worktree `t3-be958258@15d8193` 与 `attempt_06/07` 产物，不提交新作业、不改引擎）
+5. **下一刀交给谁**：**停机等待用户三选一裁决**
 
-### 第 11 轮 Lead A 裁决（2026-11-30 · `attempt_07` 盒内增衰上沿与并行双芯门禁）
+### 第 13 轮 Lead A 终判摘要（2026-11-30 · 触发硬停）
 
-> 来源：[第 11 轮 Lead A 裁决](t3-thread://v2/cea9093d-8592-4b09-b64f-87eec55a2bab/thread:delegated-task:command%3Amcp%3A8c018f29-df39-41d6-a3af-d77625e70221%3Adelegate-task%3A06f757f8-47b6-4aad-8220-81cc389e98dc)（只读，**`src/`、`configs/` 零改动**）。
+> 来源：[第 13 轮 Lead A 裁决](t3-thread://v2/cea9093d-8592-4b09-b64f-87eec55a2bab/thread:delegated-task:command%3Amcp%3A44d819a1-5ac2-4916-91b2-01c89aebc63b%3Adelegate-task%3A40951005-4e5e-41f7-b3dc-50234796d50e)（只读，`src/`/`configs/` 零改动） · 实算依据：[attempt_06](results/MSCC/joule_mj1_cccv_stage_a_uniform_native/attempt_06/summary/m1_summary.json) · [attempt_07](results/MSCC/joule_mj1_cccv_stage_a_uniform_native/attempt_07/summary/m1_summary.json)。
 
-1. **Fresh vs RPT100 口径与选项 C 复算**：
-   - `Retention_RPT.csv` 的 `CYC=1`（`3.429035 Ah`）与 `CYC=2`（`3.197514 Ah`，与 `D/D_21.csv` 端点逐值一致）系作者 `core/Data.py:get_Retention` 同口径 RPT 基准，`231.521 mAh` 为有效源数据容量差（注：Fresh 缺完整 Q–V/电流/Step 记录）。
-   - `attempt_06` 未触发选项 C：首 5 个 `H` 圈与前 20 个 `M` 圈 SEI 增量均值比为 **`1.343×`**（阈值 `≥10×`），末 5 与首 5 个 `H` 圈之比为 **`0.803×`**（阈值 `≥1.5×`，正常减速），`H201→H300` 平均 `eps_n` 降幅 **`0.002685`**（阈值 `≥0.007`），且 `H` 全程 `100/100` 完成。
-2. **`attempt_07` 唯一共享 7D（`log10`，冻结 4D 闭盒增衰上沿，固定最小 `V_SEI`）**：
-   - `[D_SEI, V_SEI, γ0, k_plating, β_p, β_n, k_cr]` = **`[-17.00, -4.522879, -7.0, -10.0, -17.525828, -8.00, -22.00]`**（配合第 9 轮冻结选项 A 统一 BOL 11D 模板，每芯自 Fresh 标量重新二分锁定 `s_i`）。
-   - 预期诊断意义：同时测试 `D_SEI` 上限（直接 SEI 当量 `+23.8~+51.4 mAh`，同比情景 `+44.4~+96.2 mAh`）与 `β_n/k_cr` 上限，借 `c60 (RPT200)` 与 `c21 (RPT400)` 双锚点一次性检验增衰幅度、跨龄协调性及 `H` 段孔隙稳定性。
-3. **第 12 轮最小代码边界（相对 `fedde07` 仅改 3 个文件，`src/`/`configs/` 零差异）**：
-   - `scripts/joule_mj1_cccv_uniform_native.py`：`prepare` 新增 `--eleven-d-profile option_a_bol` 并写入 manifest；`run-one` / 跨龄 tail 校验 / `aggregate` 统一从 manifest 解析 profile；向后兼容 `attempt_01..05` 旧模板与缺 profile 的 `attempt_06`（保留其固定 7D 校验）；对 `attempt_07+` 缺失或冲突 profile 拒绝。
-   - `slurm/joule_mj1_cccv_uniform_native.sbatch`：仅增 `RPT_START_AGE` / `RPT_END_AGE`（默认 `100`/`400`），保留 watchdog 与拒绝覆盖。
-   - `tests/test_joule_mj1_cccv_engine.py`：扩展新/旧 manifest、缺失/冲突 profile、续接 11D 不一致、真实跨进程显式 profile 覆盖。
-4. **并行双芯先行门禁 → 条件放行余芯（全部原生 `sbatch`/`scancel`，严禁 `rtk`）**：
-   - `CPUcompute` 真实跨进程回归通过后，并行提交 `c60/index 0`（`100..200`）与 `c21/index 5`（`100..400`）。
-   - 仅当**两芯均满足** Fresh 括区与 `<0.5 mAh`、RPT0 `20/74`、各龄 `38/144` 与合格检查点、`c60 H101–200` 及 `c21 H201–300` 各 `100/100` 六事件、且 **`c60/RPT200` 与 `c21/RPT400` 隔离 M1 均 `|e0| < 5.0 mAh`** 时，才续跑 `c60 (300..400)` + 余 4 芯（`1-4`）并接 `--dependency=afterok` 汇总 `attempt_07/summary/m1_summary.json`；否则不放行余 4 芯，保留双芯实测与诊断摘要回 Lead A。
+1. **已严格排除 vs 尚未全域排除**：
+   - 复算落盘 `0.1C` 两步净放电误差（mAh）：`attempt_06 c21`：`+98.811 / +101.042 / +95.935 / +91.192`（后三段总漂仅 `-7.619 mAh`）；`attempt_07 c60`：`+46.518 / +32.895`（`0→100` 欠衰 `46.411`、`H` 段过衰 `13.623`）；`attempt_07 c21`：`+48.876 / +32.225 / +0.134 / -14.610`（`0→100` 欠衰 `48.666`、后三段过衰 `63.486`）。两轮实测 `L_SEI,ref = 4.867061 nm`（非严格 `5.000 nm`）。
+   - **严格排除**：`attempt_07` 角点及任何令 `c60/RPT200` 与 `c21/RPT400` 同向移动的微调（要同时过门，须 `c60` 降 `>27.895 mAh` 同时 `c21` 升 `>9.610 mAh`）。
+   - **严谨保留**：因 `06/07` 均固定 `log10 V_SEI = -4.522879` 且 `06` 未跑 `c60`，尚未对整个连续 4D 闭盒（特别 `V_SEI` 方向耦合效应）给出全域不可达证明。
+2. **三条候选路径边界评定**：
+   - **P1（`RPT100` 锚定统一 7D 原生检查点链）— 须用户批准**：6 芯 M1 左端均严格晚于 `RPT100`（不触碰 M1/M3 目标），且 `06` 后三段斜率支持试验价值（即使零初偏下 `c21 RPT400` 仍约 `-7.6 mAh` 需盒内微调）；但将 `CYC=2 RPT100` 由评分数据改为初态输入超出第 0 轮 Fresh-only 冻结契约，且须先冻结有来源、相位一致、守恒的隐态构造规格。
+   - **P2（改 `RPT0` 初始 SEI/裂纹/输运或扩盒界）— 须用户批准**：改变已冻结物理输入或越过第 0 轮闭盒 / 注册先验上限。
+   - **P3（条件 11D 投影后再测 M1）— 否决（改 M1 定义）**：投影改写活性体积分数与颗粒场并重做 DAE，不计入冻结 M1。
 
-### 第 0 / 9 轮冻结红线（不可放宽）
+### 待用户拍板的三项互斥选项
 
-- **M1**：开发集 6 芯左端（`60/77:200`, `33/47:300`, `8/21:400`）落盘重读隔离 `0.1C` 放电 `abs(1000*(Q_sim − Q_exp)) < 5.0 mAh`。
-- **M2**：101 点分叉 `0.1C` 探测 `max_{k=1..100}(q[k] - q[k-1]) <= 1e-6 Ah`（`= 0.001 mAh`）。
-- **M3**：同一前向终点完整 RPT `0.1C` 放电 `abs(1000*(Q_sim(100) − Q_exp(100))) < 5.0 mAh`。
-- **选项 A 统一 11D 模板（`option_a_bol`）**：`[-13.301029995664, -12.301029995664, -5.0, -5.0, 2.073654564009, 1.276200888319, -3.0, s_i, s_i, 0.852, 0.200957520912]`，`s_i ∈ [0.48, 0.64]`。
-- **4D 共用闭盒（`log10`）**：`D_SEI ∈ [-17.75, -17.00]`、`V_SEI ∈ [-4.522879, -4.282255]`、`β_n ∈ [-9.00, -8.00]`、`k_cr ∈ [-25.00, -22.00]`（固定 `γ0=-7.0, k_plating=-10.0, β_p=-17.525828`）。
+1. **选项 1 — 批准 P1（`RPT100` 锚定统一 7D 原生检查点链）**：仅允许各开发芯用本芯 `RPT100` 观测建立有效起点（不碰 `RPT200/300/400/500` M1/M3 目标），先由 Lead A 冻结隐态/守恒构造规格，再以 `c60/RPT200` 与 `c21/RPT400` 双芯先行，双过 M1 后扩至全 6 芯并进入 M2/M3。
+2. **选项 2 — 保留 `RPT0` Fresh-only 契约，批准有预算上限的 4D 闭盒可达性核查**：探索冻结 4D 闭盒内其余方向（含 `V_SEI`）以求双芯同过点或建立严格全域排除界；预算耗尽仍未取得则以可达性未决收口。
+3. **选项 3 — 维持冻结并收口**：保留 `attempt_06/07` 工程与诊断证据（可按既定 `claudeAgent+DS` 终审流程决定是否合入分段/选项 A 工具链），方案 1 记为 M1 未通过、闭盒可达性未决。
 
-入口：[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31) · [Achieve](Achieve.md) · [MSCC 索引](results/MSCC/README.md) · [attempt_06 摘要](results/MSCC/joule_mj1_cccv_stage_a_uniform_native/attempt_06/summary/m1_summary.json)
+### 第 0 / 9 轮冻结红线（未变更）
+
+- M1 `< 5.0 mAh`、M2 `≤ 1e-6 Ah`、M3 `< 5.0 mAh`、`test=[22,43,66]` 零前向封存、`configs/` 零改动、方案 2 关闭、三标志全 `false`。
+
+入口：[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31) · [Achieve](Achieve.md) · [MSCC 索引](results/MSCC/README.md) · [attempt_06](results/MSCC/joule_mj1_cccv_stage_a_uniform_native/attempt_06/summary/m1_summary.json) · [attempt_07](results/MSCC/joule_mj1_cccv_stage_a_uniform_native/attempt_07/summary/m1_summary.json)
