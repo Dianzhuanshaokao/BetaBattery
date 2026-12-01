@@ -4,16 +4,16 @@
 
 用户已正式裁决：**确认选项 1（P1：`RPT100` 锚定统一 7D 原生检查点链），完成项目清理，并严格禁止 Codex 防御性编程——除「① 电芯切分、② Issue #31 核心合同、③ 三个里程碑（M1/M2/M3）」外不新增任何其他测试和门禁**。全程维持方案 2 关闭、不启 `test=[22,43,66]`、不改已注册 `configs/`、不引入旁路物理、不 push、不合入 `master`、三标志全 `false`；引擎合入 `codex/mscc-engine` 前跨家族终审使用 `claudeAgent`（DeepSeek 通道）。
 
-### 最新门禁（第 17 轮 · `p1_01` 双芯同号复盘与 `p1_02` 盒内 7D 裁决 · 2026-11-30）
+### 最新门禁（第 18 轮 · `p1_02` M1 全 6/6 通过 · 2026-12-01）
 
-1. **当前 SHA**：主树 `codex/mscc-engine` 待提交本轮文档记录（上一提交 `dca82fb`、`configs/` 零改动）；最新 P1 代码工作树 `feat/mj1-p1-rpt100-anchor@e1db152`（`/home/zxsun/.t3/worktrees/BetaBattery/t3-0ca8642a-6a5e7987028e79f9`，相对 `15d8193` `src/`/`configs/` 零改动，删 1,829 行死代码，3 组目标用例全过）
-2. **对照 Issue #31 方向**：仍是**方案 1**（P1 `RPT100` 锚定首试 `p1_01` 消除双芯异号矛盾，双芯同号小幅欠衰；方案 2 关闭，`test=[22,43,66]` 零前向封存）
-3. **M1 / M2 / M3 实测与状态**：
-   - **M1 热加载**（`< 5.0 mAh`，`c60/77@200, c33/47@300, c8/21@400`）：`p1_01` **`0/6`** 未通过（仅跑双芯先行未放行余 4 芯：`c60/RPT200 = +9.2621 mAh`，`c21/RPT400 = +11.0676 mAh`，同号且幅值接近，Li 残差 `≤ 9.80e-14 mol`；见 [p1_01 汇总](results/MSCC/joule_mj1_cccv_stage_a_uniform_native/p1_01/summary/m1_summary.json)）
-   - **M2 单调**（冻结容差 `max_{k=1..100}(q[k] − q[k-1]) <= 1e-6 Ah = 0.001 mAh`，永不放宽）：`未跑`（未通过）
-   - **M3 终点**（`abs(e100_mAh) < 5.0`）：`未跑`（未通过）
-4. **本轮类型**：**决策**（基于 `p1_01` 双芯实测与 `c21` 三龄段残差，交 Lead A 在冻结 4D 闭盒内定量选定 `p1_02` 唯一共享 7D，直指全 6 芯 M1 `< 5.0 mAh`）
-5. **下一刀交给谁**：**Lead A**（`codex / gpt-6.2-sol / reasoningEffort=xhigh`，`role=design`，`isolation=shared`，绝对只读）
+1. **当前 SHA**：主树 `codex/mscc-engine@191d69d`（本记录提交后另计）；P1 代码工作树 `feat/mj1-p1-rpt100-anchor@e1db152`（`/home/zxsun/.t3/worktrees/BetaBattery/t3-0ca8642a-6a5e7987028e79f9`，`configs/` 零改动；已按第 17 轮裁决应用 2 处 `p1_02` 兼容修复，未提交）
+2. **第 17 轮 Lead A 裁决（已返回并落地）**：冻结 `p1_02`，仅 `log10 D_SEI` `-17.60 → -17.54`，其余 6 轴沿用 `p1_01`，全向量 `[-17.54, -4.522879, -7.0, -10.0, -17.525828, -8.40, -25.00]`；`e1db152` 需 2 处兼容修复（`_attempt_id` 白名单加 `p1_02`、`prepare` 7D 向量校验限定 `attempt_id=="p1_01"`）。
+3. **第 18 轮 `p1_02` 实测**（`56025_0`/`56026_5` 双芯先行 + `56027_[1-4]`/`56028_0` 全量 + `56029` 汇总，均 `COMPLETED 0:0`）：
+   - **M1 热加载 `6/6` 全通过**（`< 5.0 mAh`）：`c60/RPT200 +2.964`、`c77/RPT200 -0.130`、`c33/RPT300 -0.024`、`c47/RPT300 +3.491`、`c8/RPT400 +2.902`、`c21/RPT400 +0.311 mAh`；检查点 `24/24`、满充 `18/18`、RPT100 尾 `6/6` 全合格。
+   - 守恒残差：Li `9.36e-14 mol`、EC `3.47e-18 mol`、体积 `2.15e-21 m³`；三标志全 `false`（`exact_waveform_match`/`parameter_truth_available`/`verdict_emitted`）；`test=[22,43,66]` 继续封存。
+   - **核心结论**：`p1_02` 彻底消除 `p1_01` 双芯异号/欠衰（`p1_01` 为 `c60 +9.26`/`c21 +11.07 mAh` 双 FAIL），六芯同号且全部落入 M1 窗。汇总：[p1_02 m1_summary.json](results/MSCC/joule_mj1_cccv_stage_a_uniform_native/p1_02/summary/m1_summary.json)
+4. **M2 单调 / M3 终点**：本轮仅交付 M1，M2/M3 尚未验证（未跑）。
+5. **下一刀交给谁**：**Lead A**（`codex / gpt-6.2-sol / reasoningEffort=xhigh`，只读设计裁决）：在冻结 P1 闭盒内裁定 M2/M3 验证口径与放行门槛（或 P1 收尾方案）。
 
 ### `p1_01` 双芯先行实测证据（2026-11-30，`55964_0` / `55965_5` 均 `COMPLETED 0:0`）
 
