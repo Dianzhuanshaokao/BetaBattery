@@ -2,6 +2,35 @@
 
 `results/` 保存仿真工步与科学运行结果；默认由 Git 忽略，只有显式选择的小型索引、报告和图表纳入版本管理。模型文件单独放在项目根 `model/`，不在此目录复制。
 
+## Issue #30 修复前输出归档
+
+E1、E3 的两个 `pre_fix_revision_outputs` 共 48 项，已有同名的正式 `tasks/` 结果。原目录经压缩归档并逐项对比后移出 `results/`，占用由 1011.2 MiB 降至归档的 204.1 MiB。需要恢复时从项目根运行：
+
+```bash
+tar -I zstd --acls --xattrs --keep-old-files -xf \
+  "${XDG_DATA_HOME:-$HOME/.local/share}/BetaBattery/archives/issue_30_pre_fix_revision_outputs.tar.zst" \
+  -C results/MSCC/joule_mj1_mscc_capacity_acceptance/diagnostic
+```
+
+## Issue 30 与 Issue 31 阶段归档
+
+- `issue_31_p1_development_outputs.tar.zst` 含 `attempt_06`、`attempt_07`、`p1_01`、`p1_02` 的分段进度与日志、Stage 2 三批搜索输出。保留 `p1_02` 的 manifest、六芯原生检查点、资格记录、逐圈和 RPT 来源证据，以及 Stage 2 任务清单、留出结果和汇总。[Stage A 证据](MSCC/README.md#issue-31-stage-a-cccv-与-p1)
+- `issue_30_superseded_model_experiments.tar.zst` 含 C2 四折权重及 v1、v2、v3、v4_ret、v4_rpt 冻结规格。按所需版本在复现实验工作树提取；常用工作树的模型见[模型索引](../model/README.md)。
+
+两个压缩包均在迁移前与原件逐项比对。P1 输出以主检出为恢复根，旧模型以复现实验工作树为恢复根。下列命令分别恢复 P1 搜索结果及 v4_rpt 规格。
+
+```bash
+archives="${XDG_DATA_HOME:-$HOME/.local/share}/BetaBattery/archives"
+tar -I zstd --acls --xattrs --keep-old-files -xf \
+  "$archives/issue_31_p1_development_outputs.tar.zst" -C "$project" \
+  results/MSCC/joule_mj1_cccv_stage_a_uniform_native/p1_02_stage2/coarse
+tar -I zstd --acls --xattrs --keep-old-files -xf \
+  "$archives/issue_30_superseded_model_experiments.tar.zst" -C "$historical_worktree" \
+  model/7D/joule_mj1_mscc_7d_conditional_dev_frozen_v4_rpt
+```
+
+`$project` 为主检出绝对路径，`$historical_worktree` 为复现实验工作树绝对路径。查看全部成员时将 `-x` 改为 `-t`，并省略末尾成员路径。
+
 ## 2026-11-16 清理
 
 按用户确认的探索与早期 `results` 清理范围共释放约 `51.88 GiB`（`30,979` 文件）：
@@ -40,7 +69,7 @@
 | 子目录 | 配对信息 |
 | --- | --- |
 | [`interval_pilot/`](7D/interval_pilot/README.md) | 逐 cell / 相邻 RPT 100 圈 pilot：起点 SBI 初态 + M/D/H，终点完整 CC-CV Q–V/容量 |
-| `interval_campaign/formal_seed7_8_per_interval_corrected/` | 当前 320 ready 区间各 8 候选的训练源、`interval_index.json` 与 `dataset.npz`；权重在 `model/7D/joule_mj1_7d_interval_model_corrected/` |
+| `interval_campaign/formal_seed7_8_per_interval_corrected/` | 旧物理版本的 320 个 ready 区间各 8 候选的训练源、`interval_index.json` 与 `dataset.npz`。权重按[模型索引](../model/README.md#历史模型恢复)恢复。 |
 | `interval_posterior/formal_seed7_corrected/` | 观测 query、draw_index=0 的独立 P2D 验证、324 项汇总与三张闭环图 |
 | [7D容量损失 SHAP 样本](parameter_shap/shap_7d_capacity_loss_samples_origin.csv)、[LLI/LAM SHAP 样本](parameter_shap/shap_7d_degradation_modes_samples_origin.csv) | 7D M/D/H intervals 的容量损失与三个退化模式 TreeSHAP 结果 |
 | [`parameter_identifiability/`](7D/parameter_identifiability/README.md) | Joule M/D/H 仿真保留电芯的 7D 参数恢复，比较起点、终点容量、Q–V 与内部机理量 |
@@ -49,14 +78,14 @@
 
 ## 模型
 
-完整发布清单、微调参数与使用示例见 [`model/README.md`](../model/README.md)：
+运行模型分布、加载方法和历史复现见 [model/README.md](../model/README.md)。
 
 | 模型 | 路径 | 状态 |
 | --- | --- | --- |
 | 11D SNPE/NSF（`SBI_0.1C`） | `model/11D/SBI_0.1C/estimator.pt` | 可用；`Sbi0p1cPosterior.load` 默认加载 |
-| 11D 端点 Zero-Shot（`stage1b_svd2_w_n015_d01`） | `model/11D/endpoint_sbi_deepened/stage1b_svd2_w_n015_d01/` | 202D（200D Q–V + 白化 SVD-2）；盲测 NLL `1.5232`、P2D `35.54 mV`；推荐基模型 |
-| 11D 端点目标微调（`stage3_emb_full_n150`） | `model/11D/endpoint_sbi_deepened/stage3_emb_full_n150_seed{0,1,2}_cell_{22,43,66}/` | 仅微调 `_embedding_net`（`34,240` 参数）；盲测 `1.3306±0.0479`、P2D `33.15 mV`（`std 4.94 mV`） |
-| 7D 共享区间模型（corrected） | `model/7D/joule_mj1_7d_interval_model_corrected/estimator_state.pt` | 2540 行、best epoch 8；仅 M/D/H，严禁直接用于 MSCC |
+| 多 RPT 条件 11D | `worktrees/mscc_simulation/model/11D/endpoint_sbi_multi_rpt_deepened/` | MSCC Mode A 默认端点模型 |
+| 11D 端点 Zero-Shot 与目标微调 | `c22c366:model/11D/endpoint_sbi_deepened/` | 历史 202D 模型。零样本盲测 NLL `1.5232`、P2D `35.54 mV`，目标微调 `1.3306±0.0479`、`33.15 mV` |
+| 7D 共享区间模型（corrected） | `c22c366:model/7D/joule_mj1_7d_interval_model_corrected/` | 2,540 行与 best epoch 8，适用旧物理版本 M/D/H |
 
 ## 已知边界
 

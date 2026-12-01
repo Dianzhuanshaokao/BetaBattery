@@ -56,6 +56,7 @@ Stage B–F中，按原文献两段CCCV模式设计的控制引擎与四段MSCC�
 - 唯一入口、lower_snake_case、Joule用joule_mj1前缀；禁止时间戳run目录及new/final/tmp副本，时间只记metadata；官方raw/既有稳定路径保留。
 - src放实现、scripts薄CLI、tests正式测试；探针隔离template，active不引用。docs仅文献，.superpowers为本机忽略区，对外合同不得只放这里。
 - results按11D/7D/MSCC/legacy保留索引及证据，默认忽略；权重唯一放model/11D或model/7D。大数组/raw/日志/环境/scratch不入Git，禁整目录force-add。
+- 每个活跃工作树按用途最多保留一套 11D 和一套 7D 模型，模型归属与恢复入口见 [model/README.md](model/README.md)。
 - **每阶段收尾及切换任务时整理清理Achieve.md、Workthrough.md，禁止冗余叙述和流水账。** Workthrough只留当前目标、待办/决策/阻塞；Achieve只留有效成果、入口、验证范围/限制。合并重复结论，删除过时计划与逐轮过程；作业、事故、逐曲线细节用results索引链接，不复制，不另建历史副本。
 - AGENTS放稳定要求，README放概览/用法；不复制全局规范、数值表和历史，不另造平行合同。
 

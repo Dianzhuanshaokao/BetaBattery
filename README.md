@@ -1,10 +1,10 @@
-# BetaBattery MSCC 仿真引擎
+# BetaBattery Joule MJ1 数字孪生与 DFN 仿真
 
-以 JOULE LG INR18650-MJ1、25°C 为基础，将 **11D 等效初态与 7D 退化模型**组织为真实 P2D 多阶段恒流充电（MSCC）引擎，并提供最小 Gymnasium 环境，为后续强化学习准备基础仿真能力。
+以 Joule LG INR18650-MJ1、25°C 为基础，用 **11D 有效初态与 7D 退化参数**驱动原生 DFN。Stage A 使用名义两段 CCCV 复现各芯 M/D/H 历史，已具备原生 RPT 热续接。首版单芯数字孪生待接入 CCCV 专用 7D 辨识。四段 MSCC 引擎及最小 Gymnasium 环境用于后续控制研究。模型随用途放在对应工作树，见[模型索引](model/README.md)。
 
 均质模型与现实存在差距；引擎侧重协议事件、状态连续性、物理量与失败记录。真实曲线拟合不作为引擎开发前置条件，也不用于证明参数真值。
 
-## 路线与架构
+## MSCC 路线与架构
 
 1. **物理输入与准备态**：加载同源cell/RPT的11D初态、显式7D参数及机理/储液池假设；真实放电至低压终点，再充至10% SOC。
 2. **MSCC协议与P2D引擎**：按SOC事件执行四段恒流、尾段CC/CV及返回10%的放电，保存原生状态和轨迹。
@@ -14,7 +14,7 @@
 
 数据流为 **11D + 7D → 准备态 → MSCC P2D引擎 → Gymnasium交互 → 后续学习与控制**。同一准备态可供不同动作分叉，各分支独立连续演化。
 
-## 协议与环境边界
+## MSCC 协议与环境边界
 
 - 额定容量3.5 Ah同时用于SOC计量及倍率换算；SOC以实际低压放电终态为零点，通过净充入电量计量，不按衰减容量重新归一化。
 - 动作为 `[C1,C2,C3,C4]`，SOC分段为10→20→40→60→80%；倍率下限为 `[0.5,0.5,0.5,0.5]`，上限为 `[2,2,1.5,1]`。
@@ -61,9 +61,10 @@ conda activate pp
 export PYTHONPATH=src:.
 ```
 
-依赖与pytest配置见 [pyproject.toml](pyproject.toml)。耗时P2D与完整测试通过CPUcompute运行；模块和节点按实时情况核验。配置使用普通参数及明确路径，数据/结果可通过CLI参数或`BETABATTERY_DATA_DIR`、`BETABATTERY_RESULTS_DIR`指定，不复制历史大数组或权重到worktree。
+依赖与 pytest 配置见 [pyproject.toml](pyproject.toml)。耗时 P2D 与完整测试通过 CPUcompute 运行。各工作树通过 CLI 参数或 `BETABATTERY_DATA_DIR`、`BETABATTERY_RESULTS_DIR` 使用主检出的数据与结果目录。
 
-- **任意 RPT MSCC 向前仿真入口**（支持 Mode A 热加载与 Mode B 外部 `0.1C Q-V` 冷启动，支持 `--action` 或 `--mdh-protocol M|D|H` 改写，默认以完整两 mode 名义 RPT + 检查点导出收尾）：[scripts/joule_mj1_adjacent_rpt_mscc.py](scripts/joule_mj1_adjacent_rpt_mscc.py)、[配置](configs/mscc_simulation.json)、[Slurm](slurm/joule_mj1_adjacent_rpt_mscc.sbatch)，运行证据见 [MSCC结果索引](results/MSCC/README.md)。
+- **Stage A 两段 CCCV**。区间前向接收同芯合格原生检查点和显式参数。[区间 CLI](scripts/joule_mj1_cccv_interval.py) · [P1 开发证据](results/MSCC/README.md#issue-31-stage-a-cccv-与-p1)
+- **MSCC 任意 RPT 前向**。在 `worktrees/mscc_simulation` 运行，Mode A 使用该工作树的多 RPT 条件权重，Mode B 显式传入 Stage A 主检出的快照权重。支持 `--action` 或 `--mdh-protocol M|D|H`，默认以完整两 mode 名义 RPT 和检查点导出收尾。[运行 CLI](scripts/joule_mj1_adjacent_rpt_mscc.py) · [Slurm](slurm/joule_mj1_adjacent_rpt_mscc.sbatch) · [模型路径](model/README.md)
 - **统一 11D (`SBI_0.1C`) 入口**：[scripts/sbi_0p1c.py](scripts/sbi_0p1c.py)（汇总原数据登记、准备、先验、区域探索、切分、仿真分片、训练、评价、闭环与 `pilot` 等 14 个子命令）。
 
 ## 终点条件与闭环接口入口
