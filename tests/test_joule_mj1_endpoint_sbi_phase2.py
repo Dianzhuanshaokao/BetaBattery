@@ -2541,3 +2541,177 @@ def test_layer2_eval_one_and_aggregate_adversarial_identity_and_qobs_checks(tmp_
     )
     with pytest.raises(ValueError, match="protocol_source"):
         cv.layer2_aggregate()
+
+
+def test_endpoint_pool_shard_prior_sampling_and_frozen_mechanics_flow(monkeypatch, tmp_path):
+    from scripts import joule_mj1_endpoint_pool_shard as pool_shard
+    from scripts.joule_mj1_cccv_interval import _equation_diagnostic_spec
+    from mscc_simulation.cccv_engine import _is_registered_frozen_composite_spec
+
+    assert pool_shard._manifest_uses_frozen_composite_mechanics({}) is False
+    assert pool_shard._manifest_uses_frozen_composite_mechanics(
+        {"use_frozen_composite_mechanics": True}
+    ) is True
+    expected = _equation_diagnostic_spec(
+        SimpleNamespace(
+            enable_stress_lam_telemetry=False,
+            extra_reservoir_ul=0.0,
+            lam_mode=None,
+            lam_beta_n_log10=None,
+            volume_stress_mode=None,
+        ),
+        {"seven_d_log10": []},
+    )
+    assert pool_shard._frozen_composite_mechanics_spec() == expected
+    assert _is_registered_frozen_composite_spec(expected)
+
+    spec_path = tmp_path / "candidate_spec.json"
+    seven_d = [-17.54, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0]
+    spec_path.write_text(
+        json.dumps({"theta_log10": seven_d, "candidate_role": "stage_a_p1_02_uniform_7d"}),
+        encoding="utf-8",
+    )
+    candidate = SimpleNamespace(candidate_id=0, physical_parameters_by_name={})
+    boundary = SimpleNamespace(accessible_fraction=0.9)
+    checkpoint = SimpleNamespace(
+        pending_handoff=object(),
+        boundary=boundary,
+        mechanical_lam_increment_mol=0.0,
+    )
+    context = SimpleNamespace(boundary=boundary)
+    sim_config = {"interval_pilot": {}}
+    monkeypatch.setattr(pool_shard, "load_prior_config", lambda _path: {})
+    monkeypatch.setattr(
+        pool_shard,
+        "_load_json",
+        lambda path: sim_config if Path(path).name == "sim.json" else json.loads(spec_path.read_text()),
+    )
+    monkeypatch.setattr(pool_shard, "data_root", lambda: tmp_path)
+    monkeypatch.setattr(pool_shard, "results_root", lambda: tmp_path)
+    monkeypatch.setattr(
+        pool_shard,
+        "generate_mixture_candidates",
+        lambda **_kwargs: ((candidate,), {"seed": 1001, "requested_count": 1}),
+    )
+    monkeypatch.setattr(pool_shard, "_validate_endpoint_checkpoint_metadata", lambda *a, **k: {})
+    monkeypatch.setattr(pool_shard, "load_endpoint_checkpoint", lambda _path: checkpoint)
+    monkeypatch.setattr(
+        pool_shard.NativeEndpointContext,
+        "from_rpt_checkpoint",
+        staticmethod(lambda _checkpoint: context),
+    )
+    monkeypatch.setattr(pool_shard, "_validate_endpoint_checkpoint_context", lambda *a, **k: None)
+    monkeypatch.setattr(
+        pool_shard,
+        "EndpointRPTCondition",
+        lambda **_kwargs: SimpleNamespace(),
+    )
+    monkeypatch.setattr(
+        pool_shard.np,
+        "load",
+        lambda *_a, **_k: np.zeros((100, 2), dtype=np.float32),
+    )
+    hidden = {
+        "solver_config": {
+            "max_step_duration": "48 hours",
+            "var_pts": {"x_n": 2},
+            "rtol": 1e-6,
+            "atol": 1e-6,
+            "registered_algebraic_root_tol": 1e-10,
+            "registered_algebraic_root_step_tol": 1e-10,
+        },
+        "domain": {
+            "amount_tolerance_mol": 1e-8,
+            "volume_tolerance_m3": 1e-8,
+            "ec_partial_molar_volume_m3_mol": 1e-5,
+        },
+        "reference": {},
+        "solver_factory": lambda: object(),
+    }
+    monkeypatch.setattr(pool_shard, "_hidden_inputs", lambda *a, **k: hidden)
+    monkeypatch.setattr(
+        pool_shard,
+        "_interval_candidate",
+        lambda *a, **k: SimpleNamespace(
+            parameter_values={"Initial SEI thickness [m]": 5e-9}
+        ),
+    )
+    monkeypatch.setattr(
+        pool_shard,
+        "build_endpoint_fixed_parameter_candidate",
+        lambda **_kwargs: SimpleNamespace(parameter_values={}),
+    )
+    created_forwards = []
+    registered_solver = object()
+    registered_solver_kwargs = []
+    monkeypatch.setattr(
+        pool_shard,
+        "build_registered_idaklu_solver",
+        lambda **kwargs: (registered_solver_kwargs.append(kwargs) or registered_solver),
+    )
+
+    class FakeForward:
+        def __init__(self, **kwargs):
+            self.equation_diagnostic = kwargs["equation_diagnostic"]
+            self.parameter_values = kwargs["full_parameter_values"]
+            self.solver = kwargs["solver"]
+            self.model = SimpleNamespace(equation_diagnostic=self.equation_diagnostic)
+            created_forwards.append(self)
+
+    monkeypatch.setattr(pool_shard, "JouleMj1WettedDomainForward", FakeForward)
+    runner_forwards = []
+
+    def fake_runner(request, **_kwargs):
+        runner_forwards.append(request.forward)
+        return {"status": "completed"}
+
+    monkeypatch.setattr(pool_shard, "run_endpoint_rpt200_0p1c_batch", fake_runner)
+
+    def fake_dataset(_condition, candidates, **kwargs):
+        forward = kwargs["forward_factory"](candidates[0])
+        kwargs["runner"](SimpleNamespace(forward=forward))
+        return SimpleNamespace(
+            success_count=1,
+            attempts=({"candidate_id": 0, "status": "completed"},),
+        )
+
+    monkeypatch.setattr(pool_shard, "build_endpoint_sbi_dataset", fake_dataset)
+    monkeypatch.setattr(pool_shard, "save_endpoint_sbi_dataset", lambda *_a, **_k: None)
+    entry = {
+        "slug": "cell_1_rpt_200",
+        "cell_id": 1,
+        "start_rpt_cycle": 100,
+        "target_rpt_cycle": 200,
+        "candidate_count": 1,
+        "prior_seed": 1001,
+        "sampling_mode": "prior",
+        "checkpoint_path": str(tmp_path / "checkpoint.json"),
+        "source_7d_spec_path": str(spec_path),
+        "protocol_history": "DMMHH",
+        "protocol_code": "M",
+    }
+    result = pool_shard.run_endpoint_shard(
+        manifest={
+            "prior_config_path": "prior.json",
+            "simulation_config_path": "sim.json",
+            "use_frozen_composite_mechanics": True,
+        },
+        entry=entry,
+        shard_index=0,
+        num_shards=1,
+        shard_output_dir=tmp_path / "shard",
+    )
+
+    assert len(created_forwards) == 1
+    assert created_forwards[0].equation_diagnostic == expected
+    assert created_forwards[0].solver is registered_solver
+    assert registered_solver_kwargs[0] == {
+        "rtol": 1e-6,
+        "atol": 1e-6,
+        "root_tol": 1e-10,
+        "root_step_tol": 1e-10,
+    }
+    assert runner_forwards == created_forwards
+    assert result["use_frozen_composite_mechanics"] is True
+    done = json.loads((tmp_path / "shard/shard_done.json").read_text(encoding="utf-8"))
+    assert done["use_frozen_composite_mechanics"] is True
