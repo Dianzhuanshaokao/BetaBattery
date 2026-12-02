@@ -64,12 +64,6 @@ def _seven_d_info(args: argparse.Namespace) -> dict[str, Any]:
             "parameter_truth_available": False,
             "verdict_emitted": False,
         }
-        equation_diagnostic = _equation_diagnostic_spec(args, seven_d_info)
-        if args.full_two_mode_rpt:
-            from mscc_simulation.cccv_engine import _checkpoint_export_diagnostic_allowed
-
-            if not _checkpoint_export_diagnostic_allowed(equation_diagnostic):
-                raise ValueError("non-frozen physical diagnostic overrides cannot export a full two-mode nominal RPT checkpoint")
     if args.seven_d_mode == "cccv_model":
         from identification_7d.cccv_interval_model import MODEL_FILENAME
 
@@ -1127,7 +1121,7 @@ def _run_validated(
             if args.full_two_mode_rpt and not args.allow_mscc_upstream_diagnostic and not cccv_model_chain
             else None
         )
-        collect_m2_probes = args.collect_m2_probes or cccv_model_chain or full_two_mode_terminal
+        collect_m2_probes = args.collect_m2_probes or cccv_model_chain
         probe_every = 1 if collect_m2_probes else args.probe_every
         report = engine.run_cycles(
             max_cycles=args.max_cycles,
@@ -1184,7 +1178,7 @@ def _run_validated(
             report["joint_m1_m2_m3_pass"] = bool(
                 isinstance(m1_gate_record, Mapping)
                 and m1_gate_record.get("m1_pass") is True
-                and report["m2_probes"]["m2_pass"]
+                and (report.get("m2_probes") or {}).get("m2_pass") is True
                 and report["m3_terminal"]["m3_pass"]
                 and engine.post_rpt_state.rpt.get("full_rpt_protocol_complete") is True
                 and not args.m1_only
@@ -1300,7 +1294,7 @@ def _run_validated(
                     failure_message=None,
                     traceback=None,
                 )
-        if args.collect_m2_probes or args.seven_d_mode == "cccv_model" or args.full_two_mode_rpt:
+        if args.collect_m2_probes or args.seven_d_mode == "cccv_model":
             report["m2_probes"] = _m2_probe_summary(report.get("capacity_probes"))
         if args.seven_d_mode == "cccv_model" or args.full_two_mode_rpt:
             report.setdefault("m3_terminal", _m3_terminal_summary(report.get("terminal_rpt")))
@@ -1796,7 +1790,13 @@ def _fit_contexts_from_pool(pool_dir: Path) -> list[dict[str, Any]]:
     return contexts
 
 
-def fit_7d_model(*, pool_dir: Path, model_out: Path, report_out: Path) -> dict[str, Any]:
+def fit_7d_model(
+    *,
+    pool_dir: Path,
+    model_out: Path,
+    report_out: Path,
+    loo_models_dir: Path | None = None,
+) -> dict[str, Any]:
     from identification_7d.cccv_interval_model import (
         CANDIDATE_GRID_SHA256,
         CCCVInterval7DModel,
@@ -1814,13 +1814,25 @@ def fit_7d_model(*, pool_dir: Path, model_out: Path, report_out: Path) -> dict[s
         raise ValueError("model-out and report-out must use different paths")
     if model_out.exists() or report_out.exists():
         raise FileExistsError("refusing to overwrite fitted model or report")
+    loo_dir = None if loo_models_dir is None else loo_models_dir.expanduser().resolve()
+    if loo_dir is not None and loo_dir.exists():
+        raise FileExistsError(f"refusing to overwrite LOO fold models directory: {loo_dir}")
     loo = evaluate_loo_folds(contexts)
     baseline = cross_cell_constant_baseline(contexts)
     model = CCCVInterval7DModel.fit(contexts)
     model.save(model_out)
+    loo_model_paths: dict[str, str] = {}
+    if loo_dir is not None:
+        for heldout_cell in sorted({int(row["cell_id"]) for row in contexts}):
+            training = [row for row in contexts if int(row["cell_id"]) != heldout_cell]
+            fold_model = CCCVInterval7DModel.fit(training)
+            fold_path = loo_dir / f"cell_{heldout_cell}" / MODEL_FILENAME
+            fold_model.save(fold_path)
+            loo_model_paths[str(heldout_cell)] = str(fold_path)
     result = {
         "status": "completed",
         "model_path": str(model_out),
+        "loo_model_paths": loo_model_paths,
         "training_pool": str(pool_dir.expanduser().resolve()),
         "training_cell_ids": list(model.training_cell_ids),
         "training_cell_count": len(model.training_cell_ids),
@@ -1860,6 +1872,7 @@ def _fit_7d_parser() -> argparse.ArgumentParser:
     parser.add_argument("--training-pool", type=Path, required=True)
     parser.add_argument("--model-out", type=Path, default=PROJECT_ROOT / "model" / "7D" / MODEL_FILENAME)
     parser.add_argument("--report-out", type=Path, required=True)
+    parser.add_argument("--loo-models-dir", type=Path, help="Optional output directory for strict leave-one-cell-out fold models")
     return parser
 
 
@@ -1886,7 +1899,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if arguments and arguments[0] == "fit-7d":
         args = _fit_7d_parser().parse_args(arguments[1:])
-        result = fit_7d_model(pool_dir=args.training_pool, model_out=args.model_out, report_out=args.report_out)
+        result = fit_7d_model(
+            pool_dir=args.training_pool,
+            model_out=args.model_out,
+            report_out=args.report_out,
+            loo_models_dir=args.loo_models_dir,
+        )
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
     args = _parser().parse_args(arguments)

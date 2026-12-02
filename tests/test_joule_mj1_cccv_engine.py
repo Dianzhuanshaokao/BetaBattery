@@ -3286,11 +3286,13 @@ def test_cccv_fit_7d_cli_freezes_the_registered_18_cell_model(tmp_path, capsys):
 
     model_path = tmp_path / "model" / "7D" / "joule_mj1_cccv_interval_model.json"
     report_path = tmp_path / "fit_report.json"
+    loo_dir = tmp_path / "loo_models"
     rc = cli.main([
         "fit-7d",
         "--training-pool", str(pool),
         "--model-out", str(model_path),
         "--report-out", str(report_path),
+        "--loo-models-dir", str(loo_dir),
     ])
     assert rc == 0
     result = json.loads(capsys.readouterr().out)
@@ -3298,6 +3300,10 @@ def test_cccv_fit_7d_cli_freezes_the_registered_18_cell_model(tmp_path, capsys):
     assert result["training_cell_count"] == 18
     assert result["training_context_count"] == 30
     assert len(result["leave_one_cell_out"]["folds"]) == 18
+    assert len(result["loo_model_paths"]) == 18
+    fold_60 = json.loads(Path(result["loo_model_paths"]["60"]).read_text(encoding="utf-8"))
+    assert 60 not in fold_60["training_cell_ids"]
+    assert len(fold_60["training_cell_ids"]) == 17
     assert saved["candidate_grid_sha256"] == CANDIDATE_GRID_SHA256
     assert saved["parameter_truth_available"] is False
     assert saved["verdict_emitted"] is False
