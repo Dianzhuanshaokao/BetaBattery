@@ -999,7 +999,7 @@ def _run_validated(
                 from identification_7d.fixed_parameters import (
                     build_endpoint_fixed_parameter_candidate,
                 )
-                from identification_7d.spatial_average_patch import corrected_spatial_averages
+                from mscc_simulation.spatial_average import corrected_spatial_averages
                 from mscc_simulation.cccv_engine import _checkpoint_export_diagnostic_allowed
 
                 gate = rpt.get("m1_gate")

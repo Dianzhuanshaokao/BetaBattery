@@ -4078,3 +4078,15 @@ def test_from_nominal_checkpoint_uses_post_m1_resolved_candidate_and_allowed_7d_
     assert found_roles, "expected explicit seven_d_role literals in CLI"
     for role in found_roles:
         assert role in fp._ALLOWED_7D_ROLE, f"disallowed seven_d_role literal in CLI: {role!r}"
+
+    # Ensure every local/top-level import in scripts/joule_mj1_cccv_interval.py resolves cleanly
+    import importlib
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            mod = importlib.import_module(node.module)
+            for alias in node.names:
+                if alias.name != "*":
+                    assert hasattr(mod, alias.name), f"missing {alias.name} in {node.module}"
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                importlib.import_module(alias.name)
