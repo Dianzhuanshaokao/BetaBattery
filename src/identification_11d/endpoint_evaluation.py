@@ -818,8 +818,9 @@ def select_capacity_anchored(
     *,
     q_query_ah: float,
     prior_config: Mapping[str, Any],
+    predicted_sigma_ah: np.ndarray | None = None,
 ) -> tuple[np.ndarray, int, dict[str, Any]]:
-    """Select the unique bounded posterior draw minimizing (|q_hat - q_query|, index)."""
+    """Select the unique bounded posterior draw minimizing capacity-anchored risk (lexicographic tie-break)."""
     coordinates = np.asarray(draws, dtype=np.float64)
     capacity = np.asarray(predicted_capacity_ah, dtype=np.float64)
     q_query = float(q_query_ah)
@@ -835,28 +836,53 @@ def select_capacity_anchored(
         raise ValueError("draws contain coordinates outside the joint physical domain")
     residuals = capacity - q_query
     abs_residuals = np.abs(residuals)
-    index = int(np.argmin(abs_residuals))
+    sigma: np.ndarray | None = None
+    scores: np.ndarray
+    if predicted_sigma_ah is not None:
+        sigma = np.asarray(predicted_sigma_ah, dtype=np.float64)
+        if (
+            sigma.shape != (len(coordinates),)
+            or not np.isfinite(sigma).all()
+            or np.any(sigma < 0.0)
+        ):
+            raise ValueError(
+                "predicted_sigma_ah must contain one finite nonnegative value per draw"
+            )
+        scores = np.square(residuals) + np.square(sigma)
+        selection_rule = "capacity_anchored_mmse_risk_argmin"
+    else:
+        scores = abs_residuals
+        selection_rule = "capacity_anchored_surrogate_residual_argmin"
+    index = int(np.argmin(scores))
     cap_min = float(np.min(capacity))
     cap_max = float(np.max(capacity))
-    return (
-        coordinates[index].copy(),
-        index,
-        {
-            "selection_rule": "capacity_anchored_surrogate_residual_argmin",
-            "candidate_count": int(len(coordinates)),
-            "selected_index": index,
-            "q_query_ah": q_query,
-            "selected_predicted_capacity_ah": float(capacity[index]),
-            "selected_predicted_residual_ah": float(residuals[index]),
-            "predicted_capacity_min_ah": cap_min,
-            "predicted_capacity_max_ah": cap_max,
-            "q_query_within_predicted_range": bool(cap_min <= q_query <= cap_max),
-            "within_5mah_count": int(np.sum(abs_residuals < 0.005)),
-            "draw0_predicted_capacity_ah": float(capacity[0]),
-            "draw0_predicted_residual_ah": float(residuals[0]),
-            "draw0_sampling_coordinates_11d": [float(v) for v in coordinates[0]],
-        },
-    )
+    report: dict[str, Any] = {
+        "selection_rule": selection_rule,
+        "candidate_count": int(len(coordinates)),
+        "selected_index": index,
+        "q_query_ah": q_query,
+        "selected_predicted_capacity_ah": float(capacity[index]),
+        "selected_predicted_residual_ah": float(residuals[index]),
+        "predicted_capacity_min_ah": cap_min,
+        "predicted_capacity_max_ah": cap_max,
+        "q_query_within_predicted_range": bool(cap_min <= q_query <= cap_max),
+        "within_5mah_count": int(np.sum(abs_residuals < 0.005)),
+        "draw0_predicted_capacity_ah": float(capacity[0]),
+        "draw0_predicted_residual_ah": float(residuals[0]),
+        "draw0_sampling_coordinates_11d": [float(v) for v in coordinates[0]],
+    }
+    if sigma is not None:
+        report.update(
+            {
+                "selected_predicted_sigma_ah": float(sigma[index]),
+                "selected_mmse_score_ah2": float(scores[index]),
+                "draw0_predicted_sigma_ah": float(sigma[0]),
+                "draw0_mmse_score_ah2": float(scores[0]),
+                "predicted_sigma_min_ah": float(np.min(sigma)),
+                "predicted_sigma_max_ah": float(np.max(sigma)),
+            }
+        )
+    return coordinates[index].copy(), index, report
 
 
 def build_draw0_candidate_document(theta: Any, *, prior_config: dict[str, Any],

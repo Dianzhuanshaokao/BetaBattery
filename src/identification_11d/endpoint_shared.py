@@ -3353,7 +3353,12 @@ def finetune_endpoint_posterior_on_target_cell(
     return report
 
 
-SUPPORTED_CAPACITY_SURROGATE_SCHEMAS = ("baseline_14d", "qeq_local_phys")
+SUPPORTED_CAPACITY_SURROGATE_SCHEMAS = (
+    "baseline_14d",
+    "qeq_local_phys",
+    "q25_local_phys_mmse",
+)
+QUANTILE_90_10_NORMAL_SPAN = 2.5631031310892007
 _LEGACY_14D_SURROGATE_SCHEMA = (
     "theta_11d + accessible_fraction + eps_s_n*theta_n + eps_s_p*(1-theta_p)"
 )
@@ -3539,12 +3544,36 @@ def load_validated_capacity_surrogate(surrogate_path: str | Path) -> dict[str, A
                 f"but schema {feature_schema!r} requires {expected_dim}"
             )
     declared_target = meta.get("prediction_target")
+    q10_estimator: Any | None = None
+    q90_estimator: Any | None = None
     if feature_schema == "qeq_local_phys":
         if declared_target != "Q_P2D - Q_eq_bounded":
             raise ValueError(
                 f"qeq_local_phys surrogate must declare prediction_target='Q_P2D - Q_eq_bounded', "
                 f"got {declared_target!r}"
             )
+    elif feature_schema == "q25_local_phys_mmse":
+        if declared_target != "Q_P2D - q_25_bounded":
+            raise ValueError(
+                f"q25_local_phys_mmse surrogate must declare prediction_target='Q_P2D - q_25_bounded', "
+                f"got {declared_target!r}"
+            )
+        if not isinstance(loaded, Mapping):
+            raise ValueError(
+                f"q25_local_phys_mmse surrogate must be a structured mapping bundle: {resolved}"
+            )
+        q10_estimator = loaded.get("q10_estimator")
+        q90_estimator = loaded.get("q90_estimator")
+        for label, q_est in (("q10_estimator", q10_estimator), ("q90_estimator", q90_estimator)):
+            if q_est is None or not hasattr(q_est, "predict"):
+                raise ValueError(f"q25_local_phys_mmse bundle lacks valid {label}: {resolved}")
+            _assert_not_dummy_regressor(q_est)
+            q_nf = getattr(q_est, "n_features_in_", None)
+            if q_nf is not None and int(q_nf) != expected_dim:
+                raise ValueError(
+                    f"capacity surrogate {label} expects {q_nf} features, "
+                    f"but schema {feature_schema!r} produces {expected_dim}"
+                )
     elif declared_target is not None and declared_target not in {"Q_P2D", "q_p2d", "q_p2d_ah"}:
         raise ValueError(
             f"baseline_14d surrogate declares incompatible prediction_target={declared_target!r}"
@@ -3557,7 +3586,7 @@ def load_validated_capacity_surrogate(surrogate_path: str | Path) -> dict[str, A
             f"but schema {feature_schema!r} produces {expected_dim}"
         )
 
-    return {
+    bundle = {
         "estimator": estimator,
         "feature_schema": str(feature_schema),
         "surrogate_sha256": actual_sha256,
@@ -3565,6 +3594,10 @@ def load_validated_capacity_surrogate(surrogate_path: str | Path) -> dict[str, A
         "train_cells": sorted(train_cells),
         "metadata": meta,
     }
+    if q10_estimator is not None and q90_estimator is not None:
+        bundle["q10_estimator"] = q10_estimator
+        bundle["q90_estimator"] = q90_estimator
+    return bundle
 
 
 def infer_endpoint_conditional_11d(
@@ -3698,6 +3731,7 @@ def infer_endpoint_conditional_11d(
     selected_index = None
     medoid_report = None
     predicted_capacity_ah: np.ndarray | None = None
+    predicted_sigma_ah: np.ndarray | None = None
     qeq_window: dict[str, np.ndarray] | None = None
     if mode == "draw":
         coords = draws_arr[int(draw_index)]
@@ -3736,9 +3770,31 @@ def infer_endpoint_conditional_11d(
                 qeq_window=qeq_window,
             )
             pred_residual_ah = np.asarray(predictor.predict(features_41d), dtype=np.float64)
-            predicted_capacity_ah = (
-                np.asarray(qeq_window["q_eq_bounded_ah"], dtype=np.float64) + pred_residual_ah
-            )
+            if feature_schema == "q25_local_phys_mmse":
+                q_base_ah = np.asarray(qeq_window["q_25_bounded_ah"], dtype=np.float64)
+                predicted_capacity_ah = q_base_ah + pred_residual_ah
+                q10_ah = q_base_ah + np.asarray(
+                    surrogate_bundle["q10_estimator"].predict(features_41d), dtype=np.float64
+                )
+                q90_ah = q_base_ah + np.asarray(
+                    surrogate_bundle["q90_estimator"].predict(features_41d), dtype=np.float64
+                )
+                if (
+                    q10_ah.shape != (len(draws_arr),)
+                    or q90_ah.shape != (len(draws_arr),)
+                    or not np.isfinite(q10_ah).all()
+                    or not np.isfinite(q90_ah).all()
+                ):
+                    raise ValueError(
+                        "q25_local_phys_mmse quantile estimators produced malformed or non-finite predictions"
+                    )
+                predicted_sigma_ah = (
+                    np.maximum(0.0, q90_ah - q10_ah) / QUANTILE_90_10_NORMAL_SPAN
+                )
+            else:
+                predicted_capacity_ah = (
+                    np.asarray(qeq_window["q_eq_bounded_ah"], dtype=np.float64) + pred_residual_ah
+                )
         if (
             predicted_capacity_ah.shape != (len(draws_arr),)
             or not np.isfinite(predicted_capacity_ah).all()
@@ -3759,8 +3815,13 @@ def infer_endpoint_conditional_11d(
                 predicted_capacity_ah,
                 q_query_ah=q_query_ah,
                 prior_config=prior_cfg,
+                predicted_sigma_ah=predicted_sigma_ah,
             )
-            summary_role = "bounded_posterior_capacity_anchored"
+            summary_role = (
+                "bounded_posterior_capacity_anchored_mmse"
+                if predicted_sigma_ah is not None
+                else "bounded_posterior_capacity_anchored"
+            )
         selector_identity = build_selector_identity(
             eleven_d_mode=mode,
             feature_schema=feature_schema,
@@ -3818,10 +3879,19 @@ def infer_endpoint_conditional_11d(
         result["selected_predicted_capacity_ah"] = float(predicted_capacity_ah[selected_index])
         result["draw0_predicted_capacity_ah"] = float(predicted_capacity_ah[0])
         result["draw0_sampling_coordinates_11d"] = [float(v) for v in draws_arr[0]]
+        if predicted_sigma_ah is not None:
+            result["selected_predicted_sigma_ah"] = float(predicted_sigma_ah[selected_index])
+            result["draw0_predicted_sigma_ah"] = float(predicted_sigma_ah[0])
+            if isinstance(medoid_report, Mapping) and "selected_mmse_score_ah2" in medoid_report:
+                result["selected_mmse_score_ah2"] = float(medoid_report["selected_mmse_score_ah2"])
         if qeq_window is not None:
             result["selected_q_eq_bounded_ah"] = float(
                 qeq_window["q_eq_bounded_ah"][selected_index]
             )
+            result["selected_q_25_bounded_ah"] = float(
+                qeq_window["q_25_bounded_ah"][selected_index]
+            )
+            result["q_25_bounded_ah"] = float(qeq_window["q_25_bounded_ah"][selected_index])
     return result
 
 

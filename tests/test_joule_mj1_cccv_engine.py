@@ -3381,6 +3381,40 @@ def test_select_capacity_anchored_rule_tie_breaking_and_validation():
     assert identity["eleven_d_mode"] == "capacity_anchored"
     assert identity["feature_schema"] == "qeq_local_phys"
 
+    # MMSE risk selection: draw 3 has residual 0.001 but high sigma 0.015 (score 2.26e-4),
+    # while draws 1 & 2 tie at residual 0.003 and sigma 0.001 (score 1.0e-5) -> must pick idx 1.
+    sigmas = np.asarray([0.001, 0.001, 0.001, 0.015, 0.015], dtype=np.float64)
+    mmse_sel, mmse_idx, mmse_report = select_capacity_anchored(
+        draws,
+        predicted,
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=sigmas,
+    )
+    assert mmse_idx == 1
+    assert np.allclose(mmse_sel, draws[1])
+    assert mmse_report["selection_rule"] == "capacity_anchored_mmse_risk_argmin"
+    assert math.isclose(mmse_report["selected_predicted_sigma_ah"], 0.001, abs_tol=1e-12)
+    assert math.isclose(mmse_report["selected_mmse_score_ah2"], 0.003**2 + 0.001**2, abs_tol=1e-12)
+    assert math.isclose(mmse_report["draw0_predicted_sigma_ah"], 0.001, abs_tol=1e-12)
+
+    with pytest.raises(ValueError, match="predicted_sigma_ah must contain one finite nonnegative value"):
+        select_capacity_anchored(
+            draws,
+            predicted,
+            q_query_ah=3.100,
+            prior_config=prior_cfg,
+            predicted_sigma_ah=np.asarray([0.001, -0.001, 0.001, 0.001, 0.001]),
+        )
+
+    mmse_identity = build_selector_identity(
+        eleven_d_mode="capacity_anchored",
+        feature_schema="q25_local_phys_mmse",
+        surrogate_sha256="b" * 64,
+        surrogate_path="/tmp/fake_q25_mmse.joblib",
+    )
+    assert mmse_identity["feature_schema"] == "q25_local_phys_mmse"
+
 
 def test_interval_cli_validates_capacity_anchored_and_persists_draw_start_11d(tmp_path, monkeypatch):
     import numpy as np
