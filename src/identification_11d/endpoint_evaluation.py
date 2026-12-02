@@ -819,6 +819,9 @@ def select_capacity_anchored(
     q_query_ah: float,
     prior_config: Mapping[str, Any],
     predicted_sigma_ah: np.ndarray | None = None,
+    q_42_bounded_ah: np.ndarray | None = None,
+    v_at_q0_v: np.ndarray | None = None,
+    root_42_feasible: np.ndarray | None = None,
 ) -> tuple[np.ndarray, int, dict[str, Any]]:
     """Select the unique bounded posterior draw minimizing capacity-anchored risk (lexicographic tie-break)."""
     coordinates = np.asarray(draws, dtype=np.float64)
@@ -837,7 +840,9 @@ def select_capacity_anchored(
     residuals = capacity - q_query
     abs_residuals = np.abs(residuals)
     sigma: np.ndarray | None = None
-    scores: np.ndarray
+    q42: np.ndarray | None = None
+    v0_arr: np.ndarray | None = None
+    r42_arr: np.ndarray | None = None
     if predicted_sigma_ah is not None:
         sigma = np.asarray(predicted_sigma_ah, dtype=np.float64)
         if (
@@ -848,8 +853,29 @@ def select_capacity_anchored(
             raise ValueError(
                 "predicted_sigma_ah must contain one finite nonnegative value per draw"
             )
+    if q_42_bounded_ah is not None:
+        q42 = np.asarray(q_42_bounded_ah, dtype=np.float64)
+        if q42.shape != (len(coordinates),) or not np.isfinite(q42).all():
+            raise ValueError("q_42_bounded_ah must contain one finite value per draw")
+    if v_at_q0_v is not None:
+        v0_arr = np.asarray(v_at_q0_v, dtype=np.float64)
+        if v0_arr.shape != (len(coordinates),) or not np.isfinite(v0_arr).all():
+            raise ValueError("v_at_q0_v must contain one finite value per draw")
+    if root_42_feasible is not None:
+        r42_arr = np.asarray(root_42_feasible, dtype=bool)
+        if r42_arr.shape != (len(coordinates),):
+            raise ValueError("root_42_feasible must contain one boolean per draw")
+
+    scores: np.ndarray
+    if sigma is not None and q42 is not None:
+        scores = np.square(residuals) + np.square(sigma) + np.square(q42)
+        selection_rule = "capacity_anchored_mmse_full_charge_risk_argmin"
+    elif sigma is not None:
         scores = np.square(residuals) + np.square(sigma)
         selection_rule = "capacity_anchored_mmse_risk_argmin"
+    elif q42 is not None:
+        scores = np.square(residuals) + np.square(q42)
+        selection_rule = "capacity_anchored_full_charge_risk_argmin"
     else:
         scores = abs_residuals
         selection_rule = "capacity_anchored_surrogate_residual_argmin"
@@ -882,6 +908,30 @@ def select_capacity_anchored(
                 "predicted_sigma_max_ah": float(np.max(sigma)),
             }
         )
+    if q42 is not None:
+        report.update(
+            {
+                "selected_q_42_bounded_ah": float(q42[index]),
+                "draw0_q_42_bounded_ah": float(q42[0]),
+                "q_42_bounded_min_ah": float(np.min(q42)),
+                "q_42_bounded_max_ah": float(np.max(q42)),
+                "within_5mah_and_q42_5mah_count": int(
+                    np.sum((abs_residuals < 0.005) & (np.abs(q42) < 0.005))
+                ),
+            }
+        )
+    if sigma is not None or q42 is not None:
+        report["selected_risk_terms_ah2"] = {
+            "residual_sq_ah2": float(residuals[index] ** 2),
+            "sigma_sq_ah2": None if sigma is None else float(sigma[index] ** 2),
+            "q_42_sq_ah2": None if q42 is None else float(q42[index] ** 2),
+        }
+    if v0_arr is not None:
+        report["selected_v_at_q0_v"] = float(v0_arr[index])
+        report["draw0_v_at_q0_v"] = float(v0_arr[0])
+    if r42_arr is not None:
+        report["selected_root_42_feasible"] = bool(r42_arr[index])
+        report["draw0_root_42_feasible"] = bool(r42_arr[0])
     return coordinates[index].copy(), index, report
 
 

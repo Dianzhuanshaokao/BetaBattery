@@ -3810,17 +3810,39 @@ def infer_endpoint_conditional_11d(
             summary_role = "bounded_posterior_capacity_weighted_medoid"
         else:
             q_query_ah = float(qv_arr[-1, 0]) * 3.5
+            use_q42_consistency = (
+                feature_schema == "q25_local_phys_mmse" and qeq_window is not None
+            )
             coords, selected_index, medoid_report = select_capacity_anchored(
                 draws_arr,
                 predicted_capacity_ah,
                 q_query_ah=q_query_ah,
                 prior_config=prior_cfg,
                 predicted_sigma_ah=predicted_sigma_ah,
+                q_42_bounded_ah=(
+                    np.asarray(qeq_window["q_42_bounded_ah"], dtype=np.float64)
+                    if use_q42_consistency
+                    else None
+                ),
+                v_at_q0_v=(
+                    np.asarray(qeq_window["v_at_q0_v"], dtype=np.float64)
+                    if qeq_window is not None
+                    else None
+                ),
+                root_42_feasible=(
+                    np.asarray(qeq_window["root_42_feasible"], dtype=bool)
+                    if qeq_window is not None
+                    else None
+                ),
             )
             summary_role = (
-                "bounded_posterior_capacity_anchored_mmse"
-                if predicted_sigma_ah is not None
-                else "bounded_posterior_capacity_anchored"
+                "bounded_posterior_capacity_anchored_mmse_full_charge"
+                if (predicted_sigma_ah is not None and use_q42_consistency)
+                else (
+                    "bounded_posterior_capacity_anchored_mmse"
+                    if predicted_sigma_ah is not None
+                    else "bounded_posterior_capacity_anchored"
+                )
             )
         selector_identity = build_selector_identity(
             eleven_d_mode=mode,
@@ -3884,6 +3906,8 @@ def infer_endpoint_conditional_11d(
             result["draw0_predicted_sigma_ah"] = float(predicted_sigma_ah[0])
             if isinstance(medoid_report, Mapping) and "selected_mmse_score_ah2" in medoid_report:
                 result["selected_mmse_score_ah2"] = float(medoid_report["selected_mmse_score_ah2"])
+            if isinstance(medoid_report, Mapping) and "selected_risk_terms_ah2" in medoid_report:
+                result["selected_risk_terms_ah2"] = dict(medoid_report["selected_risk_terms_ah2"])
         if qeq_window is not None:
             result["selected_q_eq_bounded_ah"] = float(
                 qeq_window["q_eq_bounded_ah"][selected_index]
@@ -3892,6 +3916,13 @@ def infer_endpoint_conditional_11d(
                 qeq_window["q_25_bounded_ah"][selected_index]
             )
             result["q_25_bounded_ah"] = float(qeq_window["q_25_bounded_ah"][selected_index])
+            result["selected_q_42_bounded_ah"] = float(
+                qeq_window["q_42_bounded_ah"][selected_index]
+            )
+            result["selected_v_at_q0_v"] = float(qeq_window["v_at_q0_v"][selected_index])
+            result["selected_root_42_feasible"] = bool(
+                qeq_window["root_42_feasible"][selected_index]
+            )
     return result
 
 

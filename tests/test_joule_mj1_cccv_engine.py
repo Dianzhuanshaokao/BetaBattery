@@ -3415,6 +3415,33 @@ def test_select_capacity_anchored_rule_tie_breaking_and_validation():
     )
     assert mmse_identity["feature_schema"] == "q25_local_phys_mmse"
 
+    # Full-charge consistency risk: draw 1 has huge q_42 = -0.20 Ah, draw 2 has q_42 = -0.001 Ah -> must pick idx 2.
+    q42 = np.asarray([-0.15, -0.20, -0.001, -0.001, -0.001], dtype=np.float64)
+    v0 = np.asarray([4.11, 4.10, 4.199, 4.199, 4.199], dtype=np.float64)
+    r42 = np.asarray([True, True, True, True, True], dtype=bool)
+    fc_sel, fc_idx, fc_report = select_capacity_anchored(
+        draws,
+        predicted,
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=sigmas,
+        q_42_bounded_ah=q42,
+        v_at_q0_v=v0,
+        root_42_feasible=r42,
+    )
+    assert fc_idx == 2
+    assert np.allclose(fc_sel, draws[2])
+    assert fc_report["selection_rule"] == "capacity_anchored_mmse_full_charge_risk_argmin"
+    assert math.isclose(fc_report["selected_q_42_bounded_ah"], -0.001, abs_tol=1e-12)
+    assert math.isclose(fc_report["selected_v_at_q0_v"], 4.199, abs_tol=1e-12)
+    assert fc_report["selected_root_42_feasible"] is True
+    assert math.isclose(
+        fc_report["selected_mmse_score_ah2"],
+        0.003**2 + 0.001**2 + (-0.001) ** 2,
+        abs_tol=1e-12,
+    )
+    assert math.isclose(fc_report["selected_risk_terms_ah2"]["q_42_sq_ah2"], 1e-6, abs_tol=1e-15)
+
 
 def test_interval_cli_validates_capacity_anchored_and_persists_draw_start_11d(tmp_path, monkeypatch):
     import math
