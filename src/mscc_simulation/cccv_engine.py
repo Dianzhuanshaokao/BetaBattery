@@ -728,7 +728,7 @@ class JouleMj1CCCVEngine:
         engine = cls.from_post_rpt_state(
             prepared,
             protocol_history=protocol_history,
-            candidate=getattr(target, "candidate", None),
+            candidate=prepared.candidate or getattr(target, "candidate", None),
             forward_factory=forward_factory,
             progress_callback=progress_callback,
             seven_d_source=seven_d_source,

@@ -3965,3 +3965,116 @@ def test_prepare_post_rpt_state_invokes_post_m1_candidate_resolver_only_on_succe
     assert ok.candidate is resolved_candidate
     assert called["rebind_forward"] is resolved_forward
     assert ok.engine_candidate_handoff_rebind == {"rebound": True}
+
+
+def test_from_nominal_checkpoint_uses_post_m1_resolved_candidate_and_allowed_7d_roles(
+    monkeypatch, tmp_path
+):
+    import identification_7d.fixed_parameters as fp
+    import mscc_simulation.cccv_engine as ce
+    import mscc_simulation.endpoint_state as es
+    import scripts.joule_mj1_cccv_interval as cli
+
+    ckpt_7d = (-17.54, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0)
+    resolved_7d = (-17.21, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0)
+    ckpt_candidate = SimpleNamespace(
+        seven_d_log10_values=ckpt_7d,
+        parameter_values={"Initial SEI thickness [m]": 5e-9},
+        seven_d_role="native_checkpoint_preserved",
+    )
+    resolved_candidate = SimpleNamespace(
+        seven_d_log10_values=resolved_7d,
+        parameter_values={"Initial SEI thickness [m]": 5e-9},
+        seven_d_role="holdout_frozen_prediction_draw",
+    )
+    ckpt_path = tmp_path / "ckpt.json"
+    ckpt_path.write_text(json.dumps({"cell_id": 60, "rpt_cycle": 200}), encoding="utf-8")
+
+    monkeypatch.setattr(ce, "validate_nominal_cccv_checkpoint_provenance", lambda *a, **k: {"status": "accepted"})
+    monkeypatch.setattr(ce, "_validate_checkpoint_mechanical_identity", lambda *a, **k: None)
+    monkeypatch.setattr(es, "load_endpoint_checkpoint", lambda _p: SimpleNamespace(pending_handoff="h0"))
+    monkeypatch.setattr(es.NativeEndpointContext, "from_rpt_checkpoint", classmethod(lambda cls, _c: SimpleNamespace()))
+
+    fake_target = SimpleNamespace(
+        request=SimpleNamespace(),
+        forward=SimpleNamespace(),
+        accessible_fraction=0.98,
+        reference={},
+        rpt_run_kwargs={},
+        engine_kwargs={
+            "candidate": ckpt_candidate,
+            "solver_factory": lambda: None,
+            "var_pts": {"x_n": 10},
+            "amount_tolerance_mol": 1e-8,
+            "volume_tolerance_m3": 1e-12,
+            "ec_partial_molar_volume_m3_mol": 6.66e-5,
+        },
+        candidate=ckpt_candidate,
+    )
+    fake_prepared = ce.PostRPTPreparedState(
+        status="completed",
+        corrected=None,
+        rpt={"full_rpt_protocol_complete": True},
+        native_state=SimpleNamespace(all_models=[SimpleNamespace()]),
+        candidate_engine_state=None,
+        boundary=SimpleNamespace(accessible_fraction=0.98),
+        pending_handoff=SimpleNamespace(),
+        mechanical_lam_increment_mol=0.0,
+        zero_anchor_discharge_capacity_ah=3.1,
+        baseline_0p1c_discharge_capacity_ah=3.1,
+        model_time_s=100.0,
+        state_provenance={
+            "cell_id": 60,
+            "rpt_cycle": 200,
+            "completed_cycle": 200,
+            "completed_event": "rpt200_two_mode_protocol_complete",
+            "full_rpt_protocol_complete": True,
+            "next_m_cycle": 201,
+            "scope": "conditioned_rpt200_tail",
+            "state_kind": "pybamm_solution",
+            "protocol_code": "DMMHD",
+        },
+        qv_diagnostic=None,
+        observation_qv=None,
+        accepted_handoff=None,
+        candidate_projection_delta=None,
+        equation_diagnostic=None,
+        reservoir_injection=None,
+        engine_candidate_handoff_rebind={"status": "completed"},
+        candidate=resolved_candidate,
+        engine_kwargs={**fake_target.engine_kwargs, "candidate": resolved_candidate},
+        engine_diagnostic_kwargs={},
+        initialization_semantics="ok",
+    )
+    monkeypatch.setattr(ce, "prepare_post_rpt_state", lambda *a, **k: fake_prepared)
+    monkeypatch.setattr(ce, "AccessibleDomainBoundary", type(fake_prepared.boundary))
+    monkeypatch.setattr(ce, "WettedDomainHandoff", type(fake_prepared.pending_handoff))
+
+    engine = ce.JouleMj1CCCVEngine.from_nominal_checkpoint(
+        ckpt_path,
+        cell_id=60,
+        rpt_cycle=200,
+        protocol_history="DMMHD",
+        target_builder=lambda _ckpt, _ctx: fake_target,
+    )
+    assert engine.candidate is resolved_candidate
+    assert engine.log10_7d_parameters == resolved_7d
+
+    # Ensure every literal seven_d_role string in scripts/joule_mj1_cccv_interval.py is allowed
+    import ast
+    tree = ast.parse(Path(cli.__file__).read_text(encoding="utf-8"))
+    found_roles: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg == "seven_d_role":
+            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                found_roles.add(node.value.value)
+        if isinstance(node, ast.Dict):
+            for k, v in zip(node.keys, node.values):
+                if (
+                    isinstance(k, ast.Constant) and k.value == "seven_d_role"
+                    and isinstance(v, ast.Constant) and isinstance(v.value, str)
+                ):
+                    found_roles.add(v.value)
+    assert found_roles, "expected explicit seven_d_role literals in CLI"
+    for role in found_roles:
+        assert role in fp._ALLOWED_7D_ROLE, f"disallowed seven_d_role literal in CLI: {role!r}"

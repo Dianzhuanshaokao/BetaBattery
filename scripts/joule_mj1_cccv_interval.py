@@ -73,7 +73,7 @@ def _seven_d_info(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError("--seven-d-mode cccv_model requires --seven-d-model-dir")
         return {
             "seven_d_log10": None,
-            "seven_d_role": "cccv_interval_model_prediction",
+            "seven_d_role": "holdout_frozen_prediction_draw",
             "seven_d_source": "cccv_interval_model",
             "seven_d_mode": "cccv_model",
             "parameter_truth_available": False,
@@ -917,7 +917,7 @@ def _run_validated(
                 decode_li2025_7d(ckpt_seven_d)
                 seven_d_info.update(
                     seven_d_log10=ckpt_seven_d,
-                    seven_d_role="native_checkpoint_preserved_pending_post_m1_7db",
+                    seven_d_role="native_checkpoint_preserved",
                     seven_d_source="cccv_interval_7db_model",
                     model_path=str(model_path),
                     model_kind=model.to_dict()["model_kind"],
@@ -930,7 +930,7 @@ def _run_validated(
                 prediction = model.predict(start_features)
                 seven_d_info.update(
                     seven_d_log10=prediction["seven_d_log10"],
-                    seven_d_role="cccv_interval_model_prediction",
+                    seven_d_role="holdout_frozen_prediction_draw",
                     seven_d_source="cccv_interval_model",
                     model_path=str(model_path),
                     candidate_grid_sha256=prediction["candidate_grid_sha256"],
@@ -1014,7 +1014,7 @@ def _run_validated(
                 seven_d_tuple = tuple(float(v) for v in prediction["seven_d_log10"])
                 seven_d_info.update(
                     seven_d_log10=list(seven_d_tuple),
-                    seven_d_role="cccv_interval_7db_post_m1_prediction",
+                    seven_d_role="holdout_frozen_prediction_draw",
                     seven_d_source="cccv_interval_7db_model",
                     model_path=str(post_m1_7db_model_path),
                     post_m1_selection_deferred=False,
@@ -1039,7 +1039,7 @@ def _run_validated(
                     sampling_parameter_names=tuple(target.request.sampling_parameter_names),
                     physical_parameters_by_name=dict(target.request.physical_parameters_by_name),
                     seven_d_log10_values=seven_d_tuple,
-                    seven_d_role="cccv_interval_7db_post_m1_prediction",
+                    seven_d_role="holdout_frozen_prediction_draw",
                     sei_reference_thickness_m=sei_ref_m,
                 )
 
@@ -1162,6 +1162,20 @@ def _run_validated(
             counterfactual_protocol_code=args.counterfactual_protocol_code,
         )
         prepared = engine.post_rpt_state
+        if args.seven_d_mode == "cccv_model":
+            expected_7d = seven_d_info.get("seven_d_log10")
+            if (
+                not isinstance(expected_7d, list)
+                or len(expected_7d) != 7
+                or len(engine.log10_7d_parameters) != 7
+                or not all(
+                    math.isclose(float(a), float(b), rel_tol=0.0, abs_tol=1e-12)
+                    for a, b in zip(engine.log10_7d_parameters, expected_7d, strict=True)
+                )
+            ):
+                raise RuntimeError(
+                    "CCCV engine active 7D parameters do not match resolved cccv_model 7D prediction"
+                )
         m1_gate_record = prepared.rpt.get("m1_gate")
         if m1_gate_record is not None:
             m1_gate_record = {
