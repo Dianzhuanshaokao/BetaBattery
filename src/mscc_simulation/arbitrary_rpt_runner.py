@@ -121,6 +121,11 @@ VALID_ELEVEN_D_MODES = (
     "posterior_mean",
     "in_domain_medoid",
     "capacity_weighted_medoid",
+    "capacity_anchored",
+)
+SURROGATE_ELEVEN_D_MODES = (
+    "capacity_weighted_medoid",
+    "capacity_anchored",
 )
 VALID_ELEVEN_D_SEED_MODES = ("fixed", "per_endpoint_hash")
 VALID_SEVEN_D_SOURCES = ("track_a", "prior_mode", "explicit")
@@ -529,10 +534,10 @@ def _resolve_selector_identity(
 
     if eleven_d_info is not None and isinstance(eleven_d_info.get("selector_identity"), Mapping):
         return dict(eleven_d_info["selector_identity"])
-    if eleven_d_mode == "capacity_weighted_medoid":
+    if eleven_d_mode in SURROGATE_ELEVEN_D_MODES:
         if eleven_d_capacity_surrogate is None:
             raise ValueError(
-                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_capacity_surrogate"
+                f"eleven_d_mode={eleven_d_mode!r} requires eleven_d_capacity_surrogate"
             )
         bundle = load_validated_capacity_surrogate(eleven_d_capacity_surrogate)
         return build_selector_identity(
@@ -594,14 +599,14 @@ def _build_default_target_assembler(
         raise ValueError(
             f"eleven_d_mode must be one of {VALID_ELEVEN_D_MODES}, got {eleven_d_mode!r}"
         )
-    if eleven_d_mode == "capacity_weighted_medoid" and eleven_d_info is None:
+    if eleven_d_mode in SURROGATE_ELEVEN_D_MODES and eleven_d_info is None:
         if eleven_d_source != "conditional_sbi":
             raise ValueError(
-                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_source='conditional_sbi'"
+                f"eleven_d_mode={eleven_d_mode!r} requires eleven_d_source='conditional_sbi'"
             )
         if eleven_d_capacity_surrogate is None:
             raise ValueError(
-                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_capacity_surrogate"
+                f"eleven_d_mode={eleven_d_mode!r} requires eleven_d_capacity_surrogate"
             )
     resolved_capacity_surrogate = (
         None
@@ -1372,12 +1377,12 @@ def run_mscc_from_rpt(
     )
     if resolved_capacity_surrogate is not None and not resolved_capacity_surrogate.is_file():
         raise FileNotFoundError(f"capacity surrogate not found: {resolved_capacity_surrogate}")
-    if eleven_d_mode != "capacity_weighted_medoid" and resolved_capacity_surrogate is not None:
+    if eleven_d_mode not in SURROGATE_ELEVEN_D_MODES and resolved_capacity_surrogate is not None:
         raise ValueError(
-            "eleven_d_capacity_surrogate is only supported with eleven_d_mode='capacity_weighted_medoid'"
+            f"eleven_d_capacity_surrogate is only supported with eleven_d_mode in {SURROGATE_ELEVEN_D_MODES}"
         )
     resolved_selector_identity: dict[str, Any] | None = None
-    if eleven_d_mode != "capacity_weighted_medoid" or eleven_d_info is None:
+    if eleven_d_mode not in SURROGATE_ELEVEN_D_MODES or eleven_d_info is None:
         resolved_selector_identity = _resolve_selector_identity(
             eleven_d_mode=eleven_d_mode,
             eleven_d_capacity_surrogate=resolved_capacity_surrogate,
@@ -1493,14 +1498,14 @@ def run_mscc_from_rpt(
         raise ValueError(
             f"eleven_d_source must be one of {VALID_ELEVEN_D_SOURCES}, got {resolved_11d_source!r}"
         )
-    if eleven_d_mode == "capacity_weighted_medoid" and eleven_d_info is None:
+    if eleven_d_mode in SURROGATE_ELEVEN_D_MODES and eleven_d_info is None:
         if resolved_11d_source != "conditional_sbi":
             raise ValueError(
-                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_source='conditional_sbi'"
+                f"eleven_d_mode={eleven_d_mode!r} requires eleven_d_source='conditional_sbi'"
             )
         if resolved_capacity_surrogate is None:
             raise ValueError(
-                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_capacity_surrogate"
+                f"eleven_d_mode={eleven_d_mode!r} requires eleven_d_capacity_surrogate"
             )
 
     meta_fn = metadata_loader or _load_protocol_metadata_without_mdh_feature

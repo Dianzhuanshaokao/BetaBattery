@@ -812,6 +812,53 @@ def select_capacity_weighted_medoid(
     )
 
 
+def select_capacity_anchored(
+    draws: np.ndarray,
+    predicted_capacity_ah: np.ndarray,
+    *,
+    q_query_ah: float,
+    prior_config: Mapping[str, Any],
+) -> tuple[np.ndarray, int, dict[str, Any]]:
+    """Select the unique bounded posterior draw minimizing (|q_hat - q_query|, index)."""
+    coordinates = np.asarray(draws, dtype=np.float64)
+    capacity = np.asarray(predicted_capacity_ah, dtype=np.float64)
+    q_query = float(q_query_ah)
+    if coordinates.ndim != 2 or coordinates.shape[1] != 11 or coordinates.shape[0] < 1:
+        raise ValueError("draws must have shape (K, 11) with K >= 1")
+    if capacity.shape != (len(coordinates),) or not np.isfinite(capacity).all():
+        raise ValueError("predicted_capacity_ah must contain one finite value per draw")
+    if not math.isfinite(q_query) or q_query <= 0.0:
+        raise ValueError("q_query_ah must be finite and positive")
+    if not np.isfinite(coordinates).all():
+        raise ValueError("draws must contain only finite coordinates")
+    if not np.asarray(physical_domain_mask(coordinates, prior_config), dtype=bool).all():
+        raise ValueError("draws contain coordinates outside the joint physical domain")
+    residuals = capacity - q_query
+    abs_residuals = np.abs(residuals)
+    index = int(np.argmin(abs_residuals))
+    cap_min = float(np.min(capacity))
+    cap_max = float(np.max(capacity))
+    return (
+        coordinates[index].copy(),
+        index,
+        {
+            "selection_rule": "capacity_anchored_surrogate_residual_argmin",
+            "candidate_count": int(len(coordinates)),
+            "selected_index": index,
+            "q_query_ah": q_query,
+            "selected_predicted_capacity_ah": float(capacity[index]),
+            "selected_predicted_residual_ah": float(residuals[index]),
+            "predicted_capacity_min_ah": cap_min,
+            "predicted_capacity_max_ah": cap_max,
+            "q_query_within_predicted_range": bool(cap_min <= q_query <= cap_max),
+            "within_5mah_count": int(np.sum(abs_residuals < 0.005)),
+            "draw0_predicted_capacity_ah": float(capacity[0]),
+            "draw0_predicted_residual_ah": float(residuals[0]),
+            "draw0_sampling_coordinates_11d": [float(v) for v in coordinates[0]],
+        },
+    )
+
+
 def build_draw0_candidate_document(theta: Any, *, prior_config: dict[str, Any],
                                    selected_model: dict[str, Any],
                                    query_provenance: dict[str, Any]) -> dict[str, Any]:

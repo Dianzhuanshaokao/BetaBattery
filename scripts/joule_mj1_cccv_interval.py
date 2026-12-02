@@ -360,7 +360,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--eleven-d-selection",
-        choices=("draw0", "capacity_weighted_medoid"),
+        choices=("draw0", "capacity_weighted_medoid", "capacity_anchored"),
         default="draw0",
     )
     parser.add_argument("--eleven-d-values", type=float, nargs=11)
@@ -528,11 +528,12 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
             raise FileNotFoundError(f"CCCV interval 7D model not found: {model_path}")
     elif args.seven_d_model_dir is not None:
         raise ValueError("--seven-d-model-dir requires --seven-d-mode cccv_model")
+    surrogate_selections = {"capacity_weighted_medoid", "capacity_anchored"}
     if args.eleven_d_mode == "B2":
         if args.model_dir is None:
             raise ValueError("--eleven-d-mode B2 requires --model-dir")
-        if args.eleven_d_selection == "capacity_weighted_medoid" and args.capacity_surrogate is None:
-            raise ValueError("capacity_weighted_medoid requires --capacity-surrogate")
+        if args.eleven_d_selection in surrogate_selections and args.capacity_surrogate is None:
+            raise ValueError(f"{args.eleven_d_selection} requires --capacity-surrogate")
     if not math.isfinite(float(args.extra_reservoir_ul)) or args.extra_reservoir_ul < 0:
         raise ValueError("--extra-reservoir-ul must be finite and nonnegative")
     if (
@@ -546,13 +547,21 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
     equation_diagnostic = _equation_diagnostic_spec(args, seven_d_info)
     from mscc_simulation.cccv_engine import _checkpoint_export_diagnostic_allowed
 
-    if args.eleven_d_mode == "conditional_sbi" and args.model_dir is None:
-        raise ValueError("--eleven-d-mode conditional_sbi requires --model-dir")
-    if args.eleven_d_mode in {"snapshot_0p1c", "conditional_sbi"} and (
+    if args.eleven_d_mode == "conditional_sbi":
+        if args.model_dir is None:
+            raise ValueError("--eleven-d-mode conditional_sbi requires --model-dir")
+        if args.eleven_d_seed != 0:
+            raise ValueError("conditional_sbi requires --eleven-d-seed 0")
+        if args.eleven_d_selection in surrogate_selections:
+            if args.capacity_surrogate is None:
+                raise ValueError(f"{args.eleven_d_selection} requires --capacity-surrogate")
+            if args.eleven_d_count < 1:
+                raise ValueError(f"{args.eleven_d_selection} requires --eleven-d-count >= 1")
+    if args.eleven_d_mode == "snapshot_0p1c" and (
         args.eleven_d_selection != "draw0" or args.eleven_d_seed != 0
     ):
         raise ValueError(
-            "snapshot_0p1c and conditional_sbi require draw0 with seed 0"
+            "snapshot_0p1c requires draw0 with seed 0"
         )
 
     if args.full_two_mode_rpt and (
@@ -824,11 +833,12 @@ def _run_validated(
         data_dir, cell_id=args.cell_id, rpt_cycle=args.start_rpt
     )
     eleven_d_info = _explicit_eleven_d_info(args)
-    mode = "draw" if args.eleven_d_selection == "draw0" else "capacity_weighted_medoid"
+    mode = "draw" if args.eleven_d_selection == "draw0" else args.eleven_d_selection
     draw_count = 1 if mode == "draw" else args.eleven_d_count
     capacity_surrogate = (
         None if args.capacity_surrogate is None else Path(args.capacity_surrogate).expanduser().resolve()
     )
+    eleven_d_capture: dict[str, Any] = {}
     reference = _resolve_rpt_reference(
         cell_id=args.cell_id,
         protocol_code=history,
@@ -939,6 +949,9 @@ def _run_validated(
             equation_diagnostic=equation_diagnostic,
             dry_run=False,
         )
+        if isinstance(_meta.get("draw_start_11d"), Mapping):
+            eleven_d_capture.clear()
+            eleven_d_capture.update(dict(_meta["draw_start_11d"]))
         target = assembler(checkpoint, context)
         rpt_run_kwargs = dict(target.rpt_run_kwargs)
         rpt_run_kwargs.update(
@@ -985,7 +998,10 @@ def _run_validated(
         "protocol_history": history,
         "eleven_d_mode": args.eleven_d_mode,
         "eleven_d_selection": mode,
+        "eleven_d_count": draw_count,
         "eleven_d_seed": args.eleven_d_seed,
+        "capacity_surrogate": None if capacity_surrogate is None else str(capacity_surrogate),
+        "draw_start_11d": None,
         "seven_d_source": seven_d_info,
         "protocol_mode": (
             "counterfactual_cccv"
@@ -1044,6 +1060,7 @@ def _run_validated(
                 "batch_record": prepared.rpt.get("capacity_observation_record"),
             }
         manifest.update(
+            draw_start_11d=dict(eleven_d_capture) if eleven_d_capture else None,
             seven_d_source=seven_d_info,
             seven_d_log10=seven_d_info.get("seven_d_log10"),
             equation_diagnostic=(
@@ -1080,6 +1097,7 @@ def _run_validated(
             "reload_error_mah": reload_error_mah,
             "qv_diagnostic": prepared.qv_diagnostic,
             "m1_gate": m1_gate_record,
+            "draw_start_11d": dict(eleven_d_capture) if eleven_d_capture else None,
             "seven_d_source": seven_d_info,
             "seven_d_log10": seven_d_info.get("seven_d_log10"),
             "start_features": seven_d_info.get("start_features"),
@@ -1193,6 +1211,7 @@ def _run_validated(
             end_rpt_cycle=args.end_rpt,
             m1_only=bool(args.m1_only),
             m1_gate=m1_gate_record,
+            draw_start_11d=dict(eleven_d_capture) if eleven_d_capture else None,
             checkpoint_source_validation=provenance_validation,
             initial_post_rpt= {
                 "status": engine.post_rpt_state.status,
@@ -1243,6 +1262,7 @@ def _run_validated(
             "start_rpt_cycle": args.start_rpt,
             "end_rpt_cycle": args.end_rpt,
             "m1_only": bool(args.m1_only),
+            "draw_start_11d": dict(eleven_d_capture) if eleven_d_capture else None,
             "seven_d_source": seven_d_info,
             "seven_d_log10": seven_d_info.get("seven_d_log10"),
             "seven_d_mode": args.seven_d_mode,
@@ -1301,6 +1321,7 @@ def _run_validated(
             report.setdefault("joint_m1_m2_m3_pass", False)
         _write_json(output_dir / "cccv_interval_report.json", report)
         manifest.update(
+            draw_start_11d=dict(eleven_d_capture) if eleven_d_capture else None,
             status=report["status"],
             report_path=str(output_dir / "cccv_interval_report.json"),
         )

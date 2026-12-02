@@ -3321,3 +3321,196 @@ def test_cccv_fit_7d_cli_freezes_the_registered_18_cell_model(tmp_path, capsys):
     ])
     seven_d, _equation, _data, _results, _output = cli._validate_cli_args(args)
     assert seven_d["seven_d_mode"] == "cccv_model"
+
+
+def test_select_capacity_anchored_rule_tie_breaking_and_validation():
+    import math
+    import numpy as np
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.endpoint_evaluation import select_capacity_anchored
+    from identification_11d.endpoint_shared import build_selector_identity
+
+    prior_cfg = load_prior_config(Path("configs/sbi_0p1c_prior.json"))
+    base = np.asarray(
+        [-13.0, -13.0, -5.0, -5.0, 2.0, 1.5, -3.0, 0.6, 0.55, 0.7, 0.2],
+        dtype=np.float64,
+    )
+    draws = np.stack([base + np.asarray([0.002 * i] + [0.0] * 10) for i in range(5)], axis=0)
+    predicted = np.asarray([3.020, 3.097, 3.103, 3.101, 3.099], dtype=np.float64)
+
+    # Tie at |3.101 - 3.100| == |3.099 - 3.100| == 0.001 must pick smallest index (3 < 4).
+    selected, idx, report = select_capacity_anchored(
+        draws,
+        predicted,
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+    )
+    assert idx == 3
+    assert np.allclose(selected, draws[3])
+    assert report["selection_rule"] == "capacity_anchored_surrogate_residual_argmin"
+    assert report["candidate_count"] == 5
+    assert report["selected_index"] == 3
+    assert report["q_query_within_predicted_range"] is True
+    assert report["within_5mah_count"] == 4
+    assert math.isclose(report["draw0_predicted_capacity_ah"], 3.020, abs_tol=1e-12)
+    assert np.allclose(report["draw0_sampling_coordinates_11d"], draws[0])
+
+    # Out-of-range query sets q_query_within_predicted_range=False and still picks closest boundary draw.
+    _, idx_oob, report_oob = select_capacity_anchored(
+        draws,
+        predicted,
+        q_query_ah=3.150,
+        prior_config=prior_cfg,
+    )
+    assert idx_oob == 2
+    assert report_oob["q_query_within_predicted_range"] is False
+    assert report_oob["within_5mah_count"] == 0
+
+    # Invalid domain draw raises.
+    bad_draws = draws.copy()
+    bad_draws[0, 7] = 0.99  # eps_s_n outside physical domain
+    with pytest.raises(ValueError, match="outside the joint physical domain"):
+        select_capacity_anchored(bad_draws, predicted, q_query_ah=3.10, prior_config=prior_cfg)
+
+    identity = build_selector_identity(
+        eleven_d_mode="capacity_anchored",
+        feature_schema="qeq_local_phys",
+        surrogate_sha256="a" * 64,
+        surrogate_path="/tmp/fake_surrogate.joblib",
+    )
+    assert identity["eleven_d_mode"] == "capacity_anchored"
+    assert identity["feature_schema"] == "qeq_local_phys"
+
+
+def test_interval_cli_validates_capacity_anchored_and_persists_draw_start_11d(tmp_path, monkeypatch):
+    import numpy as np
+    from scripts import joule_mj1_cccv_interval as cli
+    import mscc_simulation.arbitrary_rpt_runner as runner
+    import mscc_simulation.cccv_engine as cccv
+    import mscc_simulation.config as config
+    import mscc_simulation.rpt_protocol as rpt
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    surrogate_path = tmp_path / "surr.joblib"
+    surrogate_path.write_bytes(b"placeholder")
+    base = [
+        "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
+        "--seven-d-mode", "prior_mode",
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+    ]
+
+    # conditional_sbi + capacity_anchored requires surrogate and seed 0
+    missing_surr = cli._parser().parse_args(
+        base + [
+            "--eleven-d-mode", "conditional_sbi",
+            "--eleven-d-selection", "capacity_anchored",
+            "--model-dir", str(tmp_path / "model"),
+            "--output-dir", str(results_dir / "missing_surr"),
+        ]
+    )
+    with pytest.raises(ValueError, match="capacity_anchored requires --capacity-surrogate"):
+        cli._validate_cli_args(missing_surr)
+
+    bad_seed = cli._parser().parse_args(
+        base + [
+            "--eleven-d-mode", "conditional_sbi",
+            "--eleven-d-selection", "capacity_anchored",
+            "--eleven-d-seed", "7",
+            "--model-dir", str(tmp_path / "model"),
+            "--capacity-surrogate", str(surrogate_path),
+            "--output-dir", str(results_dir / "bad_seed"),
+        ]
+    )
+    with pytest.raises(ValueError, match="conditional_sbi requires --eleven-d-seed 0"):
+        cli._validate_cli_args(bad_seed)
+
+    bad_snapshot = cli._parser().parse_args(
+        base + [
+            "--eleven-d-mode", "snapshot_0p1c",
+            "--eleven-d-selection", "capacity_anchored",
+            "--capacity-surrogate", str(surrogate_path),
+            "--output-dir", str(results_dir / "bad_snapshot"),
+        ]
+    )
+    with pytest.raises(ValueError, match="snapshot_0p1c requires draw0 with seed 0"):
+        cli._validate_cli_args(bad_snapshot)
+
+    valid = cli._parser().parse_args(
+        base + [
+            "--eleven-d-mode", "conditional_sbi",
+            "--eleven-d-selection", "capacity_anchored",
+            "--eleven-d-count", "64",
+            "--eleven-d-seed", "0",
+            "--model-dir", str(tmp_path / "model"),
+            "--capacity-surrogate", str(surrogate_path),
+            "--m1-only",
+            "--output-dir", str(results_dir / "anchored_valid"),
+        ]
+    )
+    cli._validate_cli_args(valid)
+
+    # Verify draw_start_11d is persisted into manifest and report even when M1 stops early.
+    report_path = data_dir / "LG_MJ1/observations/cell_8/rpt_400/report.json"
+    report_path.parent.mkdir(parents=True)
+    report_path.write_text(json.dumps({"endpoint_capacity_ah": 3.0}), encoding="utf-8")
+    checkpoint = results_dir / "checkpoint.json"
+    checkpoint.write_text(json.dumps({"provenance": {"protocol_code": "DMMHD"}}), encoding="utf-8")
+    monkeypatch.setattr(runner, "resolve_endpoint_checkpoint_path", lambda **_kwargs: checkpoint)
+    monkeypatch.setattr(cccv, "validate_nominal_cccv_checkpoint_provenance", lambda *_args, **_kwargs: {"status": "accepted"})
+    monkeypatch.setattr(runner, "load_observation_qv", lambda **_kwargs: np.zeros((100, 2), dtype=np.float32))
+    monkeypatch.setattr(runner, "_resolve_rpt_reference", lambda **_kwargs: {"protocol_code": "DMMHD"})
+    monkeypatch.setattr(
+        config,
+        "load_mscc_runtime_config",
+        lambda *_args, **_kwargs: (
+            {"source_contracts": {"method_contract": "method.json"}, "solver": {
+                "rtol": 1e-6, "atol": 1e-6,
+                "registered_algebraic_root_tol": 1e-9,
+                "registered_algebraic_root_step_tol": 1e-9,
+            }}, None, None, tmp_path / "simulation.json",
+        ),
+    )
+    monkeypatch.setattr(rpt, "load_nominal_rpt_method_contract", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(
+        cli,
+        "replace",
+        lambda target, **kwargs: SimpleNamespace(**{**vars(target), **kwargs}),
+    )
+    fake_draw_meta = {
+        "mode": "capacity_anchored",
+        "selected_index": 7,
+        "selected_predicted_capacity_ah": 3.0005,
+        "capacity_anchored_report": {"selected_index": 7, "within_5mah_count": 21},
+    }
+    captured_mode: dict[str, Any] = {}
+
+    def fake_assembler_builder(**kwargs):
+        captured_mode["eleven_d_mode"] = kwargs["eleven_d_mode"]
+        captured_mode["eleven_d_draw_count"] = kwargs["eleven_d_draw_count"]
+        def _asm(_ckpt, _ctx):
+            return SimpleNamespace(reference={"protocol_code": "DMMHD"}, rpt_run_kwargs={})
+        return _asm, {"draw_start_11d": fake_draw_meta}
+
+    monkeypatch.setattr(runner, "_build_default_target_assembler", fake_assembler_builder)
+
+    def fake_from_checkpoint(_path, *, target_builder, **_kwargs):
+        target = target_builder(None, None)
+        target.rpt_run_kwargs["publish_progress"](
+            {"m1_gate": {"m1_pass": True, "error_mah": 0.4, "threshold_mah": 5.0}}
+        )
+        raise RuntimeError("m1_only_stop")
+
+    monkeypatch.setattr(cccv.JouleMj1CCCVEngine, "from_nominal_checkpoint", staticmethod(fake_from_checkpoint))
+    out = cli.run(valid)
+    assert captured_mode == {"eleven_d_mode": "capacity_anchored", "eleven_d_draw_count": 64}
+    assert out["status"] == "m1_only_complete"
+    assert out["draw_start_11d"] == fake_draw_meta
+    saved_manifest = json.loads((results_dir / "anchored_valid" / "run_manifest.json").read_text(encoding="utf-8"))
+    saved_report = json.loads((results_dir / "anchored_valid" / "cccv_interval_report.json").read_text(encoding="utf-8"))
+    assert saved_manifest["draw_start_11d"] == fake_draw_meta
+    assert saved_report["draw_start_11d"] == fake_draw_meta
+    assert saved_manifest["eleven_d_selection"] == "capacity_anchored"
+    assert saved_manifest["eleven_d_count"] == 64

@@ -3403,7 +3403,7 @@ def build_selector_identity(
 ) -> dict[str, Any]:
     """Construct canonical frozen selector_identity metadata."""
     mode = str(eleven_d_mode)
-    if mode != "capacity_weighted_medoid":
+    if mode not in {"capacity_weighted_medoid", "capacity_anchored"}:
         return {
             "eleven_d_mode": mode,
             "feature_schema": None,
@@ -3412,11 +3412,11 @@ def build_selector_identity(
         }
     if feature_schema not in SUPPORTED_CAPACITY_SURROGATE_SCHEMAS:
         raise ValueError(
-            f"capacity_weighted_medoid selector_identity requires feature_schema in "
+            f"{mode} selector_identity requires feature_schema in "
             f"{SUPPORTED_CAPACITY_SURROGATE_SCHEMAS}, got {feature_schema!r}"
         )
     if not isinstance(surrogate_sha256, str) or len(surrogate_sha256) != 64:
-        raise ValueError("capacity_weighted_medoid selector_identity requires valid surrogate_sha256")
+        raise ValueError(f"{mode} selector_identity requires valid surrogate_sha256")
     resolved_path = None if surrogate_path is None else str(Path(surrogate_path).expanduser().resolve())
     return {
         "eleven_d_mode": mode,
@@ -3594,6 +3594,7 @@ def infer_endpoint_conditional_11d(
         bounded_posterior_draws,
         capacity_features,
         deterministic_endpoint_seed,
+        select_capacity_anchored,
         select_capacity_weighted_medoid,
         select_in_domain_medoid,
     )
@@ -3604,16 +3605,17 @@ def infer_endpoint_conditional_11d(
     )
     from data_processing.mj1_raw_qv import load_config as load_prior_config
 
-    if mode not in {"draw", "posterior_mean", "in_domain_medoid", "capacity_weighted_medoid"}:
+    surrogate_modes = {"capacity_weighted_medoid", "capacity_anchored"}
+    if mode not in {"draw", "posterior_mean", "in_domain_medoid", *surrogate_modes}:
         raise ValueError(
             "eleven_d_mode must be 'draw', 'posterior_mean', 'in_domain_medoid', "
-            f"or 'capacity_weighted_medoid', got {mode!r}"
+            f"'capacity_weighted_medoid', or 'capacity_anchored', got {mode!r}"
         )
     surrogate_path: Path | None = None
     surrogate_bundle: dict[str, Any] | None = None
-    if mode == "capacity_weighted_medoid":
+    if mode in surrogate_modes:
         if capacity_surrogate_path is None:
-            raise ValueError("capacity_weighted_medoid requires capacity_surrogate_path")
+            raise ValueError(f"{mode} requires capacity_surrogate_path")
         surrogate_path = Path(capacity_surrogate_path).expanduser().resolve()
         surrogate_bundle = load_validated_capacity_surrogate(surrogate_path)
     if seed_mode not in ("fixed", "per_endpoint_hash"):
@@ -3742,13 +3744,23 @@ def infer_endpoint_conditional_11d(
             or not np.isfinite(predicted_capacity_ah).all()
         ):
             raise ValueError("capacity surrogate produced malformed or non-finite predictions")
-        coords, selected_index, medoid_report = select_capacity_weighted_medoid(
-            draws_arr,
-            predicted_capacity_ah,
-            prior_config=prior_cfg,
-            capacity_scale_ah=float(capacity_scale_ah),
-        )
-        summary_role = "bounded_posterior_capacity_weighted_medoid"
+        if mode == "capacity_weighted_medoid":
+            coords, selected_index, medoid_report = select_capacity_weighted_medoid(
+                draws_arr,
+                predicted_capacity_ah,
+                prior_config=prior_cfg,
+                capacity_scale_ah=float(capacity_scale_ah),
+            )
+            summary_role = "bounded_posterior_capacity_weighted_medoid"
+        else:
+            q_query_ah = float(qv_arr[-1, 0]) * 3.5
+            coords, selected_index, medoid_report = select_capacity_anchored(
+                draws_arr,
+                predicted_capacity_ah,
+                q_query_ah=q_query_ah,
+                prior_config=prior_cfg,
+            )
+            summary_role = "bounded_posterior_capacity_anchored"
         selector_identity = build_selector_identity(
             eleven_d_mode=mode,
             feature_schema=feature_schema,
@@ -3781,14 +3793,17 @@ def infer_endpoint_conditional_11d(
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }
-    if mode in {"in_domain_medoid", "capacity_weighted_medoid"}:
-        result["medoid_report"] = medoid_report
+    if mode in {"in_domain_medoid", "capacity_weighted_medoid", "capacity_anchored"}:
+        if mode == "capacity_anchored":
+            result["capacity_anchored_report"] = medoid_report
+        else:
+            result["medoid_report"] = medoid_report
         result["effective_seed"] = int(effective_seed)
         result["seed_mode"] = seed_mode
     elif seed_mode == "per_endpoint_hash":
         result["effective_seed"] = int(effective_seed)
         result["seed_mode"] = seed_mode
-    if mode == "capacity_weighted_medoid":
+    if mode in surrogate_modes:
         assert (
             surrogate_path is not None
             and surrogate_bundle is not None
@@ -3798,8 +3813,11 @@ def infer_endpoint_conditional_11d(
         result["capacity_surrogate_path"] = str(surrogate_path)
         result["capacity_surrogate_feature_schema"] = surrogate_bundle["feature_schema"]
         result["capacity_surrogate_sha256"] = surrogate_bundle["surrogate_sha256"]
-        result["capacity_scale_ah"] = float(capacity_scale_ah)
+        if mode == "capacity_weighted_medoid":
+            result["capacity_scale_ah"] = float(capacity_scale_ah)
         result["selected_predicted_capacity_ah"] = float(predicted_capacity_ah[selected_index])
+        result["draw0_predicted_capacity_ah"] = float(predicted_capacity_ah[0])
+        result["draw0_sampling_coordinates_11d"] = [float(v) for v in draws_arr[0]]
         if qeq_window is not None:
             result["selected_q_eq_bounded_ah"] = float(
                 qeq_window["q_eq_bounded_ah"][selected_index]
