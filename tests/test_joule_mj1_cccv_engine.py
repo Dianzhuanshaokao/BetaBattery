@@ -530,6 +530,153 @@ def test_run_nominal_rpt_partial_mode_has_no_continuation_qualification(monkeypa
         )
 
 
+def _run_fake_m1_nominal_rpt(monkeypatch, *, q_sim, q_obs=3.1, m1_only=False):
+    import mscc_simulation.rpt_protocol as rpt
+
+    boundary, handoff = _boundary_pair()
+    batches = [
+        {
+            "rpt_cycle": 400,
+            "cell_id": 8,
+            "history_code": "DMMHD",
+            "batch_index": 0,
+            "mode_c_rate": 0.1,
+            "kind": "full_discharge",
+            "reference_id": "r400",
+            "steps": [{"phase": "discharge_cc"}, {"phase": "discharge_cv"}],
+        },
+        {
+            "rpt_cycle": 400,
+            "cell_id": 8,
+            "history_code": "DMMHD",
+            "batch_index": 1,
+            "mode_c_rate": 0.5,
+            "kind": "full_charge",
+            "reference_id": "r400",
+            "steps": [{"phase": "charge_cc"}, {"phase": "charge_cv"}],
+        },
+    ]
+    plan = {
+        "selected_mode_rates": [0.1, 0.5],
+        "batches": batches,
+        "batch_count": len(batches),
+        "step_count": 4,
+    }
+    monkeypatch.setattr(rpt, "_require_method", lambda _value: None)
+    monkeypatch.setattr(rpt, "_validate_observed_soc", lambda *_args: None)
+    monkeypatch.setattr(rpt, "_validate_rpt_batch_record", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(rpt, "_pulse_records", lambda *_args: [])
+    monkeypatch.setattr(rpt, "_incoming_state", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(rpt, "nominal_rpt_batch_plan", lambda *_args, **_kwargs: plan)
+    monkeypatch.setattr(rpt, "rebuild_boundary_and_handoff", lambda _record: (boundary, handoff))
+    monkeypatch.setattr(rpt, "cache_physical_state", lambda _state: None)
+    events = []
+    calls = []
+
+    class FakeForward:
+        def __init__(self, **_kwargs):
+            pass
+
+        def run_coupled_rpt_batch(self, *, batch, **_kwargs):
+            calls.append(batch["batch_index"])
+            next_state = SimpleNamespace(last_state=object())
+            solved = {
+                "status": "completed",
+                "cell_id": 8,
+                "cycle_number": 400,
+                "phase": "rpt_protocol_batch",
+                "protocol_code": "DMMHD",
+                "completed_event_count": len(batch["steps"]),
+                "step_results": [
+                    {
+                        "event_completed": True,
+                        "discharge_capacity_ah": [0.0, q_sim if batch["batch_index"] == 0 else 0.0],
+                        "start_time_s": float(index),
+                        "end_time_s": float(index + 1),
+                    }
+                    for index, _step in enumerate(batch["steps"])
+                ],
+                "continuation_solution": next_state,
+                "continuation_state_provenance": {
+                    "cell_id": 8,
+                    "rpt_cycle": 400,
+                    "completed_cycle": 400,
+                    "completed_event": "rpt400_batch_complete",
+                    "protocol_code": "DMMHD",
+                    "state_kind": "pybamm_solution",
+                    "source": "test",
+                },
+            }
+            return {
+                "status": "completed",
+                "accepted_for_continuation": True,
+                "boundary_update": {"accepted": True},
+                "dryout_observables": {"physical_state_valid": True},
+                "whole_cell_lithium_balance_residual_mol": 0.0,
+                "mechanical_lam_increment_mol": 1e-9,
+                "forward": solved,
+                "batch": batch,
+            }
+
+    monkeypatch.setattr(rpt, "JouleMj1WettedDomainForward", FakeForward, raising=False)
+    result = rpt.run_nominal_rpt(
+        rpt_cycle=400,
+        reference={"cell_id": 8, "protocol_code": "DMMHD", "reference_id": "r400"},
+        starting_solution=object(),
+        starting_state_provenance={"cell_id": 8, "completed_cycle": 400},
+        boundary=boundary,
+        handoff=handoff,
+        mechanical_lam_increment_mol=0.0,
+        full_parameter_values={},
+        log10_7d_parameters=(-17.0,) * 7,
+        solver_factory=lambda: object(),
+        max_step_duration="1 hour",
+        var_pts={"x_n": 5},
+        amount_tolerance_mol=2e-9,
+        volume_tolerance_m3=1e-11,
+        ec_partial_molar_volume_m3_mol=6.667e-5,
+        method_contract={},
+        anchor_at_0p1c_discharge=True,
+        m1_reference_capacity_ah=q_obs,
+        m1_reference_source="report.json",
+        m1_only=m1_only,
+        publish_progress=events.append,
+    )
+    return result, calls, events
+
+
+@pytest.mark.parametrize(
+    ("q_sim", "expected_pass", "expected_batches"),
+    ((3.104, True, 2), (3.105, False, 1)),
+)
+def test_m1_capacity_gate_is_strict_and_stops_rpt_tail_on_failure(
+    monkeypatch, q_sim, expected_pass, expected_batches
+):
+    result, calls, events = _run_fake_m1_nominal_rpt(monkeypatch, q_sim=q_sim)
+
+    assert result["m1_gate"]["e0_mAh"] == pytest.approx(1000 * (q_sim - 3.1))
+    assert result["m1_gate"]["m1_pass"] is expected_pass
+    assert result["m1_gate"]["comparison"] == "abs(e0_mAh) < 5.0"
+    assert len(result["batches"]) == expected_batches
+    assert len(calls) == expected_batches
+    if not expected_pass:
+        assert result["status"] == "m1_gate_failed"
+        assert result["batches"][0]["accepted_for_continuation"] is True
+        assert events[-1]["current_batch_record"]["batch"]["batch_index"] == 0
+
+
+def test_m1_only_returns_after_first_batch_with_zero_aging_cycles(monkeypatch):
+    result, calls, events = _run_fake_m1_nominal_rpt(
+        monkeypatch, q_sim=3.104, m1_only=True
+    )
+
+    assert result["status"] == "m1_only_complete"
+    assert result["m1_gate"]["m1_pass"] is True
+    assert result["m1_gate"]["aging_cycles"] == 0
+    assert len(result["batches"]) == len(calls) == 1
+    assert events[-1]["current_batch_record"]["batch"]["batch_index"] == 0
+
+
 def test_rejected_cycle_keeps_last_accepted_native_state_and_ledger():
     class FakeForward:
         def __init__(self, **_kwargs):
@@ -1541,6 +1688,98 @@ def test_interval_cli_lam_beta_must_match_registered_7d_coordinate_and_box(tmp_p
     ] == pytest.approx(1e-8)
 
 
+def test_interval_cli_defaults_to_frozen_composite_mechanics_for_projection_rpt_and_aging(
+    tmp_path,
+):
+    from dataclasses import replace
+    from scripts import joule_mj1_cccv_interval as cli
+    from mscc_simulation.cccv_engine import (
+        JouleMj1CCCVEngine,
+        _checkpoint_export_diagnostic_allowed,
+        _has_non_readonly_equation_overrides,
+    )
+    from mscc_simulation.composite_anode_mechanics import FROZEN_GR_SIOX_MODE_NAME
+    from mscc_simulation.endpoint_continuation import prepare_endpoint_targets
+
+    args = cli._parser().parse_args([
+        "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
+        "--eleven-d-mode", "explicit", "--eleven-d-values", *("0" for _ in range(11)),
+        "--data-dir", str(tmp_path), "--results-dir", str(tmp_path),
+        "--output-dir", str(tmp_path / "unused"),
+    ])
+    spec = cli._equation_diagnostic_spec(args, cli._seven_d_info(args))
+    assert spec.graphite_volume_stress_mode == FROZEN_GR_SIOX_MODE_NAME
+    assert spec.volume_change_spec.name == FROZEN_GR_SIOX_MODE_NAME
+    assert _has_non_readonly_equation_overrides(spec) is False
+    assert _checkpoint_export_diagnostic_allowed(spec) is True
+
+    calls = []
+
+    def forward_factory(*_args, **kwargs):
+        calls.append(kwargs)
+        return object()
+
+    target = prepare_endpoint_targets(
+        request=SimpleNamespace(sampling_parameter_names=(), physical_parameters_by_name={}),
+        source_parameter_values={},
+        seven_d_log10_values=(-17.0,) * 7,
+        seven_d_role="test",
+        sei_reference_thickness_m=5e-9,
+        accessible_fraction=1.0,
+        reference={},
+        rpt_run_kwargs={},
+        engine_kwargs={},
+        forward_factory=forward_factory,
+        candidate_builder=lambda **_kwargs: SimpleNamespace(parameter_values={"target": 1}),
+        equation_diagnostic=spec,
+    )
+    assert calls[0]["equation_diagnostic"] is spec
+    assert target.rpt_run_kwargs["equation_diagnostic"] is spec
+
+    aging_kwargs = {}
+    engine = JouleMj1CCCVEngine.from_post_rpt_state(
+        replace(_prepared_state(), equation_diagnostic=spec),
+        protocol_history="DMMHD",
+        forward_factory=lambda **kwargs: aging_kwargs.update(kwargs) or object(),
+    )
+    engine._make_forward()
+    assert aging_kwargs["equation_diagnostic"] is spec
+    engine._validate_terminal_export_options(
+        run_terminal_rpt=True,
+        full_two_mode_rpt=True,
+        checkpoint_dir=tmp_path / "frozen_checkpoint",
+    )
+
+
+def test_interval_cli_accepts_snapshot_and_conditional_sbi_draw0_modes(tmp_path):
+    from scripts import joule_mj1_cccv_interval as cli
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    base = [
+        "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+    ]
+    snapshot = cli._parser().parse_args(
+        base + ["--eleven-d-mode", "snapshot_0p1c", "--output-dir", str(results_dir / "snapshot")]
+    )
+    cli._validate_cli_args(snapshot)
+    missing_model = cli._parser().parse_args(
+        base + ["--eleven-d-mode", "conditional_sbi", "--output-dir", str(results_dir / "conditional")]
+    )
+    with pytest.raises(ValueError, match="conditional_sbi requires --model-dir"):
+        cli._validate_cli_args(missing_model)
+    conditional = cli._parser().parse_args(
+        base + [
+            "--eleven-d-mode", "conditional_sbi", "--model-dir", str(tmp_path / "model"),
+            "--output-dir", str(results_dir / "conditional_valid"),
+        ]
+    )
+    cli._validate_cli_args(conditional)
+
+
 def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assembler(tmp_path, monkeypatch):
     from scripts import joule_mj1_cccv_interval as cli
     import mscc_simulation.arbitrary_rpt_runner as runner
@@ -1553,6 +1792,9 @@ def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assemb
     results_dir = tmp_path / "results"
     data_dir.mkdir()
     results_dir.mkdir()
+    report_path = data_dir / "LG_MJ1/observations/cell_8/rpt_400/report.json"
+    report_path.parent.mkdir(parents=True)
+    report_path.write_text(json.dumps({"endpoint_capacity_ah": 3.1}), encoding="utf-8")
     checkpoint = results_dir / "checkpoint.json"
     checkpoint.write_text(json.dumps({"provenance": {"protocol_code": "DMMHD"}}), encoding="utf-8")
     monkeypatch.setattr(runner, "resolve_endpoint_checkpoint_path", lambda **_kwargs: checkpoint)
@@ -1575,7 +1817,9 @@ def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assemb
     monkeypatch.setattr(
         runner,
         "_build_default_target_assembler",
-        lambda **kwargs: (observed.update(kwargs) or (lambda *_args: SimpleNamespace(reference={})), {}),
+        lambda **kwargs: (observed.update(kwargs) or (
+            lambda *_args: SimpleNamespace(reference={}, rpt_run_kwargs={})
+        ), {}),
     )
     monkeypatch.setattr(cli, "replace", lambda target, **_kwargs: target)
     prepared = SimpleNamespace(
