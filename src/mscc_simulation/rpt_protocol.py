@@ -653,7 +653,12 @@ def run_nominal_rpt(
                 if batch["kind"] == "full_discharge" and batch["mode_c_rate"] == .1:
                     result["capacity_observation_record"] = attempt
                     if m1_reference_capacity_ah is not None and result["m1_gate"] is None:
-                        q_sim = float(solved["step_results"][-1]["discharge_capacity_ah"][-1])
+                        from data_processing.mj1_raw_qv import concatenate_cc_cv_discharge_steps
+
+                        q_capacity, _voltage, _concatenation = concatenate_cc_cv_discharge_steps(
+                            solved["step_results"]
+                        )
+                        q_sim = float(q_capacity[-1] - q_capacity[0])
                         q_obs = float(m1_reference_capacity_ah)
                         error_mah_decimal = (
                             Decimal(str(q_sim)) - Decimal(str(q_obs))

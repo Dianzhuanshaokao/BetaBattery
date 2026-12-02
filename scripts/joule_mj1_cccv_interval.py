@@ -1430,9 +1430,15 @@ def _raw_m1(report: Mapping[str, Any], roster_row: Mapping[str, Any], tol_mol: f
     error = None
     passed = False
     steps = forward.get("step_results") if isinstance(forward, Mapping) else None
-    last_step = steps[-1] if isinstance(steps, list) and steps else None
-    raw_series = last_step.get("discharge_capacity_ah") if isinstance(last_step, Mapping) else None
-    raw_q_sim = raw_series[-1] if isinstance(raw_series, list) and raw_series else None
+    raw_q_sim = None
+    if isinstance(steps, list) and steps:
+        try:
+            from data_processing.mj1_raw_qv import concatenate_cc_cv_discharge_steps
+
+            capacity, _voltage, _concatenation = concatenate_cc_cv_discharge_steps(steps)
+            raw_q_sim = float(capacity[-1] - capacity[0])
+        except (TypeError, ValueError, KeyError):
+            raw_q_sim = None
     if (
         _finite_number(raw_q_sim) and _finite_number(q_obs)
         and 0.0 < float(raw_q_sim) <= 3.5 and 0.0 < float(q_obs) <= 3.5
@@ -1525,6 +1531,8 @@ def _raw_m3(report: Mapping[str, Any], roster_row: Mapping[str, Any], end_rpt: i
     end_observation = roster_row.get("end_observation")
     q_obs = end_observation.get("endpoint_capacity_ah") if isinstance(end_observation, Mapping) else None
     q_sim = terminal.get("q_pred_end_ah")
+    # run_terminal_rpt stores this summary from compute_0p1c_qv_summary,
+    # which concatenates CC/CV and subtracts the initial cumulative capacity.
     qv = terminal.get("capacity_qv")
     raw_q_sim = qv.get("model_capacity_ah") if isinstance(qv, Mapping) else None
     error = None

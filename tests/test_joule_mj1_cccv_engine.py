@@ -530,7 +530,7 @@ def test_run_nominal_rpt_partial_mode_has_no_continuation_qualification(monkeypa
         )
 
 
-def _run_fake_m1_nominal_rpt(monkeypatch, *, q_sim, q_obs=3.1, m1_only=False):
+def _run_fake_m1_nominal_rpt(monkeypatch, *, q_sim, q_obs=3.1, q_initial=0.0, m1_only=False):
     import mscc_simulation.rpt_protocol as rpt
 
     boundary, handoff = _boundary_pair()
@@ -590,7 +590,16 @@ def _run_fake_m1_nominal_rpt(monkeypatch, *, q_sim, q_obs=3.1, m1_only=False):
                 "step_results": [
                     {
                         "event_completed": True,
-                        "discharge_capacity_ah": [0.0, q_sim if batch["batch_index"] == 0 else 0.0],
+                        "discharge_capacity_ah": (
+                            [q_initial, q_initial + 0.7 * q_sim]
+                            if batch["batch_index"] == 0 and index == 0
+                            else [q_initial + 0.7 * q_sim, q_initial + q_sim]
+                            if batch["batch_index"] == 0
+                            else [0.0, 0.0]
+                        ),
+                        "terminal_voltage_v": (
+                            [3.0, 2.7] if index == 0 else [2.7, 2.5]
+                        ),
                         "start_time_s": float(index),
                         "end_time_s": float(index + 1),
                     }
@@ -663,6 +672,22 @@ def test_m1_capacity_gate_is_strict_and_stops_rpt_tail_on_failure(
         assert result["status"] == "m1_gate_failed"
         assert result["batches"][0]["accepted_for_continuation"] is True
         assert events[-1]["current_batch_record"]["batch"]["batch_index"] == 0
+
+
+@pytest.mark.parametrize(("q_sim", "expected_pass"), ((3.104, True), (3.105, False)))
+def test_m1_gate_uses_net_capacity_when_rpt_discharge_starts_above_zero(
+    monkeypatch, q_sim, expected_pass
+):
+    result, calls, _events = _run_fake_m1_nominal_rpt(
+        monkeypatch,
+        q_sim=q_sim,
+        q_initial=0.062245,
+    )
+
+    assert result["m1_gate"]["q_sim_ah"] == pytest.approx(q_sim)
+    assert result["m1_gate"]["e0_mAh"] == pytest.approx((q_sim - 3.1) * 1000.0)
+    assert result["m1_gate"]["m1_pass"] is expected_pass
+    assert len(calls) == (2 if expected_pass else 1)
 
 
 def test_m1_only_returns_after_first_batch_with_zero_aging_cycles(monkeypatch):
@@ -2948,6 +2973,7 @@ def test_cccv_verify_recomputes_strict_gates_roster_and_test_leakage(tmp_path, c
         start = row["start_rpt_cycle"]
         end = row["end_rpt_cycle"]
         cell_id = row["cell_id"]
+        m1_q_initial = 0.062245
         probes = [
             {
                 "cycle_index": index,
@@ -2990,7 +3016,18 @@ def test_cccv_verify_recomputes_strict_gates_roster_and_test_leakage(tmp_path, c
             "dryout_observables": {"physical_state_valid": True},
             "forward": {
                 "status": "completed",
-                "step_results": [{"event_completed": True, "discharge_capacity_ah": [0.0, m1_q_sim]}],
+                "step_results": [
+                    {
+                        "event_completed": True,
+                        "discharge_capacity_ah": [m1_q_initial, m1_q_initial + 0.7 * m1_q_sim],
+                        "terminal_voltage_v": [3.0, 2.7],
+                    },
+                    {
+                        "event_completed": True,
+                        "discharge_capacity_ah": [m1_q_initial + 0.7 * m1_q_sim, m1_q_initial + m1_q_sim],
+                        "terminal_voltage_v": [2.7, 2.5],
+                    },
+                ],
             },
         }
         report = {
@@ -3063,8 +3100,13 @@ def test_cccv_verify_recomputes_strict_gates_roster_and_test_leakage(tmp_path, c
     equal_m1 = json.loads(json.dumps(original))
     q_obs = Decimal(str(equal_m1["m1_gate"]["q_obs_ah"]))
     q_sim = float(q_obs + Decimal("0.005"))
+    q_initial = equal_m1["m1_gate"]["batch_record"]["forward"]["step_results"][0]["discharge_capacity_ah"][0]
     equal_m1["m1_gate"]["q_sim_ah"] = q_sim
-    equal_m1["m1_gate"]["batch_record"]["forward"]["step_results"][-1]["discharge_capacity_ah"][-1] = q_sim
+    step0 = equal_m1["m1_gate"]["batch_record"]["forward"]["step_results"][0]["discharge_capacity_ah"]
+    step1 = equal_m1["m1_gate"]["batch_record"]["forward"]["step_results"][1]["discharge_capacity_ah"]
+    step0[-1] = q_initial + 0.7 * q_sim
+    step1[0] = step0[-1]
+    step1[-1] = q_initial + q_sim
     path.write_text(json.dumps(equal_m1), encoding="utf-8")
     assert cli.main(command) == 1
     assert "DONE" not in capsys.readouterr().out
