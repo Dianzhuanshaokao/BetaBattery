@@ -3442,6 +3442,69 @@ def test_select_capacity_anchored_rule_tie_breaking_and_validation():
     )
     assert math.isclose(fc_report["selected_risk_terms_ah2"]["q_42_sq_ah2"], 1e-6, abs_tol=1e-15)
 
+    # Plan B: quantile crossing must be excluded (never rewarded with sigma=0),
+    # all-crossed fails closed, and eligible R < 3.5 mAh picks the standardized 11D L2 medoid.
+    crossed_draws = np.stack(
+        [
+            base + np.asarray([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, 0.0, 0.0]),  # outlier corner (crossed)
+            base + np.asarray([-2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]), # eligible edge
+            base + np.asarray([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),  # eligible center (medoid!)
+            base + np.asarray([0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+            base + np.asarray([-0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+        ],
+        axis=0,
+    )
+    pred_pb = np.asarray([3.100, 3.100, 3.101, 3.120, 3.080], dtype=np.float64)
+    sig_pb = np.asarray([np.inf, 0.0005, 0.0008, 0.001, 0.001], dtype=np.float64)
+    q42_pb = np.asarray([-0.0001, -0.0005, -0.0010, -0.001, -0.001], dtype=np.float64)
+    crossed_mask = np.asarray([True, False, False, False, False], dtype=bool)
+    pb_sel, pb_idx, pb_report = select_capacity_anchored(
+        crossed_draws,
+        pred_pb,
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=sig_pb,
+        q_42_bounded_ah=q42_pb,
+        v_at_q0_v=v0,
+        root_42_feasible=r42,
+        quantile_crossed_mask=crossed_mask,
+        medoid_risk_gate_ah=0.0035,
+    )
+    assert pb_idx == 2
+    assert np.allclose(pb_sel, crossed_draws[2])
+    assert pb_report["selection_rule"] == "capacity_anchored_mmse_full_charge_medoid_3p5mah"
+    assert pb_report["quantile_crossed_count"] == 1
+    assert pb_report["medoid_eligible_count"] == 2
+    assert pb_report["medoid_fallback_used"] is False
+
+    # Empty eligible set falls back to minimum non-crossing R.
+    _, fb_idx, fb_report = select_capacity_anchored(
+        crossed_draws,
+        np.asarray([3.100, 3.104, 3.106, 3.120, 3.080], dtype=np.float64),
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=sig_pb,
+        q_42_bounded_ah=q42_pb,
+        quantile_crossed_mask=crossed_mask,
+        medoid_risk_gate_ah=0.0035,
+    )
+    assert fb_idx == 1
+    assert fb_report["medoid_fallback_used"] is True
+    assert fb_report["selection_rule"] == "capacity_anchored_mmse_full_charge_medoid_fallback_argmin"
+
+    # All-crossed fails closed.
+    with pytest.raises(ValueError, match="quantile crossing"):
+        select_capacity_anchored(
+            crossed_draws,
+            pred_pb,
+            q_query_ah=3.100,
+            prior_config=prior_cfg,
+            predicted_sigma_ah=np.full(5, np.inf),
+            q_42_bounded_ah=q42_pb,
+            quantile_crossed_mask=np.ones(5, dtype=bool),
+            medoid_risk_gate_ah=0.0035,
+        )
+
 
 def test_interval_cli_validates_capacity_anchored_and_persists_draw_start_11d(tmp_path, monkeypatch):
     import math

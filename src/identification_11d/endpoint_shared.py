@@ -3732,6 +3732,7 @@ def infer_endpoint_conditional_11d(
     medoid_report = None
     predicted_capacity_ah: np.ndarray | None = None
     predicted_sigma_ah: np.ndarray | None = None
+    quantile_crossed_mask: np.ndarray | None = None
     qeq_window: dict[str, np.ndarray] | None = None
     if mode == "draw":
         coords = draws_arr[int(draw_index)]
@@ -3788,8 +3789,15 @@ def infer_endpoint_conditional_11d(
                     raise ValueError(
                         "q25_local_phys_mmse quantile estimators produced malformed or non-finite predictions"
                     )
-                predicted_sigma_ah = (
-                    np.maximum(0.0, q90_ah - q10_ah) / QUANTILE_90_10_NORMAL_SPAN
+                quantile_crossed_mask = q90_ah < q10_ah
+                if bool(quantile_crossed_mask.all()):
+                    raise ValueError(
+                        "all q25_local_phys_mmse draws exhibited quantile crossing (q90 < q10)"
+                    )
+                predicted_sigma_ah = np.where(
+                    quantile_crossed_mask,
+                    np.inf,
+                    (q90_ah - q10_ah) / QUANTILE_90_10_NORMAL_SPAN,
                 )
             else:
                 predicted_capacity_ah = (
@@ -3834,9 +3842,11 @@ def infer_endpoint_conditional_11d(
                     if qeq_window is not None
                     else None
                 ),
+                quantile_crossed_mask=quantile_crossed_mask,
+                medoid_risk_gate_ah=0.0035 if use_q42_consistency else None,
             )
             summary_role = (
-                "bounded_posterior_capacity_anchored_mmse_full_charge"
+                "bounded_posterior_capacity_anchored_mmse_full_charge_medoid"
                 if (predicted_sigma_ah is not None and use_q42_consistency)
                 else (
                     "bounded_posterior_capacity_anchored_mmse"
@@ -3903,11 +3913,24 @@ def infer_endpoint_conditional_11d(
         result["draw0_sampling_coordinates_11d"] = [float(v) for v in draws_arr[0]]
         if predicted_sigma_ah is not None:
             result["selected_predicted_sigma_ah"] = float(predicted_sigma_ah[selected_index])
-            result["draw0_predicted_sigma_ah"] = float(predicted_sigma_ah[0])
+            result["draw0_predicted_sigma_ah"] = (
+                None
+                if (quantile_crossed_mask is not None and bool(quantile_crossed_mask[0]))
+                else float(predicted_sigma_ah[0])
+            )
             if isinstance(medoid_report, Mapping) and "selected_mmse_score_ah2" in medoid_report:
                 result["selected_mmse_score_ah2"] = float(medoid_report["selected_mmse_score_ah2"])
             if isinstance(medoid_report, Mapping) and "selected_risk_terms_ah2" in medoid_report:
                 result["selected_risk_terms_ah2"] = dict(medoid_report["selected_risk_terms_ah2"])
+        if quantile_crossed_mask is not None:
+            result["quantile_crossed_count"] = int(np.sum(quantile_crossed_mask))
+        if isinstance(medoid_report, Mapping) and "medoid_fallback_used" in medoid_report:
+            result["medoid_risk_gate_ah"] = medoid_report.get("medoid_risk_gate_ah")
+            result["medoid_eligible_count"] = medoid_report.get("medoid_eligible_count")
+            result["medoid_fallback_used"] = medoid_report.get("medoid_fallback_used")
+            result["selected_medoid_mean_l2_distance"] = medoid_report.get(
+                "selected_medoid_mean_l2_distance"
+            )
         if qeq_window is not None:
             result["selected_q_eq_bounded_ah"] = float(
                 qeq_window["q_eq_bounded_ah"][selected_index]
