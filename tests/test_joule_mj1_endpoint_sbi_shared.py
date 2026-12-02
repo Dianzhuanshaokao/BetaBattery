@@ -1291,7 +1291,7 @@ def test_shared_sampling_summary_accepts_fixed_prior_pool_contract(tmp_path):
         "end_rpt_cycle": 200,
         "protocol_code": "M",
         "protocol_history": "DMMHH",
-        "candidate_role": "stage_a_p1_02_uniform_7d",
+        "candidate_role": "native_checkpoint_preserved",
         "draw_index": 0,
         "initial_11d_source": "rpt100_anchored_uniform_native",
         "theta_log10": seven_d,

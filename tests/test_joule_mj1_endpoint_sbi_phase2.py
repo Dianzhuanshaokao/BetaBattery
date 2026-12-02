@@ -2568,7 +2568,7 @@ def test_endpoint_pool_shard_prior_sampling_and_frozen_mechanics_flow(monkeypatc
     spec_path = tmp_path / "candidate_spec.json"
     seven_d = [-17.54, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0]
     spec_path.write_text(
-        json.dumps({"theta_log10": seven_d, "candidate_role": "stage_a_p1_02_uniform_7d"}),
+        json.dumps({"theta_log10": seven_d, "candidate_role": "native_checkpoint_preserved"}),
         encoding="utf-8",
     )
     candidate = SimpleNamespace(candidate_id=0, physical_parameters_by_name={})
