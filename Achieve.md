@@ -4,7 +4,7 @@
 
 **基础MSCC引擎V1已完成开发，可用于既定输入条件下的仿真实验。** 已包含真实11D+7D P2D、准备/SOC计量、四段CC/CV与返回放电、原生续接/分叉、最小Gymnasium及轨迹/失败记录。47012/47013分别完成100/1000圈，证据限于指定输入和单一动作，不扩展为任意场景稳定、EOL或热安全。
 
-**Stage A 两段 CCCV DFN 已具备开发级前向与原生 RPT 热加载能力。** 可用同芯有效 11D 初态与显式 7D 参数执行名义 M/D/H 老化。P1 六芯证据见下表，首版电芯孪生待接入 CCCV 专用 7D 辨识并完成整链回放。
+**Stage A 两段 CCCV DFN 已完成 Phase 3 预封印 12 路零泄漏闭环实跑（`worktrees/stage_a_closed_loop`），但尚未达成严格 `6/6 & 6/6` 完整引擎验收。** 冻结条件 11D（`57134` + Option H）与连续 7D-B 模型已在单链上实现 M1 `12/12`、M2 `12/12`、连续守恒 `12/12`；M3 与联合达标 **9/12**（`p1_6` 严格双 LOO `5/6`，预封印 `val6` `4/6`），官方 `verify` 按两组各 `6/6` 硬门控返回 `status="failed"`。`val6` 已解封并冻结禁止重跑，`test=[22,43,66]` 全集 `0/48` 保持封存。
 
 端点校准、跨cell泛化及后续学习控制独立推进。研究指标不作为基础引擎门槛；运行保留必要求解/物理/协议及原逐圈锂账检查，单批锂账幅度和累计漂移只记录。稳定要求见[AGENTS](AGENTS.md)，当前待办见[Workthrough](Workthrough.md)。
 
@@ -13,6 +13,7 @@
 | 交付物 | 入口 | 验证范围/限制 |
 | --- | --- | --- |
 | Stage A 两段 CCCV DFN | [引擎](src/mscc_simulation/cccv_engine.py)、[区间 CLI](scripts/joule_mj1_cccv_interval.py)、[复合力学](src/mscc_simulation/composite_anode_mechanics.py)、[筛选与扫描证据](results/MSCC/README.md#issue-31-stage-a-cccv-与-p1) | 名义 M/D/H 连续前向与原生 RPT 热续接已交付，冻结 Gr–SiOx 有效力学。主干定向回归 `308 passed, 1 skipped`，历史 48 路开发扫描 `48/48` 完成。 |
+| Issue #31 Stage A 闭环 Phase 3（冻结） | [7D-B 模块](src/identification_7d/cccv_interval_model.py)、[模型槽位](model/README.md)、[闭环索引](results/MSCC/joule_mj1_stage_a_closed_loop/README.md)、[机审摘要](results/MSCC/joule_mj1_stage_a_closed_loop/verify_summary.json) | 预封印 12 路（`58964`）：百圈与双模式 RPT、M1（`<5 mAh`）、M2（101 隔离探针严格递减）、连续守恒均 **12/12**；M3 与联合 **9/12**（`p1_6` 双 LOO `5/6`，预封印 `val6` `4/6`）；`verify=failed`（保留 `<5 mAh` 及两组各 `6/6` 硬门槛）。固定分母 324（312 缺报告），`test` `0/48`，`release_ready=false, parameter_truth_available=false, verdict_emitted=false`。 |
 | Issue #31 P1 开发收口 | [M1 与 Stage 2 证据](results/MSCC/README.md#issue-31-stage-a-cccv-与-p1)、[Issue 签认](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31#issuecomment-7316106846) | M1 `6/6`、M2 `6/6`、M3 `4/6`，终点 MAE `2.985 mAh`。P1 扩展保留在 `feat/mj1-p1-stage2-loo@3277b36`。 |
 | MSCC引擎、最小环境与统一运行器 | [引擎](src/mscc_simulation/mscc_engine.py)、[环境](src/rl/joule_mj1_mscc_env.py)、[运行器](src/mscc_simulation/arbitrary_rpt_runner.py) | 五维有单位观测；25°C等温，reward=0禁用；支持任意 `cell_id`、`from_rpt_endpoint` 原生环境接入、`CC+CV` 成对锂账合并及 `0.1C` 终点诊断 |
 | 任意 RPT 热加载/冷启动 MSCC | [模块](src/mscc_simulation/arbitrary_rpt_runner.py)、[CLI](scripts/joule_mj1_adjacent_rpt_mscc.py)、[配置](configs/mscc_simulation.json)、[sbatch](slurm/joule_mj1_adjacent_rpt_mscc.sbatch)、[47423](results/MSCC/47423/continuation_summary.json) | 支持 `start_rpt >= 0` Mode A 原生检查点热加载与 Mode B 外源 `0.1C Q-V` 冷启动，支持 `--action` 或 `--mdh-protocol M\|D\|H` 协议改写（注：`exact_waveform_match=false`），并导出终点两 mode 名义 RPT 原生检查点；实算含 `47423`（100/100 圈、`soh_vs_anchor=0.9914`）与 `47996`（5 圈 + `RPT300` 检查点、`nominal_soh=0.9658`，其临时结果目录 `adjacent_rpt_mscc_cell8_default_verify/` 已于 2026-11-18 清理） |
@@ -31,14 +32,16 @@
 
 ## 验证边界
 
+- Stage A Phase 3 预封印 12 路（`58964`）已冻结且禁止对已解封 `val6` 调参或重跑；保持 `exact_waveform_match=false, release_ready=false, parameter_truth_available=false, verdict_emitted=false`。超差分析：`val6 c12@300`（`+24.13 mAh`）与 `c26@300`（`-8.70 mAh`）主要受 Stage-1 起点衰减预测误差影响，`p1_6 c60@200`（`-6.41 mAh`）为 Stage-1 与 Stage-2 同号叠加，`val6 c30@400`（`-2.27 mAh`）的 `D_sei` 上界截断部分抵消了 Stage-1 误差；Stage-2 样本 MAE 为 `2.06–3.01 mAh`，现有证据不足以认定不可约方差或泛化精度。详见 [闭环索引](results/MSCC/joule_mj1_stage_a_closed_loop/README.md)。
 - CCCV P1 只有开发侧证据，保持 `exact_waveform_match=false, parameter_truth_available=false, verdict_emitted=false`。 两个复放端点的容量吻合伴随 Q–V 尾部形状差异。诊断与检查点见 [Stage A 证据索引](results/MSCC/README.md#issue-31-stage-a-cccv-与-p1)。
 - MSCC 起点准备、11D 投影与终点老化分账，以及拟合回放和独立验证的证据见 [Issue #30 分阶段结果](results/MSCC/README.md#issue-30-分阶段证据)。
 
 ## 验证与维护
 
+- `worktrees/stage_a_closed_loop`（`feat/stage-a-closed-loop`）保持 `configs/` 相对 `434d02d` 零差异；模型槽位收敛为 1×11D + 1×7D；定向回归 `tests/test_joule_mj1_cccv_engine.py`、`test_joule_mj1_7d_fixed_parameters.py`、`test_joule_mj1_adjacent_rpt_mscc.py`、`test_joule_mj1_endpoint_sbi_evaluation.py`、`test_documentation_layout.py` 实跑 `83 passed, 1 skipped`（预存未设 `BETABATTERY_REAL_MODEL_TESTS=1`）。
 - 工作树模型迁移与阶段归档后，文档布局、CCCV 引擎及 MSCC 相邻 RPT 定向回归 `49 passed`。P1 的 24 份资格检查点和 6 个留出续接尾态仍可定位，18 个满充检查点通过名义协议来源校验。[归档与恢复](results/README.md#issue-30-与-issue-31-阶段归档) · [模型分布](model/README.md)
 - 合并后全量 `10` 套件定向回归于 `codex/mscc-engine@a2f78f4` 实跑通过 **`308 passed, 1 skipped`**（预存跳过 `tests/test_joule_mj1_endpoint_initial_state.py:991`，未设 `BETABATTERY_REAL_MODEL_TESTS=1`），覆盖文档布局、7D 先验、共享条件 11D 准备层与状态、冻结 `gr_siox_garrick2024_sturm2019` PCHIP 曲线与真实 IDAKLU DFN 迁移、应力遥测诊断、名义/反事实 6 步两段 CCCV 引擎、14/15 行筛选与 48 路 7D 扫描/LOO 套件、MSCC 引擎与 405/324 验收入口。
 
 ## 尚未交付
 
-Stage A 全量 405 端点 / 324 区间与五类观测验证（P1 六芯开发联验已以 M1 `6/6`、M2 `6/6`、M3 `4/6` 收口且未合入主干，缺口盘点见 [Workthrough](Workthrough.md)）、独立 `test=[22,43,66]` 验收、Stage B–F 两段 CCCV 控制引擎、真实多圈 MSCC 充电遥测与观测噪声标定、MSCC 区间 7D 模型（全局 Track B 暂缓）、多 RPT 11D 适配，以及代理、安全控制、SAC、RUL 和六策略比较。
+Stage A 严格 `6/6 & 6/6` 闭环验收（Phase 3 实跑联合达标 `9/12`，`verify=failed`，待用户裁决是否另行预登记扩展特征或退化物理机制，见 [Workthrough](Workthrough.md)）、全量 405 端点 / 324 区间与五类观测验证、独立 `test=[22,43,66]` 验收、Stage B–F 两段 CCCV 控制引擎、真实多圈 MSCC 充电遥测与观测噪声标定、MSCC 区间 7D 模型（全局 Track B 暂缓）、多 RPT 11D 适配，以及代理、安全控制、SAC、RUL 和六策略比较。
