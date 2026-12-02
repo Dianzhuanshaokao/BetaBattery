@@ -3417,6 +3417,7 @@ def test_select_capacity_anchored_rule_tie_breaking_and_validation():
 
 
 def test_interval_cli_validates_capacity_anchored_and_persists_draw_start_11d(tmp_path, monkeypatch):
+    import math
     import numpy as np
     from scripts import joule_mj1_cccv_interval as cli
     import mscc_simulation.arbitrary_rpt_runner as runner
@@ -3548,3 +3549,12 @@ def test_interval_cli_validates_capacity_anchored_and_persists_draw_start_11d(tm
     assert saved_report["draw_start_11d"] == fake_draw_meta
     assert saved_manifest["eleven_d_selection"] == "capacity_anchored"
     assert saved_manifest["eleven_d_count"] == 64
+
+    fake_ctx = SimpleNamespace(
+        native_solution={
+            "Negative SEI thickness [m]": SimpleNamespace(
+                entries=np.asarray([[1e-8], [1e-8], [1e-8]], dtype=np.float64)
+            )
+        }
+    )
+    assert math.isclose(cli._mean_log10_negative_sei_m(fake_ctx), -8.0, abs_tol=1e-12)

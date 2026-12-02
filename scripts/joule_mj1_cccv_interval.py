@@ -145,7 +145,7 @@ def _mean_log10_negative_sei_m(context: Any) -> float:
 
     solution = context.native_solution
     try:
-        entries = np.asarray(solution["Negative electrode SEI thickness [m]"].entries, dtype=np.float64)
+        entries = np.asarray(solution["Negative SEI thickness [m]"].entries, dtype=np.float64)
     except (KeyError, AttributeError, TypeError, ValueError) as exc:
         raise ValueError("start checkpoint lacks the negative-electrode SEI thickness field") from exc
     values = entries.reshape(-1) if entries.ndim == 1 else entries[..., -1].reshape(-1)
