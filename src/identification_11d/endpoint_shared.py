@@ -313,8 +313,12 @@ def _read_start_11d_source(config: Mapping[str, Any], entry: Mapping[str, Any]) 
             raise SharedEndpointInputError(
                 f"cell {entry['cell_id']} explicit initial_11d_coordinates must be 11 finite floats"
             )
+        source_path = config["source_contracts"].get(
+            "source_11d_anchor_manifest",
+            config["source_contracts"].get("source_11d_interval_index", ""),
+        )
         return {
-            "path": Path(config["source_contracts"].get("source_11d_interval_index", "")).as_posix(),
+            "path": Path(source_path).as_posix(),
             "role": str(entry.get("source_11d_role", "mscc_continuous_native_chain")),
             "sampling_coordinates_11d": coordinates.tolist(),
             "coordinate_names": list(entry.get("coordinate_names", ())),

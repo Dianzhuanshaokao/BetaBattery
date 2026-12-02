@@ -1069,13 +1069,15 @@ def test_multi_rpt_shared_config_paths_scaler_projector_and_training_roundtrip(m
         "_read_start_11d_source",
         lambda _cfg, _entry: {"sampling_coordinates": theta_draws[0].tolist()},
     )
-    monkeypatch.setattr(
-        shared,
-        "_load_ready_pool",
-        lambda cell_id, entry, root, checkpoint, **kwargs: pools_by_key[
-            (int(cell_id), int(entry["target_rpt_cycle"]))
-        ],
-    )
+
+    def load_test_pool(_cell_id, entry, _root, _checkpoint, **_kwargs):
+        pool = dict(
+            pools_by_key[(int(entry["cell_id"]), int(entry["target_rpt_cycle"]))]
+        )
+        pool.pop("ocv_v", None)
+        return pool
+
+    monkeypatch.setattr(shared, "_load_ready_pool", load_test_pool)
 
     roots = {
         (int(ep["cell_id"]), int(ep["target_rpt_cycle"])): tmp_path / f"cell_{ep['cell_id']}_rpt{ep['target_rpt_cycle']}"
@@ -1130,6 +1132,48 @@ def test_multi_rpt_shared_config_paths_scaler_projector_and_training_roundtrip(m
     assert len(inferred_300["sampling_coordinates_11d"]) == 11
     assert inferred_300["parameter_truth_available"] is False
     assert inferred_300["verdict_emitted"] is False
+
+    no_test_config = json.loads(json.dumps(multi_config))
+    no_test_config["cell_groups"]["test"] = []
+    no_test_config["cell_endpoints"] = [
+        entry for entry in no_test_config["cell_endpoints"] if entry["group"] != "test"
+    ]
+    no_test_config["condition_projection"]["rank"] = 4
+    no_test_keys = {
+        (int(entry["cell_id"]), int(entry["target_rpt_cycle"]))
+        for entry in no_test_config["cell_endpoints"]
+    }
+    no_test_roots = {key: value for key, value in roots.items() if key in no_test_keys}
+    no_test_ckpts = {key: value for key, value in ckpts.items() if key in no_test_keys}
+    no_test_prepared = shared.prepare_shared_inputs(
+        no_test_config,
+        dataset_roots=no_test_roots,
+        checkpoint_paths=no_test_ckpts,
+    )
+    assert no_test_prepared["status"] == "inputs_ready"
+    assert no_test_prepared["report"]["test_cell_ids"] == []
+    assert no_test_prepared["groups"]["test"]["theta"].shape == (0, 11)
+    no_test_index = shared._serialize_pool_index(no_test_prepared)
+    json.dumps(no_test_index, allow_nan=False)
+    no_test_config_file = tmp_path / "multi_config_no_test.json"
+    no_test_config_file.write_text(json.dumps(no_test_config), encoding="utf-8")
+    no_test_model = tmp_path / "multi_model_no_test"
+    no_test_results = tmp_path / "multi_results_no_test"
+    no_test_res = shared.train_and_evaluate_shared(
+        no_test_prepared,
+        no_test_config,
+        config_path=no_test_config_file,
+        model_dir=no_test_model,
+        output_dir=no_test_results,
+        diagnostic_samples=8,
+        max_sampling_time_s=30.0,
+    )
+    assert no_test_res["updates"] == 4
+    no_test_evaluation = json.loads(
+        (no_test_results / "evaluation_report.json").read_text(encoding="utf-8")
+    )
+    assert no_test_evaluation["group_evaluations"]["test"]["count"] == 0
+    assert no_test_evaluation["raw_posterior_domain_by_query_cell"]["test"] == {}
 
 
 def test_infer_endpoint_conditional_11d_enforces_phase_and_decodes(tmp_path):
@@ -1193,7 +1237,6 @@ def test_infer_endpoint_conditional_11d_enforces_phase_and_decodes(tmp_path):
             posterior_loader=lambda *a, **k: object(),
             draw_sampler=lambda *a, **k: (np.empty((0, 11)), {"status": "bounded_rejection_failed"}),
         )
-
     out = shared.infer_endpoint_conditional_11d(
         context=_context(cell_id=8, rpt_cycle=200, state_offset=0.1),
         observation_qv=np.zeros((100, 2), dtype=np.float32),
@@ -1208,3 +1251,204 @@ def test_infer_endpoint_conditional_11d_enforces_phase_and_decodes(tmp_path):
     assert out["eleven_d_source"] == "conditional_sbi"
     assert out["sampling_coordinates_11d"] == pytest.approx(valid_draws[1].tolist())
     assert len(out["physical_values"]) == 11
+
+
+def test_endpoint_pool_prior_mode_returns_the_fixed_registered_candidate_count():
+    from data_processing.mj1_raw_qv import load_config
+    from scripts import joule_mj1_endpoint_pool_shard as pool_shard
+    from identification_11d.sbi_0p1c_prior import domain_diagnostics
+
+    prior_config = load_config("configs/sbi_0p1c_prior.json")
+    mode, tiers = pool_shard._sampling_mode_and_tiers(
+        {"sampling_mode": "prior"}, {"candidate_count": 8}
+    )
+    candidates, report = pool_shard.generate_mixture_candidates(
+        prior_config=prior_config,
+        candidate_count=8,
+        prior_seed=321,
+        tiers=tiers,
+        sampling_mode=mode,
+    )
+
+    assert len(candidates) == 8
+    assert [candidate.candidate_id for candidate in candidates] == list(range(8))
+    assert all(candidate.proposal_component_id is None for candidate in candidates)
+    coordinates = np.asarray(
+        [candidate.sampling_coordinates_11d for candidate in candidates],
+        dtype=np.float64,
+    )
+    assert domain_diagnostics(coordinates, prior_config)["valid"].all()
+    assert report["seed"] == 321
+    assert report["requested_count"] == 8
+    assert report["solver_success_conditioned"] is False
+
+
+def test_shared_sampling_summary_accepts_fixed_prior_pool_contract(tmp_path):
+    seven_d = [-17.54, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0]
+    candidate_spec = {
+        "cell_id": 9,
+        "start_rpt_cycle": 100,
+        "end_rpt_cycle": 200,
+        "protocol_code": "M",
+        "protocol_history": "DMMHH",
+        "candidate_role": "native_checkpoint_preserved",
+        "draw_index": 0,
+        "initial_11d_source": "rpt100_anchored_uniform_native",
+        "theta_log10": seven_d,
+    }
+    spec_path = tmp_path / "candidate_spec.json"
+    spec_path.write_text(json.dumps(candidate_spec), encoding="utf-8")
+    entry = {
+        "cell_id": 9,
+        "group": "train",
+        "start_rpt_cycle": 100,
+        "target_rpt_cycle": 200,
+        "source_7d_spec_path": spec_path.as_posix(),
+    }
+    config = {
+        "experiment": "SBI_endpoint_shared_ablation",
+        "scope": {
+            "candidate_seed_base": 1000,
+            "candidate_seed_policy": "1000 + cell_id + 100000 * (target_rpt_cycle // 100 - 2)",
+        },
+    }
+    summary = {
+        "status": "completed",
+        "sampling_mode": "prior",
+        "candidate_count_requested": 128,
+        "candidate_count_generated": 128,
+        "prior_report": {
+            "seed": 1009,
+            "requested_count": 128,
+            "solver_success_conditioned": False,
+        },
+        "candidate_spec": candidate_spec,
+    }
+
+    result = shared._check_sampling_summary(
+        summary,
+        entry,
+        expected_attempts=128,
+        seed_base=1000,
+        config=config,
+    )
+
+    assert result["sampling_mode"] == "prior"
+    assert result["prior_seed"] == 1009
+    assert result["candidate_count_generated"] == 128
+
+
+def test_stage_a_runtime_payload_has_balanced_zero_test_cohort_and_fixed_attempts(tmp_path):
+    from collections import Counter
+    from scripts import joule_mj1_endpoint_pool_shard as pool_shard
+
+    train_histories = {
+        9: "DMMHH", 10: "DMDMM", 13: "DMDDM", 36: "DDMHH",
+        48: "DDHMH", 50: "DDHDD", 55: "DHMMM", 69: "DHDDH", 80: "DHHHD",
+    }
+    validation_histories = {14: "DMDDD", 29: "DDMMD", 79: "DHHHM"}
+    other_histories = {
+        7: "DMMHM", 38: "DDDMD", 12: "DMDMH",
+        26: "DMHHD", 5: "DMMDD", 30: "DDMMH",
+    }
+    seven_d = [-17.54, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0]
+    roster = [
+        {"cell_id": cell_id, "protocol_history": history}
+        for cell_id, history in {
+            **train_histories,
+            **validation_histories,
+            **other_histories,
+        }.items()
+    ]
+    stage_root = tmp_path / "source"
+    stage_root.mkdir()
+    source_manifest_path = stage_root / "manifest.json"
+    source_manifest_path.write_text(
+        json.dumps({
+            "status": "prepared",
+            "attempt_id": "stage_a_cccv_18cells",
+            "data_root": str(tmp_path / "data"),
+            "results_root": str(tmp_path / "results"),
+            "seven_d_log10_order": [
+                "D_SEI", "V_SEI", "gamma0", "k_plating", "beta_p", "beta_n", "k_cr"
+            ],
+            "seven_d_log10_values": seven_d,
+            "mechanics_identity": {
+                "mode": "gr_siox_garrick2024_sturm2019",
+                "volume_curve": "gr_siox_garrick2024_sturm2019",
+                "lam_mode": "stress-driven",
+            },
+            "cell_roster": roster,
+            "sealed_test_cell_ids": [22, 43, 66],
+        }),
+        encoding="utf-8",
+    )
+    selected_ids = set(train_histories) | set(validation_histories)
+    for cell_id in selected_ids:
+        state_dir = stage_root / f"cell_{cell_id}" / "rpt_100"
+        state_dir.mkdir(parents=True)
+        (state_dir / "rpt100_effective_state.json").write_text(
+            json.dumps({
+                "sampling_coordinates_11d": [
+                    -13.3, -12.3, -5.0, -5.0, 2.0, 1.2, -3.0,
+                    0.55, 0.55, 0.85, 0.2,
+                ],
+                "seven_d_log10_values": seven_d,
+            }),
+            encoding="utf-8",
+        )
+
+    output_dir = tmp_path / "conditional_11d"
+    prepared = pool_shard.prepare_stage_a(
+        source_manifest_path=source_manifest_path,
+        output_dir=output_dir,
+    )
+    pool_manifest = json.loads((output_dir / "pool_manifest.json").read_text(encoding="utf-8"))
+    shared_config = shared.load_shared_config(output_dir / "shared_config.json")
+    candidate_specs = list((output_dir / "candidate_specs").glob("*.json"))
+    shared.load_shared_config_dict(shared_config)
+    source_11d = shared._read_start_11d_source(
+        shared_config, shared_config["cell_endpoints"][0]
+    )
+
+    assert pool_manifest["endpoint_count"] == 36
+    assert pool_manifest["candidate_attempt_count"] == 4608
+    assert pool_manifest["num_shards"] == 2
+    assert pool_manifest["sampling_mode"] == "prior"
+    assert pool_manifest["use_frozen_composite_mechanics"] is True
+    assert pool_manifest["cell_groups"]["test"] == []
+    assert pool_manifest["split_audit"]["overlap_count"] == 0
+    assert prepared["candidate_spec_count"] == 36
+    assert len(candidate_specs) == 36
+    assert shared_config["cell_groups"]["test"] == []
+    assert shared_config["scope"]["attempts_per_endpoint"] == 128
+    assert shared_config["source_contracts"]["source_11d_anchor_manifest"] == str(
+        source_manifest_path.resolve()
+    )
+    assert source_11d["role"] == "rpt100_anchored_uniform_native"
+    assert source_11d["path"] == str(source_manifest_path.resolve())
+    for group_name, per_code in (("train", 3), ("validation", 1)):
+        for target_rpt in (200, 300, 400):
+            codes = Counter(
+                entry["protocol_code"]
+                for entry in pool_manifest["endpoints"]
+                if entry["group"] == group_name and entry["target_rpt_cycle"] == target_rpt
+            )
+            assert codes == Counter({"M": per_code, "D": per_code, "H": per_code})
+    for entry in pool_manifest["endpoints"]:
+        assert entry["prior_seed"] == (
+            1000 + entry["cell_id"] + 100000 * (entry["target_rpt_cycle"] // 100 - 2)
+        )
+    run_script = (output_dir / "slurm/run_shards.sbatch").read_text(encoding="utf-8")
+    train_script = (output_dir / "slurm/train_shared.sbatch").read_text(encoding="utf-8")
+    submit_script = (output_dir / "slurm/submit_chain.sh").read_text(encoding="utf-8")
+    assert "#SBATCH --array=0-71%64" in run_script
+    assert "export OMP_NUM_THREADS=1" in run_script
+    assert train_script.count("--native-checkpoint") == 36
+    assert (
+        "--data-root" in train_script
+        and "--condition-rank 4" in train_script
+        and "condition-whiten" in train_script
+    )
+    assert "--device cuda" in train_script
+    assert "56334" in submit_script
