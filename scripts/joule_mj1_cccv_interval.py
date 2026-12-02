@@ -4,14 +4,35 @@
 from __future__ import annotations
 
 import argparse
+import csv
 from contextlib import contextmanager
 from dataclasses import replace
+from decimal import Decimal
 import json
 import math
 import os
 from pathlib import Path
+import sys
 import time
 from typing import Any, Mapping
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SPLIT_PATH = PROJECT_ROOT / "configs" / "internal" / "sbi_0p1c_real_split.json"
+DEFAULT_P1_6 = (
+    (60, 200, 300), (77, 200, 300), (33, 300, 400),
+    (47, 300, 400), (8, 400, 500), (21, 400, 500),
+)
+DEFAULT_VAL6 = (
+    (7, 200, 300), (38, 200, 300), (12, 300, 400),
+    (26, 300, 400), (5, 400, 500), (30, 400, 500),
+)
+DEFAULT_DEV12 = tuple(
+    [(cell_id, 200, 300) for cell_id in (9, 10, 14, 29, 48, 55, 69, 79)]
+    + [(cell_id, 300, 400) for cell_id in (9, 10, 13, 29, 36, 48, 50, 80)]
+    + [(cell_id, 400, 500) for cell_id in (13, 14, 36, 50, 55, 69, 79, 80)]
+)
+GROUP_NAMES = ("p1_6", "val6", "dev12")
 
 
 def _json(path: Path) -> dict[str, Any]:
@@ -32,6 +53,38 @@ def _write_json(path: Path, value: Any) -> None:
 
 
 def _seven_d_info(args: argparse.Namespace) -> dict[str, Any]:
+    if args.seven_d_mode == "checkpoint":
+        if args.seven_d_values is not None:
+            raise ValueError("--seven-d-log10 is only valid with --seven-d-mode explicit")
+        return {
+            "seven_d_log10": None,
+            "seven_d_role": "native_checkpoint_preserved",
+            "seven_d_source": "native_checkpoint",
+            "seven_d_mode": "checkpoint",
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+        equation_diagnostic = _equation_diagnostic_spec(args, seven_d_info)
+        if args.full_two_mode_rpt:
+            from mscc_simulation.cccv_engine import _checkpoint_export_diagnostic_allowed
+
+            if not _checkpoint_export_diagnostic_allowed(equation_diagnostic):
+                raise ValueError("non-frozen physical diagnostic overrides cannot export a full two-mode nominal RPT checkpoint")
+    if args.seven_d_mode == "cccv_model":
+        from identification_7d.cccv_interval_model import MODEL_FILENAME
+
+        if args.seven_d_values is not None:
+            raise ValueError("--seven-d-log10 is only valid with --seven-d-mode explicit")
+        if args.seven_d_model_dir is None:
+            raise ValueError("--seven-d-mode cccv_model requires --seven-d-model-dir")
+        return {
+            "seven_d_log10": None,
+            "seven_d_role": "cccv_interval_model_prediction",
+            "seven_d_source": "cccv_interval_model",
+            "seven_d_mode": "cccv_model",
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
     if args.seven_d_mode == "b0_corner":
         from mscc_simulation.equation_diagnostic import B0_LOG10
 
@@ -46,7 +99,7 @@ def _seven_d_info(args: argparse.Namespace) -> dict[str, Any]:
         source = "prior_mode"
     else:
         if args.seven_d_values is None or len(args.seven_d_values) != 7:
-            raise ValueError("--seven-d-mode explicit requires seven --seven-d-values")
+            raise ValueError("--seven-d-mode explicit requires seven --seven-d-log10 values")
         values = [float(value) for value in args.seven_d_values]
         role = "feasibility_seed"
         source = "explicit"
@@ -93,6 +146,212 @@ def _m1_reference_capacity(data_dir: Path, *, cell_id: int, rpt_cycle: int) -> t
     return capacity, path
 
 
+def _mean_log10_negative_sei_m(context: Any) -> float:
+    import numpy as np
+
+    solution = context.native_solution
+    try:
+        entries = np.asarray(solution["Negative electrode SEI thickness [m]"].entries, dtype=np.float64)
+    except (KeyError, AttributeError, TypeError, ValueError) as exc:
+        raise ValueError("start checkpoint lacks the negative-electrode SEI thickness field") from exc
+    values = entries.reshape(-1) if entries.ndim == 1 else entries[..., -1].reshape(-1)
+    if values.size == 0 or not np.isfinite(values).all() or np.any(values <= 0.0):
+        raise ValueError("start checkpoint has invalid negative-electrode SEI thickness values")
+    return float(np.mean(np.log10(values)))
+
+
+def _interval_key(item: Any) -> tuple[int, int, int]:
+    if isinstance(item, Mapping):
+        cell_id = item.get("cell_id")
+        start = item.get("start_rpt_cycle", item.get("start_rpt"))
+        end = item.get("end_rpt_cycle", item.get("end_rpt"))
+    elif isinstance(item, (list, tuple)) and len(item) == 3:
+        cell_id, start, end = item
+    else:
+        raise ValueError(f"invalid registered interval entry: {item!r}")
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in (cell_id, start, end)):
+        raise ValueError(f"registered interval entry must contain three integers: {item!r}")
+    if start not in (100, 200, 300, 400) or end != start + 100:
+        raise ValueError(f"registered interval must be one adjacent 100-cycle interval: {item!r}")
+    return cell_id, start, end
+
+
+def _roster_groups(overrides_path: Path | None) -> dict[str, tuple[tuple[int, int, int], ...]]:
+    groups = {
+        "p1_6": tuple(_interval_key(item) for item in DEFAULT_P1_6),
+        "val6": tuple(_interval_key(item) for item in DEFAULT_VAL6),
+        "dev12": tuple(_interval_key(item) for item in DEFAULT_DEV12),
+    }
+    if overrides_path is not None:
+        overrides = _json(overrides_path)
+        unknown = set(overrides) - set(GROUP_NAMES)
+        if unknown:
+            raise ValueError(f"group override contains unsupported keys: {sorted(unknown)}")
+        for name, entries in overrides.items():
+            if not isinstance(entries, list):
+                raise ValueError(f"group override {name} must be a JSON list")
+            groups[name] = tuple(_interval_key(item) for item in entries)
+    expected_counts = {"p1_6": 6, "val6": 6, "dev12": 24}
+    for name, expected_count in expected_counts.items():
+        if len(groups[name]) != expected_count or len(set(groups[name])) != expected_count:
+            raise ValueError(f"{name} must contain exactly {expected_count} unique intervals")
+    if len({cell_id for cell_id, _, _ in groups["dev12"]}) != 12:
+        raise ValueError("dev12 must contain contexts from exactly 12 distinct cells")
+    return groups
+
+
+def _registered_interval_groups(cell_id: int, start: int, end: int) -> list[str]:
+    key = (cell_id, start, end)
+    groups = _roster_groups(None)
+    tags = [name for name, entries in groups.items() if key in entries]
+    split = _json(DEFAULT_SPLIT_PATH)["cell_ids"]
+    if cell_id in split["test"]:
+        tags = ["test"]
+    return tags
+
+
+def build_interval_roster(
+    *,
+    data_dir: Path,
+    output_path: Path,
+    groups_override_path: Path | None = None,
+    split_path: Path = DEFAULT_SPLIT_PATH,
+) -> dict[str, Any]:
+    """Build and save the fixed 81-cell by four-interval denominator."""
+    data_dir = data_dir.expanduser().resolve()
+    split_path = split_path.expanduser().resolve()
+    output_path = output_path.expanduser().resolve()
+    split_payload = _json(split_path)
+    cell_sets = split_payload.get("cell_ids")
+    if not isinstance(cell_sets, Mapping):
+        raise ValueError("registered split must contain cell_ids by split")
+    split_by_cell: dict[int, str] = {}
+    for split_name in ("development", "validation", "test"):
+        values = cell_sets.get(split_name)
+        if not isinstance(values, list):
+            raise ValueError(f"registered split lacks {split_name} cell ids")
+        for cell_id in values:
+            if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id in split_by_cell:
+                raise ValueError("registered split has malformed or overlapping cell ids")
+            split_by_cell[cell_id] = split_name
+    if len(split_by_cell) != 81:
+        raise ValueError(f"registered split must contain 81 cells, got {len(split_by_cell)}")
+
+    observations_dir = data_dir / "LG_MJ1" / "observations"
+    records_path = observations_dir / "records.csv"
+    by_cell_rpt: dict[tuple[int, int], dict[str, Any]] = {}
+    with records_path.open("r", encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            key = (int(row["cell_id"]), int(row["nominal_checkpoint_cycles"]))
+            if key in by_cell_rpt:
+                raise ValueError(f"duplicate source observation record {key}")
+            by_cell_rpt[key] = row
+
+    history_by_cell: dict[int, str] = {}
+    for (cell_id, _rpt), source in sorted(by_cell_rpt.items()):
+        member = str(source.get("source_member") or "")
+        history = Path(member).parts[0] if member else ""
+        if len(history) == 5 and all(code in "MDH" for code in history):
+            history_by_cell.setdefault(cell_id, history)
+
+    groups = _roster_groups(groups_override_path)
+    for group_name, entries in groups.items():
+        required_split = "validation" if group_name == "val6" else "development"
+        wrong = sorted({cell_id for cell_id, _start, _end in entries if split_by_cell.get(cell_id) != required_split})
+        if wrong:
+            raise ValueError(f"{group_name} intervals are outside the registered {required_split} split: {wrong}")
+    group_rows: dict[tuple[int, int, int], list[str]] = {}
+    for name, entries in groups.items():
+        for key in entries:
+            if key in group_rows:
+                raise ValueError(f"interval {key} is assigned to multiple registered cohorts")
+            group_rows[key] = [name]
+
+    test_cells = set(int(value) for value in cell_sets["test"])
+    for cell_id in test_cells:
+        for start in (100, 200, 300, 400):
+            key = (cell_id, start, start + 100)
+            group_rows[key] = ["test"]
+
+    def observation_record(cell_id: int, rpt: int) -> dict[str, Any]:
+        raw = by_cell_rpt.get((cell_id, rpt))
+        if raw is None:
+            return {"status": "missing_record", "report_path": None, "endpoint_capacity_ah": None}
+        rel = str(raw.get("report") or "")
+        path = observations_dir / rel if rel else None
+        report = _json(path) if path is not None and path.is_file() else {}
+        capacity = report.get("endpoint_capacity_ah")
+        try:
+            capacity = float(capacity) if capacity is not None else None
+        except (TypeError, ValueError):
+            capacity = None
+        return {
+            "status": str(raw.get("status") or "unknown"),
+            "quality_notes": json.loads(raw.get("quality_notes") or "[]"),
+            "report_path": rel or None,
+            "report_present": bool(path is not None and path.is_file()),
+            "endpoint_capacity_ah": capacity,
+        }
+
+    intervals = []
+    for cell_id in sorted(split_by_cell):
+        history = history_by_cell.get(cell_id)
+        for start in (100, 200, 300, 400):
+            end = start + 100
+            previous = observation_record(cell_id, start)
+            following = observation_record(cell_id, end)
+            protocol = history[start // 100] if history is not None and start // 100 < len(history) else None
+            key = (cell_id, start, end)
+            tags = list(group_rows.get(key, []))
+            if split_by_cell[cell_id] == "test":
+                tags = ["test"]
+            intervals.append({
+                "cell_id": cell_id,
+                "start_rpt_cycle": start,
+                "end_rpt_cycle": end,
+                "split": split_by_cell[cell_id],
+                "protocol_code": protocol,
+                "protocol_history": history,
+                "roster_groups": tags,
+                "model_training": bool("p1_6" in tags or "dev12" in tags),
+                "start_observation": previous,
+                "end_observation": following,
+                "run_status": "not_run",
+            })
+    if len(intervals) != 324:
+        raise RuntimeError(f"fixed interval denominator must be 324, got {len(intervals)}")
+
+    membership = {
+        name: [
+            {"cell_id": cell_id, "start_rpt_cycle": start, "end_rpt_cycle": end}
+            for cell_id, start, end in entries
+        ]
+        for name, entries in groups.items()
+    }
+    membership["test"] = [
+        {"cell_id": cell_id, "start_rpt_cycle": start, "end_rpt_cycle": start + 100}
+        for cell_id in sorted(test_cells)
+        for start in (100, 200, 300, 400)
+    ]
+    roster = {
+        "schema_version": 1,
+        "experiment": "joule_mj1_stage_a_cccv",
+        "split_path": str(split_path),
+        "data_dir": str(data_dir),
+        "fixed_denominator": {"cell_count": 81, "intervals_per_cell": 4, "interval_count": 324},
+        "registered_groups": membership,
+        "intervals": intervals,
+        "release_ready": False,
+        "exact_waveform_match": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    if output_path.exists():
+        raise FileExistsError(f"refusing to overwrite roster: {output_path}")
+    _write_json(output_path, roster)
+    return roster
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cell-id", type=int, required=True)
@@ -116,10 +375,14 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--model-dir", type=Path)
     parser.add_argument("--capacity-surrogate", type=Path)
     parser.add_argument(
-        "--seven-d-mode", choices=("b0_corner", "prior_mode", "explicit"), default="b0_corner"
+        "--seven-d-mode",
+        choices=("checkpoint", "explicit", "cccv_model", "b0_corner", "prior_mode"),
+        default="checkpoint",
     )
-    parser.add_argument("--seven-d-values", type=float, nargs=7)
+    parser.add_argument("--seven-d-values", "--seven-d-log10", dest="seven_d_values", type=float, nargs=7)
+    parser.add_argument("--seven-d-model-dir", type=Path)
     parser.add_argument("--probe-every", type=int, default=1)
+    parser.add_argument("--collect-m2-probes", action="store_true")
     parser.add_argument("--full-two-mode-rpt", action="store_true")
     parser.add_argument("--m1-only", action="store_true")
     parser.add_argument("--source-evidence-path", type=Path)
@@ -194,7 +457,12 @@ def _equation_diagnostic_spec(args: argparse.Namespace, seven_d_info: Mapping[st
             build_graphite_lam_diagnostic_spec,
         )
 
-        seven_d = tuple(float(value) for value in seven_d_info["seven_d_log10"])
+        vector = seven_d_info.get("seven_d_log10")
+        if vector is None:
+            from mscc_simulation.equation_diagnostic import B0_LOG10
+
+            vector = B0_LOG10
+        seven_d = tuple(float(value) for value in vector)
         beta_n_log10 = (
             seven_d[5]
             if args.lam_beta_n_log10 is None
@@ -246,8 +514,26 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
         )
     if args.max_cycles > args.end_rpt - args.start_rpt:
         raise ValueError("max cycles cannot exceed the selected RPT interval length")
+    if args.collect_m2_probes and args.max_cycles != args.end_rpt - args.start_rpt:
+        raise ValueError("--collect-m2-probes requires the full 100-cycle interval")
     if args.probe_every <= 0:
         raise ValueError("probe-every must be positive")
+    if args.seven_d_mode == "cccv_model":
+        from identification_7d.cccv_interval_model import MODEL_FILENAME
+
+        if args.start_rpt == 100:
+            raise ValueError("cccv_model start features require RPT200, RPT300, or RPT400")
+        if args.max_cycles != 100 or args.m1_only:
+            raise ValueError("cccv_model requires a full 100-cycle interval and cannot use --m1-only")
+        if args.counterfactual_protocol_code is not None:
+            raise ValueError("cccv_model requires the nominal history-matched M/D/H protocol")
+        if args.seven_d_model_dir is None:
+            raise ValueError("cccv_model requires --seven-d-model-dir")
+        model_path = Path(args.seven_d_model_dir).expanduser().resolve() / MODEL_FILENAME
+        if not model_path.is_file():
+            raise FileNotFoundError(f"CCCV interval 7D model not found: {model_path}")
+    elif args.seven_d_model_dir is not None:
+        raise ValueError("--seven-d-model-dir requires --seven-d-mode cccv_model")
     if args.eleven_d_mode == "B2":
         if args.model_dir is None:
             raise ValueError("--eleven-d-mode B2 requires --model-dir")
@@ -283,6 +569,11 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
         raise ValueError(
         "counterfactual or non-frozen physical diagnostic overrides cannot export a full two-mode nominal RPT checkpoint"
         )
+    if args.seven_d_mode == "cccv_model" and (
+        args.allow_mscc_upstream_diagnostic
+        or not _checkpoint_export_diagnostic_allowed(equation_diagnostic)
+    ):
+        raise ValueError("cccv_model requires the registered nominal frozen-mechanics path")
     output_dir = Path(args.output_dir).expanduser().resolve()
     if not output_dir.is_relative_to(results_dir):
         raise ValueError("output-dir must be inside BETABATTERY_RESULTS_DIR")
@@ -307,6 +598,146 @@ def _scoped_path_env(data_dir: Path, results_dir: Path):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+
+
+def _finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+
+
+def _capacity_error_mah(q_sim: Any, q_obs: Any) -> float | None:
+    if not _finite_number(q_sim) or not _finite_number(q_obs):
+        return None
+    return float((Decimal(str(q_sim)) - Decimal(str(q_obs))) * Decimal("1000"))
+
+
+def _m2_probe_summary(probes: Any) -> dict[str, Any]:
+    records = list(probes) if isinstance(probes, list) else []
+    capacities = [row.get("capacity_ah") if isinstance(row, Mapping) else None for row in records]
+    finite = len(capacities) == 101 and all(_finite_number(value) for value in capacities)
+    monotone = bool(finite and all(float(capacities[index + 1]) < float(capacities[index]) for index in range(100)))
+    isolated = len(records) == 101 and all(
+        isinstance(row, Mapping)
+        and row.get("status") == "completed"
+        and row.get("fork_independent") is True
+        and row.get("main_state_isolated") is True
+        and row.get("branch_state_isolated") is True
+        and row.get("cycle_index") == index
+        for index, row in enumerate(records)
+    )
+    return {
+        "capacities_ah": capacities,
+        "probe_records": [
+            {
+                key: row.get(key)
+                for key in (
+                    "cycle_index", "absolute_cycle", "status", "capacity_ah",
+                    "fork_independent", "main_state_isolated", "branch_state_isolated",
+                )
+            }
+            for row in records if isinstance(row, Mapping)
+        ],
+        "probe_count": len(records),
+        "all_capacities_finite": bool(finite),
+        "strict_monotonic_decrease": bool(monotone),
+        "isolated_probes": bool(isolated),
+        "m2_pass": bool(finite and monotone and isolated),
+    }
+
+
+def _m3_terminal_summary(terminal: Mapping[str, Any] | None) -> dict[str, Any]:
+    terminal = terminal or {}
+    q_sim = terminal.get("q_pred_end_ah")
+    q_obs = terminal.get("q_obs_end_ah")
+    finite = _finite_number(q_sim) and _finite_number(q_obs)
+    error = _capacity_error_mah(q_sim, q_obs) if finite else None
+    complete = bool(
+        terminal.get("status") == "completed"
+        and terminal.get("full_rpt_protocol_complete") is True
+        and sorted(terminal.get("completed_mode_rates") or []) == [0.1, 0.5]
+    )
+    return {
+        "status": terminal.get("status", "not_run"),
+        "full_two_mode_rpt_complete": complete,
+        "q_sim_ah": float(q_sim) if finite else None,
+        "q_obs_ah": float(q_obs) if finite else None,
+        "e100_mAh": error,
+        "m3_pass": bool(complete and finite and abs(error) < 5.0),
+    }
+
+
+def _boundary_conservation_pass(
+    boundary: Any, *, amount_tolerance_mol: float, volume_tolerance_m3: float
+) -> bool:
+    if not isinstance(boundary, Mapping) or boundary.get("accepted") is not True:
+        return False
+    diagnostics = boundary.get("diagnostics")
+    external = boundary.get("external_update")
+    external_diagnostics = external.get("diagnostics") if isinstance(external, Mapping) else None
+    pore_residual = (
+        diagnostics.get("physical_pore_volume_conservation_residual_m3")
+        if isinstance(diagnostics, Mapping) else None
+    )
+    if (
+        not _finite_number(pore_residual)
+        or abs(float(pore_residual)) > volume_tolerance_m3
+        or not isinstance(external, Mapping)
+        or external.get("accepted") is not True
+        or not isinstance(external_diagnostics, Mapping)
+    ):
+        return False
+    for name in (
+        "reaction_lithium_balance_residual_mol",
+        "reaction_ec_balance_residual_mol",
+        "post_reservoir_lithium_candidate_residual_mol",
+        "post_reservoir_ec_candidate_residual_mol",
+    ):
+        value = external_diagnostics.get(name)
+        if not _finite_number(value) or abs(float(value)) > amount_tolerance_mol:
+            return False
+    for name in (
+        "post_reservoir_volume_candidate_residual_m3",
+        "solid_displacement_pore_residual_m3",
+    ):
+        value = external_diagnostics.get(name)
+        if not _finite_number(value) or abs(float(value)) > volume_tolerance_m3:
+            return False
+    return True
+
+
+def _continuous_conservation_pass(
+    report: Mapping[str, Any], *, lithium_tolerance_mol: float, volume_tolerance_m3: float
+) -> bool:
+    start = report.get("start_rpt_cycle")
+    end = report.get("end_rpt_cycle")
+    cycles = report.get("cycle_records")
+    if (
+        isinstance(start, bool) or not isinstance(start, int)
+        or isinstance(end, bool) or not isinstance(end, int)
+        or not isinstance(cycles, list) or len(cycles) != end - start
+    ):
+        return False
+    for offset, row in enumerate(cycles, start=1):
+        if not isinstance(row, Mapping):
+            return False
+        residual = row.get("whole_cell_lithium_balance_residual_mol")
+        boundary = row.get("boundary_update")
+        dryout = row.get("dryout_observables")
+        if (
+            row.get("cycle_number") != start + offset
+            or row.get("status") != "completed"
+            or row.get("accepted_for_continuation") is not True
+            or not _finite_number(residual)
+            or abs(float(residual)) > lithium_tolerance_mol
+            or not _boundary_conservation_pass(
+                boundary,
+                amount_tolerance_mol=lithium_tolerance_mol,
+                volume_tolerance_m3=volume_tolerance_m3,
+            )
+            or not isinstance(dryout, Mapping)
+            or dryout.get("physical_state_valid") is not True
+        ):
+            return False
+    return True
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
@@ -378,14 +809,25 @@ def _run_validated(
         source_evidence=source_evidence,
         allow_mscc_upstream_diagnostic=args.allow_mscc_upstream_diagnostic,
     )
+    if args.seven_d_mode == "checkpoint":
+        from identification_7d.prior import decode_li2025_7d
+
+        checkpoint_seven_d = checkpoint_metadata.get("seven_d_log10_values")
+        decode_li2025_7d(checkpoint_seven_d)
+        seven_d_info = {
+            "seven_d_log10": [float(value) for value in checkpoint_seven_d],
+            "seven_d_role": "native_checkpoint_preserved",
+            "seven_d_source": "native_checkpoint",
+            "seven_d_mode": "checkpoint",
+            "checkpoint_path": str(checkpoint_path),
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
     start_observation = load_observation_qv(
         data_dir=data_dir, cell_id=args.cell_id, rpt_cycle=args.start_rpt
     )
     m1_reference_ah, m1_reference_path = _m1_reference_capacity(
         data_dir, cell_id=args.cell_id, rpt_cycle=args.start_rpt
-    )
-    end_observation = load_observation_qv(
-        data_dir=data_dir, cell_id=args.cell_id, rpt_cycle=args.end_rpt
     )
     eleven_d_info = _explicit_eleven_d_info(args)
     mode = "draw" if args.eleven_d_selection == "draw0" else "capacity_weighted_medoid"
@@ -416,6 +858,62 @@ def _run_validated(
         )
 
     def target_builder(checkpoint: Any, context: Any):
+        nonlocal equation_diagnostic
+        start_features = None
+        if args.start_rpt >= 200 and (
+            args.seven_d_mode == "cccv_model"
+            or args.collect_m2_probes
+            or args.full_two_mode_rpt
+        ):
+            from identification_7d.cccv_interval_model import extract_cccv_7d_start_features
+
+            prior_capacity_ah, prior_capacity_path = _m1_reference_capacity(
+                data_dir, cell_id=args.cell_id, rpt_cycle=args.start_rpt - 100
+            )
+            stage_index = args.start_rpt // 100
+            if len(history) != 5 or not all(code in "MDH" for code in history):
+                raise ValueError("cccv_model requires the checkpoint's five-stage M/D/H history")
+            protocol_code = history[stage_index]
+            start_features = extract_cccv_7d_start_features(
+                protocol_code=protocol_code,
+                start_rpt_cycle=args.start_rpt,
+                observed_capacities_ah={
+                    args.start_rpt - 100: prior_capacity_ah,
+                    args.start_rpt: m1_reference_ah,
+                },
+                mean_log10_l_sei_m=_mean_log10_negative_sei_m(context),
+                accessible_wetted_fraction=float(context.boundary.accessible_fraction),
+            )
+            seven_d_info.update(
+                start_features=start_features,
+                prior_capacity_source=str(prior_capacity_path),
+            )
+
+        if args.seven_d_mode == "cccv_model":
+            from identification_7d.cccv_interval_model import CCCVInterval7DModel, MODEL_FILENAME
+
+            model_path = (
+                Path(args.seven_d_model_dir).expanduser().resolve()
+                / MODEL_FILENAME
+            )
+            model = CCCVInterval7DModel.load(model_path)
+            prediction = model.predict(start_features)
+            seven_d_info.update(
+                seven_d_log10=prediction["seven_d_log10"],
+                seven_d_role="cccv_interval_model_prediction",
+                seven_d_source="cccv_interval_model",
+                model_path=str(model_path),
+                candidate_grid_sha256=prediction["candidate_grid_sha256"],
+                selected_candidate_index=prediction["selected_candidate_index"],
+                predicted_residuals_ah=prediction["predicted_residuals_ah"],
+                parameter_truth_available=False,
+                verdict_emitted=False,
+            )
+            equation_diagnostic = _equation_diagnostic_spec(args, seven_d_info)
+            from mscc_simulation.cccv_engine import _checkpoint_export_diagnostic_allowed
+
+            if args.allow_mscc_upstream_diagnostic or not _checkpoint_export_diagnostic_allowed(equation_diagnostic):
+                raise ValueError("cccv_model requires the registered nominal frozen-mechanics path")
         assembler, _meta = _build_default_target_assembler(
             root=PROJECT_ROOT,
             data_dir=data_dir,
@@ -473,11 +971,11 @@ def _run_validated(
         if gate is None or m1_capture:
             return
         m1_capture.update(dict(gate))
+        m1_capture["batch_record"] = progress.get("current_batch_record")
         _write_json(
             output_dir / "m1_gate.json",
             {
                 **m1_capture,
-                "batch_record": progress.get("current_batch_record"),
             },
         )
 
@@ -545,6 +1043,26 @@ def _run_validated(
             counterfactual_protocol_code=args.counterfactual_protocol_code,
         )
         prepared = engine.post_rpt_state
+        m1_gate_record = prepared.rpt.get("m1_gate")
+        if m1_gate_record is not None:
+            m1_gate_record = {
+                **dict(m1_gate_record),
+                "batch_record": prepared.rpt.get("capacity_observation_record"),
+            }
+        manifest.update(
+            seven_d_source=seven_d_info,
+            seven_d_log10=seven_d_info.get("seven_d_log10"),
+            equation_diagnostic=(
+                None if equation_diagnostic is None else equation_diagnostic.as_record()
+            ),
+            equation_diagnostic_has_physics_overrides=_has_non_readonly_equation_overrides(
+                equation_diagnostic
+            ),
+            seven_d_model_dir=(
+                None if args.seven_d_model_dir is None else str(Path(args.seven_d_model_dir).resolve())
+            ),
+        )
+        _write_json(output_dir / "run_manifest.json", manifest)
         q_reload = (prepared.qv_diagnostic or {}).get("model_capacity_ah")
         q_obs_start = (
             None
@@ -567,7 +1085,10 @@ def _run_validated(
             "q_obs_start_ah": q_obs_start,
             "reload_error_mah": reload_error_mah,
             "qv_diagnostic": prepared.qv_diagnostic,
-            "m1_gate": prepared.rpt.get("m1_gate"),
+            "m1_gate": m1_gate_record,
+            "seven_d_source": seven_d_info,
+            "seven_d_log10": seven_d_info.get("seven_d_log10"),
+            "start_features": seven_d_info.get("start_features"),
             "candidate_projection_delta": prepared.candidate_projection_delta,
             "engine_candidate_handoff_rebind": prepared.engine_candidate_handoff_rebind,
             "exact_waveform_match": False,
@@ -575,13 +1096,10 @@ def _run_validated(
             "verdict_emitted": False,
         }
         _write_json(output_dir / "preparation.json", preparation_record)
-        if prepared.rpt.get("m1_gate") is not None:
+        if m1_gate_record is not None:
             _write_json(
                 output_dir / "m1_gate.json",
-                {
-                    **dict(prepared.rpt["m1_gate"]),
-                    "batch_record": prepared.rpt.get("capacity_observation_record"),
-                },
+                m1_gate_record,
             )
         print(
             json.dumps(
@@ -597,27 +1115,90 @@ def _run_validated(
                 ensure_ascii=False,
             )
         )
+        cccv_model_chain = args.seven_d_mode == "cccv_model"
+        full_two_mode_terminal = args.full_two_mode_rpt or cccv_model_chain
         run_terminal_rpt = (
             args.max_cycles == args.end_rpt - args.start_rpt
             and args.counterfactual_protocol_code is None
         )
+        defer_terminal_rpt = run_terminal_rpt
         terminal_checkpoint_dir = (
             output_dir / f"rpt_{args.end_rpt}_checkpoint"
-            if args.full_two_mode_rpt and not args.allow_mscc_upstream_diagnostic
+            if args.full_two_mode_rpt and not args.allow_mscc_upstream_diagnostic and not cccv_model_chain
             else None
         )
+        collect_m2_probes = args.collect_m2_probes or cccv_model_chain or full_two_mode_terminal
+        probe_every = 1 if collect_m2_probes else args.probe_every
         report = engine.run_cycles(
             max_cycles=args.max_cycles,
             end_rpt_cycle=args.end_rpt,
-            probe_every=args.probe_every,
-            run_terminal_rpt=run_terminal_rpt,
-            full_two_mode_rpt=args.full_two_mode_rpt,
+            probe_every=probe_every,
+            run_terminal_rpt=run_terminal_rpt and not defer_terminal_rpt,
+            full_two_mode_rpt=args.full_two_mode_rpt and not defer_terminal_rpt,
             rpt_reference=reference,
             rpt_method_contract=method_contract,
-            end_observation_qv=end_observation,
-            checkpoint_dir=terminal_checkpoint_dir,
+            end_observation_qv=None,
+            checkpoint_dir=None,
         )
+        if defer_terminal_rpt:
+            if report.get("status") == "completed" and report.get("completed_cycles") == 100:
+                end_observation = load_observation_qv(
+                    data_dir=data_dir, cell_id=args.cell_id, rpt_cycle=args.end_rpt
+                )
+                terminal, terminal_checkpoint = engine.run_terminal_rpt(
+                    rpt_cycle=args.end_rpt,
+                    reference=reference,
+                    method_contract=method_contract,
+                    observation_qv=end_observation,
+                    full_two_mode=full_two_mode_terminal,
+                    checkpoint_dir=terminal_checkpoint_dir,
+                )
+                report["terminal_rpt"] = terminal
+                report["terminal_checkpoint_path"] = terminal_checkpoint
+                if terminal.get("status") != "completed":
+                    report["status"] = "terminal_rpt_failed"
+            else:
+                report["terminal_rpt"] = {
+                    "status": "not_run_after_incomplete_m2",
+                    "full_rpt_protocol_complete": False,
+                }
+        if collect_m2_probes:
+            report["m2_probes"] = _m2_probe_summary(report.get("capacity_probes"))
+        if full_two_mode_terminal:
+            report["m3_terminal"] = _m3_terminal_summary(report.get("terminal_rpt"))
+            conservation_tolerances = {
+                "lithium_mol": float(domain_cfg["amount_tolerance_mol"]),
+                "pore_volume_m3": float(domain_cfg["volume_tolerance_m3"]),
+            }
+            report["conservation_tolerances"] = conservation_tolerances
+            conservation_ok = _continuous_conservation_pass(
+                {
+                    **report,
+                    "start_rpt_cycle": args.start_rpt,
+                    "end_rpt_cycle": args.end_rpt,
+                },
+                lithium_tolerance_mol=conservation_tolerances["lithium_mol"],
+                volume_tolerance_m3=conservation_tolerances["pore_volume_m3"],
+            )
+            report["continuous_conservation_checks_passed"] = conservation_ok
+            report["joint_m1_m2_m3_pass"] = bool(
+                isinstance(m1_gate_record, Mapping)
+                and m1_gate_record.get("m1_pass") is True
+                and report["m2_probes"]["m2_pass"]
+                and report["m3_terminal"]["m3_pass"]
+                and engine.post_rpt_state.rpt.get("full_rpt_protocol_complete") is True
+                and not args.m1_only
+                and report.get("completed_cycles") == 100
+                and conservation_ok
+            )
+        elif args.collect_m2_probes:
+            report["m2_probes"] = _m2_probe_summary(report.get("capacity_probes"))
         report.update(
+            cell_id=args.cell_id,
+            start_rpt_cycle=args.start_rpt,
+            end_rpt_cycle=args.end_rpt,
+            m1_only=bool(args.m1_only),
+            m1_gate=m1_gate_record,
             checkpoint_source_validation=provenance_validation,
             initial_post_rpt= {
                 "status": engine.post_rpt_state.status,
@@ -627,7 +1208,7 @@ def _run_validated(
                     "full_rpt_protocol_complete"
                 ),
                 "qv_diagnostic": engine.post_rpt_state.qv_diagnostic,
-                "m1_gate": engine.post_rpt_state.rpt.get("m1_gate"),
+                "m1_gate": m1_gate_record,
                 "zero_anchor_discharge_capacity_ah": engine.post_rpt_state.zero_anchor_discharge_capacity_ah,
                 "candidate_projection_delta": engine.post_rpt_state.candidate_projection_delta,
                 "engine_candidate_handoff_rebind": engine.post_rpt_state.engine_candidate_handoff_rebind,
@@ -637,7 +1218,14 @@ def _run_validated(
                     else engine.post_rpt_state.equation_diagnostic.as_record()
                 ),
             },
-            m1_gate=engine.post_rpt_state.rpt.get("m1_gate"),
+            seven_d_source=seven_d_info,
+            seven_d_log10=seven_d_info.get("seven_d_log10"),
+            seven_d_mode=args.seven_d_mode,
+            start_features=seven_d_info.get("start_features"),
+            roster_groups=_registered_interval_groups(args.cell_id, args.start_rpt, args.end_rpt),
+            model_training=bool(
+                any(tag in {"p1_6", "dev12"} for tag in _registered_interval_groups(args.cell_id, args.start_rpt, args.end_rpt))
+            ),
             aging_cycles=report.get("completed_cycles", 0),
             wall_time_s=time.perf_counter() - started,
             exact_waveform_match=False,
@@ -651,10 +1239,25 @@ def _run_validated(
         _write_json(output_dir / "cccv_interval_report.json", report)
         manifest.update(status=report["status"], report_path=str(output_dir / "cccv_interval_report.json"))
     except Exception as exc:
-        report = {
+        previous_report = locals().get("report")
+        report = dict(previous_report) if isinstance(previous_report, Mapping) else {}
+        report.update({
             "status": "failed",
             "failure_message": f"{type(exc).__name__}: {exc}",
             "traceback": __import__("traceback").format_exc(),
+            "cell_id": args.cell_id,
+            "start_rpt_cycle": args.start_rpt,
+            "end_rpt_cycle": args.end_rpt,
+            "m1_only": bool(args.m1_only),
+            "seven_d_source": seven_d_info,
+            "seven_d_log10": seven_d_info.get("seven_d_log10"),
+            "seven_d_mode": args.seven_d_mode,
+            "start_features": seven_d_info.get("start_features"),
+            "roster_groups": _registered_interval_groups(args.cell_id, args.start_rpt, args.end_rpt),
+            "model_training": any(
+                tag in {"p1_6", "dev12"}
+                for tag in _registered_interval_groups(args.cell_id, args.start_rpt, args.end_rpt)
+            ),
             "checkpoint_source_validation": provenance_validation,
             "protocol_mode": (
                 "counterfactual_cccv"
@@ -678,10 +1281,13 @@ def _run_validated(
             "exact_waveform_match": False,
             "parameter_truth_available": False,
             "verdict_emitted": False,
-        }
+        })
         if m1_capture:
             report["m1_gate"] = dict(m1_capture)
-            report.update(aging_cycles=0, completed_cycles=0, attempted_cycles=0, cycle_records=[])
+            report.setdefault("aging_cycles", 0)
+            report.setdefault("completed_cycles", 0)
+            report.setdefault("attempted_cycles", 0)
+            report.setdefault("cycle_records", [])
             if m1_capture.get("m1_pass") is not True:
                 report.update(
                     status="m1_gate_failed",
@@ -694,6 +1300,11 @@ def _run_validated(
                     failure_message=None,
                     traceback=None,
                 )
+        if args.collect_m2_probes or args.seven_d_mode == "cccv_model" or args.full_two_mode_rpt:
+            report["m2_probes"] = _m2_probe_summary(report.get("capacity_probes"))
+        if args.seven_d_mode == "cccv_model" or args.full_two_mode_rpt:
+            report.setdefault("m3_terminal", _m3_terminal_summary(report.get("terminal_rpt")))
+            report.setdefault("joint_m1_m2_m3_pass", False)
         _write_json(output_dir / "cccv_interval_report.json", report)
         manifest.update(
             status=report["status"],
@@ -743,8 +1354,534 @@ def _run_validated(
     return report
 
 
+def _roster_rows(roster: Mapping[str, Any], split_path: Path) -> tuple[dict[tuple[int, int, int], Mapping[str, Any]], set[int], list[str]]:
+    intervals = roster.get("intervals")
+    issues: list[str] = []
+    denominator = roster.get("fixed_denominator")
+    if (
+        not isinstance(intervals, list) or len(intervals) != 324
+        or not isinstance(denominator, Mapping)
+        or denominator.get("cell_count") != 81
+        or denominator.get("intervals_per_cell") != 4
+        or denominator.get("interval_count") != 324
+    ):
+        issues.append("roster must retain all 324 intervals")
+        return {}, set(), issues
+    split = _json(split_path).get("cell_ids", {})
+    split_by_cell = {
+        int(cell_id): name
+        for name in ("development", "validation", "test")
+        for cell_id in split.get(name, [])
+    }
+    expected_test_cells = set(int(value) for value in split.get("test", []))
+    if not {22, 43, 66}.issubset(expected_test_cells):
+        issues.append("registered test split does not contain the sealed cells 22, 43, and 66")
+    rows: dict[tuple[int, int, int], Mapping[str, Any]] = {}
+    for row in intervals:
+        if not isinstance(row, Mapping):
+            issues.append("roster contains a malformed interval row")
+            continue
+        try:
+            key = _interval_key(row)
+        except ValueError:
+            issues.append("roster contains an invalid cell/RPT interval identity")
+            continue
+        if key in rows:
+            issues.append(f"roster contains duplicate interval {key}")
+        rows[key] = row
+        if row.get("split") != split_by_cell.get(key[0]):
+            issues.append(f"roster split label differs from the registered split for {key}")
+    expected = {
+        (cell_id, start, start + 100)
+        for cell_id in split_by_cell
+        for start in (100, 200, 300, 400)
+    }
+    if set(rows) != expected:
+        issues.append("roster does not contain each registered cell's four adjacent intervals")
+    for name, count in (("p1_6", 6), ("val6", 6), ("dev12", 24)):
+        selected = [row for row in rows.values() if name in row.get("roster_groups", [])]
+        if len(selected) != count:
+            issues.append(f"roster must explicitly mark {count} intervals in {name}")
+        required_split = "validation" if name == "val6" else "development"
+        if any(row.get("split") != required_split for row in selected):
+            issues.append(f"roster {name} labels cross the registered {required_split} split")
+    test_intervals = {
+        (cell_id, start, start + 100)
+        for cell_id in expected_test_cells
+        for start in (100, 200, 300, 400)
+    }
+    if any(
+        key not in rows or "test" not in rows[key].get("roster_groups", [])
+        for key in test_intervals
+    ):
+        issues.append("roster must mark all 48 test-cell intervals as test")
+    return rows, expected_test_cells, issues
+
+
+def _raw_m1(report: Mapping[str, Any], roster_row: Mapping[str, Any], tol_mol: float) -> dict[str, Any]:
+    gate = report.get("m1_gate")
+    batch = gate.get("batch_record") if isinstance(gate, Mapping) else None
+    batch_info = batch.get("batch") if isinstance(batch, Mapping) else None
+    forward = batch.get("forward") if isinstance(batch, Mapping) else None
+    start_observation = roster_row.get("start_observation")
+    q_obs = start_observation.get("endpoint_capacity_ah") if isinstance(start_observation, Mapping) else None
+    q_sim = gate.get("q_sim_ah") if isinstance(gate, Mapping) else None
+    raw_capacity = None
+    error = None
+    passed = False
+    steps = forward.get("step_results") if isinstance(forward, Mapping) else None
+    last_step = steps[-1] if isinstance(steps, list) and steps else None
+    raw_series = last_step.get("discharge_capacity_ah") if isinstance(last_step, Mapping) else None
+    raw_q_sim = raw_series[-1] if isinstance(raw_series, list) and raw_series else None
+    if (
+        _finite_number(raw_q_sim) and _finite_number(q_obs)
+        and 0.0 < float(raw_q_sim) <= 3.5 and 0.0 < float(q_obs) <= 3.5
+    ):
+        error_decimal = (Decimal(str(raw_q_sim)) - Decimal(str(q_obs))) * Decimal("1000")
+        error = float(error_decimal)
+        batch_residual = batch.get("whole_cell_lithium_balance_residual_mol") if isinstance(batch, Mapping) else None
+        tolerances = report.get("conservation_tolerances")
+        volume_tolerance = (
+            tolerances.get("pore_volume_m3")
+            if isinstance(tolerances, Mapping) else None
+        )
+        events_ok = (
+            isinstance(steps, list) and bool(steps)
+            and all(isinstance(step, Mapping) and step.get("event_completed") is True for step in steps)
+        )
+        passed = bool(
+            isinstance(batch, Mapping)
+            and batch.get("status") == "completed"
+            and batch.get("accepted_for_continuation") is True
+            and isinstance(batch_info, Mapping)
+            and batch_info.get("batch_index") == 0
+            and batch_info.get("kind") == "full_discharge"
+            and _finite_number(batch_info.get("mode_c_rate"))
+            and math.isclose(float(batch_info["mode_c_rate"]), 0.1, rel_tol=0.0, abs_tol=1e-12)
+            and batch_info.get("cell_id", roster_row.get("cell_id")) == roster_row.get("cell_id")
+            and batch_info.get("rpt_cycle", roster_row.get("start_rpt_cycle")) == roster_row.get("start_rpt_cycle")
+            and isinstance(forward, Mapping)
+            and forward.get("status") == "completed"
+            and _finite_number(q_sim)
+            and math.isclose(float(q_sim), float(raw_q_sim), rel_tol=0.0, abs_tol=1e-12)
+            and events_ok
+            and isinstance(batch.get("boundary_update"), Mapping)
+            and _finite_number(volume_tolerance)
+            and _boundary_conservation_pass(
+                batch["boundary_update"],
+                amount_tolerance_mol=tol_mol,
+                volume_tolerance_m3=float(volume_tolerance),
+            )
+            and isinstance(batch.get("dryout_observables"), Mapping)
+            and batch["dryout_observables"].get("physical_state_valid") is True
+            and _finite_number(batch_residual)
+            and abs(float(batch_residual)) <= tol_mol
+            and abs(error_decimal) < Decimal("5.0")
+            and (not _finite_number(gate.get("q_obs_ah")) or math.isclose(float(gate["q_obs_ah"]), float(q_obs), rel_tol=0.0, abs_tol=1e-12))
+        )
+        raw_capacity = float(raw_q_sim)
+    return {"q_sim_ah": raw_capacity, "q_obs_ah": float(q_obs) if _finite_number(q_obs) else None, "e0_mAh": error, "pass": passed}
+
+
+def _raw_m2(report: Mapping[str, Any], start_rpt: int) -> dict[str, Any]:
+    summary = report.get("m2_probes")
+    raw = report.get("capacity_probes")
+    if not isinstance(raw, list) and isinstance(summary, Mapping):
+        raw = summary.get("probe_records")
+    raw = raw if isinstance(raw, list) else []
+    capacities = [row.get("capacity_ah") if isinstance(row, Mapping) else None for row in raw]
+    finite = len(raw) == 101 and all(_finite_number(value) for value in capacities)
+    identity_and_isolation = len(raw) == 101 and all(
+        isinstance(row, Mapping)
+        and row.get("cycle_index") == index
+        and row.get("absolute_cycle", start_rpt + index) == start_rpt + index
+        and row.get("status") == "completed"
+        and row.get("fork_independent") is True
+        and row.get("main_state_isolated") is True
+        and row.get("branch_state_isolated") is True
+        for index, row in enumerate(raw)
+    )
+    monotone = bool(finite and all(float(capacities[index + 1]) < float(capacities[index]) for index in range(100)))
+    cached = summary.get("capacities_ah") if isinstance(summary, Mapping) else None
+    cache_matches = (
+        cached is None
+        or (isinstance(cached, list) and len(cached) == len(capacities)
+            and all(a == b for a, b in zip(cached, capacities, strict=True)))
+    )
+    return {
+        "capacities_ah": capacities,
+        "probe_count": len(raw),
+        "finite_101": finite,
+        "strict_monotonic_decrease": monotone,
+        "isolated": identity_and_isolation,
+        "raw_summary_matches": cache_matches,
+        "pass": bool(finite and monotone and identity_and_isolation and cache_matches),
+    }
+
+
+def _raw_m3(report: Mapping[str, Any], roster_row: Mapping[str, Any], end_rpt: int) -> dict[str, Any]:
+    terminal = report.get("terminal_rpt")
+    terminal = terminal if isinstance(terminal, Mapping) else {}
+    end_observation = roster_row.get("end_observation")
+    q_obs = end_observation.get("endpoint_capacity_ah") if isinstance(end_observation, Mapping) else None
+    q_sim = terminal.get("q_pred_end_ah")
+    qv = terminal.get("capacity_qv")
+    raw_q_sim = qv.get("model_capacity_ah") if isinstance(qv, Mapping) else None
+    error = None
+    if _finite_number(raw_q_sim) and _finite_number(q_obs):
+        error = _capacity_error_mah(raw_q_sim, q_obs)
+    rates = terminal.get("completed_mode_rates")
+    complete = bool(
+        terminal.get("status") == "completed"
+        and terminal.get("rpt_cycle") == end_rpt
+        and terminal.get("full_rpt_protocol_complete") is True
+        and isinstance(rates, list)
+        and sorted(rates) == [0.1, 0.5]
+        and terminal.get("completed_step_count", 0) > 0
+        and _finite_number(raw_q_sim) and _finite_number(q_obs)
+        and 0.0 < float(raw_q_sim) <= 3.5 and 0.0 < float(q_obs) <= 3.5
+        and _finite_number(q_sim)
+        and math.isclose(float(q_sim), float(raw_q_sim), rel_tol=0.0, abs_tol=1e-12)
+        and (not _finite_number(terminal.get("q_obs_end_ah")) or math.isclose(float(terminal["q_obs_end_ah"]), float(q_obs), rel_tol=0.0, abs_tol=1e-6))
+    )
+    return {
+        "q_sim_ah": float(raw_q_sim) if _finite_number(raw_q_sim) else None,
+        "q_obs_ah": float(q_obs) if _finite_number(q_obs) else None,
+        "e100_mAh": error,
+        "pass": bool(complete and error is not None and abs(Decimal(str(raw_q_sim)) - Decimal(str(q_obs))) * Decimal("1000") < Decimal("5.0")),
+    }
+
+
+def verify_interval_reports(*, roster_path: Path, reports_dir: Path, split_path: Path = DEFAULT_SPLIT_PATH) -> tuple[dict[str, Any], int]:
+    roster = _json(roster_path)
+    rows, test_cells, issues = _roster_rows(roster, split_path)
+    reports_dir = reports_dir.expanduser().resolve()
+    paths = sorted(reports_dir.rglob("cccv_interval_report.json")) if reports_dir.is_dir() else []
+    report_by_interval: dict[tuple[int, int, int], list[tuple[Path, dict[str, Any]]]] = {}
+    test_forward_reports = []
+    for path in paths:
+        try:
+            report = _json(path)
+            cell_id = report.get("cell_id")
+            start = report.get("start_rpt_cycle")
+            end = report.get("end_rpt_cycle")
+            if isinstance(cell_id, int) and not isinstance(cell_id, bool) and cell_id in test_cells:
+                test_forward_reports.append(str(path))
+            if isinstance(cell_id, bool) or not isinstance(cell_id, int) or isinstance(start, bool) or not isinstance(start, int) or isinstance(end, bool) or not isinstance(end, int):
+                issues.append(f"forward report lacks a valid identity: {path}")
+                continue
+            key = (cell_id, start, end)
+            report_by_interval.setdefault(key, []).append((path, report))
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            issues.append(f"cannot read forward report {path}: {exc}")
+
+    ledger_distribution: dict[str, int] = {}
+    start_observation_distribution: dict[str, int] = {}
+    end_observation_distribution: dict[str, int] = {}
+    for row in rows.values():
+        for name, target in (
+            ("start_observation", start_observation_distribution),
+            ("end_observation", end_observation_distribution),
+        ):
+            observation = row.get(name)
+            status = str(observation.get("status", "missing_record")) if isinstance(observation, Mapping) else "missing_record"
+            target[status] = target.get(status, 0) + 1
+    for key in rows:
+        found = report_by_interval.get(key, [])
+        status = "missing_report" if not found else "duplicate_report" if len(found) > 1 else str(found[0][1].get("status", "unknown"))
+        ledger_distribution[status] = ledger_distribution.get(status, 0) + 1
+    total_ledger_complete = len(rows) == 324 and not any("roster" in issue for issue in issues)
+    test_zero_leak = not test_forward_reports
+    group_summaries: dict[str, Any] = {}
+    interval_results: dict[tuple[int, int, int], dict[str, Any]] = {}
+    for key, roster_row in rows.items():
+        found = report_by_interval.get(key, [])
+        if len(found) != 1:
+            interval_results[key] = {
+                "cell_id": key[0], "start_rpt_cycle": key[1], "end_rpt_cycle": key[2],
+                "report_status": "missing" if not found else "duplicate",
+                "m1": {"pass": False}, "m2": {"pass": False}, "m3": {"pass": False}, "joint_pass": False,
+            }
+            continue
+        path, report = found[0]
+        tolerance = report.get("conservation_tolerances", {})
+        tol_mol = tolerance.get("lithium_mol") if isinstance(tolerance, Mapping) else None
+        if not _finite_number(tol_mol) or float(tol_mol) <= 0:
+            tol_mol = 0.0
+        m1 = _raw_m1(report, roster_row, float(tol_mol))
+        m2 = _raw_m2(report, key[1])
+        m3 = _raw_m3(report, roster_row, key[2])
+        cycles = report.get("cycle_records")
+        continuous = bool(
+            isinstance(tol_mol, (float, int))
+            and float(tol_mol) > 0
+            and isinstance(tolerance, Mapping)
+            and _finite_number(tolerance.get("pore_volume_m3"))
+            and float(tolerance["pore_volume_m3"]) > 0
+            and _continuous_conservation_pass(
+                report,
+                lithium_tolerance_mol=float(tol_mol),
+                volume_tolerance_m3=float(tolerance["pore_volume_m3"]),
+            )
+        )
+        initial = report.get("initial_post_rpt")
+        initial_complete = isinstance(initial, Mapping) and initial.get("full_rpt_protocol_complete") is True
+        joint = bool(
+            report.get("status") == "completed"
+            and report.get("m1_only") is not True
+            and report.get("is_counterfactual") is not True
+            and report.get("protocol_mode") in (None, "nominal_cccv")
+            and initial_complete
+            and isinstance(cycles, list) and len(cycles) == 100
+            and report.get("completed_cycles") == 100
+            and report.get("last_accepted_cycle") == key[2]
+            and m1["pass"] and m2["pass"] and m3["pass"] and continuous
+        )
+        interval_results[key] = {
+            "cell_id": key[0], "start_rpt_cycle": key[1], "end_rpt_cycle": key[2],
+            "report_path": str(path), "report_status": report.get("status"),
+            "m1": m1, "m2": m2, "m3": m3,
+            "continuous_conservation_checks_passed": continuous,
+            "joint_pass": joint,
+        }
+    for name in ("p1_6", "val6"):
+        members = [
+            key for key, row in rows.items()
+            if name in row.get("roster_groups", [])
+        ]
+        selected = [interval_results[key] for key in members if key in interval_results]
+        compact = [
+            {
+                "cell_id": item["cell_id"],
+                "start_rpt_cycle": item["start_rpt_cycle"],
+                "end_rpt_cycle": item["end_rpt_cycle"],
+                "report_status": item["report_status"],
+                "m1": item.get("m1", {}),
+                "m2": {
+                    key: item.get("m2", {}).get(key)
+                    for key in ("probe_count", "finite_101", "strict_monotonic_decrease", "isolated", "pass")
+                },
+                "m3": item.get("m3", {}),
+                "continuous_conservation_checks_passed": item.get(
+                    "continuous_conservation_checks_passed", False
+                ),
+                "joint_pass": item.get("joint_pass") is True,
+            }
+            for item in selected
+        ]
+        group_summaries[name] = {
+            "interval_count": len(members),
+            "m1_pass_count": sum(item.get("m1", {}).get("pass") is True for item in selected),
+            "m2_pass_count": sum(item.get("m2", {}).get("pass") is True for item in selected),
+            "m3_pass_count": sum(item.get("m3", {}).get("pass") is True for item in selected),
+            "joint_pass_count": sum(item.get("joint_pass") is True for item in selected),
+            "intervals": compact,
+        }
+    cohort_pass = all(group_summaries[name]["interval_count"] == 6 and group_summaries[name]["joint_pass_count"] == 6 for name in ("p1_6", "val6"))
+    success = cohort_pass and total_ledger_complete and test_zero_leak and not issues
+    summary = {
+        "status": "verified" if success else "failed",
+        "groups": group_summaries,
+        "fixed_denominator": {
+            "expected_intervals": 324,
+            "roster_intervals": len(rows),
+            "ledger_complete": total_ledger_complete,
+            "report_status_distribution": ledger_distribution,
+            "start_observation_status_distribution": start_observation_distribution,
+            "end_observation_status_distribution": end_observation_distribution,
+            "report_count": len(paths),
+        },
+        "test_split": {
+            "registered_test_cell_ids": sorted(test_cells),
+            "required_examples_present": {str(cell_id): cell_id in test_cells for cell_id in (22, 43, 66)},
+            "forward_report_count": len(test_forward_reports),
+            "zero_forward_reports": test_zero_leak,
+        },
+        "issues": issues,
+        "release_ready": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    return summary, 0 if success else 1
+
+
+def _fit_contexts_from_pool(pool_dir: Path) -> list[dict[str, Any]]:
+    from identification_7d.cccv_interval_model import CANDIDATE_GRID
+
+    if not pool_dir.is_dir():
+        raise FileNotFoundError(f"7D training pool directory not found: {pool_dir}")
+    grouped: dict[tuple[int, int, int], dict[str, Any]] = {}
+    paths = sorted(pool_dir.rglob("cccv_interval_report.json"))
+    if not paths:
+        raise ValueError("training pool contains no cccv_interval_report.json records")
+    forbidden_cells = set(int(value) for value in _json(DEFAULT_SPLIT_PATH)["cell_ids"]["test"])
+    for path in paths:
+        report = _json(path)
+        cell_id = report.get("cell_id")
+        start = report.get("start_rpt_cycle")
+        end = report.get("end_rpt_cycle")
+        if not all(isinstance(value, int) and not isinstance(value, bool) for value in (cell_id, start, end)):
+            continue
+        groups = report.get("roster_groups")
+        if not isinstance(groups, list):
+            groups = _registered_interval_groups(cell_id, start, end)
+        if "test" in groups or cell_id in forbidden_cells:
+            raise ValueError(f"training pool contains a sealed test-cell report: {path}")
+        if "val6" in groups:
+            raise ValueError(f"training pool contains a sealed val6 report: {path}")
+        if not ({"p1_6", "dev12"} & set(groups)):
+            continue
+        if report.get("status") != "completed" or report.get("completed_cycles") != 100 or report.get("m1_only") is True:
+            raise ValueError(f"training report is not a completed 100-cycle interval: {path}")
+        terminal = report.get("terminal_rpt")
+        if (
+            not isinstance(terminal, Mapping)
+            or terminal.get("status") != "completed"
+            or terminal.get("full_rpt_protocol_complete") is not True
+            or sorted(terminal.get("completed_mode_rates") or []) != [0.1, 0.5]
+        ):
+            raise ValueError(f"training report lacks a complete terminal two-mode RPT: {path}")
+        capacity_qv = terminal.get("capacity_qv")
+        q_sim = capacity_qv.get("model_capacity_ah") if isinstance(capacity_qv, Mapping) else None
+        q_obs = terminal.get("q_obs_end_ah")
+        if not _finite_number(q_sim) or not _finite_number(q_obs):
+            raise ValueError(f"training report lacks finite raw terminal capacities: {path}")
+        features = report.get("start_features")
+        if not isinstance(features, Mapping):
+            raise ValueError(f"training report lacks start-only CCCV features: {path}")
+        seven_d = report.get("seven_d_log10")
+        if seven_d is None and isinstance(report.get("seven_d_source"), Mapping):
+            seven_d = report["seven_d_source"].get("seven_d_log10")
+        if not isinstance(seven_d, list) or len(seven_d) != 7:
+            raise ValueError(f"training report lacks its raw 7D candidate: {path}")
+        vector = tuple(float(value) for value in seven_d)
+        try:
+            candidate_index = next(
+                index for index, candidate in enumerate(CANDIDATE_GRID)
+                if all(math.isclose(value, expected, rel_tol=0.0, abs_tol=1e-10) for value, expected in zip(vector, candidate, strict=True))
+            )
+        except StopIteration as exc:
+            raise ValueError(f"training report uses a vector outside the fixed 23-point grid: {path}") from exc
+        key = (cell_id, start, end)
+        record = grouped.setdefault(key, {"features": dict(features), "errors_ah": {}})
+        if record["features"] != dict(features):
+            raise ValueError(f"start features differ across candidates for interval {key}")
+        if candidate_index in record["errors_ah"]:
+            raise ValueError(f"duplicate candidate {candidate_index} for interval {key}")
+        record["errors_ah"][candidate_index] = (float(q_sim) - float(q_obs))
+    contexts = []
+    for (cell_id, start, end), row in sorted(grouped.items()):
+        if len(row["errors_ah"]) != len(CANDIDATE_GRID):
+            missing = sorted(set(range(len(CANDIDATE_GRID))) - set(row["errors_ah"]))
+            raise ValueError(f"training interval {(cell_id, start, end)} lacks candidate outcomes {missing}")
+        contexts.append({
+            "cell_id": cell_id,
+            "start_rpt_cycle": start,
+            "features": row["features"],
+            "errors_ah": [row["errors_ah"][index] for index in range(len(CANDIDATE_GRID))],
+        })
+    cells = {row["cell_id"] for row in contexts}
+    p1_contexts = sum("p1_6" in _registered_interval_groups(row["cell_id"], row["start_rpt_cycle"], row["start_rpt_cycle"] + 100) for row in contexts)
+    dev_contexts = sum("dev12" in _registered_interval_groups(row["cell_id"], row["start_rpt_cycle"], row["start_rpt_cycle"] + 100) for row in contexts)
+    if len(cells) != 18 or p1_contexts != 6 or dev_contexts != 24 or len(contexts) != 30:
+        raise ValueError("final CCCV model training requires p1_6 + dev12: 18 cells and 30 contexts")
+    return contexts
+
+
+def fit_7d_model(*, pool_dir: Path, model_out: Path, report_out: Path) -> dict[str, Any]:
+    from identification_7d.cccv_interval_model import (
+        CANDIDATE_GRID_SHA256,
+        CCCVInterval7DModel,
+        MODEL_FILENAME,
+        cross_cell_constant_baseline,
+        evaluate_loo_folds,
+    )
+
+    contexts = _fit_contexts_from_pool(pool_dir.expanduser().resolve())
+    model_out = model_out.expanduser().resolve()
+    report_out = report_out.expanduser().resolve()
+    if model_out.name != MODEL_FILENAME:
+        raise ValueError(f"model-out filename must be the unique slot name {MODEL_FILENAME}")
+    if model_out == report_out:
+        raise ValueError("model-out and report-out must use different paths")
+    if model_out.exists() or report_out.exists():
+        raise FileExistsError("refusing to overwrite fitted model or report")
+    loo = evaluate_loo_folds(contexts)
+    baseline = cross_cell_constant_baseline(contexts)
+    model = CCCVInterval7DModel.fit(contexts)
+    model.save(model_out)
+    result = {
+        "status": "completed",
+        "model_path": str(model_out),
+        "training_pool": str(pool_dir.expanduser().resolve()),
+        "training_cell_ids": list(model.training_cell_ids),
+        "training_cell_count": len(model.training_cell_ids),
+        "training_context_count": model.training_context_count,
+        "candidate_grid_sha256": CANDIDATE_GRID_SHA256,
+        "selected_lambda": model.regularization,
+        "leave_one_cell_out": loo,
+        "constant_baseline_full_fit": baseline,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    _write_json(report_out, result)
+    return result
+
+
+def _verify_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Recompute Stage A CCCV M1/M2/M3 gates from interval reports")
+    parser.add_argument("--roster", type=Path, required=True)
+    parser.add_argument("--reports-dir", type=Path, required=True)
+    parser.add_argument("--split", type=Path, default=DEFAULT_SPLIT_PATH)
+    return parser
+
+
+def _build_roster_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Build the fixed 324-interval Stage A roster")
+    parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data")))
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--groups-json", type=Path, help="JSON object replacing selected p1_6, val6, or dev12 interval lists")
+    parser.add_argument("--split", type=Path, default=DEFAULT_SPLIT_PATH)
+    return parser
+
+
+def _fit_7d_parser() -> argparse.ArgumentParser:
+    from identification_7d.cccv_interval_model import MODEL_FILENAME
+
+    parser = argparse.ArgumentParser(description="Fit and leave-one-cell-out evaluate the CCCV 7D interval model")
+    parser.add_argument("--training-pool", type=Path, required=True)
+    parser.add_argument("--model-out", type=Path, default=PROJECT_ROOT / "model" / "7D" / MODEL_FILENAME)
+    parser.add_argument("--report-out", type=Path, required=True)
+    return parser
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments and arguments[0] == "verify":
+        args = _verify_parser().parse_args(arguments[1:])
+        summary, status = verify_interval_reports(
+            roster_path=args.roster, reports_dir=args.reports_dir, split_path=args.split
+        )
+        print(json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False))
+        if status == 0:
+            print("DONE")
+        return status
+    if arguments and arguments[0] == "build-roster":
+        args = _build_roster_parser().parse_args(arguments[1:])
+        roster = build_interval_roster(
+            data_dir=args.data_dir,
+            output_path=args.output,
+            groups_override_path=args.groups_json,
+            split_path=args.split,
+        )
+        print(json.dumps({"status": "completed", "roster_path": str(args.output.expanduser().resolve()), "interval_count": len(roster["intervals"])}, ensure_ascii=False))
+        return 0
+    if arguments and arguments[0] == "fit-7d":
+        args = _fit_7d_parser().parse_args(arguments[1:])
+        result = fit_7d_model(pool_dir=args.training_pool, model_out=args.model_out, report_out=args.report_out)
+        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+        return 0
+    args = _parser().parse_args(arguments)
     report = run(args)
     return 0 if report.get("status") in {"completed", "m1_only_complete", "m1_gate_failed"} else 1
 

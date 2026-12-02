@@ -1846,6 +1846,7 @@ def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assemb
     assert "ai2020" in SUPPORTED_VOLUME_STRESS_MODES
     args = cli._parser().parse_args([
         "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
+        "--seven-d-mode", "b0_corner",
         "--eleven-d-mode", "explicit", "--eleven-d-values", *(["0"] * 11),
         "--data-dir", str(data_dir), "--results-dir", str(results_dir),
         "--output-dir", str(results_dir / "ai2020_run"), "--volume-stress-mode", "ai2020",
@@ -2916,3 +2917,359 @@ def test_stage_a_7d_loo_is_holdout_independent_and_keeps_failures_in_six_cell_de
     assert boundary_fit["leave_one_cell_out"]["mae_abs_r_delta_expected_folds"] == 6
     assert boundary_fit["full_six_cell_dev_fit"]["strict_lt_5mah_e0_hits"]["denominator"] == 6
     assert boundary_fit["same_interval_reachability"]["strict_lt_5mah_r_delta_hits"]["denominator"] == 6
+
+
+def test_cccv_verify_recomputes_strict_gates_roster_and_test_leakage(tmp_path, capsys):
+    from decimal import Decimal
+    from scripts import joule_mj1_cccv_interval as cli
+
+    roster_path = tmp_path / "roster.json"
+    roster = cli.build_interval_roster(
+        data_dir=cli.PROJECT_ROOT / "data",
+        output_path=roster_path,
+    )
+    assert len(roster["intervals"]) == 324
+    assert len(roster["registered_groups"]["p1_6"]) == 6
+    assert len(roster["registered_groups"]["val6"]) == 6
+    assert len(roster["registered_groups"]["dev12"]) == 24
+
+    reports_dir = tmp_path / "intervals"
+    reports_dir.mkdir()
+    target_rows = [
+        row for row in roster["intervals"]
+        if {"p1_6", "val6"} & set(row["roster_groups"])
+    ]
+    report_paths = {}
+    for row in target_rows:
+        q_start = float(row["start_observation"]["endpoint_capacity_ah"])
+        q_end = float(row["end_observation"]["endpoint_capacity_ah"])
+        m1_q_sim = float(Decimal(str(q_start)) + Decimal("0.004"))
+        m3_q_sim = float(Decimal(str(q_end)) + Decimal("0.004"))
+        start = row["start_rpt_cycle"]
+        end = row["end_rpt_cycle"]
+        cell_id = row["cell_id"]
+        probes = [
+            {
+                "cycle_index": index,
+                "absolute_cycle": start + index,
+                "status": "completed",
+                "capacity_ah": 3.4 - index * 0.001,
+                "fork_independent": True,
+                "main_state_isolated": True,
+                "branch_state_isolated": True,
+            }
+            for index in range(101)
+        ]
+        accepted_boundary = {
+            "accepted": True,
+            "diagnostics": {"physical_pore_volume_conservation_residual_m3": 0.0},
+            "external_update": {
+                "accepted": True,
+                "diagnostics": {
+                    "reaction_lithium_balance_residual_mol": 0.0,
+                    "reaction_ec_balance_residual_mol": 0.0,
+                    "post_reservoir_lithium_candidate_residual_mol": 0.0,
+                    "post_reservoir_ec_candidate_residual_mol": 0.0,
+                    "post_reservoir_volume_candidate_residual_m3": 0.0,
+                    "solid_displacement_pore_residual_m3": 0.0,
+                },
+            },
+        }
+        batch = {
+            "status": "completed",
+            "accepted_for_continuation": True,
+            "batch": {
+                "cell_id": cell_id,
+                "rpt_cycle": start,
+                "batch_index": 0,
+                "kind": "full_discharge",
+                "mode_c_rate": 0.1,
+            },
+            "whole_cell_lithium_balance_residual_mol": 0.0,
+            "boundary_update": accepted_boundary,
+            "dryout_observables": {"physical_state_valid": True},
+            "forward": {
+                "status": "completed",
+                "step_results": [{"event_completed": True, "discharge_capacity_ah": [0.0, m1_q_sim]}],
+            },
+        }
+        report = {
+            "cell_id": cell_id,
+            "start_rpt_cycle": start,
+            "end_rpt_cycle": end,
+            "roster_groups": row["roster_groups"],
+            "status": "completed",
+            "protocol_mode": "nominal_cccv",
+            "is_counterfactual": False,
+            "m1_only": False,
+            "initial_post_rpt": {"full_rpt_protocol_complete": True},
+            "m1_gate": {
+                "q_sim_ah": m1_q_sim,
+                "q_obs_ah": q_start,
+                "m1_pass": True,
+                "batch_record": batch,
+            },
+            "capacity_probes": probes,
+            "m2_probes": cli._m2_probe_summary(probes),
+            "completed_cycles": 100,
+            "attempted_cycles": 100,
+            "last_accepted_cycle": end,
+            "conservation_tolerances": {"lithium_mol": 2e-9, "pore_volume_m3": 1e-11},
+            "cycle_records": [
+                {
+                    "cycle_number": start + index,
+                    "status": "completed",
+                    "accepted_for_continuation": True,
+                    "whole_cell_lithium_balance_residual_mol": 0.0,
+                    "boundary_update": accepted_boundary,
+                    "dryout_observables": {"physical_state_valid": True},
+                }
+                for index in range(1, 101)
+            ],
+            "terminal_rpt": {
+                "status": "completed",
+                "rpt_cycle": end,
+                "full_rpt_protocol_complete": True,
+                "completed_mode_rates": [0.1, 0.5],
+                "completed_step_count": 144,
+                "q_pred_end_ah": m3_q_sim,
+                "q_obs_end_ah": q_end,
+                "capacity_qv": {"model_capacity_ah": m3_q_sim},
+            },
+            "exact_waveform_match": False,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+        output = reports_dir / f"cell_{cell_id}_rpt_{start}" / "cccv_interval_report.json"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report), encoding="utf-8")
+        report_paths[(cell_id, start)] = output
+
+    command = ["verify", "--roster", str(roster_path), "--reports-dir", str(reports_dir)]
+    assert cli.main(command) == 0
+    output = capsys.readouterr().out
+    assert "DONE" in output
+    summary = json.loads(output[: output.rfind("\nDONE")])
+    assert summary["groups"]["p1_6"]["joint_pass_count"] == 6
+    assert summary["groups"]["val6"]["joint_pass_count"] == 6
+    assert summary["fixed_denominator"]["ledger_complete"] is True
+    assert summary["test_split"]["zero_forward_reports"] is True
+    assert summary["release_ready"] is False
+
+    key = next(key for key in report_paths if key[0] == 60)
+    path = report_paths[key]
+    original = json.loads(path.read_text(encoding="utf-8"))
+
+    equal_m1 = json.loads(json.dumps(original))
+    q_obs = Decimal(str(equal_m1["m1_gate"]["q_obs_ah"]))
+    q_sim = float(q_obs + Decimal("0.005"))
+    equal_m1["m1_gate"]["q_sim_ah"] = q_sim
+    equal_m1["m1_gate"]["batch_record"]["forward"]["step_results"][-1]["discharge_capacity_ah"][-1] = q_sim
+    path.write_text(json.dumps(equal_m1), encoding="utf-8")
+    assert cli.main(command) == 1
+    assert "DONE" not in capsys.readouterr().out
+
+    equal_m2 = json.loads(json.dumps(original))
+    equal_m2["capacity_probes"][20]["capacity_ah"] = equal_m2["capacity_probes"][19]["capacity_ah"]
+    equal_m2["m2_probes"]["capacities_ah"][20] = equal_m2["m2_probes"]["capacities_ah"][19]
+    equal_m2["m2_probes"]["probe_records"][20]["capacity_ah"] = equal_m2["m2_probes"]["probe_records"][19]["capacity_ah"]
+    path.write_text(json.dumps(equal_m2), encoding="utf-8")
+    assert cli.main(command) == 1
+    assert "DONE" not in capsys.readouterr().out
+
+    equal_m3 = json.loads(json.dumps(original))
+    q_obs_end = Decimal(str(equal_m3["terminal_rpt"]["q_obs_end_ah"]))
+    q_sim_end = float(q_obs_end + Decimal("0.005"))
+    equal_m3["terminal_rpt"]["q_pred_end_ah"] = q_sim_end
+    equal_m3["terminal_rpt"]["capacity_qv"]["model_capacity_ah"] = q_sim_end
+    path.write_text(json.dumps(equal_m3), encoding="utf-8")
+    assert cli.main(command) == 1
+    assert "DONE" not in capsys.readouterr().out
+
+    path.write_text(json.dumps(original), encoding="utf-8")
+    test_path = reports_dir / "test_leak" / "cccv_interval_report.json"
+    test_path.parent.mkdir()
+    test_path.write_text(json.dumps({"cell_id": 22, "start_rpt_cycle": 200, "end_rpt_cycle": 300}), encoding="utf-8")
+    assert cli.main(command) == 1
+    leaked = json.loads(capsys.readouterr().out)
+    assert leaked["test_split"]["zero_forward_reports"] is False
+
+
+def test_cccv_7d_grid_start_features_shared_slope_ridge_loo_and_roundtrip(tmp_path):
+    from identification_7d.cccv_interval_model import (
+        CANDIDATE_GRID,
+        CANDIDATE_GRID_SHA256,
+        CCCVInterval7DModel,
+        FEATURE_NAMES,
+        cross_cell_constant_baseline,
+        evaluate_loo_folds,
+        extract_cccv_7d_start_features,
+    )
+    from identification_7d.prior import decode_li2025_7d
+
+    assert len(CANDIDATE_GRID) == 23
+    assert len({tuple(point) for point in CANDIDATE_GRID}) == 23
+    assert CANDIDATE_GRID_SHA256 == "8a73c892d3646c226312a18dddcaa27734d2d958a304a6e414b9e0b9dcc173d1"
+    for point in CANDIDATE_GRID:
+        decode_li2025_7d(point)
+        assert (point[2], point[3], point[4]) == (-7.0, -10.0, -17.525828)
+        assert -17.75 <= point[0] <= -17.0
+        assert -4.522879 <= point[1] <= -4.282255
+        assert -9.0 <= point[5] <= -8.0
+        assert -25.0 <= point[6] <= -22.0
+
+    start = extract_cccv_7d_start_features(
+        protocol_code="D",
+        start_rpt_cycle=300,
+        observed_capacities_ah={200: 3.2, 300: 3.15, 400: 1.0},
+        mean_log10_l_sei_m=-8.4,
+        accessible_wetted_fraction=0.82,
+    )
+    changed_future = extract_cccv_7d_start_features(
+        protocol_code="D",
+        start_rpt_cycle=300,
+        observed_capacities_ah={200: 3.2, 300: 3.15, 400: 3.4},
+        mean_log10_l_sei_m=-8.4,
+        accessible_wetted_fraction=0.82,
+    )
+    assert tuple(start) == FEATURE_NAMES
+    assert start == changed_future
+    assert start["prior_fade_rate"] == pytest.approx((3.2 - 3.15) / 3.5)
+
+    contexts = []
+    for cell_id in range(1, 7):
+        for context_index in range(1 + cell_id % 2):
+            features = {
+                "is_protocol_D": 0.0,
+                "is_protocol_H": 0.0,
+                "start_rpt_cycle": float(200 + 100 * context_index),
+                "q_start_norm": 0.8 + cell_id * 0.001 + context_index * 0.0002,
+                "prior_fade_rate": cell_id * 0.0001,
+                "mean_log10_l_sei_m": -8.5 + cell_id * 0.01,
+                "accessible_wetted_fraction": 0.7 + cell_id * 0.01,
+            }
+            contexts.append({
+                "cell_id": cell_id,
+                "start_rpt_cycle": 200 + 100 * context_index,
+                "features": features,
+                "errors_ah": [0.02 + 0.001 * candidate + 0.0001 * cell_id + 0.0002 * context_index for candidate in range(23)],
+            })
+    expected_center = sum(
+        sum(row["features"]["q_start_norm"] for row in contexts if row["cell_id"] == cell_id)
+        / sum(row["cell_id"] == cell_id for row in contexts)
+        for cell_id in range(1, 7)
+    ) / 6
+    expected_start_center = sum(
+        sum(row["features"]["start_rpt_cycle"] for row in contexts if row["cell_id"] == cell_id)
+        / sum(row["cell_id"] == cell_id for row in contexts)
+        for cell_id in range(1, 7)
+    ) / 6
+    model = CCCVInterval7DModel.fit(contexts, lambdas=(0.1, 1.0, 10.0))
+    assert model.center[0] == 0.0 and model.scale[0] == 1.0
+    assert model.center[1] == 0.0 and model.scale[1] == 1.0
+    assert model.center[2] == pytest.approx(expected_start_center)
+    assert model.center[3] == pytest.approx(expected_center)
+    assert len(model.slopes_ah) == 7 and len(model.intercepts_ah) == 23
+    prediction = model.predict(start)
+    assert len(prediction["predicted_residuals_ah"]) == 23
+    assert prediction["seven_d_log10"] == list(CANDIDATE_GRID[prediction["selected_candidate_index"]])
+    saved = model.save(tmp_path / "model.json")
+    loaded = CCCVInterval7DModel.load(saved)
+    assert loaded.predict(start) == prediction
+    assert loaded.regularization == model.regularization
+    assert loaded.to_dict()["parameter_truth_available"] is False
+    assert loaded.to_dict()["verdict_emitted"] is False
+    tied = CCCVInterval7DModel(
+        center=(0.0,) * 7,
+        scale=(1.0,) * 7,
+        intercepts_ah=(0.0,) * 23,
+        slopes_ah=(0.0,) * 7,
+        regularization=1.0,
+        lambda_cv_scores=(),
+        training_cell_ids=(),
+        training_context_count=0,
+    )
+    assert tied.predict(start)["selected_candidate_index"] == 0
+    first_loo = evaluate_loo_folds(contexts, lambdas=(0.1, 1.0, 10.0))
+    second_loo = evaluate_loo_folds(contexts, lambdas=(0.1, 1.0, 10.0))
+    assert first_loo == second_loo
+    assert len(first_loo["folds"]) == 6
+    assert cross_cell_constant_baseline(contexts)["candidate_index"] == 0
+
+
+def test_cccv_fit_7d_cli_freezes_the_registered_18_cell_model(tmp_path, capsys):
+    from identification_7d.cccv_interval_model import CANDIDATE_GRID, CANDIDATE_GRID_SHA256, FEATURE_NAMES
+    from scripts import joule_mj1_cccv_interval as cli
+
+    pool = tmp_path / "training_pool"
+    pool.mkdir()
+    intervals = (*cli.DEFAULT_P1_6, *cli.DEFAULT_DEV12)
+    protocol_by_cell = {60: "M", 77: "H", 33: "D", 47: "M", 8: "D", 21: "H"}
+    for interval_index, (cell_id, start, end) in enumerate(intervals):
+        protocol = protocol_by_cell.get(cell_id, ("M", "D", "H")[interval_index % 3])
+        features = {
+            "is_protocol_D": float(protocol == "D"),
+            "is_protocol_H": float(protocol == "H"),
+            "start_rpt_cycle": float(start),
+            "q_start_norm": 0.8 + cell_id * 0.0001,
+            "prior_fade_rate": cell_id * 0.00001,
+            "mean_log10_l_sei_m": -8.5 + cell_id * 0.001,
+            "accessible_wetted_fraction": 0.75 + cell_id * 0.0001,
+        }
+        assert tuple(features) == FEATURE_NAMES
+        groups = cli._registered_interval_groups(cell_id, start, end)
+        for candidate_index, candidate in enumerate(CANDIDATE_GRID):
+            report = {
+                "cell_id": cell_id,
+                "start_rpt_cycle": start,
+                "end_rpt_cycle": end,
+                "roster_groups": groups,
+                "status": "completed",
+                "completed_cycles": 100,
+                "m1_only": False,
+                "start_features": features,
+                "seven_d_log10": list(candidate),
+                "terminal_rpt": {
+                    "status": "completed",
+                    "rpt_cycle": end,
+                    "full_rpt_protocol_complete": True,
+                    "completed_mode_rates": [0.1, 0.5],
+                    "q_obs_end_ah": 3.0,
+                    "capacity_qv": {"model_capacity_ah": 3.0 + 0.0001 * candidate_index},
+                },
+            }
+            path = pool / f"cell_{cell_id}_rpt_{start}_candidate_{candidate_index}" / "cccv_interval_report.json"
+            path.parent.mkdir()
+            path.write_text(json.dumps(report), encoding="utf-8")
+
+    model_path = tmp_path / "model" / "7D" / "joule_mj1_cccv_interval_model.json"
+    report_path = tmp_path / "fit_report.json"
+    rc = cli.main([
+        "fit-7d",
+        "--training-pool", str(pool),
+        "--model-out", str(model_path),
+        "--report-out", str(report_path),
+    ])
+    assert rc == 0
+    result = json.loads(capsys.readouterr().out)
+    saved = json.loads(model_path.read_text(encoding="utf-8"))
+    assert result["training_cell_count"] == 18
+    assert result["training_context_count"] == 30
+    assert len(result["leave_one_cell_out"]["folds"]) == 18
+    assert saved["candidate_grid_sha256"] == CANDIDATE_GRID_SHA256
+    assert saved["parameter_truth_available"] is False
+    assert saved["verdict_emitted"] is False
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    args = cli._parser().parse_args([
+        "--cell-id", "9", "--start-rpt", "200", "--end-rpt", "300", "--max-cycles", "100",
+        "--seven-d-mode", "cccv_model", "--seven-d-model-dir", str(model_path.parent),
+        "--eleven-d-mode", "explicit", "--eleven-d-values", *("0" for _ in range(11)),
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+        "--output-dir", str(results_dir / "interval"),
+    ])
+    seven_d, _equation, _data, _results, _output = cli._validate_cli_args(args)
+    assert seven_d["seven_d_mode"] == "cccv_model"
