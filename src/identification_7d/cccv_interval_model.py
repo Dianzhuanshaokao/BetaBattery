@@ -8,6 +8,7 @@ does not estimate continuous parameter truth.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import csv
 import hashlib
 import json
 import math
@@ -44,6 +45,51 @@ TUNED_BOUNDS = {
 DEFAULT_LAMBDAS = (1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0, 1000.0)
 MODEL_FILENAME = "joule_mj1_cccv_interval_model.json"
 MODEL_KIND = "joule_mj1_cccv_shared_slope_ridge_v1"
+MODEL_KIND_7DB = "joule_mj1_cccv_7db_continuous_dsei_v1"
+STAGE1_FEATURE_NAMES = FEATURE_NAMES[:5]
+STAGE1_FEATURE_COUNT = len(STAGE1_FEATURE_NAMES)
+ANCHOR_D_SEI_LOG10 = (-17.75, -17.60, -17.30, -17.00)
+SQRT_D_SEI_MIN = 10.0 ** (0.5 * ANCHOR_D_SEI_LOG10[0])
+SQRT_D_SEI_MAX = 10.0 ** (0.5 * ANCHOR_D_SEI_LOG10[-1])
+STAGE1_GBR_PARAMS = {
+    "loss": "absolute_error",
+    "n_estimators": 100,
+    "max_depth": 3,
+    "learning_rate": 0.1,
+    "random_state": 0,
+}
+
+
+def _anchor_grid_7db() -> tuple[tuple[float, ...], ...]:
+    anchors: list[tuple[float, ...]] = []
+    for d_sei in ANCHOR_D_SEI_LOG10:
+        candidate = (float(d_sei), *(float(v) for v in BASE_SEVEN_D_LOG10[1:]))
+        decode_li2025_7d(candidate)
+        anchors.append(candidate)
+    return tuple(anchors)
+
+
+ANCHOR_GRID_7DB = _anchor_grid_7db()
+ANCHOR_GRID_7DB_SHA256 = hashlib.sha256(
+    json.dumps(ANCHOR_GRID_7DB, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+).hexdigest()
+
+
+def dsei_log10_to_u(d_sei_log10: float) -> float:
+    """Normalize sqrt(D_sei) onto [0, 1] over the registered 7D-B anchor span."""
+    val = float(d_sei_log10)
+    if not math.isfinite(val):
+        raise ValueError("d_sei_log10 must be finite")
+    return float((10.0 ** (0.5 * val) - SQRT_D_SEI_MIN) / (SQRT_D_SEI_MAX - SQRT_D_SEI_MIN))
+
+
+def u_to_dsei_log10(u: float) -> float:
+    """Map normalized u in [0, 1] back to log10(D_sei)."""
+    val = float(u)
+    if not math.isfinite(val) or not (0.0 <= val <= 1.0):
+        raise ValueError(f"normalized sqrt(D_sei) coordinate u must lie in [0, 1], got {u!r}")
+    sqrt_d = SQRT_D_SEI_MIN + val * (SQRT_D_SEI_MAX - SQRT_D_SEI_MIN)
+    return float(2.0 * math.log10(sqrt_d))
 
 
 def _candidate_grid() -> tuple[tuple[float, ...], ...]:
@@ -529,15 +575,756 @@ def evaluate_loo_folds(
     }
 
 
+def load_development_experimental_fade_dataset(
+    data_dir: str | Path,
+    *,
+    split_path: str | Path,
+    exclude_cell_ids: Sequence[int] = (),
+) -> dict[str, Any]:
+    """Load strictly causal Stage-1 development fade intervals from observations/ only.
+
+    Reads only ``configs/internal/sbi_0p1c_real_split.json`` (development split)
+    and ``data/LG_MJ1/observations/records.csv`` + per-RPT ``report.json``.
+    Never accesses ``cleaned/``, DCIR, fresh Q0, validation cells, or test cells.
+    """
+    obs_dir = Path(data_dir).expanduser().resolve() / "LG_MJ1" / "observations"
+    records_path = obs_dir / "records.csv"
+    if not records_path.is_file():
+        raise FileNotFoundError(f"observations records.csv not found: {records_path}")
+    split_payload = json.loads(Path(split_path).expanduser().resolve().read_text(encoding="utf-8"))
+    cell_sets = split_payload.get("cell_ids", {})
+    dev_cells = sorted(int(v) for v in cell_sets.get("development", []))
+    val_cells = set(int(v) for v in cell_sets.get("validation", []))
+    test_cells = set(int(v) for v in cell_sets.get("test", []))
+    if not dev_cells or (set(dev_cells) & val_cells) or (set(dev_cells) & test_cells):
+        raise ValueError("registered split has empty or overlapping development cell ids")
+    excluded = {int(v) for v in exclude_cell_ids}
+    allowed_cells = [cid for cid in dev_cells if cid not in excluded]
+    allowed_set = set(allowed_cells)
+
+    by_cell_rpt: dict[tuple[int, int], dict[str, Any]] = {}
+    history_by_cell: dict[int, str] = {}
+    with records_path.open("r", encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            cid = int(row["cell_id"])
+            if cid not in allowed_set:
+                continue
+            rpt = int(row["nominal_checkpoint_cycles"])
+            key = (cid, rpt)
+            if key in by_cell_rpt:
+                raise ValueError(f"duplicate observations record for {key}")
+            by_cell_rpt[key] = row
+            member = str(row.get("source_member") or "")
+            history = Path(member).parts[0] if member else ""
+            if len(history) == 5 and all(code in "MDH" for code in history):
+                history_by_cell.setdefault(cid, history)
+
+    def read_obs_capacity(cid: int, rpt: int) -> float | None:
+        rec = by_cell_rpt.get((cid, rpt))
+        if rec is None or str(rec.get("status") or "") != "encoded_not_inferred":
+            return None
+        rel = str(rec.get("report") or "")
+        if not rel:
+            return None
+        report_path = obs_dir / rel
+        if not report_path.is_file():
+            return None
+        raw = json.loads(report_path.read_text(encoding="utf-8")).get("endpoint_capacity_ah")
+        try:
+            cap = float(raw)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(cap) or not (0.0 < cap <= NOMINAL_CAPACITY_AH):
+            return None
+        return cap
+
+    rows: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    for cid in allowed_cells:
+        history = history_by_cell.get(cid)
+        if history is None:
+            raise ValueError(f"development cell {cid} lacks a registered 5-stage M/D/H history in observations/records.csv")
+        for rpt in (200, 300, 400):
+            q_prev = read_obs_capacity(cid, rpt - 100)
+            q_start = read_obs_capacity(cid, rpt)
+            q_end = read_obs_capacity(cid, rpt + 100)
+            if q_prev is None or q_start is None or q_end is None:
+                skipped.append({
+                    "cell_id": cid,
+                    "start_rpt_cycle": rpt,
+                    "end_rpt_cycle": rpt + 100,
+                    "reason": "missing_or_unencodable_observation_capacity",
+                })
+                continue
+            code = history[rpt // 100]
+            if code not in ("M", "D", "H"):
+                raise ValueError(f"invalid protocol code {code!r} for cell {cid} @ RPT{rpt}")
+            rows.append({
+                "cell_id": cid,
+                "start_rpt_cycle": rpt,
+                "end_rpt_cycle": rpt + 100,
+                "protocol_code": code,
+                "features_5d": [
+                    float(code == "D"),
+                    float(code == "H"),
+                    float(rpt),
+                    q_start / NOMINAL_CAPACITY_AH,
+                    (q_prev - q_start) / NOMINAL_CAPACITY_AH,
+                ],
+                "delta_q_obs_ah": float(q_end - q_start),
+            })
+    return {
+        "rows": rows,
+        "cell_ids": sorted({int(r["cell_id"]) for r in rows}),
+        "interval_count": len(rows),
+        "skipped_intervals": skipped,
+        "excluded_cell_ids": sorted(excluded),
+        "source": str(records_path),
+    }
+
+
+def _stage1_feature_vector(features: Mapping[str, float] | Sequence[float]) -> np.ndarray:
+    if isinstance(features, Mapping):
+        missing = [name for name in STAGE1_FEATURE_NAMES if name not in features]
+        if missing:
+            raise ValueError(f"Stage-1 features missing required keys: {missing}")
+        values = [features[name] for name in STAGE1_FEATURE_NAMES]
+    else:
+        arr = np.asarray(features, dtype=np.float64).reshape(-1)
+        if arr.size not in (STAGE1_FEATURE_COUNT, FEATURE_COUNT):
+            raise ValueError(
+                f"expected {STAGE1_FEATURE_COUNT} or {FEATURE_COUNT} features for Stage-1, got {arr.size}"
+            )
+        values = arr[:STAGE1_FEATURE_COUNT]
+    result = np.asarray(values, dtype=np.float64)
+    if result.shape != (STAGE1_FEATURE_COUNT,) or not np.isfinite(result).all():
+        raise ValueError(f"expected {STAGE1_FEATURE_COUNT} finite Stage-1 features")
+    return result
+
+
+def _serialize_gbr_l1(estimator: Any) -> dict[str, Any]:
+    init_const = float(np.asarray(estimator.init_.constant_, dtype=np.float64).reshape(-1)[0])
+    trees: list[dict[str, Any]] = []
+    for stage in estimator.estimators_:
+        tree = stage[0].tree_
+        trees.append({
+            "children_left": [int(v) for v in tree.children_left.tolist()],
+            "children_right": [int(v) for v in tree.children_right.tolist()],
+            "feature": [int(v) for v in tree.feature.tolist()],
+            "threshold": [float(v) for v in tree.threshold.tolist()],
+            "value": [float(v) for v in tree.value.reshape(-1).tolist()],
+        })
+    return {
+        "estimator_kind": "GradientBoostingRegressor",
+        "params": dict(STAGE1_GBR_PARAMS),
+        "feature_order": list(STAGE1_FEATURE_NAMES),
+        "init_constant_ah": init_const,
+        "learning_rate": float(estimator.learning_rate),
+        "trees": trees,
+    }
+
+
+def _validate_gbr_l1_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
+    if payload.get("estimator_kind") != "GradientBoostingRegressor":
+        raise ValueError("unsupported Stage-1 estimator_kind")
+    if tuple(payload.get("feature_order", ())) != STAGE1_FEATURE_NAMES:
+        raise ValueError("Stage-1 GBR feature_order differs from registered order")
+    init_c = float(payload["init_constant_ah"])
+    lr = float(payload["learning_rate"])
+    trees = payload.get("trees")
+    if not math.isfinite(init_c) or not math.isfinite(lr) or lr <= 0.0:
+        raise ValueError("invalid Stage-1 GBR scalar metadata")
+    if not isinstance(trees, list) or not trees:
+        raise ValueError("Stage-1 GBR payload must contain at least one tree")
+    clean_trees: list[dict[str, Any]] = []
+    for tree in trees:
+        cl = [int(v) for v in tree["children_left"]]
+        cr = [int(v) for v in tree["children_right"]]
+        feat = [int(v) for v in tree["feature"]]
+        thr = [float(v) for v in tree["threshold"]]
+        val = [float(v) for v in tree["value"]]
+        n = len(cl)
+        if n == 0 or not (len(cr) == len(feat) == len(thr) == len(val) == n):
+            raise ValueError("malformed Stage-1 GBR tree array lengths")
+        if any(not math.isfinite(v) for v in val):
+            raise ValueError("Stage-1 GBR tree contains non-finite leaf values")
+        clean_trees.append({
+            "children_left": cl,
+            "children_right": cr,
+            "feature": feat,
+            "threshold": thr,
+            "value": val,
+        })
+    return {
+        "estimator_kind": "GradientBoostingRegressor",
+        "params": dict(payload.get("params", STAGE1_GBR_PARAMS)),
+        "feature_order": list(STAGE1_FEATURE_NAMES),
+        "init_constant_ah": init_c,
+        "learning_rate": lr,
+        "trees": clean_trees,
+    }
+
+
+def _predict_gbr_l1_scalar(payload: Mapping[str, Any], x5: np.ndarray) -> float:
+    x_f32 = np.asarray(x5, dtype=np.float32)
+    total = float(payload["init_constant_ah"])
+    lr = float(payload["learning_rate"])
+    for tree in payload["trees"]:
+        node = 0
+        cl = tree["children_left"]
+        cr = tree["children_right"]
+        feat = tree["feature"]
+        thr = tree["threshold"]
+        while cl[node] != cr[node]:
+            # sklearn DecisionTreeRegressor uses float32 feature comparison <= threshold (float64)
+            if float(x_f32[feat[node]]) <= thr[node]:
+                node = cl[node]
+            else:
+                node = cr[node]
+        total += lr * float(tree["value"][node])
+    return float(total)
+
+
+def _fit_stage1_gbr_l1(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    from sklearn.ensemble import GradientBoostingRegressor
+
+    if not rows:
+        raise ValueError("Stage-1 experimental fade fitting requires at least one interval")
+    counts: dict[int, int] = {}
+    for row in rows:
+        cid = int(row["cell_id"])
+        counts[cid] = counts.get(cid, 0) + 1
+    n_cells = len(counts)
+    X = np.vstack([_stage1_feature_vector(row["features_5d"]) for row in rows])
+    y = np.asarray([float(row["delta_q_obs_ah"]) for row in rows], dtype=np.float64)
+    if not np.isfinite(y).all():
+        raise ValueError("Stage-1 delta_q_obs_ah contains non-finite values")
+    weights = np.asarray(
+        [1.0 / (n_cells * counts[int(row["cell_id"])]) for row in rows],
+        dtype=np.float64,
+    )
+    estimator = GradientBoostingRegressor(**STAGE1_GBR_PARAMS)
+    estimator.fit(X, y, sample_weight=weights)
+    return _serialize_gbr_l1(estimator)
+
+
+def _normalize_stage2_contexts(contexts: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    if not contexts:
+        raise ValueError("at least one Stage-2 context is required")
+    n_anchors = len(ANCHOR_D_SEI_LOG10)
+    normalized: list[dict[str, Any]] = []
+    seen: set[tuple[int, int]] = set()
+    for row in contexts:
+        cell_id = row.get("cell_id")
+        start_rpt = row.get("start_rpt_cycle", row.get("start_rpt"))
+        if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
+            raise ValueError("Stage-2 context cell_id must be a positive integer")
+        if isinstance(start_rpt, bool) or not isinstance(start_rpt, int):
+            raise ValueError("Stage-2 context start_rpt_cycle must be an integer")
+        key = (cell_id, start_rpt)
+        if key in seen:
+            raise ValueError(f"duplicate Stage-2 context {key}")
+        seen.add(key)
+        features = _feature_vector(row.get("features", row.get("start_features")))
+        delta_q_sim = np.asarray(row.get("delta_q_sim_ah"), dtype=np.float64)
+        if delta_q_sim.shape != (n_anchors,) or not np.isfinite(delta_q_sim).all():
+            raise ValueError(
+                f"Stage-2 context {key} must have {n_anchors} finite anchor delta_q_sim_ah values"
+            )
+        entry: dict[str, Any] = {
+            "cell_id": cell_id,
+            "start_rpt_cycle": start_rpt,
+            "features": features,
+            "delta_q_sim_ah": delta_q_sim,
+        }
+        if row.get("m1_e0_ah") is not None:
+            e0_val = float(row["m1_e0_ah"])
+            if not math.isfinite(e0_val):
+                raise ValueError(f"Stage-2 context {key} has non-finite m1_e0_ah")
+            entry["m1_e0_ah"] = e0_val
+        if row.get("delta_q_obs_ah") is not None:
+            obs_val = float(row["delta_q_obs_ah"])
+            if not math.isfinite(obs_val):
+                raise ValueError(f"Stage-2 context {key} has non-finite delta_q_obs_ah")
+            entry["delta_q_obs_ah"] = obs_val
+        normalized.append(entry)
+    return normalized
+
+
+def _fit_stage2_coefficients(
+    contexts: Sequence[Mapping[str, Any]],
+    *,
+    regularization: float,
+) -> tuple[np.ndarray, np.ndarray, float, float, np.ndarray]:
+    center, scale, standardized = _standardize(contexts)
+    anchor_us = np.asarray([dsei_log10_to_u(d) for d in ANCHOR_D_SEI_LOG10], dtype=np.float64)
+    n_contexts = len(contexts)
+    n_anchors = len(anchor_us)
+    n_params = 2 + FEATURE_COUNT  # [a, b, w_0..w_6]
+    design = np.zeros((n_contexts * n_anchors, n_params), dtype=np.float64)
+    targets = np.zeros(n_contexts * n_anchors, dtype=np.float64)
+    base_weights = _cell_weights(contexts)
+    sample_weights = np.zeros(n_contexts * n_anchors, dtype=np.float64)
+    for ctx_idx, row in enumerate(contexts):
+        for anc_idx, u_val in enumerate(anchor_us):
+            k = ctx_idx * n_anchors + anc_idx
+            design[k, 0] = 1.0
+            design[k, 1] = u_val
+            design[k, 2:] = standardized[ctx_idx]
+            targets[k] = float(row["delta_q_sim_ah"][anc_idx])
+            sample_weights[k] = base_weights[ctx_idx] / n_anchors
+    weighted = design * sample_weights[:, None]
+    gram = design.T @ weighted
+    rhs = design.T @ (sample_weights * targets)
+    gram[2:, 2:] += float(regularization) * np.eye(FEATURE_COUNT)
+    coeff = np.linalg.solve(gram, rhs)
+    return center, scale, float(coeff[0]), float(coeff[1]), coeff[2:]
+
+
+def _predict_stage2_delta_q_sim(
+    features: Mapping[str, float] | Sequence[float],
+    *,
+    u: float | np.ndarray,
+    center: np.ndarray,
+    scale: np.ndarray,
+    intercept_a: float,
+    slope_b: float,
+    weights_w: np.ndarray,
+) -> np.ndarray | float:
+    x = _feature_vector(features)
+    z = (x - center) / scale
+    base = float(intercept_a + weights_w @ z)
+    if isinstance(u, np.ndarray):
+        return base + float(slope_b) * u
+    return float(base + float(slope_b) * float(u))
+
+
+def _weighted_stage2_sim_mae(
+    contexts: Sequence[Mapping[str, Any]],
+    predictions: Sequence[np.ndarray],
+) -> float:
+    by_cell: dict[int, list[float]] = {}
+    for row, pred in zip(contexts, predictions, strict=True):
+        by_cell.setdefault(int(row["cell_id"]), []).append(
+            float(np.mean(np.abs(pred - row["delta_q_sim_ah"])))
+        )
+    return float(np.mean([np.mean(values) for values in by_cell.values()]))
+
+
+def _select_stage2_regularization(
+    contexts: Sequence[Mapping[str, Any]],
+    lambdas: Sequence[float] = DEFAULT_LAMBDAS,
+) -> tuple[float, list[dict[str, float]]]:
+    cell_ids = sorted({int(row["cell_id"]) for row in contexts})
+    if len(cell_ids) < 2:
+        raise ValueError("Stage-2 nested cell-group CV requires at least two cells")
+    values = sorted({float(v) for v in lambdas})
+    if not values or any(not math.isfinite(v) or v <= 0.0 for v in values):
+        raise ValueError("Stage-2 ridge lambdas must be finite and positive")
+    anchor_us = np.asarray([dsei_log10_to_u(d) for d in ANCHOR_D_SEI_LOG10], dtype=np.float64)
+    scores: list[dict[str, float]] = []
+    for reg in values:
+        heldout_preds: list[np.ndarray] = []
+        heldout_ctxs: list[Mapping[str, Any]] = []
+        for heldout_cell in cell_ids:
+            training = [r for r in contexts if int(r["cell_id"]) != heldout_cell]
+            validation = [r for r in contexts if int(r["cell_id"]) == heldout_cell]
+            center, scale, a, b, w = _fit_stage2_coefficients(training, regularization=reg)
+            for row in validation:
+                heldout_ctxs.append(row)
+                pred = _predict_stage2_delta_q_sim(
+                    row["features"],
+                    u=anchor_us,
+                    center=center,
+                    scale=scale,
+                    intercept_a=a,
+                    slope_b=b,
+                    weights_w=w,
+                )
+                heldout_preds.append(np.asarray(pred, dtype=np.float64))
+        scores.append({
+            "lambda": reg,
+            "cell_weighted_sim_mae_ah": _weighted_stage2_sim_mae(heldout_ctxs, heldout_preds),
+        })
+    selected = min(scores, key=lambda item: (item["cell_weighted_sim_mae_ah"], -item["lambda"]))
+    return float(selected["lambda"]), scores
+
+
+@dataclass(frozen=True)
+class CCCVInterval7DBModel:
+    """Two-stage physics-decoupled continuous D_sei inversion model (7D-B)."""
+
+    stage1_gbr: Mapping[str, Any]
+    stage1_training_cell_ids: tuple[int, ...]
+    stage1_training_interval_count: int
+    stage1_skipped_intervals: tuple[Mapping[str, Any], ...]
+    stage2_center: tuple[float, ...]
+    stage2_scale: tuple[float, ...]
+    stage2_intercept_a_ah: float
+    stage2_slope_b_ah: float
+    stage2_weights_w_ah: tuple[float, ...]
+    stage2_regularization: float
+    stage2_lambda_cv_scores: tuple[Mapping[str, float], ...]
+    stage2_training_cell_ids: tuple[int, ...]
+    stage2_training_context_count: int
+
+    @classmethod
+    def fit(
+        cls,
+        stage1_rows: Sequence[Mapping[str, Any]],
+        stage2_contexts: Sequence[Mapping[str, Any]],
+        *,
+        lambdas: Sequence[float] = DEFAULT_LAMBDAS,
+        stage1_skipped_intervals: Sequence[Mapping[str, Any]] = (),
+    ) -> "CCCVInterval7DBModel":
+        s1_payload = _fit_stage1_gbr_l1(stage1_rows)
+        s2_rows = _normalize_stage2_contexts(stage2_contexts)
+        selected_lambda, cv_scores = _select_stage2_regularization(s2_rows, lambdas)
+        center, scale, a, b, w = _fit_stage2_coefficients(s2_rows, regularization=selected_lambda)
+        if not math.isfinite(b) or b >= 0.0:
+            raise ValueError(
+                f"Stage-2 D_sei response slope b must be strictly negative, got {b!r}"
+            )
+        return cls(
+            stage1_gbr=s1_payload,
+            stage1_training_cell_ids=tuple(sorted({int(r["cell_id"]) for r in stage1_rows})),
+            stage1_training_interval_count=len(stage1_rows),
+            stage1_skipped_intervals=tuple(dict(item) for item in stage1_skipped_intervals),
+            stage2_center=tuple(float(v) for v in center),
+            stage2_scale=tuple(float(v) for v in scale),
+            stage2_intercept_a_ah=float(a),
+            stage2_slope_b_ah=float(b),
+            stage2_weights_w_ah=tuple(float(v) for v in w),
+            stage2_regularization=float(selected_lambda),
+            stage2_lambda_cv_scores=tuple(cv_scores),
+            stage2_training_cell_ids=tuple(sorted({int(r["cell_id"]) for r in s2_rows})),
+            stage2_training_context_count=len(s2_rows),
+        )
+
+    def predict_stage1_delta_q_obs_ah(
+        self, features: Mapping[str, float] | Sequence[float]
+    ) -> float:
+        x5 = _stage1_feature_vector(features)
+        return _predict_gbr_l1_scalar(self.stage1_gbr, x5)
+
+    def predict_stage2_delta_q_sim_ah(
+        self, features: Mapping[str, float] | Sequence[float], *, u: float | np.ndarray
+    ) -> float | np.ndarray:
+        return _predict_stage2_delta_q_sim(
+            features,
+            u=u,
+            center=np.asarray(self.stage2_center, dtype=np.float64),
+            scale=np.asarray(self.stage2_scale, dtype=np.float64),
+            intercept_a=self.stage2_intercept_a_ah,
+            slope_b=self.stage2_slope_b_ah,
+            weights_w=np.asarray(self.stage2_weights_w_ah, dtype=np.float64),
+        )
+
+    def predict(
+        self,
+        features: Mapping[str, float] | Sequence[float],
+        *,
+        m1_e0_ah: float,
+    ) -> dict[str, Any]:
+        e0 = float(m1_e0_ah)
+        if not math.isfinite(e0):
+            raise ValueError("m1_e0_ah must be finite")
+        if not math.isfinite(self.stage2_slope_b_ah) or self.stage2_slope_b_ah >= 0.0:
+            raise ValueError("Stage-2 slope b must be strictly negative")
+        x7 = _feature_vector(features)
+        delta_q_obs_hat_ah = self.predict_stage1_delta_q_obs_ah(x7[:STAGE1_FEATURE_COUNT])
+        target_delta_q_sim_ah = float(delta_q_obs_hat_ah - e0)
+        baseline_u0_ah = float(self.predict_stage2_delta_q_sim_ah(x7, u=0.0))
+        u_raw = float((target_delta_q_sim_ah - baseline_u0_ah) / self.stage2_slope_b_ah)
+        if u_raw < 0.0:
+            u_clamped = 0.0
+            saturated = True
+            saturation_side = "lower"
+        elif u_raw > 1.0:
+            u_clamped = 1.0
+            saturated = True
+            saturation_side = "upper"
+        else:
+            u_clamped = u_raw
+            saturated = False
+            saturation_side = "none"
+        d_sei_log10 = u_to_dsei_log10(u_clamped)
+        seven_d_log10 = [float(d_sei_log10), *(float(v) for v in BASE_SEVEN_D_LOG10[1:])]
+        decode_li2025_7d(seven_d_log10)
+        predicted_delta_q_sim_ah = float(self.predict_stage2_delta_q_sim_ah(x7, u=u_clamped))
+        return {
+            "model_kind": MODEL_KIND_7DB,
+            "seven_d_log10": seven_d_log10,
+            "d_sei_log10": float(d_sei_log10),
+            "anchor_grid_sha256": ANCHOR_GRID_7DB_SHA256,
+            "predicted_delta_q_obs_ah": float(delta_q_obs_hat_ah),
+            "m1_e0_ah": float(e0),
+            "target_delta_q_sim_ah": float(target_delta_q_sim_ah),
+            "predicted_delta_q_sim_ah": float(predicted_delta_q_sim_ah),
+            "stage2_baseline_u0_ah": float(baseline_u0_ah),
+            "stage2_slope_b_ah": float(self.stage2_slope_b_ah),
+            "u_raw": float(u_raw),
+            "u_clamped": float(u_clamped),
+            "saturated": bool(saturated),
+            "saturation_side": saturation_side,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": 2,
+            "model_kind": MODEL_KIND_7DB,
+            "seven_d_parameter_order": list(PARAMETER_ORDER),
+            "base_seven_d_log10": [float(v) for v in BASE_SEVEN_D_LOG10],
+            "anchor_d_sei_log10": [float(v) for v in ANCHOR_D_SEI_LOG10],
+            "anchor_grid": [list(row) for row in ANCHOR_GRID_7DB],
+            "anchor_grid_sha256": ANCHOR_GRID_7DB_SHA256,
+            "sqrt_d_sei_bounds": {
+                "min": float(SQRT_D_SEI_MIN),
+                "max": float(SQRT_D_SEI_MAX),
+            },
+            "stage1": {
+                "target": "Q_obs(r+100) - Q_obs(r)",
+                "target_unit": "Ah",
+                "feature_order": list(STAGE1_FEATURE_NAMES),
+                "source_policy": "observations_only_no_cleaned_no_dcir_no_fresh_q0",
+                "weighting": "equal total weight per development cell",
+                "training_cell_ids": list(self.stage1_training_cell_ids),
+                "training_cell_count": len(self.stage1_training_cell_ids),
+                "training_interval_count": self.stage1_training_interval_count,
+                "skipped_intervals": [dict(item) for item in self.stage1_skipped_intervals],
+                "gbr_l1": dict(self.stage1_gbr),
+            },
+            "stage2": {
+                "target": "Q_sim(end) - Q_sim_M1(start)",
+                "target_unit": "Ah",
+                "feature_order": list(FEATURE_NAMES),
+                "standardization": {
+                    "fit_scope": "training cells only; equal total weight per cell",
+                    "center": list(self.stage2_center),
+                    "scale": list(self.stage2_scale),
+                    "zero_variance_rule": "centered to zero with scale 1",
+                },
+                "intercept_a_ah": float(self.stage2_intercept_a_ah),
+                "slope_b_ah": float(self.stage2_slope_b_ah),
+                "weights_w_ah": list(self.stage2_weights_w_ah),
+                "lambda": float(self.stage2_regularization),
+                "lambda_cv_scores": [dict(row) for row in self.stage2_lambda_cv_scores],
+                "lambda_selection": "nested cell-group LOO; minimum cell-weighted sim MAE; ties choose larger lambda",
+                "training_cell_ids": list(self.stage2_training_cell_ids),
+                "training_cell_count": len(self.stage2_training_cell_ids),
+                "training_context_count": self.stage2_training_context_count,
+                "anchor_count_per_context": len(ANCHOR_D_SEI_LOG10),
+            },
+            "training_cell_ids": list(self.stage2_training_cell_ids),
+            "training_context_count": self.stage2_training_context_count,
+            "inversion_rule": "solve a + b*u + w^T*z = delta_q_obs_hat - m1_e0_ah; clamp u to [0, 1] and record saturation",
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+
+    def save(self, path: str | Path) -> Path:
+        destination = Path(path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(
+            json.dumps(self.to_dict(), ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        return destination
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "CCCVInterval7DBModel":
+        if payload.get("schema_version") != 2 or payload.get("model_kind") != MODEL_KIND_7DB:
+            raise ValueError("unsupported CCCV 7D-B model schema")
+        if tuple(payload.get("seven_d_parameter_order", ())) != PARAMETER_ORDER:
+            raise ValueError("7D-B model parameter order differs from registered prior")
+        if payload.get("anchor_grid_sha256") != ANCHOR_GRID_7DB_SHA256:
+            raise ValueError("7D-B model anchor grid hash differs from registered 4-anchor grid")
+        grid = tuple(tuple(float(v) for v in row) for row in payload.get("anchor_grid", ()))
+        if grid != ANCHOR_GRID_7DB:
+            raise ValueError("7D-B model anchor grid differs from registered 4-anchor grid")
+        s1 = payload["stage1"]
+        if tuple(s1.get("feature_order", ())) != STAGE1_FEATURE_NAMES:
+            raise ValueError("7D-B Stage-1 feature order differs from registered order")
+        gbr = _validate_gbr_l1_payload(s1["gbr_l1"])
+        s2 = payload["stage2"]
+        if tuple(s2.get("feature_order", ())) != FEATURE_NAMES:
+            raise ValueError("7D-B Stage-2 feature order differs from registered order")
+        std = s2["standardization"]
+        slope_b = float(s2["slope_b_ah"])
+        if not math.isfinite(slope_b) or slope_b >= 0.0:
+            raise ValueError("7D-B Stage-2 slope b must be finite and strictly negative")
+        model = cls(
+            stage1_gbr=gbr,
+            stage1_training_cell_ids=tuple(int(v) for v in s1["training_cell_ids"]),
+            stage1_training_interval_count=int(s1["training_interval_count"]),
+            stage1_skipped_intervals=tuple(dict(item) for item in s1.get("skipped_intervals", ())),
+            stage2_center=tuple(float(v) for v in std["center"]),
+            stage2_scale=tuple(float(v) for v in std["scale"]),
+            stage2_intercept_a_ah=float(s2["intercept_a_ah"]),
+            stage2_slope_b_ah=slope_b,
+            stage2_weights_w_ah=tuple(float(v) for v in s2["weights_w_ah"]),
+            stage2_regularization=float(s2["lambda"]),
+            stage2_lambda_cv_scores=tuple(dict(row) for row in s2["lambda_cv_scores"]),
+            stage2_training_cell_ids=tuple(int(v) for v in s2["training_cell_ids"]),
+            stage2_training_context_count=int(s2["training_context_count"]),
+        )
+        if (
+            len(model.stage2_center) != FEATURE_COUNT
+            or len(model.stage2_scale) != FEATURE_COUNT
+            or len(model.stage2_weights_w_ah) != FEATURE_COUNT
+            or any(
+                not math.isfinite(v)
+                for v in (
+                    *model.stage2_center,
+                    *model.stage2_scale,
+                    *model.stage2_weights_w_ah,
+                    model.stage2_intercept_a_ah,
+                    model.stage2_slope_b_ah,
+                )
+            )
+            or any(v <= 0.0 for v in model.stage2_scale)
+        ):
+            raise ValueError("7D-B Stage-2 coefficients or scales are invalid")
+        return model
+
+    @classmethod
+    def load(cls, path: str | Path) -> "CCCVInterval7DBModel":
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(payload, Mapping):
+            raise ValueError("CCCV 7D-B model JSON must be an object")
+        return cls.from_dict(payload)
+
+
+def load_cccv_interval_7d_model(
+    path: str | Path,
+) -> CCCVInterval7DModel | CCCVInterval7DBModel:
+    """Load either a legacy v1 23-point model or a 7D-B continuous D_sei model."""
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, Mapping):
+        raise ValueError("CCCV interval 7D model JSON must be an object")
+    kind = payload.get("model_kind")
+    if kind == MODEL_KIND_7DB:
+        return CCCVInterval7DBModel.from_dict(payload)
+    if kind == MODEL_KIND:
+        return CCCVInterval7DModel.from_dict(payload)
+    raise ValueError(f"unsupported CCCV interval 7D model_kind: {kind!r}")
+
+
+def evaluate_7db_loo_folds(
+    stage1_rows: Sequence[Mapping[str, Any]],
+    stage2_contexts: Sequence[Mapping[str, Any]],
+    *,
+    lambdas: Sequence[float] = DEFAULT_LAMBDAS,
+    stage1_skipped_intervals: Sequence[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """Strict leave-one-cell-out evaluation excluding held-out cell from BOTH Stage 1 & Stage 2."""
+    s2_rows = _normalize_stage2_contexts(stage2_contexts)
+    cell_ids = sorted({int(r["cell_id"]) for r in s2_rows})
+    if len(cell_ids) < 3:
+        raise ValueError("7D-B leave-one-cell-out evaluation requires at least three Stage-2 cells")
+    anchor_us = np.asarray([dsei_log10_to_u(d) for d in ANCHOR_D_SEI_LOG10], dtype=np.float64)
+    folds: list[dict[str, Any]] = []
+    cell_sim_maes: list[float] = []
+    cell_e100_interp_abs: list[float] = []
+    all_negative_slope = True
+    for heldout_cell in cell_ids:
+        tr_s1 = [r for r in stage1_rows if int(r["cell_id"]) != heldout_cell]
+        tr_s2 = [r for r in s2_rows if int(r["cell_id"]) != heldout_cell]
+        val_s2 = [r for r in s2_rows if int(r["cell_id"]) == heldout_cell]
+        model = CCCVInterval7DBModel.fit(
+            tr_s1,
+            tr_s2,
+            lambdas=lambdas,
+            stage1_skipped_intervals=stage1_skipped_intervals,
+        )
+        if model.stage2_slope_b_ah >= 0.0:
+            all_negative_slope = False
+        fold_sim_maes: list[float] = []
+        fold_e100_abs: list[float] = []
+        ctx_records: list[dict[str, Any]] = []
+        for row in val_s2:
+            pred_anchors = np.asarray(
+                model.predict_stage2_delta_q_sim_ah(row["features"], u=anchor_us),
+                dtype=np.float64,
+            )
+            sim_mae_ah = float(np.mean(np.abs(pred_anchors - row["delta_q_sim_ah"])))
+            fold_sim_maes.append(sim_mae_ah)
+            ctx_rec: dict[str, Any] = {
+                "start_rpt_cycle": int(row["start_rpt_cycle"]),
+                "actual_delta_q_sim_ah": row["delta_q_sim_ah"].tolist(),
+                "predicted_delta_q_sim_ah": pred_anchors.tolist(),
+                "stage2_sim_mae_ah": sim_mae_ah,
+            }
+            if "m1_e0_ah" in row:
+                pred = model.predict(row["features"], m1_e0_ah=float(row["m1_e0_ah"]))
+                ctx_rec["prediction"] = pred
+                if "delta_q_obs_ah" in row:
+                    # Piecewise linear interpolation in u across the 4 actual anchors
+                    u_c = float(pred["u_clamped"])
+                    actual_dq_interp = float(np.interp(u_c, anchor_us, row["delta_q_sim_ah"]))
+                    e100_interp_ah = float(row["m1_e0_ah"] + actual_dq_interp - row["delta_q_obs_ah"])
+                    ctx_rec["interpolated_actual_delta_q_sim_ah"] = actual_dq_interp
+                    ctx_rec["interpolated_e100_ah"] = e100_interp_ah
+                    ctx_rec["interpolated_e100_mAh"] = float(e100_interp_ah * 1000.0)
+                    fold_e100_abs.append(abs(e100_interp_ah))
+            ctx_records.append(ctx_rec)
+        cell_sim_mae = float(np.mean(fold_sim_maes))
+        cell_sim_maes.append(cell_sim_mae)
+        if fold_e100_abs:
+            cell_e100_interp_abs.append(float(np.mean(fold_e100_abs)))
+        folds.append({
+            "heldout_cell_id": heldout_cell,
+            "stage1_training_cell_count": len(model.stage1_training_cell_ids),
+            "stage1_heldout_excluded": heldout_cell not in model.stage1_training_cell_ids,
+            "stage2_training_cell_count": len(model.stage2_training_cell_ids),
+            "stage2_heldout_excluded": heldout_cell not in model.stage2_training_cell_ids,
+            "stage2_selected_lambda": model.stage2_regularization,
+            "stage2_slope_b_ah": model.stage2_slope_b_ah,
+            "stage2_sim_mae_ah": cell_sim_mae,
+            "stage2_sim_mae_mAh": float(cell_sim_mae * 1000.0),
+            "contexts": ctx_records,
+        })
+    mean_sim_mae_ah = float(np.mean(cell_sim_maes))
+    return {
+        "model_kind": MODEL_KIND_7DB,
+        "anchor_grid_sha256": ANCHOR_GRID_7DB_SHA256,
+        "folds": folds,
+        "stage2_cell_weighted_sim_mae_ah": mean_sim_mae_ah,
+        "stage2_cell_weighted_sim_mae_mAh": float(mean_sim_mae_ah * 1000.0),
+        "stage2_sim_mae_lt_5mah": bool(mean_sim_mae_ah < 0.005),
+        "all_folds_negative_slope": bool(all_negative_slope),
+        "cell_weighted_interpolated_e100_mae_ah": (
+            float(np.mean(cell_e100_interp_abs)) if cell_e100_interp_abs else None
+        ),
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+
+
 __all__ = [
+    "ANCHOR_D_SEI_LOG10",
+    "ANCHOR_GRID_7DB",
+    "ANCHOR_GRID_7DB_SHA256",
     "BASE_SEVEN_D_LOG10",
     "CANDIDATE_GRID",
     "CANDIDATE_GRID_SHA256",
+    "CCCVInterval7DBModel",
     "CCCVInterval7DModel",
     "DEFAULT_LAMBDAS",
     "FEATURE_NAMES",
     "MODEL_FILENAME",
+    "MODEL_KIND",
+    "MODEL_KIND_7DB",
+    "STAGE1_FEATURE_NAMES",
+    "STAGE1_GBR_PARAMS",
     "cross_cell_constant_baseline",
+    "dsei_log10_to_u",
+    "evaluate_7db_loo_folds",
     "evaluate_loo_folds",
     "extract_cccv_7d_start_features",
+    "load_cccv_interval_7d_model",
+    "load_development_experimental_fade_dataset",
+    "u_to_dsei_log10",
 ]

@@ -3648,3 +3648,320 @@ def test_interval_cli_validates_capacity_anchored_and_persists_draw_start_11d(tm
         }
     )
     assert math.isclose(cli._mean_log10_negative_sei_m(fake_ctx), -8.0, abs_tol=1e-12)
+
+
+def test_option_h_4d_medoid_and_domain_recheck():
+    import math
+    import numpy as np
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.endpoint_evaluation import select_capacity_anchored
+
+    prior_cfg = load_prior_config(Path("configs/sbi_0p1c_prior.json"))
+    # All draws share identical median kinetics on dims 0..6, differing on thermo dims 7..10.
+    kin = [-13.1, -12.8, -3.6, -3.9, 2.8, 1.8, -3.95]
+    draws = np.asarray(
+        [
+            kin + [0.68, 0.54, 0.72, 0.19],  # eligible edge (high eps_s_n)
+            kin + [0.60, 0.54, 0.72, 0.19],  # eligible center (4D medoid!)
+            kin + [0.59, 0.54, 0.72, 0.19],  # pool neighbor near center (ineligible)
+            kin + [0.61, 0.54, 0.72, 0.19],  # pool neighbor near center (ineligible)
+            kin + [0.60, 0.545, 0.715, 0.19],  # pool neighbor near center (ineligible)
+        ],
+        dtype=np.float64,
+    )
+    pred = np.asarray([3.100, 3.101, 3.120, 3.080, 3.070], dtype=np.float64)
+    sig = np.asarray([0.0005, 0.0006, 0.001, 0.001, 0.001], dtype=np.float64)
+    q42 = np.asarray([-0.0002, -0.0005, -0.001, -0.001, -0.001], dtype=np.float64)
+    sel, idx, rep = select_capacity_anchored(
+        draws,
+        pred,
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=sig,
+        q_42_bounded_ah=q42,
+        quantile_crossed_mask=np.zeros(5, dtype=bool),
+        medoid_risk_gate_ah=0.0035,
+        medoid_dims=(7, 8, 9, 10),
+    )
+    assert idx == 1
+    assert np.allclose(sel, draws[1])
+    assert rep["selection_rule"] == "capacity_anchored_mmse_full_charge_option_h_4d_medoid_3p5mah"
+    assert rep["medoid_dims"] == [7, 8, 9, 10]
+    assert rep["medoid_eligible_count"] == 2
+    assert rep["medoid_fallback_used"] is False
+    assert math.isfinite(rep["selected_medoid_mean_l2_distance"])
+
+    # Tie-break must choose first index (smallest original index).
+    tie_draws = np.asarray(
+        [
+            kin + [0.60, 0.54, 0.72, 0.19],
+            kin + [0.60, 0.54, 0.72, 0.19],
+        ],
+        dtype=np.float64,
+    )
+    _, tie_idx, _ = select_capacity_anchored(
+        tie_draws,
+        np.asarray([3.100, 3.100], dtype=np.float64),
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=np.asarray([0.0005, 0.0005], dtype=np.float64),
+        q_42_bounded_ah=np.asarray([-0.0005, -0.0005], dtype=np.float64),
+        quantile_crossed_mask=np.zeros(2, dtype=bool),
+        medoid_risk_gate_ah=0.0035,
+        medoid_dims=(7, 8, 9, 10),
+    )
+    assert tie_idx == 0
+
+
+def test_cccv_7db_model_pure_json_gbr_inversion_saturation_and_fit_cli(tmp_path, capsys):
+    import math
+    import numpy as np
+    from sklearn.ensemble import GradientBoostingRegressor
+    from identification_7d.cccv_interval_model import (
+        ANCHOR_D_SEI_LOG10,
+        ANCHOR_GRID_7DB,
+        ANCHOR_GRID_7DB_SHA256,
+        CCCVInterval7DBModel,
+        FEATURE_NAMES,
+        MODEL_KIND_7DB,
+        STAGE1_GBR_PARAMS,
+        dsei_log10_to_u,
+        load_cccv_interval_7d_model,
+        u_to_dsei_log10,
+    )
+    from scripts import joule_mj1_cccv_interval as cli
+
+    # Roundtrip normalization between d_sei_log10 and u in [0, 1]
+    assert math.isclose(dsei_log10_to_u(ANCHOR_D_SEI_LOG10[0]), 0.0, abs_tol=1e-12)
+    assert math.isclose(dsei_log10_to_u(ANCHOR_D_SEI_LOG10[-1]), 1.0, abs_tol=1e-12)
+    for d_val in ANCHOR_D_SEI_LOG10:
+        assert math.isclose(u_to_dsei_log10(dsei_log10_to_u(d_val)), d_val, abs_tol=1e-12)
+
+    # Synthetic Stage-1 (20 dev cells) and Stage-2 (18 cells x 30 contexts x 4 anchors = 120 runs)
+    intervals = (*cli.DEFAULT_P1_6, *cli.DEFAULT_DEV12)
+    all_18_cells = sorted({cid for cid, _, _ in intervals})
+    assert len(all_18_cells) == 18
+
+    # Build minimal synthetic observations/records.csv + report.json for the 18 cells + 2 extra dev cells
+    data_dir = tmp_path / "data"
+    obs_dir = data_dir / "LG_MJ1" / "observations"
+    obs_dir.mkdir(parents=True)
+    split_path = tmp_path / "split.json"
+    dev_ids = sorted(set(all_18_cells) | {1, 2})
+    split_path.write_text(
+        json.dumps({"cell_ids": {"development": dev_ids, "validation": [5, 7], "test": [22, 43, 66]}}),
+        encoding="utf-8",
+    )
+    records_lines = ["cell_id,nominal_checkpoint_cycles,status,report,source_member,quality_notes"]
+    for cid in dev_ids:
+        hist = "DMHMD" if cid % 2 == 0 else "DDHDM"
+        q_cur = 3.20 - 0.0002 * cid
+        for rpt in (100, 200, 300, 400, 500):
+            rel = f"cell_{cid}/rpt_{rpt}/report.json"
+            p = obs_dir / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps({"endpoint_capacity_ah": q_cur}), encoding="utf-8")
+            records_lines.append(f"{cid},{rpt},encoded_not_inferred,{rel},{hist}/cell_{cid}.csv,[]")
+            q_cur -= 0.045 + 0.005 * (hist[min(rpt // 100, 4)] == "H")
+    (obs_dir / "records.csv").write_text("\n".join(records_lines) + "\n", encoding="utf-8")
+
+    # Build synthetic 120-run Stage-2 4-anchor pool with exact known linear-in-u physics (b = -0.050 Ah)
+    pool_dir = tmp_path / "pool_120"
+    pool_dir.mkdir()
+    anchor_us = [dsei_log10_to_u(d) for d in ANCHOR_D_SEI_LOG10]
+    for idx, (cid, start, end) in enumerate(intervals):
+        proto = ("M", "D", "H")[idx % 3]
+        feats = {
+            "is_protocol_D": float(proto == "D"),
+            "is_protocol_H": float(proto == "H"),
+            "start_rpt_cycle": float(start),
+            "q_start_norm": 0.88 - 0.0001 * cid,
+            "prior_fade_rate": 0.015 + 0.00005 * cid,
+            "mean_log10_l_sei_m": -8.0 + 0.001 * (start - 200),
+            "accessible_wetted_fraction": 0.97,
+        }
+        assert tuple(feats) == FEATURE_NAMES
+        q_obs_start = 3.10 - 0.0001 * cid
+        q_sim_m1 = q_obs_start + 0.0015  # e0 = +1.5 mAh (< 5 mAh)
+        q_obs_end = q_obs_start - 0.048
+        groups = cli._registered_interval_groups(cid, start, end)
+        for a_idx, (anchor_vec, u_val) in enumerate(zip(ANCHOR_GRID_7DB, anchor_us, strict=True)):
+            dq_sim = -0.025 - 0.050 * u_val - 0.006 * feats["is_protocol_H"] - 0.003 * feats["is_protocol_D"]
+            q_sim_end = q_sim_m1 + dq_sim
+            rep = {
+                "cell_id": cid,
+                "start_rpt_cycle": start,
+                "end_rpt_cycle": end,
+                "roster_groups": groups,
+                "status": "completed",
+                "completed_cycles": 100,
+                "m1_only": False,
+                "m1_gate": {
+                    "m1_pass": True,
+                    "q_sim_ah": q_sim_m1,
+                    "q_obs_ah": q_obs_start,
+                    "e0_mAh": (q_sim_m1 - q_obs_start) * 1000.0,
+                },
+                "start_features": feats,
+                "seven_d_log10": list(anchor_vec),
+                "terminal_rpt": {
+                    "status": "completed",
+                    "rpt_cycle": end,
+                    "full_rpt_protocol_complete": True,
+                    "completed_mode_rates": [0.1, 0.5],
+                    "q_obs_end_ah": q_obs_end,
+                    "capacity_qv": {"model_capacity_ah": q_sim_end},
+                },
+            }
+            out_p = pool_dir / f"cell_{cid}_rpt_{start}_anc_{a_idx}" / "cccv_interval_report.json"
+            out_p.parent.mkdir(parents=True)
+            out_p.write_text(json.dumps(rep), encoding="utf-8")
+
+    model_out = tmp_path / "model" / "7D" / "joule_mj1_cccv_interval_model.json"
+    report_out = tmp_path / "fit_7db_report.json"
+    loo_dir = tmp_path / "loo_7db"
+    rc = cli.main([
+        "fit-7d",
+        "--training-pool", str(pool_dir),
+        "--model-out", str(model_out),
+        "--report-out", str(report_out),
+        "--loo-models-dir", str(loo_dir),
+        "--data-dir", str(data_dir),
+        "--split", str(split_path),
+    ])
+    assert rc == 0
+    fit_res = json.loads(capsys.readouterr().out)
+    assert fit_res["model_family"] == "7db"
+    assert fit_res["model_kind"] == MODEL_KIND_7DB
+    assert fit_res["stage2_anchor_run_count"] == 120
+    assert fit_res["stage2_slope_b_ah"] < 0.0
+    assert math.isclose(fit_res["stage2_slope_b_ah"], -0.050, abs_tol=1e-4)
+    assert fit_res["stage2_gates_passed"] is True
+    assert fit_res["leave_one_cell_out"]["stage2_sim_mae_lt_5mah"] is True
+    assert fit_res["leave_one_cell_out"]["all_folds_negative_slope"] is True
+
+    # Verify strict LOO fold excludes held-out cell from BOTH Stage 1 and Stage 2
+    fold_60 = load_cccv_interval_7d_model(Path(fit_res["loo_model_paths"]["60"]))
+    assert isinstance(fold_60, CCCVInterval7DBModel)
+    assert 60 not in fold_60.stage1_training_cell_ids
+    assert 60 not in fold_60.stage2_training_cell_ids
+    assert len(fold_60.stage2_training_cell_ids) == 17
+
+    # Verify JSON roundtrip + exact sklearn GBR parity + interior & saturation inversion
+    loaded = load_cccv_interval_7d_model(model_out)
+    assert isinstance(loaded, CCCVInterval7DBModel)
+    assert loaded.to_dict()["anchor_grid_sha256"] == ANCHOR_GRID_7DB_SHA256
+
+    # Re-fit sklearn directly to check exact bit-level scalar parity
+    from identification_7d.cccv_interval_model import load_development_experimental_fade_dataset
+    ds = load_development_experimental_fade_dataset(data_dir, split_path=split_path)
+    X_s1 = np.asarray([r["features_5d"] for r in ds["rows"]], dtype=np.float64)
+    y_s1 = np.asarray([r["delta_q_obs_ah"] for r in ds["rows"]], dtype=np.float64)
+    counts = {}
+    for r in ds["rows"]:
+        counts[r["cell_id"]] = counts.get(r["cell_id"], 0) + 1
+    w_s1 = np.asarray([1.0 / (len(counts) * counts[r["cell_id"]]) for r in ds["rows"]], dtype=np.float64)
+    sk_gbr = GradientBoostingRegressor(**STAGE1_GBR_PARAMS).fit(X_s1, y_s1, sample_weight=w_s1)
+    for row in ds["rows"][:10]:
+        p_json = loaded.predict_stage1_delta_q_obs_ah(row["features_5d"])
+        p_sk = float(sk_gbr.predict(np.asarray([row["features_5d"]]))[0])
+        assert math.isclose(p_json, p_sk, abs_tol=1e-12)
+
+    q_feat = {
+        "is_protocol_D": 0.0, "is_protocol_H": 0.0, "start_rpt_cycle": 200.0,
+        "q_start_norm": 0.88, "prior_fade_rate": 0.015,
+        "mean_log10_l_sei_m": -8.0, "accessible_wetted_fraction": 0.97,
+    }
+    pred_mid = loaded.predict(q_feat, m1_e0_ah=0.001)
+    assert pred_mid["saturated"] is False
+    assert pred_mid["saturation_side"] == "none"
+    assert ANCHOR_D_SEI_LOG10[0] <= pred_mid["d_sei_log10"] <= ANCHOR_D_SEI_LOG10[-1]
+    assert math.isclose(
+        pred_mid["predicted_delta_q_sim_ah"],
+        pred_mid["predicted_delta_q_obs_ah"] - 0.001,
+        abs_tol=1e-9,
+    )
+    # Force lower saturation (large negative e0 makes target_delta_q_sim > baseline at u=0)
+    pred_lo = loaded.predict(q_feat, m1_e0_ah=-0.20)
+    assert pred_lo["saturated"] is True and pred_lo["saturation_side"] == "lower"
+    assert math.isclose(pred_lo["d_sei_log10"], ANCHOR_D_SEI_LOG10[0], abs_tol=1e-12)
+    # Force upper saturation (large positive e0 makes target_delta_q_sim deeper than u=1)
+    pred_hi = loaded.predict(q_feat, m1_e0_ah=0.20)
+    assert pred_hi["saturated"] is True and pred_hi["saturation_side"] == "upper"
+    assert math.isclose(pred_hi["d_sei_log10"], ANCHOR_D_SEI_LOG10[-1], abs_tol=1e-12)
+
+
+def test_prepare_post_rpt_state_invokes_post_m1_candidate_resolver_only_on_success(monkeypatch):
+    import mscc_simulation.endpoint_initial_state as eis
+
+    called = {"count": 0, "rebind_forward": None}
+    base_candidate = SimpleNamespace(seven_d_role="ckpt", parameter_values={})
+    resolved_candidate = SimpleNamespace(seven_d_role="resolved_7db", parameter_values={})
+    resolved_forward = SimpleNamespace(name="resolved_fwd")
+
+    monkeypatch.setattr(
+        eis,
+        "build_endpoint_corrected_state",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            solution="sol0",
+            provenance={"rpt_cycle": 200, "source_model_time_s": 0.0, "initialization_semantics": "ok"},
+        ),
+    )
+
+    def _fake_rebind(boundary, handoff, *, candidate_forward, source_solution):
+        called["rebind_forward"] = candidate_forward
+        return boundary, handoff, {"rebound": True}
+
+    monkeypatch.setattr(eis, "_rebind_engine_handoff_to_candidate", _fake_rebind)
+    monkeypatch.setattr(eis, "_endpoint_qv_diagnostic", lambda *_args, **_kwargs: {"status": "completed", "model_capacity_ah": 3.1})
+
+    def _resolver(rpt):
+        called["count"] += 1
+        assert rpt["m1_gate"]["m1_pass"] is True
+        return {
+            "candidate": resolved_candidate,
+            "target_candidate_forward_factory": lambda: resolved_forward,
+        }
+
+    # Case 1: start RPT fails -> resolver must NOT be called
+    monkeypatch.setattr(eis, "run_nominal_rpt", lambda **_kwargs: {"status": "failed", "failure_message": "m1_fail"})
+    failed = eis.prepare_post_rpt_state(
+        SimpleNamespace(native_context=SimpleNamespace(rpt_cycle=200), observation_qv=None),
+        forward=SimpleNamespace(),
+        accessible_fraction=0.98,
+        reference={},
+        rpt_run_kwargs={},
+        engine_kwargs={"candidate": base_candidate, "_post_m1_candidate_resolver": _resolver},
+    )
+    assert failed.status == "rpt_failed"
+    assert called["count"] == 0
+
+    # Case 2: start RPT succeeds -> resolver IS called and rebound
+    monkeypatch.setattr(
+        eis,
+        "run_nominal_rpt",
+        lambda **_kwargs: {
+            "status": "completed",
+            "m1_gate": {"m1_pass": True, "q_sim_ah": 3.101, "q_obs_ah": 3.100, "e0_mAh": 1.0},
+            "batches": [{"forward": {"step_results": [{"discharge_capacity_ah": [0.0, 3.101]}]}}],
+            "completed_model_time_s": 100.0,
+            "final_boundary": "b1",
+            "final_handoff": "h1",
+            "continuation_solution": "sol1",
+            "mechanical_lam_increment_mol": 0.0,
+            "continuation_state_provenance": {"completed_cycle": 200},
+        },
+    )
+    ok = eis.prepare_post_rpt_state(
+        SimpleNamespace(native_context=SimpleNamespace(rpt_cycle=200), observation_qv=None),
+        forward=SimpleNamespace(),
+        accessible_fraction=0.98,
+        reference={},
+        rpt_run_kwargs={},
+        engine_kwargs={"candidate": base_candidate, "_post_m1_candidate_resolver": _resolver},
+    )
+    assert ok.status == "completed"
+    assert called["count"] == 1
+    assert ok.candidate is resolved_candidate
+    assert called["rebind_forward"] is resolved_forward
+    assert ok.engine_candidate_handoff_rebind == {"rebound": True}

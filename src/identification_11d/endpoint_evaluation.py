@@ -824,6 +824,7 @@ def select_capacity_anchored(
     root_42_feasible: np.ndarray | None = None,
     quantile_crossed_mask: np.ndarray | None = None,
     medoid_risk_gate_ah: float | None = None,
+    medoid_dims: Sequence[int] | None = None,
 ) -> tuple[np.ndarray, int, dict[str, Any]]:
     """Select the unique bounded posterior draw minimizing capacity-anchored risk (lexicographic tie-break)."""
     coordinates = np.asarray(draws, dtype=np.float64)
@@ -902,15 +903,26 @@ def select_capacity_anchored(
     medoid_eligible_count: int | None = None
     medoid_fallback_used: bool | None = None
     selected_medoid_mean_l2: float | None = None
+    resolved_medoid_dims: tuple[int, ...] | None = None
     if medoid_risk_gate_ah is not None and (sigma is not None or q42 is not None):
         risk_ah = np.sqrt(scores)
         params = prior_config["prior"]["parameters"]
         lows = np.asarray([float(p["low"]) for p in params], dtype=np.float64)
         widths = np.asarray([float(p["high"]) - float(p["low"]) for p in params], dtype=np.float64)
         if len(params) != 11 or not np.isfinite(widths).all() or np.any(widths <= 0.0):
-            raise ValueError("invalid prior box for standardized 11D medoid")
+            raise ValueError("invalid prior box for standardized medoid")
+        if medoid_dims is not None:
+            dims_list = [int(d) for d in medoid_dims]
+            if (
+                not dims_list
+                or len(set(dims_list)) != len(dims_list)
+                or any(d < 0 or d >= 11 for d in dims_list)
+            ):
+                raise ValueError("medoid_dims must contain distinct indices in 0..10")
+            resolved_medoid_dims = tuple(dims_list)
         normalized = (coordinates - lows) / widths
-        dp = normalized[:, None, :] - normalized[None, :, :]
+        sub = normalized if resolved_medoid_dims is None else normalized[:, list(resolved_medoid_dims)]
+        dp = sub[:, None, :] - sub[None, :, :]
         centrality = np.sqrt(np.sum(dp * dp, axis=2)).mean(axis=1)
         eligible = np.flatnonzero(valid_mask & (risk_ah < float(medoid_risk_gate_ah)))
         medoid_eligible_count = int(len(eligible))
@@ -918,11 +930,19 @@ def select_capacity_anchored(
             medoid_fallback_used = False
             local_best = int(np.argmin(centrality[eligible]))
             index = int(eligible[local_best])
-            selection_rule = "capacity_anchored_mmse_full_charge_medoid_3p5mah"
+            selection_rule = (
+                "capacity_anchored_mmse_full_charge_option_h_4d_medoid_3p5mah"
+                if resolved_medoid_dims == (7, 8, 9, 10)
+                else "capacity_anchored_mmse_full_charge_medoid_3p5mah"
+            )
         else:
             medoid_fallback_used = True
             index = int(np.argmin(scores))
-            selection_rule = "capacity_anchored_mmse_full_charge_medoid_fallback_argmin"
+            selection_rule = (
+                "capacity_anchored_mmse_full_charge_option_h_4d_medoid_fallback_argmin"
+                if resolved_medoid_dims == (7, 8, 9, 10)
+                else "capacity_anchored_mmse_full_charge_medoid_fallback_argmin"
+            )
         selected_medoid_mean_l2 = float(centrality[index])
     else:
         index = int(np.argmin(scores))
@@ -952,6 +972,8 @@ def select_capacity_anchored(
         report["medoid_eligible_count"] = medoid_eligible_count
         report["medoid_fallback_used"] = medoid_fallback_used
         report["selected_medoid_mean_l2_distance"] = selected_medoid_mean_l2
+        if resolved_medoid_dims is not None:
+            report["medoid_dims"] = list(resolved_medoid_dims)
     if sigma is not None:
         valid_sig_vals = sigma[valid_mask]
         report.update(
