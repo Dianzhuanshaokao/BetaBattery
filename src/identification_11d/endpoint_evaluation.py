@@ -931,7 +931,7 @@ def select_capacity_anchored(
             local_best = int(np.argmin(centrality[eligible]))
             index = int(eligible[local_best])
             selection_rule = (
-                "capacity_anchored_mmse_full_charge_option_h_4d_medoid_3p5mah"
+                f"capacity_anchored_mmse_full_charge_option_h_4d_medoid_{str(round(float(medoid_risk_gate_ah) * 1000.0, 2)).rstrip('0').rstrip('.').replace('.', 'p')}mah"
                 if resolved_medoid_dims == (7, 8, 9, 10)
                 else "capacity_anchored_mmse_full_charge_medoid_3p5mah"
             )

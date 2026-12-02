@@ -3863,7 +3863,11 @@ def infer_endpoint_conditional_11d(
                     else None
                 ),
                 quantile_crossed_mask=quantile_crossed_mask,
-                medoid_risk_gate_ah=0.0035 if use_q42_consistency else None,
+                medoid_risk_gate_ah=(
+                    0.0025
+                    if option_h_applied
+                    else (0.0035 if use_q42_consistency else None)
+                ),
                 medoid_dims=(7, 8, 9, 10) if option_h_applied else None,
             )
             if option_h_applied and option_h_valid_indices is not None and option_h_kinetic_median_7d is not None:

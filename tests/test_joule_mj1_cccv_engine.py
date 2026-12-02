@@ -3680,12 +3680,12 @@ def test_option_h_4d_medoid_and_domain_recheck():
         predicted_sigma_ah=sig,
         q_42_bounded_ah=q42,
         quantile_crossed_mask=np.zeros(5, dtype=bool),
-        medoid_risk_gate_ah=0.0035,
+        medoid_risk_gate_ah=0.0025,
         medoid_dims=(7, 8, 9, 10),
     )
     assert idx == 1
     assert np.allclose(sel, draws[1])
-    assert rep["selection_rule"] == "capacity_anchored_mmse_full_charge_option_h_4d_medoid_3p5mah"
+    assert rep["selection_rule"] == "capacity_anchored_mmse_full_charge_option_h_4d_medoid_2p5mah"
     assert rep["medoid_dims"] == [7, 8, 9, 10]
     assert rep["medoid_eligible_count"] == 2
     assert rep["medoid_fallback_used"] is False
