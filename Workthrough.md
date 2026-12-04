@@ -3,7 +3,7 @@
 ## Issue #32 · CCCV 主线独立化
 
 - **负责人**：本会话 Active Leader；项目主检出分支 `feat/cccv-engine`。
-- **本次接续与清理**：此分支现作为项目主检出。已移除 14 个注册工作树中的 `.pytest_cache` / `__pycache__` 共 606 个目录（约 154 MB），`git worktree prune` 无陈旧登记；保留其余工作树，因均含独有提交、未提交改动或模型/科学证据。
+- **本次接续与清理**：此分支现作为项目主检出，独立 `worktrees/cccv_engine/` 已移除。已清除 606 个生成缓存目录（约 154 MB）；其余工作树保留独有代码/证据，`git worktree prune` 无陈旧登记。
 - **基线**：从已同步的 `origin/codex/mscc-engine@c7ace8d` 建立。原分支、P1 分支、MSCC 工作树和结果保持原位。
 - **目标顺序**：P0 团队持续执行和需求解耦 → P1 CCCV/MSCC 代码依赖解耦与必要回归 → P2 交付下一项 CCCV 专用 7D 开发方案。
 - **边界**：不启动新增科学计算或集群作业，不解封独立 test，不改冻结物理合同，不混用 CCCV/MSCC 权重、检查点和实测结论。

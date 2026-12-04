@@ -14,7 +14,7 @@
 
 在 `feat/cccv-engine` 使用 [0.1C 快照 CLI](../scripts/sbi_0p1c.py) 和 [CCCV 区间 CLI](../scripts/joule_mj1_cccv_interval.py)。P1 可行性回放通过 `--eleven-d-mode explicit --eleven-d-values` 传入检查点来源记录中的有效 11D 坐标。正式起点采用同芯起点 RPT 的 11D 辨识模型输出并独立回放验证。[Stage A 闭环合同](../AGENTS.md#stage-a-cccv-闭环)
 
-在 `worktrees/mscc_simulation` 运行 [相邻 RPT CLI](../scripts/joule_mj1_adjacent_rpt_mscc.py)。Mode A 从该工作树默认加载多 RPT 条件权重。Mode B 用 `--eleven-d-source snapshot_0p1c --eleven-d-model-dir "$project/model/11D/SBI_0.1C"` 读取快照模型，其中 `$project` 是 `feat/cccv-engine` 工作树路径。
+在 `worktrees/mscc_simulation` 运行 [相邻 RPT CLI](../scripts/joule_mj1_adjacent_rpt_mscc.py)。Mode A 从该工作树默认加载多 RPT 条件权重。Mode B 用 `--eleven-d-source snapshot_0p1c --eleven-d-model-dir "$project/model/11D/SBI_0.1C"` 读取快照模型，其中 `$project` 是当前 `feat/cccv-engine` 项目主检出的根路径。
 
 需要同时使用快照与条件 11D 的 [MSCC 滚动闭环](../scripts/joule_mj1_mscc_closed_loop.py) 从主检出启动，并显式传入 `--eleven-d-model-dir "$project/worktrees/mscc_simulation/model/11D/endpoint_sbi_multi_rpt_deepened"`。
 

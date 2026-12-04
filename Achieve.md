@@ -3,6 +3,7 @@
 ## Issue #32 整改状态
 
 - 已确认 `origin/codex/mscc-engine` 最新仍为 `c7ace8d`，并从该提交建立本地 `feat/cccv-engine`。本次转换为项目主检出分支；原 MSCC 检出的预存修改保存在命名 stash 中，结果与模型未迁移。CCCV 工程改动已提交到本地分支，未推送。
+- 分支转换收口：本地提交 `cd2896b` 已成为主检出 `feat/cccv-engine` 的 HEAD，已解除对 `origin/codex/mscc-engine` 的跟踪，未推送。原 `codex/mscc-engine` 的 36 项修改保存在 `stash@{0}`，对象 `41ab60afae474519ba443597d9193b4892ba5c2b`，可用 `git stash apply stash@{0}` 恢复。
 - CCCV 专用 7D 尚未训练；既有 P1 六芯开发证据为 M1 `6/6`、M2 `6/6`、M3 严格 `<5 mAh` `4/6`、MAE `2.985 mAh`。独立 test `[22,43,66]` 保持封存，`release_ready=false`。[Issue #31 签认](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31#issuecomment-7316106846)
 - 现有未提交 MSCC 文件清理与证据索引保留于原工作区；本分支只纳入 CCCV 所需规则、模型归属和入口文档，不覆盖原有工作。
 - Codex CLI `0.174.0`、T3 CLI `v0.1.13`；T3 Goal 已完成，执行期间线程保持运行且无挂起请求/后台任务。Codex CLI 帮助中无独立 `/goal` 命令；本次以 T3 Goal 完成了无 HPC 多步推进和一轮 Worker 回传，未等待人工 continue。
