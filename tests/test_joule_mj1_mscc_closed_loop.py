@@ -1048,7 +1048,7 @@ def test_default_real_engine_builder_supports_mode_b_cold_qv(monkeypatch) -> Non
         seen.append(dict(kw))
         return {"status": "completed", "engine": _FakeEng()}
 
-    monkeypatch.setattr("mscc_simulation.endpoint_initial_state.run_bol_rpt_and_prepare", _fake_bol_prepare)
+    monkeypatch.setattr("mscc_simulation.mscc_endpoint_runtime.run_bol_rpt_and_prepare", _fake_bol_prepare)
     monkeypatch.setattr(
         "mscc_simulation.rpt_protocol._initial_handoff",
         lambda **_k: "fake-handoff",

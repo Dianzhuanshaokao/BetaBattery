@@ -1148,7 +1148,7 @@ def _default_real_engine_builder(
         resolve_endpoint_checkpoint_path,
     )
     from mscc_simulation.endpoint_continuation import _default_chain_runner
-    from mscc_simulation.endpoint_initial_state import run_bol_rpt_and_prepare
+    from mscc_simulation.mscc_endpoint_runtime import run_bol_rpt_and_prepare
     from mscc_simulation.endpoint_state import (
         NativeEndpointContext,
         load_endpoint_checkpoint,

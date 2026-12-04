@@ -1,10 +1,63 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
+
+
+def test_cccv_import_does_not_load_mscc_runtime() -> None:
+    root = Path(__file__).resolve().parents[1]
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(
+        str(path)
+        for path in (root / "src", root, *([Path(env["PYTHONPATH"])] if env.get("PYTHONPATH") else []))
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; import mscc_simulation.cccv_engine; "
+            "assert 'mscc_simulation.arbitrary_rpt_runner' not in sys.modules; "
+            "assert 'mscc_simulation.mscc_engine' not in sys.modules",
+        ],
+        check=True,
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_cccv_checkpoint_resolver_uses_cccv_tree_and_allows_explicit_archive(tmp_path) -> None:
+    from mscc_simulation.cccv_checkpoint import resolve_cccv_checkpoint_path
+
+    results = tmp_path / "results"
+    mscc_checkpoint = results / "MSCC/cell_8/rpt_400/endpoint_checkpoint.json"
+    mscc_checkpoint.parent.mkdir(parents=True)
+    mscc_checkpoint.write_text("{}", encoding="utf-8")
+    assert resolve_cccv_checkpoint_path(
+        results_dir=results, cell_id=8, rpt_cycle=400, allow_missing=True
+    ) is None
+
+    cccv_checkpoint = (
+        results / "CCCV/cell_8/rpt_400/endpoint_full_charge/endpoint_checkpoint.json"
+    )
+    cccv_checkpoint.parent.mkdir(parents=True)
+    cccv_checkpoint.write_text("{}", encoding="utf-8")
+    assert resolve_cccv_checkpoint_path(
+        results_dir=results, cell_id=8, rpt_cycle=400
+    ) == cccv_checkpoint.resolve()
+    assert resolve_cccv_checkpoint_path(
+        results_dir=results,
+        cell_id=8,
+        rpt_cycle=400,
+        checkpoint_path=mscc_checkpoint,
+    ) == mscc_checkpoint.resolve()
 
 
 def _boundary_pair():
@@ -1524,7 +1577,7 @@ def test_interval_cli_lam_beta_must_match_registered_7d_coordinate_and_box(tmp_p
         "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
         "--data-dir", str(data_dir), "--results-dir", str(results_dir),
         "--output-dir", str(results_dir / "unused"), "--model-dir", str(tmp_path / "model"),
-        "--lam-mode", "asymmetric_stress",
+        "--seven-d-mode", "b0_corner", "--lam-mode", "asymmetric_stress",
     ]
     parser = cli._parser()
     mismatch = parser.parse_args(base + ["--lam-beta-n-log10", "-8.1"])
@@ -1543,9 +1596,10 @@ def test_interval_cli_lam_beta_must_match_registered_7d_coordinate_and_box(tmp_p
 
 def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assembler(tmp_path, monkeypatch):
     from scripts import joule_mj1_cccv_interval as cli
-    import mscc_simulation.arbitrary_rpt_runner as runner
+    import mscc_simulation.cccv_checkpoint as checkpoint_paths
     import mscc_simulation.cccv_engine as cccv
     import mscc_simulation.config as config
+    import mscc_simulation.endpoint_target as endpoint_target
     import mscc_simulation.rpt_protocol as rpt
     from mscc_simulation.equation_diagnostic import SUPPORTED_VOLUME_STRESS_MODES
 
@@ -1555,13 +1609,13 @@ def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assemb
     results_dir.mkdir()
     checkpoint = results_dir / "checkpoint.json"
     checkpoint.write_text(json.dumps({"provenance": {"protocol_code": "DMMHD"}}), encoding="utf-8")
-    monkeypatch.setattr(runner, "resolve_endpoint_checkpoint_path", lambda **_kwargs: checkpoint)
+    monkeypatch.setattr(checkpoint_paths, "resolve_cccv_checkpoint_path", lambda **_kwargs: checkpoint)
     monkeypatch.setattr(cccv, "validate_nominal_cccv_checkpoint_provenance", lambda *_args, **_kwargs: {"status": "accepted"})
-    monkeypatch.setattr(runner, "load_observation_qv", lambda **_kwargs: None)
-    monkeypatch.setattr(runner, "_resolve_rpt_reference", lambda **_kwargs: {"protocol_code": "DMMHD"})
+    monkeypatch.setattr(endpoint_target, "load_observation_qv", lambda **_kwargs: None)
+    monkeypatch.setattr(endpoint_target, "_resolve_rpt_reference", lambda **_kwargs: {"protocol_code": "DMMHD"})
     monkeypatch.setattr(
         config,
-        "load_mscc_runtime_config",
+        "load_p2d_runtime_config",
         lambda *_args, **_kwargs: (
             {"source_contracts": {"method_contract": "method.json"}, "solver": {
                 "rtol": 1e-6, "atol": 1e-6,
@@ -1573,7 +1627,7 @@ def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assemb
     monkeypatch.setattr(rpt, "load_nominal_rpt_method_contract", lambda *_args, **_kwargs: {})
     observed = {}
     monkeypatch.setattr(
-        runner,
+        endpoint_target,
         "_build_default_target_assembler",
         lambda **kwargs: (observed.update(kwargs) or (lambda *_args: SimpleNamespace(reference={})), {}),
     )

@@ -13,6 +13,7 @@ from mscc_simulation.endpoint_initial_state import (
     project_native_particle_fields,
 )
 from mscc_simulation.endpoint_state import EndpointStateMappingRequest
+import mscc_simulation.mscc_endpoint_runtime as mscc_runtime
 
 
 EPS_N_NAME = "Negative electrode active material volume fraction"
@@ -395,9 +396,9 @@ def test_endpoint_rpt_orchestration_uses_anchor_plan_and_engine_entry(monkeypatc
 
     monkeypatch.setattr(module, "build_endpoint_corrected_state", fake_corrected)
     monkeypatch.setattr(module, "run_nominal_rpt", fake_rpt)
-    monkeypatch.setattr(module.JouleMj1MSCCEngine, "from_rpt_endpoint", staticmethod(fake_engine))
+    monkeypatch.setattr(mscc_runtime.JouleMj1MSCCEngine, "from_rpt_endpoint", staticmethod(fake_engine))
 
-    result = module.run_endpoint_rpt_and_prepare(
+    result = mscc_runtime.run_endpoint_rpt_and_prepare(
         SimpleNamespace(observation_qv=np.zeros((100, 2), dtype=np.float32)),
         forward=object(),
         accessible_fraction=0.9,
@@ -432,11 +433,11 @@ def test_endpoint_rpt_orchestration_stops_on_rpt_failure(monkeypatch):
         "batches": [],
     })
     monkeypatch.setattr(
-        module.JouleMj1MSCCEngine, "from_rpt_endpoint",
+        mscc_runtime.JouleMj1MSCCEngine, "from_rpt_endpoint",
         staticmethod(lambda **k: pytest.fail("engine must not be built after RPT failure")),
     )
 
-    result = module.run_endpoint_rpt_and_prepare(
+    result = mscc_runtime.run_endpoint_rpt_and_prepare(
         object(),
         forward=object(),
         accessible_fraction=1.0,
@@ -588,9 +589,9 @@ def test_endpoint_orchestration_rebuilds_handoff_particle_fields(monkeypatch):
     monkeypatch.setattr(module, "evaluate_wetted_initial_state", fake_audit)
     monkeypatch.setattr(module, "corrected_spatial_averages", nullcontext)
     monkeypatch.setattr(module, "run_nominal_rpt", fake_rpt)
-    monkeypatch.setattr(module.JouleMj1MSCCEngine, "from_rpt_endpoint", staticmethod(fake_engine))
+    monkeypatch.setattr(mscc_runtime.JouleMj1MSCCEngine, "from_rpt_endpoint", staticmethod(fake_engine))
 
-    result = module.run_endpoint_rpt_and_prepare(
+    result = mscc_runtime.run_endpoint_rpt_and_prepare(
         SimpleNamespace(observation_qv=np.zeros((100, 2), dtype=np.float32)),
         forward=SimpleNamespace(
             model=object(), parameter_values={}, solver=object(), var_pts={}
@@ -1330,12 +1331,12 @@ def test_endpoint_rpt_orchestration_propagates_non_200_rpt_cycle(monkeypatch):
 
     monkeypatch.setattr(module, "run_nominal_rpt", fake_rpt)
     monkeypatch.setattr(
-        module.JouleMj1MSCCEngine,
+        mscc_runtime.JouleMj1MSCCEngine,
         "from_rpt_endpoint",
         staticmethod(lambda **k: "engine-300"),
     )
 
-    result = module.run_endpoint_rpt_and_prepare(
+    result = mscc_runtime.run_endpoint_rpt_and_prepare(
         SimpleNamespace(
             native_context=SimpleNamespace(rpt_cycle=300),
             observation_qv=np.zeros((100, 2), dtype=np.float32),
@@ -1396,12 +1397,12 @@ def test_run_bol_rpt_and_prepare_initializes_engine_at_rpt_zero(monkeypatch):
         return rpt_record
 
     monkeypatch.setattr(
-        module.JouleMj1MSCCEngine,
+        mscc_runtime.JouleMj1MSCCEngine,
         "from_rpt_endpoint",
         staticmethod(lambda **kw: {"engine_anchor": kw["zero_anchor_discharge_capacity_ah"], "candidate": kw["candidate"]}),
     )
 
-    out = module.run_bol_rpt_and_prepare(
+    out = mscc_runtime.run_bol_rpt_and_prepare(
         cell_id=77,
         rpt_cycle=0,
         reference={"reference_id": "custom_ref"},
@@ -1421,7 +1422,7 @@ def test_run_bol_rpt_and_prepare_initializes_engine_at_rpt_zero(monkeypatch):
     assert seen[0]["starting_solution"] is None
     assert seen[0]["starting_state_provenance"]["rpt_cycle"] == 0
 
-    failed = module.run_bol_rpt_and_prepare(
+    failed = mscc_runtime.run_bol_rpt_and_prepare(
         cell_id=77,
         rpt_cycle=0,
         reference={"reference_id": "custom_ref"},

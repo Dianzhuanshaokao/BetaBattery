@@ -15,7 +15,7 @@ The native solution, boundary, pending handoff, SOC anchor, model time and
 mechanical LAM stay in the engine; every per-cycle record snapshots them.
 Nothing here retries, replaces a candidate, samples a posterior, or emits a
 scientific verdict. The real P2D solve is supplied by
-``joule_mj1_endpoint_initial_state.run_endpoint_rpt_and_prepare``; these
+``mscc_simulation.mscc_endpoint_runtime.run_endpoint_rpt_and_prepare``; these
 components do not by themselves demonstrate long-run physical validation.
 """
 
@@ -720,7 +720,7 @@ def run_mscc_cycle_schedule(
 
 
 def _default_chain_runner(*args: Any, **kwargs: Any) -> Mapping[str, Any]:
-    from mscc_simulation.endpoint_initial_state import (
+    from mscc_simulation.mscc_endpoint_runtime import (
         run_endpoint_rpt_and_prepare,
     )
 

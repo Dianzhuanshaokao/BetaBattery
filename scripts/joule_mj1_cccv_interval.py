@@ -286,19 +286,19 @@ def _run_validated(
     output_dir: Path,
 ) -> dict[str, Any]:
 
-    from mscc_simulation.arbitrary_rpt_runner import (
+    from mscc_simulation.cccv_checkpoint import resolve_cccv_checkpoint_path
+    from mscc_simulation.config import load_p2d_runtime_config
+    from mscc_simulation.cccv_engine import (
+        JouleMj1CCCVEngine,
+        _has_non_readonly_equation_overrides,
+        validate_nominal_cccv_checkpoint_provenance,
+    )
+    from mscc_simulation.endpoint_target import (
         DEFAULT_PRIOR_CONFIG,
         DEFAULT_SIMULATION_CONFIG,
         _build_default_target_assembler,
         _resolve_rpt_reference,
         load_observation_qv,
-        resolve_endpoint_checkpoint_path,
-    )
-    from mscc_simulation.config import load_mscc_runtime_config
-    from mscc_simulation.cccv_engine import (
-        JouleMj1CCCVEngine,
-        _has_non_readonly_equation_overrides,
-        validate_nominal_cccv_checkpoint_provenance,
     )
     from mscc_simulation.rpt_protocol import load_nominal_rpt_method_contract
     from mscc_simulation.wetted_domain_forward import (
@@ -307,10 +307,10 @@ def _run_validated(
     )
     from project_paths import PROJECT_ROOT
 
-    checkpoint_path = resolve_endpoint_checkpoint_path(
+    checkpoint_path = resolve_cccv_checkpoint_path(
         results_dir=results_dir,
         cell_id=args.cell_id,
-        start_rpt_cycle=args.start_rpt,
+        rpt_cycle=args.start_rpt,
         checkpoint_path=args.checkpoint_path,
     )
     checkpoint_metadata = _json(checkpoint_path)
@@ -349,7 +349,7 @@ def _run_validated(
         protocol_code=history,
         data_dir=data_dir,
     )
-    sim_cfg, _, domain_cfg, sim_cfg_path = load_mscc_runtime_config(
+    sim_cfg, _, domain_cfg, sim_cfg_path = load_p2d_runtime_config(
         PROJECT_ROOT / DEFAULT_SIMULATION_CONFIG, root=PROJECT_ROOT
     )
     method_contract = load_nominal_rpt_method_contract(

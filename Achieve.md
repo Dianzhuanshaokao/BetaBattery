@@ -1,5 +1,31 @@
 # 成果与验证
 
+## Issue #32 整改状态
+
+- 已确认 `origin/codex/mscc-engine` 最新仍为 `c7ace8d`，并从该提交建立本地 `feat/cccv-engine`。本次转换为项目主检出分支；原 MSCC 检出的预存修改保存在命名 stash 中，结果与模型未迁移。CCCV 工程改动已提交到本地分支，未推送。
+- CCCV 专用 7D 尚未训练；既有 P1 六芯开发证据为 M1 `6/6`、M2 `6/6`、M3 严格 `<5 mAh` `4/6`、MAE `2.985 mAh`。独立 test `[22,43,66]` 保持封存，`release_ready=false`。[Issue #31 签认](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31#issuecomment-7316106846)
+- 现有未提交 MSCC 文件清理与证据索引保留于原工作区；本分支只纳入 CCCV 所需规则、模型归属和入口文档，不覆盖原有工作。
+- Codex CLI `0.174.0`、T3 CLI `v0.1.13`；T3 Goal 已完成，执行期间线程保持运行且无挂起请求/后台任务。Codex CLI 帮助中无独立 `/goal` 命令；本次以 T3 Goal 完成了无 HPC 多步推进和一轮 Worker 回传，未等待人工 continue。
+- P0 Team 审查：首轮只读 Worker 指出“人工 continue”和 Lead 席位接替文字残留，主控已按最小范围修复；一次复核未发现剩余停顿冲突。项目及用户全局 Team 规则已统一 Active Leader、自动衔接、默认一轮/必要时一次复核及局部隔离。相关 Codex、Gemini、Claude 提示规则已删除额外审批、强制 TDD/全套测试与三轮互审要求；Gemini TDD/Code Review 与 Superpowers TDD/writing-plans 技能改为按明确需求启用。保留只限制对应操作的 `/fork` 授权门槛。
+- Issue #5 总路线图、#30 MSCC 工程/4D/同协议评价、#31 Stage A CCCV 实芯数字孪生正文已更新；三者仍开放，原评论条数未变，#15 未改动并保持关闭。未推送未发布的分支不提供虚假 GitHub 文件链接。
+- 项目指令累计 `56,663` 字节，超过默认 `32 KiB`；保留 `.codex/config.toml` 的 `131072` 字节上限，未缩减。
+- 2026-12-04 工作树清理：14 个注册工作树中移除 606 个 `.pytest_cache` / `__pycache__` 目录，共 153,795,313 字节；`git worktree prune` 未发现陈旧登记。由于其余工作树均含独有提交、未提交修改或模型/科学证据，本次未删除整棵工作树，也未动其数据与模型。
+
+Issue #32 的 P0/P1/P2 工程验收已完成并关闭；本节只记有证据的交付与范围。
+
+### P1：CCCV/MSCC 入口解耦
+
+- `scripts/joule_mj1_cccv_interval.py` 与 CCCV screen/scan 不再导入 MSCC arbitrary-RPT runner 或其 MSCC 专用检查点搜索；默认起点路径固定为 `results/CCCV/cell_<id>/rpt_<cycle>/endpoint_full_charge/endpoint_checkpoint.json`，历史归档必须通过 `--checkpoint-path` 显式传入。
+- CCCV 使用共享 `load_p2d_runtime_config`、协议无关的 11D/RPT/端点组装模块；旧 `load_mscc_runtime_config` 作为 MSCC 调用入口保留。`mscc_simulation.__init__` 惰性导出，`endpoint_initial_state.py` 不再引用 `JouleMj1MSCCEngine`；MSCC 专用引擎组装移至 `mscc_endpoint_runtime.py`，所有当前调用点已迁移。
+- 在主检出共享只读数据、由本分支源码运行：文档布局、CCCV/端点续接/MSCC 核心回归和相邻 RPT/容量验收入口共 **`291 passed, 1 skipped`**（21 条 PyBaMM 参数重命名弃用警告）。未提交 HPC 作业或数值科学运行。
+- 新增两项现有测试文件内的行为检查：CCCV import 不加载 MSCC runner/engine；缺少 CCCV checkpoint 时不会从 `MSCC/` 自动取值，但仍可显式传入历史路径。
+
+### P2：下一项 Stage A 开发任务方案
+
+- `results/CCCV/README.md` 已给出 7D 后验模型输入/输出、同区间拟合与下一 RPT 前向预测隔离、注册 prior 仿真数据生成、完整原生状态输入、57/12/12 整芯 split、405/324 固定分母和 `<5 mAh`/M2 指标。
+- 明确模型不读取被预测区间的终点观测；验证用固定 draw0，独立 test 及现有 `[22,43,66]` 保持封存。`parameter_truth_available=false, verdict_emitted=false`。
+- 没有启动 CCCV 7D 训练、P2D 科学运行、Slurm 作业或独立 test 前向。唯一后续工作是获得固定尝试量、资源上限/时长和合格 CCCV 原生起点清单的单独授权。
+
 ## 可用基线
 
 **基础MSCC引擎V1已完成开发，可用于既定输入条件下的仿真实验。** 已包含真实11D+7D P2D、准备/SOC计量、四段CC/CV与返回放电、原生续接/分叉、最小Gymnasium及轨迹/失败记录。47012/47013分别完成100/1000圈，证据限于指定输入和单一动作，不扩展为任意场景稳定、EOL或热安全。
@@ -42,3 +68,5 @@
 ## 尚未交付
 
 Stage A 全量 405 端点 / 324 区间与五类观测验证（P1 六芯开发联验已以 M1 `6/6`、M2 `6/6`、M3 `4/6` 收口且未合入主干，缺口盘点见 [Workthrough](Workthrough.md)）、独立 `test=[22,43,66]` 验收、Stage B–F 两段 CCCV 控制引擎、真实多圈 MSCC 充电遥测与观测噪声标定、MSCC 区间 7D 模型（全局 Track B 暂缓）、多 RPT 11D 适配，以及代理、安全控制、SAC、RUL 和六策略比较。
+
+- 本次工作树整理只移除 14 个注册工作树里的 `.pytest_cache` / `__pycache__`：606 个目录，约 154 MB。`git worktree prune` 未发现陈旧登记；所有工作树各含独有提交、未提交改动或模型/科学证据，均保留。

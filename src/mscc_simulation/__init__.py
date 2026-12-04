@@ -1,50 +1,48 @@
-"""Arbitrary-RPT MSCC P2D simulation package (Mode A warm checkpoint & Mode B cold Q-V)."""
+"""MSCC components and protocol-neutral P2D endpoint utilities.
 
-from mscc_simulation.arbitrary_rpt_runner import (
-    DEFAULT_CONDITIONAL_11D_MODEL_RELATIVE,
-    DEFAULT_SIMULATION_CONFIG,
-    DEFAULT_SNAPSHOT_11D_MODEL_RELATIVE,
-    expand_action_schedule,
-    expand_action_schedule_with_meta,
-    load_observation_qv,
-    resolve_endpoint_checkpoint_path,
-    run_adjacent_rpt_mscc,
-    run_mscc_from_rpt,
-    validate_adjacent_rpt_pair,
-    validate_rpt_interval,
-)
-from mscc_simulation.config import load_mscc_runtime_config
-from mscc_simulation.mscc_engine import JouleMj1MSCCEngine, SOC_CAPACITY_AH
-from mscc_simulation.mscc_protocol import (
-    DEFAULT_MSCC_ACTION,
-    MDH_TO_MSCC_ACTIONS,
-    MSCC_ACTION_BOUNDS,
-    expand_mscc_schedule,
-    mdh_to_mscc_action,
-    resolve_mscc_action,
-    validate_mscc_action,
-)
+Exports stay lazy so importing the shared CCCV engine does not load the MSCC
+runner, action protocol, or engine.
+"""
 
-__all__ = [
-    "DEFAULT_CONDITIONAL_11D_MODEL_RELATIVE",
-    "DEFAULT_MSCC_ACTION",
-    "DEFAULT_SIMULATION_CONFIG",
-    "DEFAULT_SNAPSHOT_11D_MODEL_RELATIVE",
-    "JouleMj1MSCCEngine",
-    "MDH_TO_MSCC_ACTIONS",
-    "MSCC_ACTION_BOUNDS",
-    "SOC_CAPACITY_AH",
-    "expand_action_schedule",
-    "expand_action_schedule_with_meta",
-    "expand_mscc_schedule",
-    "load_mscc_runtime_config",
-    "load_observation_qv",
-    "mdh_to_mscc_action",
-    "resolve_endpoint_checkpoint_path",
-    "resolve_mscc_action",
-    "run_adjacent_rpt_mscc",
-    "run_mscc_from_rpt",
-    "validate_adjacent_rpt_pair",
-    "validate_mscc_action",
-    "validate_rpt_interval",
-]
+from __future__ import annotations
+
+from importlib import import_module
+
+
+_EXPORT_MODULES = {
+    "DEFAULT_CONDITIONAL_11D_MODEL_RELATIVE": "arbitrary_rpt_runner",
+    "DEFAULT_SIMULATION_CONFIG": "arbitrary_rpt_runner",
+    "DEFAULT_SNAPSHOT_11D_MODEL_RELATIVE": "arbitrary_rpt_runner",
+    "expand_action_schedule": "arbitrary_rpt_runner",
+    "expand_action_schedule_with_meta": "arbitrary_rpt_runner",
+    "load_observation_qv": "arbitrary_rpt_runner",
+    "resolve_endpoint_checkpoint_path": "arbitrary_rpt_runner",
+    "run_adjacent_rpt_mscc": "arbitrary_rpt_runner",
+    "run_mscc_from_rpt": "arbitrary_rpt_runner",
+    "validate_adjacent_rpt_pair": "arbitrary_rpt_runner",
+    "validate_rpt_interval": "arbitrary_rpt_runner",
+    "load_mscc_runtime_config": "config",
+    "JouleMj1MSCCEngine": "mscc_engine",
+    "SOC_CAPACITY_AH": "mscc_engine",
+    "DEFAULT_MSCC_ACTION": "mscc_protocol",
+    "MDH_TO_MSCC_ACTIONS": "mscc_protocol",
+    "MSCC_ACTION_BOUNDS": "mscc_protocol",
+    "expand_mscc_schedule": "mscc_protocol",
+    "mdh_to_mscc_action": "mscc_protocol",
+    "resolve_mscc_action": "mscc_protocol",
+    "validate_mscc_action": "mscc_protocol",
+}
+
+__all__ = sorted(_EXPORT_MODULES)
+
+
+def __getattr__(name: str):
+    module_name = _EXPORT_MODULES.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module = import_module(f".{module_name}", __name__)
+    return getattr(module, name)
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))

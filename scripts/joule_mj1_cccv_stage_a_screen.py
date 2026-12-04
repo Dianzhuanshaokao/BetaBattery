@@ -248,17 +248,17 @@ def _registered_rows(
 
 
 def _resolve_checkpoints(results_dir: Path) -> dict[tuple[int, int], Path]:
-    from mscc_simulation.arbitrary_rpt_runner import resolve_endpoint_checkpoint_path
+    from mscc_simulation.cccv_checkpoint import resolve_cccv_checkpoint_path
 
     checkpoints: dict[tuple[int, int], Path] = {}
     needed = {
         (60, 200), (77, 200), (33, 300), (47, 300), (8, 400), (21, 400)
     }
     for cell_id, rpt_cycle in sorted(needed):
-        path = resolve_endpoint_checkpoint_path(
+        path = resolve_cccv_checkpoint_path(
             results_dir=results_dir,
             cell_id=cell_id,
-            start_rpt_cycle=rpt_cycle,
+            rpt_cycle=rpt_cycle,
             allow_missing=True,
         )
         if path is not None:

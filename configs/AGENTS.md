@@ -12,14 +12,14 @@
 
 ## 2. 标准与研究合同目录
 
-### 11D（SBI_0.1C，协议无关）
+### 11D（SBI_0.1C 快照）
 
 | 文件 | 职责 |
 | --- | --- |
 | `sbi_0p1c_simulation.json` | DFN 仿真、候选/分片与 solver |
 | `sbi_0p1c_prior.json` | 11D 先验、观测/表示、初态与协议 |
 | `sbi_0p1c_posterior.json` | SNPE/NSF 训练与 posterior 输出 |
-| `sbi_0p1c_closed_loop.json` | 真实曲线辨识与 401 条闭环验证 |
+| `sbi_0p1c_closed_loop.json` | 真实曲线辨识与 401 条单 RPT 快照回放 |
 
 ### 7D 与统一 MSCC 合同
 
@@ -66,7 +66,7 @@
 ## 5. 命名与变更规则
 
 - 有效合同命名：`<domain>_<responsibility>.json`，例如 `joule_mj1_7d_prior.json`；禁止日期/时间戳、`new`、`final`、`tmp`、`v2` 后缀。
-- 11D/7D 标准领域固定为 `sbi_0p1c` 与 `joule_mj1_7d`；职责固定为 `simulation`、`prior`、`posterior`、`closed_loop`。MSCC 仅有上述固定验证合同 `joule_mj1_mscc.json`，不据此扩展通用运行矩阵。
+- 11D/7D 标准领域固定为 `sbi_0p1c` 与 `joule_mj1_7d`，使用已登记的 `simulation`、`prior`、`posterior`、`closed_loop` 合同。[mscc_simulation.json](mscc_simulation.json) 保存共享 Joule P2D 运行条件与 MSCC 协议项。MSCC 使用 `load_mscc_runtime_config`；CCCV 仅通过 `load_p2d_runtime_config` 读取协议无关的求解器/湿润域配置，不导入 MSCC 运行器、动作或历史检查点查找。[Stage A 合同](../AGENTS.md#stage-a-cccv-闭环)。
 - 新增有效合同前先确认它不能归入已有四类；否则只更新对应文件。
 - active 代码只能引用顶层有效合同或 `configs/internal/` 块；不得引用 `configs/template/`。
 - 修改顶层合同的科学字段须在变更说明和结果 README 中记录，并同步 `README.md`、`Achieve.md` 与相关结果索引。

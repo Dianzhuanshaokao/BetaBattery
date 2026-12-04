@@ -1,4 +1,4 @@
-"""Unified runtime configuration loader for arbitrary-RPT MSCC simulation."""
+"""Shared Joule P2D runtime configuration loader."""
 
 from __future__ import annotations
 
@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_MSCC_SIMULATION_CONFIG = Path("configs/mscc_simulation.json")
+DEFAULT_P2D_SIMULATION_CONFIG = Path("configs/mscc_simulation.json")
+DEFAULT_MSCC_SIMULATION_CONFIG = DEFAULT_P2D_SIMULATION_CONFIG
 LEGACY_SEVEN_D_SIMULATION_CONFIG = Path("configs/joule_mj1_7d_simulation.json")
 
 
@@ -23,15 +24,15 @@ def _resolve_path(path_value: str | Path, *, root: Path) -> Path:
     return (root / candidate).resolve()
 
 
-def load_mscc_runtime_config(
+def load_p2d_runtime_config(
     simulation_config_path: str | Path | None = None,
     *,
     root: str | Path | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], Path]:
-    """Load unified or legacy simulation config into normalized ``(sim_cfg, base_cfg, domain_cfg, path)``.
+    """Load shared or legacy Joule P2D config into normalized ``(sim_cfg, base_cfg, domain_cfg, path)``.
 
     Supports:
-    - new unified flat contract ``configs/mscc_simulation.json``
+    - unified runtime contract ``configs/mscc_simulation.json``
     - legacy nested ``configs/joule_mj1_7d_simulation.json`` (including mock unit-test payloads
       with ``fixed_condition_source.base_pilot_config`` and ``source_contracts.accessible_domain_contract``).
     """
@@ -41,14 +42,14 @@ def load_mscc_runtime_config(
         else Path(__file__).resolve().parents[2]
     )
     if simulation_config_path is None:
-        unified = (project_root / DEFAULT_MSCC_SIMULATION_CONFIG).resolve()
+        unified = (project_root / DEFAULT_P2D_SIMULATION_CONFIG).resolve()
         legacy = (project_root / LEGACY_SEVEN_D_SIMULATION_CONFIG).resolve()
         resolved = unified if unified.is_file() else legacy
     else:
         resolved = _resolve_path(simulation_config_path, root=project_root)
 
     if not resolved.is_file():
-        raise FileNotFoundError(f"MSCC simulation config not found: {resolved}")
+        raise FileNotFoundError(f"Joule P2D simulation config not found: {resolved}")
 
     sim_cfg = _load_json(resolved)
 
@@ -75,3 +76,12 @@ def load_mscc_runtime_config(
         domain_cfg = _load_json(_resolve_path(domain_rel, root=project_root))
 
     return sim_cfg, base_cfg, domain_cfg, resolved
+
+
+def load_mscc_runtime_config(
+    simulation_config_path: str | Path | None = None,
+    *,
+    root: str | Path | None = None,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], Path]:
+    """Compatibility entry for existing MSCC callers of the shared P2D loader."""
+    return load_p2d_runtime_config(simulation_config_path, root=root)

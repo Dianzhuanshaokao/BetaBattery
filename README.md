@@ -1,8 +1,14 @@
 # BetaBattery Joule MJ1 数字孪生与 DFN 仿真
 
-以 Joule LG INR18650-MJ1、25°C 为基础，用 **11D 有效初态与 7D 退化参数**驱动原生 DFN。Stage A 使用名义两段 CCCV 复现各芯 M/D/H 历史，已具备原生 RPT 热续接。首版单芯数字孪生待接入 CCCV 专用 7D 辨识。四段 MSCC 引擎及最小 Gymnasium 环境用于后续控制研究。模型随用途放在对应工作树，见[模型索引](model/README.md)。
+以 Joule LG INR18650-MJ1、25°C 为基础，用 **11D 有效初态与 7D 退化参数**驱动原生 DFN。当前项目主检出使用独立分支 `feat/cccv-engine`，由 `codex/mscc-engine@c7ace8d` 建立；MSCC 分支和历史结果保留各自用途。CCCV 专用 7D 模型、完整同链验收尚未完成。最新六芯开发证据为 M1 `6/6`、M2 `6/6`、M3 严格 `<5 mAh` `4/6`，终点 MAE `2.985 mAh`，独立 test 仍封存，`release_ready=false`。[CCCV 结果索引](results/CCCV/README.md) · [模型索引](model/README.md) · [Issue #31 阶段签认](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31#issuecomment-7316106846)
 
-均质模型与现实存在差距；引擎侧重协议事件、状态连续性、物理量与失败记录。真实曲线拟合不作为引擎开发前置条件，也不用于证明参数真值。
+**Stage A 完成标准**为同一区间的 11D 模型热加载与独立起点容量回放、7D 模型驱动的逐圈严格下降，以及终点 RPT 与实测容量的对照。两端均沿用 `<5 mAh` 容量目标。[验收合同](AGENTS.md#stage-a-cccv-闭环) · [现有证据与缺口](Workthrough.md)
+
+## CCCV 与 MSCC 的独立路线
+
+Stage A 采用 Joule 各芯名义六步、两段 CCCV 历史。模型、权重、检查点历史和实芯科学结论不得与 MSCC 路线混用。共享部分仅包括协议无关的 P2D 物理、同芯原生 RPT 状态和守恒接口。CCCV 区间运行入口见 [CCCV CLI](scripts/joule_mj1_cccv_interval.py)，验收合同见 [Stage A 闭环](AGENTS.md#stage-a-cccv-闭环)。
+
+四段 MSCC 引擎和 Gymnasium 环境仍用于各自的后续控制研究，归属 [MSCC 工作树](worktrees/mscc_simulation)。名义 CCCV 历史不改写成 MSCC 实测波形；两条路线分别报告协议和终态。
 
 ## MSCC 路线与架构
 
@@ -25,7 +31,7 @@
 ## 参数来源与结果解释
 
 - RPT100没有前一相邻RPT区间，动力学可用注册三角先验众数作为明确标注的技术控制；不能把100→200后验当作RPT100之前已经识别的历史参数。
-- 从某次 RPT 向未来仿真时，物理因果链先恢复并继承上一 RPT 的真实原生电化学状态与当期有效 **11D 状态**（或在尚未启用 11D 条件推理时由 `SBI_0.1C` 快照冷启动），再在此既有历史基础上辨识 **7D 退化参数**，随后按新工况协议（如 MSCC 或由 M/D/H 改写后的四段恒流倍率）前向推演并结束于两 mode 名义 RPT（可选导出下一阶段原生检查点）。`R_f` 是 5 nm 参考厚度下的等效膜电阻。在已采集 MJ1 离线数据上可联合历史训练 11D/7D 摊销模型，但在真实电芯在线运行时仅在每次 RPT 完成后按实测更新辨识器（见 [#29](https://github.com/Dianzhuanshaokao/BetaBattery/issues/29) 与 [AGENTS.md §5.2](AGENTS.md#52-端点映射与条件sbi)）。恒定 SEI 快照的旧 11D 不能代替新前向模型下的后验。log10 后验均值不同于物理参数均值，也不同于先验众数。
+- 热加载输入为同芯、同相位的原生 DFN 检查点及当期有效 11D。`SBI_0.1C` 支持基于 Q–V 的快照冷启动，端点条件 SBI 还使用原生状态信息。区间前推使用对应协议的 7D，留出时仅使用起点及此前可获得的观测。`R_f` 是 5 nm 参考厚度下的界面比膜电阻。log10 后验均值、物理参数均值及先验众数分别记录。[端点映射](AGENTS.md#52-端点映射与条件sbi) · [模型用途](model/README.md)
 - SEI厚度、裂纹几何、初始镀锂/死锂、储液池、润湿/干池及机械LAM账本初值属于另设机理隐态假设，不是11D/7D后验附带辨识出的状态。热续接保留原生`c_s(x,r)`、活性物质体积分数字段及机理/账本状态，不将新theta重新写成均匀浓度场；已有原生终态可以直接作为新协议的续接起点。终点SBI的结果应用方式须与该状态保留边界区分。
 - 显式端点映射将eps_s按比例缩放至候选体积加权均值，再按新权重对颗粒浓度加常数偏移，实现目标theta且保留原浓度梯度。其他锂池物质量保持，SEI厚度、孔隙体积及电解液浓度按现有本构一致变化，7D与L_SEI,ref不刷新；越界不裁剪。数学数组投影与原生模型适配的验证范围须分开说明。
 - 初始物理镀锂浓度与`plating_state_scale_mol_m3`分别表示物理种子和数值尺度；solver、容差、网格与模型时长上限属于求解设置。复用内部配置的部分字段时，以实际工厂构造和运行inputs记录解释后端。
@@ -38,7 +44,7 @@
 | 位置 | 职责 |
 | --- | --- |
 | `src/data_processing/` | Joule 原始 `0.1C Q-V` 与外源 Q-V 加载、特征编码及整芯划分 |
-| `src/identification_11d/` | 协议无关 11D 辨识（`SBI_0.1C` 快照模型与端点条件 SBI 训练/评估/回放） |
+| `src/identification_11d/` | `SBI_0.1C` 快照辨识与原生端点条件 SBI 的训练、评估和回放 |
 | `src/identification_7d/` | 协议相关 7D 退化参数先验、MSCC 可辨识性预检、Track A SEI-2D 滤波与多区间闭环 |
 | `src/mscc_simulation/` | P2D 湿润域物理引擎、名义 RPT、任意 RPT Mode A 热加载 / Mode B 冷启动向前仿真与 M/D/H 改写 |
 | `src/transition_model/` | 转移模型合同、协议/模拟器审计工具与 Deep Ensemble |
@@ -63,7 +69,7 @@ export PYTHONPATH=src:.
 
 依赖与 pytest 配置见 [pyproject.toml](pyproject.toml)。耗时 P2D 与完整测试通过 CPUcompute 运行。各工作树通过 CLI 参数或 `BETABATTERY_DATA_DIR`、`BETABATTERY_RESULTS_DIR` 使用主检出的数据与结果目录。
 
-- **Stage A 两段 CCCV**。区间前向接收同芯合格原生检查点和显式参数。[区间 CLI](scripts/joule_mj1_cccv_interval.py) · [P1 开发证据](results/MSCC/README.md#issue-31-stage-a-cccv-与-p1)
+- **Stage A 两段 CCCV 前向入口**。接收合格原生检查点，支持条件 11D 或显式坐标，以及先验或显式 7D 输入。冻结的 11D 与 7D-B 同链运行入口位于独立 Stage A 工作树。[主检出区间 CLI](scripts/joule_mj1_cccv_interval.py) · [冻结模型与运行入口](worktrees/stage_a_closed_loop/model/README.md)
 - **MSCC 任意 RPT 前向**。在 `worktrees/mscc_simulation` 运行，Mode A 使用该工作树的多 RPT 条件权重，Mode B 显式传入 Stage A 主检出的快照权重。支持 `--action` 或 `--mdh-protocol M|D|H`，默认以完整两 mode 名义 RPT 和检查点导出收尾。[运行 CLI](scripts/joule_mj1_adjacent_rpt_mscc.py) · [Slurm](slurm/joule_mj1_adjacent_rpt_mscc.sbatch) · [模型路径](model/README.md)
 - **统一 11D (`SBI_0.1C`) 入口**：[scripts/sbi_0p1c.py](scripts/sbi_0p1c.py)（汇总原数据登记、准备、先验、区域探索、切分、仿真分片、训练、评价、闭环与 `pilot` 等 14 个子命令）。
 

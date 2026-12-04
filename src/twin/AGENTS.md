@@ -4,13 +4,13 @@
 
 本模块维护本征/退化参数 posterior、9 维物理 belief、10 维 Actor belief state、RPT 粒子更新和代理—P2D 残差；不得把代理自身输出当成观测。
 
-当前主线为Joule LG_MJ1；本文件是后续目标合同，尚无已验收的Joule posterior/belief链。新SBI输出为老化RPT有效11D状态，不冒充fresh BOL。VITO实现与结果仅显式后线；命名、状态与及时清理继承根AGENTS。
+本文定义 Joule MJ1 后续滚动孪生与学习目标，完整 posterior/belief 链待验收。RPT 条件 11D 表示当期有效状态，fresh/BOL 初态另有来源合同。当前 Stage A 以[三步区间闭环](../../AGENTS.md#stage-a-cccv-闭环)为交付目标。VITO 实现与结果属于显式后线。
 
 ## 2. 后验结构
 
 - 11D参数：每颗电芯/RPT有效参数posterior；fresh/BOL初始化需独立来源依据，层级汇总方案待确认。
-- 退化参数：采用 `7D` 先验（[7D prior](../../configs/joule_mj1_7d_prior.json)）；M/D/H 恒流老化区间已有实验性 7D 条件后验（见 `model/7D/joule_mj1_7d_interval_model_corrected/`），但 **MSCC 协议专属 7D 区间后验与跨电芯分层结构尚未建立**。
-- 每个物理循环重新从 posterior 采样，保留样本 lineage 与随机种子。
+- 退化参数采用注册的 [7D 先验](../../configs/joule_mj1_7d_prior.json)。旧物理版本的 Joule M/D/H 区间后验可按[模型索引](../../model/README.md#历史模型恢复)复现。Stage A 当期模型尚待按两段 CCCV 建立，MSCC 的 7D 证据按具名协议记录。
+- 后续 belief rollout 每个物理循环从 posterior 采样，保留样本来源与随机种子。Stage A 区间前推采用起点辨识得到的 7D。
 - 本征与退化参数必须分开序列化，防止 DVA 覆盖 `eps_s/theta`。
 
 ## 3. Belief 合同
@@ -30,7 +30,7 @@
 
 ## 5. 路径
 
-- 当前输入：`data/LG_MJ1/observations/` 编码观测、`results/11D/` 与 `results/MSCC/` 前向/后验诊断；`TwinEstimator` 与 `ResidualModel` 已落地粒子似然加权、非负 LLI/LAM 传播、真实 RPT 门控与单调锚点钳位，并通过 [TrackAClosedLoopCoordinator](../identification_7d/mscc_track_a.py) 接入仅收缩两维 SEI（冻结 5 维弱先验库）的 Track A 区间更新；集群 `47650_[0-31] + 47651` 已完成 `cell_8` RPT200→300 `real_p2d_anchor` 32 粒子 100 圈实景 P2D 锚点同化验证（[track_a_summary](../../results/MSCC/track_a_cell8_200_300_p2d_anchor/track_a_summary.json)）；真实 MJ1 硬件多圈实测数据与硬件噪声/实测 `q95-q05` 尺度标定尚待接入（`parameter_truth_available=false`、`noise_calibrated_from_hardware=false`）。
+- 当前输入：`data/LG_MJ1/observations/` 编码观测、`results/11D/` 与 `results/MSCC/` 前向/后验诊断；`TwinEstimator` 与 `ResidualModel` 已落地粒子似然加权、非负 LLI/LAM 传播、真实 RPT 门控与单调锚点钳位，并通过 [TrackAClosedLoopCoordinator](../identification_7d/mscc_track_a.py) 接入仅收缩两维 SEI（冻结 5 维弱先验库）的 Track A 区间更新；集群 `47650_[0-31] + 47651` 已完成 `cell_8` RPT200→300 `real_p2d_anchor` 32 粒子 100 圈实景 P2D 锚点同化验证（[track_a_summary](../../results/legacy/MSCC/track_a_cell8_200_300_p2d_anchor/track_a_summary.json)）；真实 MJ1 硬件多圈实测数据与硬件噪声/实测 `q95-q05` 尺度标定尚待接入（`parameter_truth_available=false`、`noise_calibrated_from_hardware=false`）。
 - 后续结果写入 `results/twin/joule_mj1/`，包含后验、信念尺度、RPT 更新和残差检查点；旧 `lg_mj1_25c` 结果仍属于 VITO 后线。
 - 禁止默认读取 `sbi_Pouches`、Oxford 或 Kokam 产物。
 

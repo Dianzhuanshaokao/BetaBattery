@@ -25,12 +25,12 @@
 - 缺少 I/time/Step 时不重建“实测时钟”；缺失 LLI/LAM 留空+独立 mask，不补零、不插值、不前向保持、不跨记录转移。
 - Joule Q–V 标准为完整 CC-CV 的100×2 float32，在源 Q=0→末端取均匀点、线性插值，通道 Q_Ah/3.5 和 (V-2.5)/1.7；保留尺度，不加实验噪声，不裁剪。
 - 数据异常保留记录和原因；缺起始/复位曲线不截掉坏行拼接。对 retention 差异记录证据，不替换该曲线的 Q。
-- 训练/验证/测试切分是建模合同，尚待确认；观测编码成功不意味着可用于已训练模型或真实 posterior 发布。
+- Joule 使用固定整芯切分，开发 57、验证 12、独立测试 12。观测编码成功后仍按对应模型和协议的输入合同使用。[切分配置](../configs/internal/sbi_0p1c_real_split.json)
 
 ## 4. 目录、命名与清理
 
 - `data/<dataset>/{raw,manifests,observations,cleaned}` 按数据来源隔离；Joule 现有 `cleaned` 属历史处理，不套用 VITO 的八文件结构。重新清洗须另行确认。
-- 运行评估、posterior、模型和报告写入 `results/`；标准化的 Joule Q–V 编码与合格的小型容量/电阻候选快照专存于 `data/LG_MJ1/observations/`；临时解包写入 `scratch/`，不得在 `cleaned/` 中保存重复缓存。
+- 运行评估、抽样后验和报告写入 `results/`，训练权重写入对应工作树的 `model/`。标准化的 Joule Q–V 编码与合格的小型观测快照专存于 `data/LG_MJ1/observations/`，临时解包写入 `scratch/`。`cleaned/` 保留原处理结果。
 - 新文件遵循根 AGENTS 命名与功能状态规则；不创建同功能 new/final/version 后缀的平行目录。已有来源文件名不批量改名。
 - CLI 使用项目相对路径或 `BETABATTERY_DATA_DIR`，并按需提供 `--data-root`、`--config`、`--output-dir`。`src/` 禁止硬编码 home 路径。
 - 清理先检查依赖；作者源码仅为登记provenance，已解除运行依赖；解包根须显式--extracted-root，历史缓存仍承载真实源输入，未迁移/批准删除。禁止删除未知源文件或覆盖历史用户改动。

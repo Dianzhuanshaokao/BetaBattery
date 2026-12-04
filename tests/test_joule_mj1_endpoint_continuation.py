@@ -856,7 +856,9 @@ def test_rpt_tail_uses_native_seven_d_and_engine_uses_interval_posterior(monkeyp
     native_seven_d = tuple(-18.0 - i for i in range(7))
     posterior_seven_d = tuple(-17.0 - i for i in range(7))
     request = SimpleNamespace(native_context=SimpleNamespace(rpt_cycle=300), observation_qv=None)
-    result = endpoint_state.run_endpoint_rpt_and_prepare(
+    from mscc_simulation.mscc_endpoint_runtime import run_endpoint_rpt_and_prepare
+
+    result = run_endpoint_rpt_and_prepare(
         request,
         forward="native-seven-d-forward",
         accessible_fraction=0.97,

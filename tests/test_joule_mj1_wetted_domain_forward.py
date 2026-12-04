@@ -1214,6 +1214,7 @@ def test_wetted_runner_reads_frozen_profile_and_bridge_passes_only_lambda(
 
 def test_endpoint_rpt_handoff_freezes_reference_profile_and_audits_default_baseline(monkeypatch):
     import mscc_simulation.endpoint_initial_state as endpoint
+    import mscc_simulation.mscc_endpoint_runtime as mscc_runtime
     import mscc_simulation.porosity as porosity_mod
     import mscc_simulation.wetted_domain as wetted_domain
     from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
@@ -1291,7 +1292,7 @@ def test_endpoint_rpt_handoff_freezes_reference_profile_and_audits_default_basel
         factory_seen.append(equation_diagnostic)
         return SimpleNamespace(equation_diagnostic=equation_diagnostic)
 
-    workflow = endpoint.run_endpoint_rpt_and_prepare(
+    workflow = mscc_runtime.run_endpoint_rpt_and_prepare(
         request=SimpleNamespace(native_context=SimpleNamespace(rpt_cycle=400), observation_qv=None),
         forward=SimpleNamespace(model=object(), parameter_values={}, solver=object(), var_pts={}),
         accessible_fraction=1.0,
@@ -1318,7 +1319,7 @@ def test_endpoint_rpt_handoff_freezes_reference_profile_and_audits_default_basel
         "from_rpt_endpoint",
         classmethod(lambda cls, **kwargs: prod_engine_calls.append(kwargs) or SimpleNamespace(**kwargs)),
     )
-    prod_workflow = endpoint.run_endpoint_rpt_and_prepare(
+    prod_workflow = mscc_runtime.run_endpoint_rpt_and_prepare(
         request=SimpleNamespace(native_context=SimpleNamespace(rpt_cycle=400), observation_qv=None),
         forward=SimpleNamespace(model=object(), parameter_values={}, solver=object(), var_pts={}),
         accessible_fraction=1.0,
