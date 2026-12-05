@@ -199,5 +199,5 @@
     "terminal_requirement": "all 12 endpoint pools terminal and source context validated before training"
   },
   "model_artifact_root": "model/11D/endpoint_sbi_shared_cross_cell_12cell",
-  "results_root": "results/MSCC/endpoint_sbi_shared_cross_cell_12cell"
+  "results_root": "results/CCCV/endpoint_sbi_shared_cross_cell_12cell"
 }

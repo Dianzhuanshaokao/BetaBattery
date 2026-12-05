@@ -1,6 +1,6 @@
-# MSCC仿真结果索引
+# 历史仿真结果索引
 
-本目录保存 MJ1 原生 DFN 运行及诊断。Stage A 使用名义两段 CCCV，MSCC 使用四段恒流改写。协议与参数要求见[项目规范](../../AGENTS.md)，当前工作见[Workthrough](../../Workthrough.md)。
+本目录保留历史运行原路径。当前分支的运行方式、验收标准和开发状态见 [CCCV 结果索引](../CCCV/README.md)。
 
 ## Issue 31 Stage A CCCV 与 P1
 

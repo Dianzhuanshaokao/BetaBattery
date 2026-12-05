@@ -4,7 +4,7 @@ import numpy as np
 import pybamm
 import pytest
 
-from mscc_simulation.spatial_average import corrected_spatial_averages
+from cccv_simulation.spatial_average import corrected_spatial_averages
 
 
 def _field():
@@ -81,7 +81,7 @@ def test_unregistered_backend_version_is_rejected(monkeypatch):
 @pytest.mark.parametrize("domain", ["negative", "positive"])
 def test_project_particle_inventory_keeps_correlated_spatial_fields_together(domain):
     import pybamm.expression_tree.averages as averages
-    from mscc_simulation.wetted_domain import build_joule_mj1_wetted_domain_dfn
+    from cccv_simulation.wetted_domain import build_joule_mj1_wetted_domain_dfn
 
     with corrected_spatial_averages():
         model = build_joule_mj1_wetted_domain_dfn()
@@ -94,7 +94,7 @@ def test_project_particle_inventory_keeps_correlated_spatial_fields_together(dom
 @pytest.mark.parametrize("domain", ["negative", "positive"])
 def test_project_lam_counter_integrates_product_of_correlated_fields(domain):
     import pybamm.expression_tree.averages as averages
-    from mscc_simulation.wetted_domain import build_joule_mj1_wetted_domain_dfn
+    from cccv_simulation.wetted_domain import build_joule_mj1_wetted_domain_dfn
 
     with corrected_spatial_averages():
         model = build_joule_mj1_wetted_domain_dfn()

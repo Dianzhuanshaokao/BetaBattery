@@ -21,7 +21,7 @@ from identification_11d.endpoint_dataset import (
     save_endpoint_sbi_dataset,
 )
 from data_processing.mj1_raw_qv import load_config
-from mscc_simulation.endpoint_state import (
+from cccv_simulation.endpoint_state import (
     EndpointCheckpoint,
     EndpointStateProjectionInfeasible,
     NativeEndpointContext,
@@ -961,7 +961,7 @@ import numpy as np
 from identification_11d.endpoint_sbi import EndpointRPTCondition
 import identification_11d.endpoint_dataset as ds
 from data_processing.mj1_raw_qv import load_config
-from mscc_simulation.endpoint_state import EndpointCheckpoint, NativeEndpointContext
+from cccv_simulation.endpoint_state import EndpointCheckpoint, NativeEndpointContext
 
 output_root = Path(sys.argv[1])
 coords_list = json.loads(sys.argv[2])

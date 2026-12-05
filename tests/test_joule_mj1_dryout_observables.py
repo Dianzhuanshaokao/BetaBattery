@@ -9,21 +9,21 @@ import pybamm
 import pytest
 
 from configs.cell_specs.lg_mj1_spec import AREA, L_N, L_P, L_S
-from mscc_simulation.dryout_bridge import DryoutBoundary, advance_dryout_boundary
-from mscc_simulation.dryout_observables import (
+from cccv_simulation.dryout_bridge import DryoutBoundary, advance_dryout_boundary
+from cccv_simulation.dryout_observables import (
     extract_joule_mj1_dryout_observables,
     extract_metal_porosity_reference_profile,
 )
-from mscc_simulation.graphite_mechanics_diagnostic import (
+from cccv_simulation.graphite_mechanics_diagnostic import (
     build_e2_task_specs,
     build_graphite_lam_diagnostic_spec,
     install_graphite_volume_stress_submodel,
 )
-from mscc_simulation.porosity import replace_material_volume_porosity_submodel
-from mscc_simulation.positive_current import replace_positive_current_submodel
-from mscc_simulation.spatial_average import corrected_spatial_averages
-from mscc_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory
-from mscc_simulation.wetted_domain_forward import (
+from cccv_simulation.porosity import replace_material_volume_porosity_submodel
+from cccv_simulation.positive_current import replace_positive_current_submodel
+from cccv_simulation.spatial_average import corrected_spatial_averages
+from cccv_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory
+from cccv_simulation.wetted_domain_forward import (
     JouleMj1WettedDomainForward,
     WettedDomainHandoff,
     build_registered_idaklu_solver,
@@ -343,16 +343,16 @@ def test_wetted_domain_forward_builds_exact_spatial_averages_without_outer_conte
         build_joule_mj1_7d_fixed_parameter_candidate,
     )
     from identification_7d.prior import load_li2025_7d_prior
-    from mscc_simulation.arbitrary_rpt_runner import _build_cell_rpt_11d_draw_from_coords
-    from mscc_simulation.config import load_mscc_runtime_config
-    from mscc_simulation.dryout_bridge import DryoutBoundary
-    from mscc_simulation.rpt_protocol import _initial_handoff
-    from mscc_simulation.wetted_domain import SolidLithiumInventory
-    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-    from mscc_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
+    from cccv_simulation.endpoint_target import _build_cell_rpt_11d_draw_from_coords
+    from cccv_simulation.config import load_p2d_runtime_config
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.rpt_protocol import _initial_handoff
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
 
     root = Path(__file__).resolve().parents[1]
-    sim_cfg, base_cfg, domain_cfg, _ = load_mscc_runtime_config(root=root)
+    sim_cfg, base_cfg, domain_cfg, _ = load_p2d_runtime_config(root=root)
     prior_cfg = load_prior_config(root / "configs/sbi_0p1c_prior.json")
     coords_11d = sample_prior(prior_cfg, 1, seed=0)[0][0]
     draw = _build_cell_rpt_11d_draw_from_coords(
@@ -360,7 +360,7 @@ def test_wetted_domain_forward_builds_exact_spatial_averages_without_outer_conte
         prior_config=prior_cfg,
         cell_id=1,
         rpt_cycle=0,
-        protocol_history="MSCC",
+        protocol_history="DMMHD",
         summary_meta={"summary_role": "prior_sample"},
     )
     mech = RPT100MechanisticInitialState(
@@ -449,11 +449,11 @@ def _mj1_test_context():
         build_joule_mj1_7d_fixed_parameter_candidate,
     )
     from identification_7d.prior import load_li2025_7d_prior
-    from mscc_simulation.arbitrary_rpt_runner import _build_cell_rpt_11d_draw_from_coords
-    from mscc_simulation.config import load_mscc_runtime_config
+    from cccv_simulation.endpoint_target import _build_cell_rpt_11d_draw_from_coords
+    from cccv_simulation.config import load_p2d_runtime_config
 
     root = Path(__file__).resolve().parents[1]
-    sim_cfg, base_cfg, domain_cfg, _ = load_mscc_runtime_config(root=root)
+    sim_cfg, base_cfg, domain_cfg, _ = load_p2d_runtime_config(root=root)
     prior_cfg = load_prior_config(root / "configs/sbi_0p1c_prior.json")
     coords_11d = sample_prior(prior_cfg, 1, seed=0)[0][0]
     draw = _build_cell_rpt_11d_draw_from_coords(
@@ -794,7 +794,7 @@ def test_graphite_mechanics_diagnostic_fail_closed_and_e2_task_specs():
 
 
 def _synthetic_composite_volume_spec(*, linear: bool = False):
-    from mscc_simulation.composite_anode_mechanics import CompositeVolumeStrainSpec
+    from cccv_simulation.composite_anode_mechanics import CompositeVolumeStrainSpec
 
     if linear:
         knots = (0.0, 0.5, 1.0)
@@ -815,7 +815,7 @@ def _synthetic_composite_volume_spec(*, linear: bool = False):
 def test_composite_volume_fraction_and_frozen_gr_siox_provenance():
     import json
 
-    from mscc_simulation.composite_anode_mechanics import (
+    from cccv_simulation.composite_anode_mechanics import (
         gr_siox_volume_change,
         gr_siox_volume_change_provenance,
         sturm_siox_volume_fraction,
@@ -853,7 +853,7 @@ def test_frozen_gr_siox_curve_201_node_reproducibility_and_callable_forms():
     import json
     from scipy.interpolate import PchipInterpolator
 
-    from mscc_simulation.composite_anode_mechanics import (
+    from cccv_simulation.composite_anode_mechanics import (
         FROZEN_GR_SIOX_MODE_NAME,
         FROZEN_GR_SIOX_VOLUME_SPEC,
         build_garrick2024_sturm2019_gr_siox_volume_spec,
@@ -929,12 +929,12 @@ def test_frozen_gr_siox_curve_201_node_reproducibility_and_callable_forms():
 def test_frozen_gr_siox_equation_spec_and_interval_cli_wiring(tmp_path):
     from dataclasses import replace as dc_replace
 
-    from mscc_simulation.composite_anode_mechanics import (
+    from cccv_simulation.composite_anode_mechanics import (
         FROZEN_GR_SIOX_MODE_NAME,
         FROZEN_GR_SIOX_VOLUME_SPEC,
         gr_siox_volume_change,
     )
-    from mscc_simulation.equation_diagnostic import (
+    from cccv_simulation.equation_diagnostic import (
         SUPPORTED_VOLUME_STRESS_MODES,
         EquationDiagnosticSpec,
         _Ai2020VolumeStressSubmodelHook,
@@ -1084,7 +1084,7 @@ def test_frozen_gr_siox_equation_spec_and_interval_cli_wiring(tmp_path):
 
 
 def test_composite_pchip_validation_zero_reference_and_custom_stress_signs():
-    from mscc_simulation.composite_anode_mechanics import build_pchip_volume_change_callable
+    from cccv_simulation.composite_anode_mechanics import build_pchip_volume_change_callable
 
     spec = _synthetic_composite_volume_spec()
     volume_change = build_pchip_volume_change_callable(spec)
@@ -1138,8 +1138,8 @@ def test_composite_pchip_validation_zero_reference_and_custom_stress_signs():
 
 
 def test_custom_linear_volume_change_matches_linear_mechanics_and_thickness():
-    from mscc_simulation.composite_anode_mechanics import build_pchip_volume_change_callable
-    from mscc_simulation.equation_diagnostic import (
+    from cccv_simulation.composite_anode_mechanics import build_pchip_volume_change_callable
+    from cccv_simulation.equation_diagnostic import (
         EquationDiagnosticSpec,
         apply_diagnostic_parameter_overrides,
     )
@@ -1248,11 +1248,11 @@ def test_custom_linear_volume_change_matches_linear_mechanics_and_thickness():
 def test_custom_composite_curve_real_idaklu_dfn_transfer_cycle_and_conservation():
     import json
 
-    from mscc_simulation.composite_anode_mechanics import (
+    from cccv_simulation.composite_anode_mechanics import (
         build_pchip_volume_change_callable,
     )
-    from mscc_simulation.dryout_bridge import DryoutBoundary, advance_dryout_boundary
-    from mscc_simulation.equation_diagnostic import (
+    from cccv_simulation.dryout_bridge import DryoutBoundary, advance_dryout_boundary
+    from cccv_simulation.equation_diagnostic import (
         EquationDiagnosticSpec,
         apply_diagnostic_parameter_overrides,
         audit_differential_physical_state_transfer,
@@ -1423,19 +1423,19 @@ def test_custom_composite_curve_real_idaklu_dfn_transfer_cycle_and_conservation(
 
 
 def test_frozen_gr_siox_asymmetric_stress_real_idaklu_transfer_and_telemetry():
-    from mscc_simulation.composite_anode_mechanics import FROZEN_GR_SIOX_MODE_NAME
-    from mscc_simulation.dryout_observables import extract_joule_mj1_dryout_observables
-    from mscc_simulation.equation_diagnostic import (
+    from cccv_simulation.composite_anode_mechanics import FROZEN_GR_SIOX_MODE_NAME
+    from cccv_simulation.dryout_observables import extract_joule_mj1_dryout_observables
+    from cccv_simulation.equation_diagnostic import (
         EquationDiagnosticSpec,
         apply_diagnostic_parameter_overrides,
         audit_differential_physical_state_transfer,
         summarize_stress_lam_cycle,
         transfer_differential_physical_state,
     )
-    from mscc_simulation.graphite_mechanics_diagnostic import (
+    from cccv_simulation.graphite_mechanics_diagnostic import (
         build_graphite_lam_diagnostic_spec,
     )
-    from mscc_simulation.wetted_domain_forward import build_registered_idaklu_solver
+    from cccv_simulation.wetted_domain_forward import build_registered_idaklu_solver
 
     sim_cfg, _, base_pv = _mj1_test_context()
     lam_spec = build_graphite_lam_diagnostic_spec(

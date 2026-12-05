@@ -12,15 +12,15 @@ import numpy as np
 import pybamm
 import pytest
 
-from mscc_simulation import positive_current as candidate
+from cccv_simulation import positive_current as candidate
 
 
 _DROP_NAME = "Total positive electrode interfacial current density variable [A.m-2]"
 
 
 def test_named_handoff_ignores_removed_state_even_with_output_alias():
-    from mscc_simulation.state_transfer import cache_physical_state
-    from mscc_simulation.wetted_domain import (
+    from cccv_simulation.state_transfer import cache_physical_state
+    from cccv_simulation.wetted_domain import (
         ACCESSIBLE_DOMAIN_INPUT,
         initialise_wetted_domain_from_state,
     )
@@ -387,7 +387,7 @@ def test_state_projection_checks_alias_indices_even_when_values_are_equal():
 
 def _install_fake_wetted_builder(monkeypatch, options=None):
     """Install a small, non-PyBaMM model for builder wiring checks."""
-    import mscc_simulation.wetted_domain as wetted_domain
+    import cccv_simulation.wetted_domain as wetted_domain
     import identification_7d.prior as seven_d_parameters
 
     events = []
@@ -474,7 +474,7 @@ def test_wetted_builder_keeps_positive_current_candidate_disabled_by_default(mon
     wetted_domain, events, _, _, selected_options = _install_fake_wetted_builder(
         monkeypatch, options
     )
-    import mscc_simulation.positive_current as positive_current
+    import cccv_simulation.positive_current as positive_current
 
     monkeypatch.setattr(
         positive_current,
@@ -512,7 +512,7 @@ def test_wetted_builder_applies_opt_in_candidate_after_accessible_replacements(m
         events.append("positive current candidate")
         return model.submodels["positive primary interface"]
 
-    import mscc_simulation.positive_current as positive_current
+    import cccv_simulation.positive_current as positive_current
 
     monkeypatch.setattr(
         positive_current, "replace_positive_current_submodel", replace_positive
@@ -541,7 +541,7 @@ def test_wetted_builder_applies_opt_in_candidate_after_accessible_replacements(m
 def test_wetted_forward_only_forwards_explicit_candidate_flag(
     monkeypatch, candidate_enabled, expected_kwargs
 ):
-    import mscc_simulation.wetted_domain_forward as wetted_forward
+    import cccv_simulation.wetted_domain_forward as wetted_forward
 
     parent_calls = []
     builder_calls = []

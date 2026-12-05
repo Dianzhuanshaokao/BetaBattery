@@ -223,7 +223,7 @@ def _run_finetune_cli(args: argparse.Namespace) -> int:
     from identification_11d.endpoint_condition import extract_endpoint_native_condition
     from identification_11d.endpoint_dataset import load_endpoint_sbi_dataset
     from identification_11d.endpoint_shared import finetune_endpoint_posterior_on_target_cell
-    from mscc_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
+    from cccv_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
 
     if args.target_cell_id is None or args.target_cell_id < 1:
         raise ValueError("--finetune-base-model requires a valid --target-cell-id")

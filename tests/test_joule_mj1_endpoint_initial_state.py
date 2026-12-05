@@ -7,13 +7,12 @@ import numpy as np
 import pybamm
 import pytest
 
-from mscc_simulation.endpoint_initial_state import (
+from cccv_simulation.endpoint_initial_state import (
     NativeParticleFields,
     extract_native_particle_fields,
     project_native_particle_fields,
 )
-from mscc_simulation.endpoint_state import EndpointStateMappingRequest
-import mscc_simulation.mscc_endpoint_runtime as mscc_runtime
+from cccv_simulation.endpoint_state import EndpointStateMappingRequest
 
 
 EPS_N_NAME = "Negative electrode active material volume fraction"
@@ -238,7 +237,7 @@ def test_projection_rejects_theta_offset_out_of_concentration_bounds():
         )
 
 
-from mscc_simulation.endpoint_initial_state import (
+from cccv_simulation.endpoint_initial_state import (
     EndpointCorrectedState,
     build_consistent_endpoint_solution,
     write_particle_initial_conditions,
@@ -283,7 +282,7 @@ def test_write_particle_initial_conditions_replaces_only_four_vectors():
 
 
 def test_consistent_solution_uses_solver_consistent_state_and_finite_values(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
+    import cccv_simulation.endpoint_initial_state as module
 
     monkeypatch.setattr(module, "cache_physical_state", lambda solution: None)
 
@@ -346,7 +345,7 @@ def test_consistent_solution_rejects_nonfinite_state():
 
 
 def test_endpoint_rpt_orchestration_uses_anchor_plan_and_engine_entry(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
+    import cccv_simulation.endpoint_initial_state as module
 
     corrected = SimpleNamespace(
         solution=object(),
@@ -388,17 +387,10 @@ def test_endpoint_rpt_orchestration_uses_anchor_plan_and_engine_entry(monkeypatc
         observed.append(("rpt", kwargs["anchor_at_0p1c_discharge"], kwargs["rpt_cycle"]))
         return rpt_record
 
-    engine = object()
-
-    def fake_engine(**kwargs):
-        observed.append(("engine", kwargs["zero_anchor_discharge_capacity_ah"], kwargs["model_time_s"]))
-        return engine
-
     monkeypatch.setattr(module, "build_endpoint_corrected_state", fake_corrected)
     monkeypatch.setattr(module, "run_nominal_rpt", fake_rpt)
-    monkeypatch.setattr(mscc_runtime.JouleMj1MSCCEngine, "from_rpt_endpoint", staticmethod(fake_engine))
 
-    result = mscc_runtime.run_endpoint_rpt_and_prepare(
+    result = module.prepare_post_rpt_state(
         SimpleNamespace(observation_qv=np.zeros((100, 2), dtype=np.float32)),
         forward=object(),
         accessible_fraction=0.9,
@@ -407,19 +399,18 @@ def test_endpoint_rpt_orchestration_uses_anchor_plan_and_engine_entry(monkeypatc
         engine_kwargs={"candidate": object()},
     )
 
-    assert result["status"] == "completed"
+    assert result.status == "completed"
     assert observed == [
         ("corrected", 0.9),
         ("rpt", True, 200),
-        ("engine", pytest.approx(0.3), pytest.approx(1500.0)),
     ]
-    assert result["engine"] is engine
-    assert result["anchor"] == pytest.approx(0.3)
-    assert result["qv_diagnostic"]["status"] == "completed"
+    assert result.zero_anchor_discharge_capacity_ah == pytest.approx(0.3)
+    assert result.model_time_s == pytest.approx(1500.0)
+    assert result.qv_diagnostic["status"] == "completed"
 
 
 def test_endpoint_rpt_orchestration_stops_on_rpt_failure(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
+    import cccv_simulation.endpoint_initial_state as module
 
     monkeypatch.setattr(
         module, "build_endpoint_corrected_state",
@@ -432,12 +423,8 @@ def test_endpoint_rpt_orchestration_stops_on_rpt_failure(monkeypatch):
         "failure_message": "raw solver error",
         "batches": [],
     })
-    monkeypatch.setattr(
-        mscc_runtime.JouleMj1MSCCEngine, "from_rpt_endpoint",
-        staticmethod(lambda **k: pytest.fail("engine must not be built after RPT failure")),
-    )
 
-    result = mscc_runtime.run_endpoint_rpt_and_prepare(
+    result = module.prepare_post_rpt_state(
         object(),
         forward=object(),
         accessible_fraction=1.0,
@@ -446,8 +433,8 @@ def test_endpoint_rpt_orchestration_stops_on_rpt_failure(monkeypatch):
         engine_kwargs={},
     )
 
-    assert result["status"] == "rpt_failed"
-    assert result["failure_message"] == "raw solver error"
+    assert result.status == "rpt_failed"
+    assert result.failure_message == "raw solver error"
 
 
 def test_extraction_rejects_expected_var_pts_mismatch():
@@ -461,7 +448,7 @@ def test_extraction_rejects_expected_var_pts_mismatch():
 
 
 def test_consistent_solution_rejects_solver_without_root_method(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
+    import cccv_simulation.endpoint_initial_state as module
 
     monkeypatch.setattr(module, "cache_physical_state", lambda solution: None)
 
@@ -489,7 +476,7 @@ def test_consistent_solution_rejects_solver_without_root_method(monkeypatch):
 
 
 def test_consistent_solution_rejects_state_size_mismatch(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
+    import cccv_simulation.endpoint_initial_state as module
 
     monkeypatch.setattr(module, "cache_physical_state", lambda solution: None)
 
@@ -519,11 +506,11 @@ def test_consistent_solution_rejects_state_size_mismatch(monkeypatch):
 
 def test_endpoint_orchestration_rebuilds_handoff_particle_fields(monkeypatch):
     from contextlib import nullcontext
-    from mscc_simulation.dryout_bridge import DryoutBoundary
-    from mscc_simulation.wetted_domain import SolidLithiumInventory
-    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-    from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
-    import mscc_simulation.endpoint_initial_state as module
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
+    import cccv_simulation.endpoint_initial_state as module
 
     source_solid = SolidLithiumInventory(0.1, 0.2, 0.01, 0.002, 0.003, 0.004)
     handoff = WettedDomainHandoff(0.9, 0.8, 1.0, 1.1, 1e-6, source_solid)
@@ -582,16 +569,12 @@ def test_endpoint_orchestration_rebuilds_handoff_particle_fields(monkeypatch):
         captured_boundaries.append(kwargs["boundary"])
         return rpt_record
 
-    def fake_engine(**kwargs):
-        return object()
-
     monkeypatch.setattr(module, "build_endpoint_corrected_state", fake_corrected)
     monkeypatch.setattr(module, "evaluate_wetted_initial_state", fake_audit)
     monkeypatch.setattr(module, "corrected_spatial_averages", nullcontext)
     monkeypatch.setattr(module, "run_nominal_rpt", fake_rpt)
-    monkeypatch.setattr(mscc_runtime.JouleMj1MSCCEngine, "from_rpt_endpoint", staticmethod(fake_engine))
 
-    result = mscc_runtime.run_endpoint_rpt_and_prepare(
+    result = module.prepare_post_rpt_state(
         SimpleNamespace(observation_qv=np.zeros((100, 2), dtype=np.float32)),
         forward=SimpleNamespace(
             model=object(), parameter_values={}, solver=object(), var_pts={}
@@ -618,16 +601,15 @@ def test_endpoint_orchestration_rebuilds_handoff_particle_fields(monkeypatch):
     assert captured_boundaries[0].local.reservoir_lithium_mol == pytest.approx(0.2)
     assert captured_boundaries[0].local.reservoir_ec_mol == pytest.approx(0.3)
     assert captured_boundaries[0].dry_solid_increment == boundary.dry_solid_increment
-    assert result["corrected_handoff_delta"]["negative_particles_mol"] == pytest.approx(0.01)
-    assert result["corrected_handoff_delta"]["positive_particles_mol"] == pytest.approx(0.01)
-    assert result["corrected_handoff_delta"]["electrolyte_lithium_mol"] == pytest.approx(0.1)
-    assert result["corrected_handoff_delta"]["pore_volume_m3"] == pytest.approx(1e-6)
-    assert result["accepted_handoff"]["source_fraction"] == pytest.approx(0.9)
-    assert result["accepted_handoff"]["target_fraction"] == pytest.approx(0.8)
-    assert result["accepted_handoff"]["source_liquid_lithium_mol"] == pytest.approx(1.0)
-    assert result["accepted_handoff"]["target_liquid_lithium_mol"] == pytest.approx(1.1)
-    assert result["candidate_projection_delta"] == result["corrected_handoff_delta"]
-    assert result["initialization_semantics"] == "accepted_handoff_then_particle_projection"
+    assert result.candidate_projection_delta["negative_particles_mol"] == pytest.approx(0.01)
+    assert result.candidate_projection_delta["positive_particles_mol"] == pytest.approx(0.01)
+    assert result.candidate_projection_delta["electrolyte_lithium_mol"] == pytest.approx(0.1)
+    assert result.candidate_projection_delta["pore_volume_m3"] == pytest.approx(1e-6)
+    assert result.accepted_handoff["source_fraction"] == pytest.approx(0.9)
+    assert result.accepted_handoff["target_fraction"] == pytest.approx(0.8)
+    assert result.accepted_handoff["source_liquid_lithium_mol"] == pytest.approx(1.0)
+    assert result.accepted_handoff["target_liquid_lithium_mol"] == pytest.approx(1.1)
+    assert result.initialization_semantics == "accepted_handoff_then_particle_projection"
 
 
 def _corrected_state_fixture(
@@ -638,11 +620,11 @@ def _corrected_state_fixture(
     source_liquid=1.0,
     target_liquid=0.8,
 ):
-    from mscc_simulation.endpoint_state import NativeEndpointContext
-    from mscc_simulation.dryout_bridge import DryoutBoundary
-    from mscc_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory
-    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-    from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+    from cccv_simulation.endpoint_state import NativeEndpointContext
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
 
     names = (
         "D_s_n", "D_s_p", "k_n", "k_p", "D_e", "sigma_e", "R_f",
@@ -744,8 +726,8 @@ def _corrected_state_fixture(
 
 
 def _patch_corrected_state_dependencies(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
-    from mscc_simulation.wetted_domain import SolidLithiumInventory
+    import cccv_simulation.endpoint_initial_state as module
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
 
     monkeypatch.setattr(module, "extract_native_particle_fields", lambda *a, **k: object())
     monkeypatch.setattr(
@@ -782,8 +764,8 @@ def _patch_corrected_state_dependencies(monkeypatch):
 
 
 def test_corrected_state_provenance_retains_candidate_and_parameter_identity(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
-    from mscc_simulation.wetted_domain import SolidLithiumInventory
+    import cccv_simulation.endpoint_initial_state as module
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
 
     request, forward, _ = _corrected_state_fixture()
     _patch_corrected_state_dependencies(monkeypatch)
@@ -815,7 +797,7 @@ def test_corrected_state_provenance_retains_candidate_and_parameter_identity(mon
 
 
 def test_corrected_state_rejects_material_candidate_mismatch(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
+    import cccv_simulation.endpoint_initial_state as module
 
     request, forward, _ = _corrected_state_fixture(material_candidate=False)
     _patch_corrected_state_dependencies(monkeypatch)
@@ -830,8 +812,8 @@ def test_corrected_state_rejects_material_candidate_mismatch(monkeypatch):
 
 
 def test_corrected_state_applies_accepted_handoff_before_projection_and_preserves_source(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
-    from mscc_simulation.wetted_domain import SolidLithiumInventory
+    import cccv_simulation.endpoint_initial_state as module
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
 
     request, forward, _ = _corrected_state_fixture()
     source = request.native_context.native_solution
@@ -916,7 +898,7 @@ def test_corrected_state_applies_accepted_handoff_before_projection_and_preserve
 
 
 def test_same_fraction_handoff_still_applies_nonidentity_liquid_mix(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
+    import cccv_simulation.endpoint_initial_state as module
 
     request, forward, _ = _corrected_state_fixture(
         source_fraction=0.8,
@@ -951,8 +933,8 @@ def test_same_fraction_handoff_still_applies_nonidentity_liquid_mix(monkeypatch)
 
 
 def test_corrected_state_accepts_only_the_target_accessible_fraction_input(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
-    from mscc_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+    import cccv_simulation.endpoint_initial_state as module
+    from cccv_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT
 
     request, forward, _ = _corrected_state_fixture()
     _patch_corrected_state_dependencies(monkeypatch)
@@ -966,8 +948,8 @@ def test_corrected_state_accepts_only_the_target_accessible_fraction_input(monke
 
 
 def test_corrected_state_rejects_conflicting_accessible_fraction_input_before_mapping(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
-    from mscc_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+    import cccv_simulation.endpoint_initial_state as module
+    from cccv_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT
 
     request, forward, _ = _corrected_state_fixture()
     _patch_corrected_state_dependencies(monkeypatch)
@@ -989,269 +971,8 @@ def test_corrected_state_rejects_conflicting_accessible_fraction_input_before_ma
     assert initializer_calls == []
 
 
-@pytest.mark.skipif(
-    not os.environ.get("BETABATTERY_REAL_MODEL_TESTS"),
-    reason="set BETABATTERY_REAL_MODEL_TESTS=1 to build the real coarse 7D DFN",
-)
-def test_real_coarse_model_corrected_state_is_consistent():
-    import json
-    from pathlib import Path
-
-    import pybamm
-    from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
-
-    from data_processing.mj1_raw_qv import load_config as load_prior_config
-    from identification_11d.sbi_0p1c_prior import sample_prior
-    from identification_7d.fixed_parameters import (
-        PyBaMMFunctionHypothesis,
-        RPT100MechanisticInitialState,
-        RPT100ReservoirState,
-        build_joule_mj1_7d_fixed_parameter_candidate,
-    )
-    from identification_7d.prior import load_li2025_7d_prior
-    from mscc_simulation.arbitrary_rpt_runner import _build_cell_rpt_11d_draw_from_coords
-    from mscc_simulation.config import load_mscc_runtime_config
-    from mscc_simulation.endpoint_initial_state import build_endpoint_corrected_state
-    from mscc_simulation.endpoint_state import NativeEndpointContext
-    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
-    from mscc_simulation.wetted_domain import (
-        ACCESSIBLE_DOMAIN_INPUT,
-        SolidLithiumInventory,
-        transfer_solid_to_dry_domain,
-    )
-    from mscc_simulation.dryout_bridge import DryoutBoundary
-    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-    from mscc_simulation.wetted_domain_forward import (
-        JouleMj1WettedDomainForward,
-        WettedDomainHandoff,
-        extract_wetted_solid_lithium,
-    )
-
-    root = Path(__file__).resolve().parents[1]
-    sim_cfg, base_cfg, domain_cfg, _ = load_mscc_runtime_config(root=root)
-    prior_cfg = load_prior_config(root / "configs/sbi_0p1c_prior.json")
-    coords_11d = sample_prior(prior_cfg, 1, seed=0)[0][0]
-    draw = _build_cell_rpt_11d_draw_from_coords(
-        coords=coords_11d, prior_config=prior_cfg, cell_id=1, rpt_cycle=200,
-        protocol_history="MSCC", summary_meta={"summary_role": "prior_sample"},
-    )
-    mech = RPT100MechanisticInitialState(
-        **base_cfg["mechanistic_state"]["values"],
-        source_status=base_cfg["mechanistic_state"]["source_status"],
-        field_provenance=base_cfg["mechanistic_state"]["field_provenance"],
-    )
-    res = RPT100ReservoirState(
-        **base_cfg["reservoir_state"]["values"],
-        source_status=base_cfg["reservoir_state"]["source_status"],
-        field_provenance=base_cfg["reservoir_state"]["field_provenance"],
-    )
-    seven_d = [float(s.mode) for s in load_li2025_7d_prior()]
-    candidate = build_joule_mj1_7d_fixed_parameter_candidate(
-        eleven_d_draw=draw, mechanistic_state=mech, reservoir_state=res,
-        seven_d_log10_values=seven_d, seven_d_role="explicit_prior_draw",
-        plating_state_scale_mol_m3=base_cfg["plating_state_scale_mol_m3"],
-        function_overrides={
-            "Negative electrode volume change": PyBaMMFunctionHypothesis(
-                graphite_volume_change_Ai2020, "PyBaMM OKane2022 Ai2020",
-                "source_transfer_hypothesis", "Existing explicit volume-change transfer hypothesis.",
-            )
-        },
-    )
-    seed_cfg = domain_cfg["accessible_domain_seed"]
-    boundary = AccessibleDomainBoundary(
-        float(seed_cfg["accessible_fraction"]), float(seed_cfg["dry_pore_volume_m3"]),
-        DryoutBoundary.from_seed(base_cfg["reservoir_state"]["values"]),
-        SolidLithiumInventory(**seed_cfg["dry_solid_increment_mol"]),
-    )
-    solver_cfg = sim_cfg["solver"]
-    engine = JouleMj1MSCCEngine(
-        candidate=candidate,
-        boundary=boundary,
-        mechanical_lam_increment_mol=0.0,
-        solver_factory=lambda: pybamm.IDAKLUSolver(rtol=float(solver_cfg["rtol"]), atol=float(solver_cfg["atol"])),
-        var_pts=solver_cfg["var_pts"],
-        amount_tolerance_mol=float(domain_cfg["amount_tolerance_mol"]),
-        volume_tolerance_m3=float(domain_cfg["volume_tolerance_m3"]),
-        ec_partial_molar_volume_m3_mol=float(domain_cfg["ec_partial_molar_volume_m3_mol"]),
-        max_step_duration=solver_cfg["max_step_duration"],
-    )
-    source_boundary = engine.boundary
-    source_fraction = source_boundary.accessible_fraction
-    target_fraction = source_fraction * 0.98
-    source_solid = SolidLithiumInventory(0, 0, 0, 0, 0, 0)
-    source_handoff = WettedDomainHandoff(
-        source_fraction=source_fraction,
-        target_fraction=source_fraction,
-        source_liquid_lithium_mol=source_boundary.local.jelly_roll_lithium_mol,
-        target_liquid_lithium_mol=source_boundary.local.jelly_roll_lithium_mol,
-        target_pore_volume_m3=source_boundary.local.pore_volume_m3,
-        target_solid_lithium=source_solid,
-    )
-
-    def make_forward(handoff):
-        return JouleMj1WettedDomainForward(
-            full_parameter_values=engine.parameter_values,
-            log10_7d_parameters=engine.log10_7d_parameters,
-            solver=engine.solver_factory(),
-            handoff=handoff,
-            amount_tolerance_mol=engine.amount_tolerance_mol,
-            volume_tolerance_m3=engine.volume_tolerance_m3,
-            max_step_duration=engine.max_step_duration,
-            var_pts=engine.var_pts,
-            positive_current_candidate=True,
-            material_volume_porosity_candidate=True,
-        )
-
-    source_forward = make_forward(source_handoff)
-    source_solution = build_consistent_endpoint_solution(
-        source_forward.model,
-        parameter_values=source_forward.parameter_values,
-        solver=source_forward.solver,
-        var_pts=source_forward.var_pts,
-        inputs={ACCESSIBLE_DOMAIN_INPUT: source_boundary.accessible_fraction},
-    )
-    source_input_before = dict(source_solution.all_inputs[-1])
-    source_y_before = source_solution.all_ys[-1].copy()
-    source_liquid = float(
-        source_solution["Total lithium in electrolyte [mol]"].entries[-1]
-    )
-    target_liquid = source_liquid * 0.99
-    source_fraction_value = source_solution.all_inputs[-1][ACCESSIBLE_DOMAIN_INPUT]
-    source_fraction = float(
-        source_fraction_value.item()
-        if hasattr(source_fraction_value, "item")
-        else source_fraction_value
-    )
-    source_wet_solid = extract_wetted_solid_lithium(
-        source_solution.last_state, lithium_per_sei_mole=2.0
-    )
-    transfer = transfer_solid_to_dry_domain(
-        source_wet_solid,
-        source_boundary.dry_solid_increment,
-        fraction_before=source_fraction,
-        fraction_after=target_fraction,
-    )
-    target_pore = source_boundary.local.pore_volume_m3 * (target_fraction / source_fraction)
-    target_handoff = WettedDomainHandoff(
-        source_fraction=source_fraction,
-        target_fraction=target_fraction,
-        source_liquid_lithium_mol=source_liquid,
-        target_liquid_lithium_mol=target_liquid,
-        target_pore_volume_m3=target_pore,
-        target_solid_lithium=transfer.wetted,
-    )
-    target_boundary = AccessibleDomainBoundary(
-        accessible_fraction=target_fraction,
-        dry_pore_volume_m3=source_boundary.dry_pore_volume_m3
-        + source_boundary.local.pore_volume_m3 - target_pore,
-        local=DryoutBoundary(
-            pore_volume_m3=target_pore,
-            jelly_roll_liquid_volume_m3=target_pore,
-            reservoir_volume_m3=max(source_boundary.local.reservoir_volume_m3, 1e-9),
-            jelly_roll_lithium_mol=target_liquid,
-            jelly_roll_ec_mol=source_boundary.local.jelly_roll_ec_mol,
-            reservoir_lithium_mol=source_boundary.local.reservoir_lithium_mol
-            + source_liquid - target_liquid,
-            reservoir_ec_mol=source_boundary.local.reservoir_ec_mol,
-            effective_wetted_fraction=1.0,
-        ),
-        dry_solid_increment=transfer.dry_increment,
-    )
-    target_forward = make_forward(target_handoff)
-    parameters = source_forward.parameter_values
-    eps_n = float(parameters["Negative electrode active material volume fraction"])
-    eps_p = float(parameters["Positive electrode active material volume fraction"])
-    theta_n = float(parameters["Initial concentration in negative electrode [mol.m-3]"]) / float(
-        parameters["Maximum concentration in negative electrode [mol.m-3]"]
-    )
-    theta_p = float(parameters["Initial concentration in positive electrode [mol.m-3]"]) / float(
-        parameters["Maximum concentration in positive electrode [mol.m-3]"]
-    )
-    names = (
-        "D_s_n", "D_s_p", "k_n", "k_p", "D_e", "sigma_e", "R_f",
-        "eps_s_n", "eps_s_p", "theta_n_init", "theta_p_init",
-    )
-    values = {name: 1.0 for name in names}
-    values.update({
-        "eps_s_n": eps_n * 0.95,
-        "eps_s_p": eps_p * 0.95,
-        "theta_n_init": theta_n * 1.02,
-        "theta_p_init": theta_p * 1.02,
-    })
-    context = NativeEndpointContext(
-        cell_id=1,
-        rpt_cycle=200,
-        source_phase="rpt200_full_charge_after_soc_pulses",
-        source_status="pybamm_solution",
-        source_member=None,
-        native_solution=source_solution.last_state,
-        boundary=target_boundary,
-        mechanical_lam_increment_mol=0.0,
-        pending_handoff=target_handoff,
-        soc_zero_anchor_discharge_capacity_ah=None,
-        model_time_s=0.0,
-        seven_d_log10_values=engine.log10_7d_parameters,
-        sei_reference_thickness_m=float(parameters["Initial SEI thickness [m]"]),
-        source_state_provenance={
-            "cell_id": 1,
-            "rpt_cycle": 200,
-            "completed_event": "rpt200_full_charge_after_soc_pulses",
-            "state_kind": "pybamm_solution",
-            "material_volume_porosity_candidate": True,
-            "positive_current_candidate": True,
-        },
-        source_input_metadata={"source": "real-model fixture"},
-    )
-    request = EndpointStateMappingRequest(
-        native_context=context,
-        observation_qv=np.zeros((100, 2), dtype=np.float32),
-        sampling_parameter_names=names,
-        sampling_coordinates_11d=tuple(float(i) for i in range(11)),
-        physical_parameters_by_name=values,
-    )
-
-    corrected = build_endpoint_corrected_state(
-        request,
-        forward=target_forward,
-        accessible_fraction=target_fraction,
-        seven_d_role="interval_posterior_mean",
-    )
-
-    assert corrected.solution is not None
-    assert np.isfinite(corrected.delta_particle_lithium_mol)
-    assert source_solution.all_inputs[-1] == source_input_before
-    np.testing.assert_array_equal(source_solution.all_ys[-1], source_y_before)
-    corrected_fraction_value = corrected.solution.all_inputs[-1][ACCESSIBLE_DOMAIN_INPUT]
-    corrected_fraction = float(
-        corrected_fraction_value.item()
-        if hasattr(corrected_fraction_value, "item")
-        else corrected_fraction_value
-    )
-    source_fraction_after_value = source_solution.all_inputs[-1][ACCESSIBLE_DOMAIN_INPUT]
-    source_fraction_after = float(
-        source_fraction_after_value.item()
-        if hasattr(source_fraction_after_value, "item")
-        else source_fraction_after_value
-    )
-    assert corrected_fraction == pytest.approx(target_fraction)
-    assert source_fraction_after == pytest.approx(source_fraction)
-    assert corrected.provenance["domain_initialisation"]["fraction_before"] == pytest.approx(
-        source_fraction
-    )
-    assert corrected.provenance["domain_initialisation"]["fraction_after"] == pytest.approx(
-        target_fraction
-    )
-    assert corrected.provenance["domain_initialisation"][
-        "electrolyte_concentration_multiplier"
-    ] == pytest.approx((target_liquid / source_liquid) * (source_fraction / target_fraction))
-    assert corrected.provenance["material_volume_porosity_candidate"] is True
-    assert corrected.provenance["positive_current_candidate"] is True
-    assert corrected.provenance["sampling_coordinates_11d"] == list(request.sampling_coordinates_11d)
-    assert corrected.provenance["seven_d_role"] == "interval_posterior_mean"
-
-
 def test_consistent_solution_uses_simulation_built_model_attribute(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
+    import cccv_simulation.endpoint_initial_state as module
 
     monkeypatch.setattr(module, "cache_physical_state", lambda solution: None)
 
@@ -1286,7 +1007,7 @@ def test_consistent_solution_uses_simulation_built_model_attribute(monkeypatch):
 
 
 def test_endpoint_rpt_orchestration_propagates_non_200_rpt_cycle(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
+    import cccv_simulation.endpoint_initial_state as module
 
     observed = []
     rpt_record = {
@@ -1330,13 +1051,8 @@ def test_endpoint_rpt_orchestration_propagates_non_200_rpt_cycle(monkeypatch):
         return rpt_record
 
     monkeypatch.setattr(module, "run_nominal_rpt", fake_rpt)
-    monkeypatch.setattr(
-        mscc_runtime.JouleMj1MSCCEngine,
-        "from_rpt_endpoint",
-        staticmethod(lambda **k: "engine-300"),
-    )
 
-    result = mscc_runtime.run_endpoint_rpt_and_prepare(
+    result = module.prepare_post_rpt_state(
         SimpleNamespace(
             native_context=SimpleNamespace(rpt_cycle=300),
             observation_qv=np.zeros((100, 2), dtype=np.float32),
@@ -1348,8 +1064,7 @@ def test_endpoint_rpt_orchestration_propagates_non_200_rpt_cycle(monkeypatch):
         engine_kwargs={"candidate": object()},
     )
 
-    assert result["status"] == "completed"
-    assert result["engine"] == "engine-300"
+    assert result.status == "completed"
     assert observed == [300]
 
     summary_no_obs = module.compute_0p1c_qv_summary(
@@ -1361,90 +1076,12 @@ def test_endpoint_rpt_orchestration_propagates_non_200_rpt_cycle(monkeypatch):
     assert summary_no_obs["observed_encoded_qv"] is None
 
 
-def test_run_bol_rpt_and_prepare_initializes_engine_at_rpt_zero(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
-
-    seen: list[dict[str, Any]] = []
-    rpt_record = {
-        "status": "completed",
-        "batches": [
-            {
-                "forward": {
-                    "step_results": [
-                        {
-                            "discharge_capacity_ah": np.array([0.0, 1.75, 3.45]),
-                            "terminal_voltage_v": np.array([4.20, 3.70, 2.50]),
-                        }
-                    ]
-                }
-            }
-        ],
-        "continuation_solution": object(),
-        "final_boundary": object(),
-        "final_handoff": object(),
-        "mechanical_lam_increment_mol": 0.0,
-        "completed_model_time_s": 1200.0,
-        "continuation_state_provenance": {
-            "cell_id": 77,
-            "rpt_cycle": 0,
-            "completed_event": "rpt0_two_mode_protocol_complete",
-            "state_kind": "pybamm_solution",
-        },
-    }
-
-    def fake_nominal_rpt(**kwargs):
-        seen.append(dict(kwargs))
-        return rpt_record
-
-    monkeypatch.setattr(
-        mscc_runtime.JouleMj1MSCCEngine,
-        "from_rpt_endpoint",
-        staticmethod(lambda **kw: {"engine_anchor": kw["zero_anchor_discharge_capacity_ah"], "candidate": kw["candidate"]}),
-    )
-
-    out = mscc_runtime.run_bol_rpt_and_prepare(
-        cell_id=77,
-        rpt_cycle=0,
-        reference={"reference_id": "custom_ref"},
-        observation_qv=None,
-        candidate="cand_obj",
-        boundary="boundary_obj",  # type: ignore[arg-type]
-        handoff="handoff_obj",  # type: ignore[arg-type]
-        mechanical_lam_increment_mol=0.0,
-        rpt_run_kwargs={"full_parameter_values": {}},
-        engine_kwargs={},
-        nominal_rpt_runner=fake_nominal_rpt,
-    )
-    assert out["status"] == "completed"
-    assert out["anchor"] == pytest.approx(3.45)
-    assert out["engine"] == {"engine_anchor": pytest.approx(3.45), "candidate": "cand_obj"}
-    assert seen[0]["anchor_at_0p1c_discharge"] is True
-    assert seen[0]["starting_solution"] is None
-    assert seen[0]["starting_state_provenance"]["rpt_cycle"] == 0
-
-    failed = mscc_runtime.run_bol_rpt_and_prepare(
-        cell_id=77,
-        rpt_cycle=0,
-        reference={"reference_id": "custom_ref"},
-        observation_qv=None,
-        candidate="cand_obj",
-        boundary="boundary_obj",  # type: ignore[arg-type]
-        handoff="handoff_obj",  # type: ignore[arg-type]
-        mechanical_lam_increment_mol=0.0,
-        rpt_run_kwargs={},
-        engine_kwargs={},
-        nominal_rpt_runner=lambda **kw: {"status": "rpt_failed", "failure_message": "boom"},
-    )
-    assert failed["status"] == "rpt_failed"
-    assert failed["failure_message"] == "boom"
-
-
 def test_interval_candidate_rebind_updates_pore_volume_and_preserves_lithium(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as module
-    from mscc_simulation.dryout_bridge import DryoutBoundary
-    from mscc_simulation.wetted_domain import SolidLithiumInventory
-    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-    from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+    import cccv_simulation.endpoint_initial_state as module
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
 
     solid = SolidLithiumInventory(
         negative_particles_mol=0.10,

@@ -6,7 +6,7 @@ import numpy as np
 import pybamm
 import pytest
 
-from mscc_simulation.porosity import (
+from cccv_simulation.porosity import (
     MaterialVolumePorosity,
     extract_metal_porosity_reference_profile,
     replace_material_volume_porosity_submodel,
@@ -189,8 +189,8 @@ def toy_graph(material=False, drift=None):
 
 
 def test_graph_audit_builds_each_variant_once_without_evaluation(monkeypatch):
-    from mscc_simulation import wetted_domain as factory
-    from mscc_simulation.porosity import audit_material_volume_porosity_graphs
+    from cccv_simulation import wetted_domain as factory
+    from cccv_simulation.porosity import audit_material_volume_porosity_graphs
     calls, progress = [], []
     def builder(**kwargs):
         calls.append(kwargs)
@@ -210,8 +210,8 @@ def test_graph_audit_builds_each_variant_once_without_evaluation(monkeypatch):
 
 @pytest.mark.parametrize('drift', ['state', 'parameter', 'submodel'])
 def test_graph_audit_rejects_unexpected_drift(monkeypatch, drift):
-    from mscc_simulation import wetted_domain as factory
-    from mscc_simulation.porosity import audit_material_volume_porosity_graphs
+    from cccv_simulation import wetted_domain as factory
+    from cccv_simulation.porosity import audit_material_volume_porosity_graphs
     monkeypatch.setattr(factory, 'build_joule_mj1_wetted_domain_dfn',
         lambda **kw: toy_graph(kw['material_volume_porosity_candidate'],
             drift if kw['material_volume_porosity_candidate'] else None))
@@ -220,8 +220,8 @@ def test_graph_audit_rejects_unexpected_drift(monkeypatch, drift):
 
 
 def test_graph_audit_stops_on_first_factory_exception(monkeypatch):
-    from mscc_simulation import wetted_domain as factory
-    from mscc_simulation.porosity import audit_material_volume_porosity_graphs
+    from cccv_simulation import wetted_domain as factory
+    from cccv_simulation.porosity import audit_material_volume_porosity_graphs
     calls = []
     def fail(**kwargs):
         calls.append(kwargs)
@@ -260,12 +260,12 @@ def _initial_audit_fixture_values(offset=0.0):
 
 
 def _call_initial_state_audit(monkeypatch, *, material_values=None, native_values=None):
-    from mscc_simulation import (
+    from cccv_simulation import (
         ageing_forward as joule_mj1_7d_forward,
         wetted_domain as joule_mj1_wetted_domain,
         wetted_domain_forward as joule_mj1_wetted_domain_forward,
     )
-    from mscc_simulation.porosity import audit_material_volume_porosity_initial_state
+    from cccv_simulation.porosity import audit_material_volume_porosity_initial_state
 
     # The fake-model tests exercise the scoped backport without asserting the
     # installed PyBaMM version's scientific behavior.
@@ -375,12 +375,12 @@ def test_initial_state_audit_reports_failed_original_gate_without_rejecting(monk
 
 @pytest.mark.parametrize("failure", ["factory", "evaluation"])
 def test_initial_state_audit_stops_at_first_failure(monkeypatch, failure):
-    from mscc_simulation import (
+    from cccv_simulation import (
         ageing_forward as joule_mj1_7d_forward,
         wetted_domain as joule_mj1_wetted_domain,
         wetted_domain_forward as joule_mj1_wetted_domain_forward,
     )
-    from mscc_simulation.porosity import audit_material_volume_porosity_initial_state
+    from cccv_simulation.porosity import audit_material_volume_porosity_initial_state
 
     monkeypatch.setattr(pybamm, "__version__", "26.4.3")
 

@@ -19,14 +19,14 @@ from identification_11d.endpoint_dataset import (
     EndpointSbiCandidate,
 )
 from identification_11d.endpoint_runner import run_endpoint_rpt200_0p1c_batch
-from mscc_simulation.dryout_bridge import DryoutBoundary
-from mscc_simulation.endpoint_state import (
+from cccv_simulation.dryout_bridge import DryoutBoundary
+from cccv_simulation.endpoint_state import (
     EndpointStateMappingRequest,
     NativeEndpointContext,
 )
-from mscc_simulation.wetted_domain import SolidLithiumInventory
-from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+from cccv_simulation.wetted_domain import SolidLithiumInventory
+from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
 
 
 SEVEN_D = (-17.84878198814392, -4.417028759479523, -6.632404381275177,
@@ -387,7 +387,7 @@ def test_runner_runs_only_the_batch_zero_0p1c_full_discharge(fake_audit):
 
 
 def test_runner_rebuilds_handoff_and_boundary_from_the_corrected_state(fake_audit):
-    from mscc_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.dryout_bridge import DryoutBoundary
 
     boundary = AccessibleDomainBoundary(
         0.8,

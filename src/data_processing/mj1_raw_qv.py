@@ -454,11 +454,11 @@ def validated_rpt_reference(reference: Mapping[str, Any]) -> tuple[np.ndarray, n
 
 def load_rpt_reference_voltages(
     cell_id: int,
-    protocol_code: str = "MSCC",
+    protocol_code: str,
     *,
     data_root: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Read a Joule cell's Fresh first-row voltage proxy, falling back only if explicitly absent? No: explicit."""
+    """Read a Joule cell's Fresh first-row voltage proxy."""
     root = Path(data_root or os.getenv("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
     relative = f"raw/relaxation data/F/RAW CSV/F_{cell_id}.csv"
     csv_path = root / "LG_MJ1" / relative
@@ -468,7 +468,7 @@ def load_rpt_reference_voltages(
         row = next(csv.reader(handle))
     reference = {
         "cell_id": int(cell_id),
-        "protocol_code": str(protocol_code or "MSCC"),
+        "protocol_code": str(protocol_code),
         "reference_id": f"cell_{int(cell_id)}_fresh_first_logged_voltage",
         "nominal_soc_targets_pct": np.arange(40.0, 80.1, 2.5),
         "charge_c_rates": np.array([0.1, 0.5]),
@@ -493,7 +493,7 @@ def load_rpt_reference_voltages(
 def build_custom_rpt_reference_proxy(
     *,
     cell_id: int = 1,
-    protocol_code: str = "MSCC",
+    protocol_code: str,
     reference_voltage_v: Any | None = None,
     data_root: str | Path | None = None,
 ) -> dict[str, Any]:
@@ -509,7 +509,7 @@ def build_custom_rpt_reference_proxy(
 
     ref = {
         "cell_id": int(cell_id),
-        "protocol_code": str(protocol_code or "MSCC"),
+        "protocol_code": str(protocol_code),
         "reference_id": f"cell_{int(cell_id)}_custom_fresh_proxy",
         "nominal_soc_targets_pct": np.arange(40.0, 80.1, 2.5),
         "charge_c_rates": np.array([0.1, 0.5]),

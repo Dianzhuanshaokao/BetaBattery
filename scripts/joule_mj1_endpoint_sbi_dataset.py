@@ -18,7 +18,7 @@ from typing import Any, Mapping
 import numpy as np
 
 from project_paths import PROJECT_ROOT
-from mscc_simulation.spatial_average import corrected_spatial_averages
+from cccv_simulation.spatial_average import corrected_spatial_averages
 
 
 def _load_validation_module():
@@ -263,11 +263,11 @@ def _run_dataset(args, *, progress_ledger=None) -> int:
     from identification_7d.fixed_parameters import (
         build_endpoint_fixed_parameter_candidate,
     )
-    from mscc_simulation.endpoint_state import (
+    from cccv_simulation.endpoint_state import (
         NativeEndpointContext,
         load_endpoint_checkpoint,
     )
-    from mscc_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
+    from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
 
     output_dir = args.output_dir.expanduser().resolve()
     data_dir = args.data_root.expanduser().resolve()
@@ -482,13 +482,8 @@ def _run_dataset(args, *, progress_ledger=None) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/mscc_simulation.json")
-    parser.add_argument(
-        "--checkpoint",
-        type=Path,
-        default=PROJECT_ROOT
-        / "results/MSCC/endpoint_rpt200_interval_mean/interval/endpoint_full_charge/endpoint_checkpoint.json",
-    )
+    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_cccv_simulation.json")
+    parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--candidate-spec", type=Path, default=None)
     parser.add_argument(
         "--interval-index",

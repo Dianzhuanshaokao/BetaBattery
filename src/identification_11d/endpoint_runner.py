@@ -42,15 +42,15 @@ from identification_11d.endpoint_dataset import (
     EndpointForwardFailure,
     EndpointRPTRunnerRequest,
 )
-from mscc_simulation.ageing_forward import _duration_guard
-from mscc_simulation.spatial_average import corrected_spatial_averages
-from mscc_simulation.rpt_protocol import nominal_rpt_batch_plan
-from mscc_simulation.spatial_average import corrected_spatial_averages
-from mscc_simulation.endpoint_initial_state import (
+from cccv_simulation.ageing_forward import _duration_guard
+from cccv_simulation.spatial_average import corrected_spatial_averages
+from cccv_simulation.rpt_protocol import nominal_rpt_batch_plan
+from cccv_simulation.spatial_average import corrected_spatial_averages
+from cccv_simulation.endpoint_initial_state import (
     rebuild_endpoint_candidate_target_state,
 )
-from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-from mscc_simulation.wetted_domain_forward import (
+from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+from cccv_simulation.wetted_domain_forward import (
     WettedDomainHandoff,
     evaluate_wetted_initial_state,
 )

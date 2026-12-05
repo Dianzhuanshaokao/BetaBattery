@@ -10,8 +10,8 @@ from typing import Any
 import numpy as np
 
 from configs.cell_specs import lg_mj1_spec as mj1
-from mscc_simulation.endpoint_initial_state import extract_native_particle_fields
-from mscc_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
+from cccv_simulation.endpoint_initial_state import extract_native_particle_fields
+from cccv_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
 
 
 FEATURE_SET_NAMES = (

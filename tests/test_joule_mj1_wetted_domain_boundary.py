@@ -2,9 +2,9 @@
 
 import pytest
 
-from mscc_simulation.dryout_bridge import DryoutBoundary
-from mscc_simulation.wetted_domain import SolidLithiumInventory
-from mscc_simulation.wetted_domain_boundary import (
+from cccv_simulation.dryout_bridge import DryoutBoundary
+from cccv_simulation.wetted_domain import SolidLithiumInventory
+from cccv_simulation.wetted_domain_boundary import (
     AccessibleDomainBoundary,
     advance_accessible_domain_boundary,
 )

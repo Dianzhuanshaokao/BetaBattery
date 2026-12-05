@@ -1,4 +1,4 @@
-"""TDD unit tests for Phase 2 MSCC 11D re-identification extensions."""
+"""Tests for conditional endpoint 11D training and candidate selection."""
 
 from __future__ import annotations
 
@@ -28,257 +28,14 @@ from identification_11d.endpoint_training import (
     build_endpoint_network_spec,
 )
 from identification_11d.sbi_0p1c_prior import domain_diagnostics
-from mscc_simulation.dryout_bridge import DryoutBoundary
-from mscc_simulation.endpoint_state import NativeEndpointContext
-from mscc_simulation.wetted_domain import SolidLithiumInventory
-from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+from cccv_simulation.dryout_bridge import DryoutBoundary
+from cccv_simulation.endpoint_state import NativeEndpointContext
+from cccv_simulation.wetted_domain import SolidLithiumInventory
+from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
 
 ROOT = Path(__file__).resolve().parents[1]
 RPT200_PHASE = "rpt200_full_charge_after_soc_pulses"
-
-
-def test_phase2_reload_gate_is_strict_and_aggregate_recomputes_old_flags(tmp_path):
-    from decimal import Decimal
-
-    from mscc_simulation.capacity_metrics import capacity_error_ah, passes_capacity_tolerance
-    from scripts.joule_mj1_phase2_replay_eval import (
-        RELOAD_CAPACITY_TOLERANCE_AH,
-        _capacity_error_ah,
-        _passes_reload_capacity_tolerance,
-        aggregate_eval_results,
-    )
-
-    assert RELOAD_CAPACITY_TOLERANCE_AH == 0.005
-    assert _passes_reload_capacity_tolerance(0.004999999)
-    assert not _passes_reload_capacity_tolerance(0.005)
-    assert _passes_reload_capacity_tolerance(3.204, 3.200)
-    assert not _passes_reload_capacity_tolerance(3.205, 3.200)
-    assert _capacity_error_ah(3.205, 3.200) == Decimal("0.005")
-    assert capacity_error_ah(3.205, 3.200) == Decimal("0.005")
-    assert passes_capacity_tolerance(3.204, 3.200)
-    assert not passes_capacity_tolerance(3.205, 3.200)
-    assert not _passes_reload_capacity_tolerance("nan")
-
-    manifest = {"endpoints": [{"slug": "a"}, {"slug": "b"}, {"slug": "c"}]}
-    out = tmp_path / "replay"
-    out.mkdir()
-    for slug, err, stale_flag, q_reload, q_obs in (
-        ("a", 0.004, False, 3.204, 3.200),
-        ("b", 0.005, True, 3.205, 3.200),
-        ("c", 0.006, True, 3.206, 3.200),
-    ):
-        (out / f"{slug}.json").write_text(
-            json.dumps(
-                {
-                    "slug": slug,
-                    "status": "completed",
-                    "protocol_source": "mscc",
-                    "target_rpt_cycle": 200,
-                    "abs_capacity_err_ah": err,
-                    "pass_5mah": stale_flag,
-                    "q_reload_ah": q_reload,
-                    "q_obs_ah": q_obs,
-                    "voltage_rmse_mv": 1.0,
-                }
-            ),
-            encoding="utf-8",
-        )
-    summary = aggregate_eval_results(eval_manifest=manifest, output_dir=out)
-    assert summary["capacity_acceptance_rule"] == "abs_capacity_err_ah < 0.005"
-    assert summary["overall"]["passed_5mah"] == 1
-
-    missing_manifest = {
-        "endpoints": [
-            {"slug": "a", "protocol_source": "mscc", "target_rpt_cycle": 200},
-            {"slug": "b", "protocol_source": "mscc", "target_rpt_cycle": 300},
-            {"slug": "c", "protocol_source": "mdh", "target_rpt_cycle": 200},
-        ]
-    }
-    missing_out = tmp_path / "missing_replay"
-    missing_out.mkdir()
-    (missing_out / "a.json").write_text((out / "a.json").read_text(encoding="utf-8"), encoding="utf-8")
-    missing_summary = aggregate_eval_results(eval_manifest=missing_manifest, output_dir=missing_out)
-    assert missing_summary["status"] == "incomplete"
-    assert missing_summary["overall"]["total"] == 3
-    assert missing_summary["overall"]["completed"] == 1
-    assert missing_summary["overall"]["passed_5mah"] == 1
-    assert missing_summary["by_protocol_source"]["mscc"]["total"] == 2
-    assert missing_summary["by_protocol_source"]["mdh"]["total"] == 1
-    missing_rows = [row for row in missing_summary["endpoints"] if row["status"] == "missing"]
-    assert {row["slug"] for row in missing_rows} == {"b", "c"}
-    assert all("q_reload_ah" not in row and "q_obs_ah" not in row for row in missing_rows)
-
-    from scripts.joule_mj1_phase2_replay_eval import (
-        REGISTERED_PHASE2_VALIDATION_KEYS,
-        _enforce_holdout_replay_gate,
-        _validate_holdout_validation_summary,
-    )
-
-    model_dir = tmp_path / "official_model"
-    model_dir.mkdir()
-    split_doc = json.loads((ROOT / "configs/internal/sbi_0p1c_real_split.json").read_text(encoding="utf-8"))
-    val_cells = [int(c) for c in split_doc["cell_ids"]["validation"]]
-    test_cell = int(split_doc["cell_ids"]["test"][0])
-
-    def _valid_33_rows(m_dir: Path) -> list[dict[str, object]]:
-        rows: list[dict[str, object]] = []
-        for proto, cell_id, rpt in sorted(REGISTERED_PHASE2_VALIDATION_KEYS):
-            rows.append(
-                {
-                    "slug": f"{proto}_cell_{cell_id}_rpt_{rpt}",
-                    "cell_id": cell_id,
-                    "group": "validation",
-                    "protocol_source": proto,
-                    "target_rpt_cycle": rpt,
-                    "status": "completed",
-                    "q_obs_ah": 3.100,
-                    "q_reload_ah": 3.101,
-                    "abs_capacity_err_ah": 0.001,
-                    "pass_5mah": True,
-                    "model_dir": str(m_dir),
-                }
-            )
-        return rows
-
-    validation_summary_path = tmp_path / "validation_summary.json"
-    validation_summary_path.write_text(
-        json.dumps(
-            {
-                "status": "complete",
-                "missing_endpoints": [],
-                "capacity_acceptance_rule": "abs_capacity_err_ah < 0.005",
-                "overall": {"total": 33, "completed": 33, "passed_5mah": 33},
-                "endpoints": _valid_33_rows(model_dir),
-            }
-        ),
-        encoding="utf-8",
-    )
-    assert _validate_holdout_validation_summary(validation_summary_path, model_dir=model_dir)["status"] == "complete"
-
-    # Replacing a registered validation key (mdh, 12, 200) -> (mdh, 12, 900) must be rejected.
-    wrong_key_rows = _valid_33_rows(model_dir)
-    for row in wrong_key_rows:
-        if (row["protocol_source"], row["cell_id"], row["target_rpt_cycle"]) == ("mdh", 12, 200):
-            row["target_rpt_cycle"] = 900
-            row["slug"] = "mdh_cell_12_rpt_900"
-            break
-    wrong_key_path = tmp_path / "wrong_key_summary.json"
-    wrong_key_path.write_text(
-        json.dumps(
-            {
-                "status": "complete",
-                "missing_endpoints": [],
-                "capacity_acceptance_rule": "abs_capacity_err_ah < 0.005",
-                "overall": {"total": 33, "completed": 33, "passed_5mah": 33},
-                "endpoints": wrong_key_rows,
-            }
-        ),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match="differs from registered 33-endpoint"):
-        _validate_holdout_validation_summary(wrong_key_path, model_dir=model_dir)
-
-    # Stub rows with only model_dir (missing keys/residuals) must be rejected.
-    stub_summary_path = tmp_path / "stub_summary.json"
-    stub_summary_path.write_text(
-        json.dumps(
-            {
-                "status": "complete",
-                "missing_endpoints": [],
-                "capacity_acceptance_rule": "abs_capacity_err_ah < 0.005",
-                "overall": {"total": 33, "completed": 33, "passed_5mah": 33},
-                "endpoints": [{"model_dir": str(model_dir)} for _ in range(33)],
-            }
-        ),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match="incomplete|lacks"):
-        _validate_holdout_validation_summary(stub_summary_path, model_dir=model_dir)
-
-    # Row failing <5 mAh must be rejected even if overall claims 33/33.
-    failing_rows = _valid_33_rows(model_dir)
-    failing_rows[0]["q_reload_ah"] = 3.106
-    failing_rows[0]["abs_capacity_err_ah"] = 0.006
-    failing_summary_path = tmp_path / "failing_summary.json"
-    failing_summary_path.write_text(
-        json.dumps(
-            {
-                "status": "complete",
-                "missing_endpoints": [],
-                "capacity_acceptance_rule": "abs_capacity_err_ah < 0.005",
-                "overall": {"total": 33, "completed": 33, "passed_5mah": 33},
-                "endpoints": failing_rows,
-            }
-        ),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match="<5 mAh"):
-        _validate_holdout_validation_summary(failing_summary_path, model_dir=model_dir)
-
-    # Mislabeled or unlabeled registered test cells cannot bypass the test gate.
-    with pytest.raises(ValueError, match="mislabeled test cell"):
-        _enforce_holdout_replay_gate(
-            [{"slug": f"mscc_cell_{test_cell}_rpt_200", "cell_id": test_cell, "group": "validation"}],
-            validation_summary_path=None,
-            model_dir=model_dir,
-        )
-    with pytest.raises(ValueError, match="requires --validation-summary"):
-        _enforce_holdout_replay_gate(
-            [{"slug": f"mscc_cell_{test_cell}_rpt_200", "cell_id": test_cell}],
-            validation_summary_path=None,
-            model_dir=model_dir,
-        )
-    assert (
-        _enforce_holdout_replay_gate(
-            [{"slug": f"mscc_cell_{val_cells[0]}_rpt_200", "cell_id": val_cells[0], "group": "validation"}],
-            validation_summary_path=None,
-            model_dir=model_dir,
-        )
-        is None
-    )
-
-    validation_summary_path.write_text(
-        validation_summary_path.read_text(encoding="utf-8").replace("official_model", "other_model"),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match="estimator paths"):
-        _validate_holdout_validation_summary(validation_summary_path, model_dir=model_dir)
-
-
-def test_targeted_phase2_configs_change_one_factor_from_model_i(tmp_path):
-    from scripts.joule_mj1_phase2_build_configs import (
-        build_targeted_variant_configs,
-        write_targeted_variant_configs,
-    )
-
-    base = json.loads(
-        (results_root() / "MSCC/joule_mj1_phase2_ablation/configs/model_i_r1r2_pcv16_vdrop05.json")
-        .read_text(encoding="utf-8")
-    )
-    variants = build_targeted_variant_configs(base)
-    assert tuple(variants) == ("importance_weighted", "r2_only", "v_dropout_015")
-    assert variants["importance_weighted"]["training"]["loss_mode"] == "importance_weighted"
-    assert base["training"]["loss_mode"] == "proposal_cv"
-    assert variants["v_dropout_015"]["flow"]["embedding"]["v_dropout"] == 0.15
-    assert base["flow"]["embedding"]["v_dropout"] == 0.05
-
-    r2 = variants["r2_only"]
-    assert all("extra_pools" not in entry for entry in r2["cell_endpoints"])
-    assert all("phase2_r2_pools" in entry["pool_dir"] for entry in r2["cell_endpoints"])
-    assert r2["training"] == base["training"]
-    for name, cfg in variants.items():
-        assert cfg["model_artifact_root"] != base["model_artifact_root"]
-        assert cfg["results_root"] != base["results_root"]
-        assert cfg["cell_groups"] == base["cell_groups"]
-
-    output_dir = tmp_path / "targeted"
-    paths = write_targeted_variant_configs(
-        base_config_path=results_root() / "MSCC/joule_mj1_phase2_ablation/configs/model_i_r1r2_pcv16_vdrop05.json",
-        output_dir=output_dir,
-    )
-    assert tuple(paths) == ("importance_weighted", "r2_only", "v_dropout_015")
-    assert len(list(output_dir.glob("model_targeted_*.json"))) == 3
 
 
 def test_endpoint_proposal_cv_float64_retry_uses_real_nflows_inverse():
@@ -784,7 +541,7 @@ def test_shard_merge_and_shared_mixture_config_checks(tmp_path):
         ]
         from identification_11d.endpoint_dataset import EndpointSbiProgressLedger
         for s_idx, (lo, hi) in enumerate([(0, 6), (6, 12)]):
-            shard_dir = tmp_path / "shards" / "mscc_c1_200" / f"shard_{s_idx}"
+            shard_dir = tmp_path / "shards" / "cccv_c1_200" / f"shard_{s_idx}"
             shard_dir.mkdir(parents=True, exist_ok=True)
             ds_dir = shard_dir / "dataset"
             ledger = EndpointSbiProgressLedger(ds_dir) if s_idx == 0 else None
@@ -819,16 +576,15 @@ def test_shard_merge_and_shared_mixture_config_checks(tmp_path):
     spec_7d = json.loads(spec_7d_path.read_text(encoding="utf-8"))
     manifest = {"num_shards": 2, "mixture_tiers": [[None, 0.2], [4.14, 0.3], [4.175, 0.5]]}
     entry = {
-        "slug": "mscc_c1_200",
-        "pool_subdir": "mscc_c1_200",
+        "slug": "cccv_c1_200",
+        "pool_subdir": "cccv_c1_200",
         "cell_id": 1,
         "start_rpt_cycle": 100,
         "target_rpt_cycle": 200,
         "candidate_count": 12,
         "prior_seed": 7001,
-        "protocol_source": "mscc",
-        "protocol_code": "MSCC",
-        "protocol_history": "D",
+        "protocol_code": spec_7d["protocol_code"],
+        "protocol_history": spec_7d["protocol_history"],
         "checkpoint_path": str(ckpt_file),
         "source_7d_spec_path": str(spec_7d_path),
     }
@@ -840,7 +596,7 @@ def test_shard_merge_and_shared_mixture_config_checks(tmp_path):
         pools_root=tmp_path / "pools",
     )
     assert res["success_count"] == 12
-    pool_dir = tmp_path / "pools" / "mscc_c1_200"
+    pool_dir = tmp_path / "pools" / "cccv_c1_200"
     summary = json.loads((pool_dir / "smoke_summary.json").read_text(encoding="utf-8"))
     cfg_ablation = {
         "experiment": shared.EXPERIMENT_ABLATION,
@@ -1111,7 +867,7 @@ def test_deterministic_endpoint_seed_uses_stable_sha256_coordinates():
     assert deterministic_endpoint_seed(cell_id=8, rpt_cycle=300, base_seed=17) != expected
     assert deterministic_endpoint_seed(cell_id=21, rpt_cycle=200, base_seed=17) != expected
 
-    from mscc_simulation.arbitrary_rpt_runner import _effective_eleven_d_seed
+    from cccv_simulation.endpoint_target import _effective_eleven_d_seed
 
     assert _effective_eleven_d_seed(
         base_seed=17, seed_mode="per_endpoint_hash", cell_id=8, rpt_cycle=200
@@ -1247,7 +1003,6 @@ def test_conditional_11d_medoid_uses_hashed_endpoint_seed_and_reports_selection(
     assert out["seed_mode"] == "per_endpoint_hash"
 
 
-
 def test_snapshot_11d_medoid_selects_only_a_bounded_particle(tmp_path):
     from identification_11d.endpoint_evaluation import select_in_domain_medoid
     from identification_11d.endpoint_shared import infer_snapshot_11d_from_qv
@@ -1283,48 +1038,6 @@ def test_snapshot_11d_medoid_selects_only_a_bounded_particle(tmp_path):
     assert out["seed_mode"] == "fixed"
 
 
-def test_development_cv_partitions_whole_cells_and_preserves_n8():
-    from scripts import joule_mj1_phase2_dev_cv as cv
-
-    template = cv.read(cv.root().parent / "configs" / cv.TEMPLATE)
-    rows = cv.dev_entries(template)
-    folds = cv.make_folds(rows)
-    assert cv.make_folds(list(reversed(rows))) == folds
-    assert sorted(c for fold in folds for c in fold["outer"]) == sorted(cv.DEV)
-    counts, mdh_counts = [], []
-    for k, fold in enumerate(folds):
-        tr, es, ev = map(set, (fold["train"], fold["stopping"], fold["outer"]))
-        assert (len(tr), len(es), len(ev)) == (14, 4, 6)
-        assert not (tr & es or tr & ev or es & ev)
-        outer = [e for e in rows if e["cell_id"] in ev]
-        counts.append(len(outer))
-        mdh_counts.append(len({e["cell_id"] for e in outer if e["protocol_source"] == "mdh"}))
-        for rank in cv.RANKS:
-            cfg = cv.config_for(template, rows, fold, rank, k)
-            assert cfg["cell_groups"] == dict(
-                train=sorted(tr), validation=sorted(es), test=[], group_key="cell_id"
-            )
-            assert {e["cell_id"] for e in cfg["cell_endpoints"]} == tr | es == cv.DEV - ev
-            for entry in cfg["cell_endpoints"]:
-                assert entry["group"] == ("train" if entry["cell_id"] in tr else "validation")
-                assert all(
-                    Path(entry[key]).is_absolute()
-                    for key in (
-                        "pool_dir",
-                        "checkpoint_path",
-                        "source_7d_spec_path",
-                        "observation_qv_path",
-                        "observation_report_path",
-                    )
-                )
-                assert all(Path(p["pool_dir"]).is_absolute() for p in entry["extra_pools"])
-            assert cfg["cv_internal_early_stopping_only"]
-            assert cfg["flow"] == template["flow"] and cfg["training"] == template["training"]
-            assert cfg["condition_projection"] == dict(template["condition_projection"], rank=rank)
-    assert sorted(counts) == [22, 22, 23, 23]
-    assert sorted(mdh_counts) == [1, 1, 2, 2]
-
-
 def test_development_selectors_match_candidate_distances_and_reject_invalid_tail():
     from identification_11d.endpoint_evaluation import (
         select_capacity_weighted_medoid,
@@ -1353,174 +1066,6 @@ def test_development_selectors_match_candidate_distances_and_reject_invalid_tail
         invalid[-1, -1] = 99
         with pytest.raises(ValueError, match="physical domain"):
             selector(invalid, values, prior_config=prior)
-
-
-def test_capacity_surrogate_uses_only_outer_train_synthetic_rows(tmp_path):
-    from scripts import joule_mj1_phase2_dev_cv as cv
-
-    cells = sorted(cv.DEV)
-    fold = dict(outer=cells[:6], train=cells[6:20], stopping=cells[20:])
-    data = []
-    for cell in cells[6:]:
-        pools = []
-        for stage in range(2):
-            path = tmp_path / f"cell_{cell}_pool_{stage}"
-            path.mkdir()
-            (path / "native_condition.json").write_text(
-                json.dumps(dict(cell_id=cell, rpt_cycle=200, accessible_fraction=0.9))
-            )
-            np.savez(
-                path / "completed_samples.npz",
-                theta=np.ones((2, 11)),
-                observations=np.full((2, 100, 2), cell + stage, dtype="float32"),
-            )
-            pools.append(dict(pool_dir=str(path)))
-        data.append(dict(cell_id=cell, target_rpt_cycle=200, **pools[0], extra_pools=pools[1:]))
-    cfg = dict(cell_endpoints=data)
-    x, y, group = cv.synthetic_training_rows(cfg, fold)
-    assert set(group) == set(cells[6:]) and len(x) == 72
-    for cell in cells[6:]:
-        np.testing.assert_array_equal(
-            y[group == cell], 3.5 * np.array([cell, cell, cell + 1, cell + 1])
-        )
-    cfg["cell_endpoints"].append(dict(cell_id=cells[0], pool_dir="forbidden"))
-    with pytest.raises(ValueError, match="roster"):
-        cv.synthetic_training_rows(cfg, fold)
-
-
-def test_development_cv_shares_pool_and_resumes_only_missing_reloads(tmp_path, monkeypatch):
-    from scripts import joule_mj1_phase2_dev_cv as cv
-
-    template = cv.read(cv.root().parent / "configs" / cv.TEMPLATE)
-    rows = cv.dev_entries(template)
-    folds = cv.make_folds(rows)
-    cell = rows[0]["cell_id"]
-    (k,) = [i for i, fold in enumerate(folds) if cell in fold["outer"]]
-    monkeypatch.setattr(cv, "root", lambda: tmp_path)
-    cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows))
-    cfg = cv.config_for(template, rows, folds[k], 10, k)
-    cv.publish(tmp_path / "configs" / f"fold_{k}_svd10.json", cfg)
-    pools, solves = [], []
-
-    def draw_pool(entry, config, fold, rank):
-        pools.append((entry["cell_id"], fold, rank))
-        return {"selected": dict(zip(cv.SELECTORS, [9, 12, 9]))}
-
-    def solve(entry, pool, idx, directory):
-        solves.append(idx)
-        if len(solves) == 2:
-            raise OSError("interrupted")
-        return {"particle_index": idx}
-
-    monkeypatch.setattr(cv, "make_pool", draw_pool)
-    monkeypatch.setattr(cv, "reload_particle", solve)
-    with pytest.raises(OSError, match="interrupted"):
-        cv.eval_endpoint(0, 10)
-    cv.eval_endpoint(0, 10)
-    cv.eval_endpoint(0, 10)
-    assert pools == [(cell, k, 10)]
-    assert solves == [9, 12, 12]
-
-
-def test_paired_cv_aggregate_counts_shared_failures_in_every_denominator(tmp_path, monkeypatch):
-    from scripts import joule_mj1_phase2_dev_cv as cv
-
-    rows = cv.dev_entries(cv.read(cv.root().parent / "configs" / cv.TEMPLATE))
-    folds = cv.make_folds(rows)
-    monkeypatch.setattr(cv, "root", lambda: tmp_path)
-    cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows))
-    for k, fold in enumerate(folds):
-        cv.publish(
-            tmp_path / "surrogates" / f"fold_{k}.json",
-            {"train_cells": fold["train"] + fold["stopping"]},
-        )
-        for entry in (e for e in rows if e["cell_id"] in fold["outer"]):
-            for rank in cv.RANKS:
-                directory = tmp_path / "reloads" / f"fold_{k}_svd{rank}" / entry["slug"]
-                pool = dict(
-                    fold=k,
-                    rank=rank,
-                    cell_id=entry["cell_id"],
-                    rpt=entry["target_rpt_cycle"],
-                    selected=dict(zip(cv.SELECTORS, (0, 0, 1))),
-                    draws=[[0] * 11, [1] * 11],
-                    off_subspace_l2=2.0,
-                    model_dir=str(tmp_path / f"fold_{k}_svd{rank}"),
-                )
-                cv.publish(directory / "pool.json", pool)
-                for idx in (0, 1):
-                    failed = entry["cell_id"] == 1 and idx == 0
-                    cv.publish(
-                        directory / f"particle_{idx}.json",
-                        dict(
-                            status="execution_failed" if failed else "completed",
-                            abs_capacity_err_ah=None if failed else 0.004,
-                            pass_5mah=not failed,
-                            particle_index=idx,
-                            coordinates=pool["draws"][idx],
-                            model_dir=pool["model_dir"],
-                        ),
-                    )
-    cv.aggregate()
-    report = cv.read(tmp_path / "c2_dev_4fold_cv_summary.json")
-    assert report["unique_reloads"] == 360
-    assert len(report["rows"]) == 540
-    assert report["development_recommendation"] == [10, "capacity_weighted_medoid"]
-    for row in report["table"]:
-        assert row["overall"]["n"] == 90 and row["by_rpt"]["300"]["n"] == 24
-        assert row["overall"]["crashes"] == (0 if row["selector"] == cv.SELECTORS[2] else 4)
-        assert row["overall"]["mae_mah"] == 4
-
-
-def test_fit_dev24_surrogate_rejects_val_test_leakage_and_matches_c2_schema(tmp_path, monkeypatch):
-    import joblib
-    from scripts import joule_mj1_phase2_dev_cv as cv
-
-    monkeypatch.setattr(cv, "root", lambda: tmp_path)
-    (tmp_path.parent / "configs").mkdir(parents=True, exist_ok=True)
-    fake_entries = []
-    for cell in sorted(cv.DEV):
-        pool_dir = tmp_path / "pools" / f"cell_{cell}"
-        pool_dir.mkdir(parents=True, exist_ok=True)
-        (pool_dir / "native_condition.json").write_text(
-            json.dumps({"cell_id": cell, "rpt_cycle": 200, "accessible_fraction": 0.95}),
-            encoding="utf-8",
-        )
-        rng = np.random.default_rng(cell)
-        theta = rng.uniform(0.1, 0.8, size=(6, 11))
-        obs = np.full((6, 100, 2), 0.9, dtype=np.float32)
-        np.savez(pool_dir / "completed_samples.npz", theta=theta, observations=obs)
-        fake_entries.append(
-            {
-                "cell_id": cell,
-                "target_rpt_cycle": 200,
-                "group": "train",
-                "pool_dir": str(pool_dir),
-                "extra_pools": [],
-            }
-        )
-    (tmp_path.parent / "configs" / cv.TEMPLATE).write_text("{}", encoding="utf-8")
-    monkeypatch.setattr(cv, "dev_entries", lambda _tpl: fake_entries)
-
-    cv.fit_dev24_surrogate()
-    meta = cv.read(tmp_path / "surrogates" / "dev24_full.json")
-    assert meta["cell_count"] == 24
-    assert meta["train_cells"] == sorted(cv.DEV)
-    assert meta["feature_dim"] == 14
-    assert meta["zero_validation_leakage"] is True
-    assert meta["zero_test_leakage"] is True
-    assert meta["validation_overlap_count"] == 0
-    assert meta["test_overlap_count"] == 0
-    model = joblib.load(tmp_path / "surrogates" / "dev24_full.joblib")
-    preds = model.predict(cv.capacity_features(np.ones((3, 11)), 0.95))
-    assert preds.shape == (3,)
-
-    # Injecting a validation cell (cell 5) must fail closed.
-    leaked_entries = list(fake_entries)
-    leaked_entries[0] = {**fake_entries[0], "cell_id": 5}
-    monkeypatch.setattr(cv, "dev_entries", lambda _tpl: leaked_entries)
-    with pytest.raises(ValueError, match="DEV=24"):
-        cv.fit_dev24_surrogate()
 
 
 def test_conditional_11d_capacity_weighted_medoid_matches_selector(tmp_path):
@@ -1709,147 +1254,6 @@ def test_layer2_qeq_analytical_window_roots_infeasible_flags_and_features():
     assert x_comp.shape == (3, 27)
     assert np.isfinite(x_phys).all()
     assert np.isfinite(x_comp).all()
-
-
-def test_layer2_eval_missing_never_overwrites_cached_and_aggregate_checks_gate(tmp_path, monkeypatch):
-    from scripts import joule_mj1_phase2_dev_cv as cv
-
-    rows = cv.dev_entries(cv.read(cv.root().parent / "configs" / cv.TEMPLATE))
-    fake_data_root = tmp_path / "data"
-    fake_results_root = tmp_path / "results_obs"
-    monkeypatch.setattr(cv, "data_root", lambda: fake_data_root)
-    monkeypatch.setattr(cv, "results_root", lambda: fake_results_root)
-    canonical_rows = []
-    auth_q_obs = None
-    for row in rows:
-        obs_npy = cv._registered_observation_qv_path(row)
-        obs_npy.parent.mkdir(parents=True, exist_ok=True)
-        np.save(obs_npy, np.full((100, 2), 3.100 / 3.5, dtype=np.float32))
-        if auth_q_obs is None:
-            auth_q_obs = float(np.asarray(np.load(obs_npy), dtype=np.float64)[-1, 0] * 3.5)
-        canonical_rows.append({**row, "observation_qv_path": str(obs_npy)})
-    rows = canonical_rows
-    folds = cv.make_folds(rows)
-    monkeypatch.setattr(cv, "root", lambda: tmp_path)
-    cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows))
-    cv.publish(
-        tmp_path / "c2_dev_4fold_cv_summary.json",
-        {
-            "table": [
-                {
-                    "rank": 10,
-                    "selector": "capacity_weighted_medoid",
-                    "overall": {"n": 90, "passes": 52, "crashes": 0, "mae_mah": 5.372},
-                }
-            ]
-        },
-    )
-
-    selections = []
-    missing_backfills = []
-    for idx, entry in enumerate(rows):
-        (k,) = [i for i, f in enumerate(folds) if entry["cell_id"] in f["outer"]]
-        d = tmp_path / "reloads" / f"fold_{k}_svd10" / entry["slug"]
-        pool = dict(
-            fold=k,
-            rank=10,
-            cell_id=entry["cell_id"],
-            rpt=entry["target_rpt_cycle"],
-            draws=[[0.0] * 11, [1.0] * 11],
-            off_subspace_l2=2.0,
-            model_dir=str(tmp_path / f"fold_{k}_svd10"),
-        )
-        cv.publish(d / "pool.json", pool)
-        sel_idx = 0 if idx > 0 else 1
-        p_path = d / f"particle_{sel_idx}.json"
-        if idx > 0:
-            cv.publish(
-                p_path,
-                {
-                    "status": "completed",
-                    "cell_id": entry["cell_id"],
-                    "target_rpt_cycle": entry["target_rpt_cycle"],
-                    "q_obs_ah": auth_q_obs,
-                    "q_reload_ah": auth_q_obs + (0.002 if idx < 55 else 0.010),
-                    "abs_capacity_err_ah": 0.002 if idx < 55 else 0.010,
-                    "particle_index": sel_idx,
-                    "coordinates": pool["draws"][sel_idx],
-                    "model_dir": pool["model_dir"],
-                },
-            )
-        else:
-            missing_backfills.append(
-                {
-                    "task_index": 0,
-                    "endpoint_index": 0,
-                    "fold": k,
-                    "slug": entry["slug"],
-                    "particle_index": sel_idx,
-                    "particle_path": str(p_path),
-                }
-            )
-        selections.append(
-            {
-                "index": idx,
-                "fold": k,
-                "cell_id": entry["cell_id"],
-                "rpt": entry["target_rpt_cycle"],
-                "slug": entry["slug"],
-                "winning_feature_set": "qeq_local_phys",
-                "winning_weighting": "cell_equal",
-                "selected_particle_index": sel_idx,
-                "selected_predicted_capacity_ah": 3.101,
-                "selected_q_eq_bounded_ah": 3.120,
-                "selected_q_eq_raw_ah": 3.120,
-                "selected_both_roots_feasible": True,
-                "cached_on_disk": idx > 0,
-            }
-        )
-
-    cv.publish(
-        cv.layer2_root() / "ablation_and_selection.json",
-        {
-            "cached_selection_count": 89,
-            "missing_backfill_count": 1,
-            "missing_backfills": missing_backfills,
-            "selections": selections,
-            "ablation_table": [],
-            "fold_winners": [],
-            "synthetic_qeq_feasibility": {},
-            "outer_pool_qeq_feasibility": {},
-        },
-    )
-
-    calls = []
-
-    def fake_reload(entry, pool, pidx, directory):
-        calls.append((entry["slug"], pidx))
-        return {
-            "status": "completed",
-            "cell_id": entry["cell_id"],
-            "target_rpt_cycle": entry["target_rpt_cycle"],
-            "q_obs_ah": auth_q_obs,
-            "q_reload_ah": auth_q_obs + 0.001,
-            "abs_capacity_err_ah": 0.001,
-            "particle_index": pidx,
-            "coordinates": pool["draws"][pidx],
-            "model_dir": pool["model_dir"],
-        }
-
-    monkeypatch.setattr(cv, "reload_particle", fake_reload)
-    cv.layer2_eval_missing(0)
-    assert len(calls) == 1
-    # Re-running when cached must NOT call reload_particle or overwrite
-    cv.layer2_eval_missing(0)
-    assert len(calls) == 1
-
-    cv.layer2_aggregate()
-    summary = cv.read(cv.layer2_root() / "layer2_qeq_dev_4fold_cv_summary.json")
-    assert summary["overall"]["n"] == 90
-    assert summary["overall"]["passes"] == 55
-    assert summary["overall"]["crashes"] == 0
-    assert summary["lead_a_promotion_gate"]["passes_met"] is True
-    assert summary["lead_a_promotion_gate"]["promoted"] is True
 
 
 def test_surrogate_loader_rejects_bare_dummy_missing_sidecar_sha_mismatch_and_leakage(tmp_path):
@@ -2125,111 +1529,6 @@ def test_conditional_11d_qeq_local_phys_residual_inference_and_selector_identity
     }
 
 
-def test_fit_dev24_layer2_surrogate_locks_41d_cell_equal_and_sha256(tmp_path, monkeypatch):
-    import hashlib
-    from identification_11d.endpoint_shared import load_validated_capacity_surrogate
-    from scripts import joule_mj1_phase2_dev_cv as cv
-
-    real_rows = cv.dev_entries(cv.read(cv.root().parent / "configs" / cv.TEMPLATE))
-    monkeypatch.setattr(cv, "root", lambda: tmp_path)
-    (tmp_path.parent / "configs").mkdir(parents=True, exist_ok=True)
-    (tmp_path.parent / "configs" / cv.TEMPLATE).write_text("{}", encoding="utf-8")
-    fake_entries = []
-    for idx, orig in enumerate(real_rows):
-        cell = int(orig["cell_id"])
-        rpt = int(orig["target_rpt_cycle"])
-        pool_dir = tmp_path / "pools" / f"cell_{cell}_rpt_{rpt}"
-        pool_dir.mkdir(parents=True, exist_ok=True)
-        (pool_dir / "native_condition.json").write_text(
-            json.dumps({"cell_id": cell, "rpt_cycle": rpt, "accessible_fraction": 0.95}),
-            encoding="utf-8",
-        )
-        rng = np.random.default_rng(1000 + idx)
-        theta = np.column_stack(
-            [
-                rng.uniform(-15, -11, 4),
-                rng.uniform(-15, -11, 4),
-                rng.uniform(-7, -3, 4),
-                rng.uniform(-7, -3, 4),
-                rng.uniform(0.5, 4.0, 4),
-                rng.uniform(0.5, 2.0, 4),
-                rng.uniform(-4.5, -1.5, 4),
-                rng.uniform(0.45, 0.70, 4),
-                rng.uniform(0.42, 0.60, 4),
-                rng.uniform(0.50, 0.85, 4),
-                rng.uniform(0.05, 0.35, 4),
-            ]
-        )
-        obs = np.full((4, 100, 2), 0.9, dtype=np.float32)
-        np.savez(pool_dir / "completed_samples.npz", theta=theta, observations=obs)
-        fake_entries.append(
-            {
-                "cell_id": cell,
-                "target_rpt_cycle": rpt,
-                "group": "train",
-                "slug": orig["slug"],
-                "checkpoint_path": str(tmp_path / f"ckpt_{cell}_{rpt}.json"),
-                "pool_dir": str(pool_dir),
-                "extra_pools": [],
-            }
-        )
-    monkeypatch.setattr(cv, "dev_entries", lambda _tpl: fake_entries)
-
-    def _fake_summary(ckpt_path):
-        parts = Path(ckpt_path).stem.split("_")
-        cid, rpt = int(parts[1]), int(parts[2])
-        return {
-            "cell_id": cid,
-            "rpt_cycle": rpt,
-            "accessible_fraction": 0.95,
-            "sei_reference_thickness_m": 5e-9,
-            "l_sei_m": 10e-9,
-            "l_sei_ratio_5nm": 2.0,
-            "eps_e_n": 0.26,
-            "eps_e_p": 0.36,
-            "negative": {
-                "eps_native_mean": 0.65,
-                "eps_native_max": 0.66,
-                "c_native_mean": 28000.0,
-                "c_native_min": 25000.0,
-                "c_native_max": 32000.0,
-                "delta_theta_surf_mean": 0.005,
-                "c_axial_std": 500.0,
-            },
-            "positive": {
-                "eps_native_mean": 0.56,
-                "eps_native_max": 0.57,
-                "c_native_mean": 9500.0,
-                "c_native_min": 9400.0,
-                "c_native_max": 9600.0,
-                "delta_theta_surf_mean": -0.001,
-                "c_axial_std": 50.0,
-            },
-        }
-
-    import identification_11d.layer2_qeq as l2_mod
-    monkeypatch.setattr(l2_mod, "extract_checkpoint_local_summary", _fake_summary)
-
-    cv.fit_dev24_layer2_surrogate()
-    surr_dir = tmp_path / "surrogates"
-    joblib_path = surr_dir / "dev24_layer2_qeq_local_phys_cell_equal.joblib"
-    json_path = surr_dir / "dev24_layer2_qeq_local_phys_cell_equal.json"
-    assert joblib_path.is_file() and json_path.is_file()
-    meta = cv.read(json_path)
-    assert meta["train_cells"] == sorted(cv.DEV)
-    assert meta["feature_dim"] == 41
-    assert meta["feature_schema"] == "qeq_local_phys"
-    assert meta["weighting"] == "cell_equal"
-    assert meta["zero_validation_leakage"] is True
-    assert meta["zero_test_leakage"] is True
-    assert meta["validation_overlap_count"] == 0
-    assert meta["test_overlap_count"] == 0
-    assert meta["surrogate_sha256"] == hashlib.sha256(joblib_path.read_bytes()).hexdigest()
-    loaded = load_validated_capacity_surrogate(joblib_path)
-    assert loaded["feature_schema"] == "qeq_local_phys"
-    assert loaded["surrogate_sha256"] == meta["surrogate_sha256"]
-
-
 def test_layer2_qeq_fail_closed_on_invalid_physical_inputs():
     from identification_11d.layer2_qeq import (
         _electrode_pre_solve_stats,
@@ -2313,240 +1612,10 @@ def test_layer2_qeq_fail_closed_on_invalid_physical_inputs():
         )
 
 
-def test_layer2_eval_one_and_aggregate_adversarial_identity_and_qobs_checks(tmp_path, monkeypatch):
-    from scripts import joule_mj1_phase2_dev_cv as cv
-
-    rows = cv.dev_entries(cv.read(cv.root().parent / "configs" / cv.TEMPLATE))
-    fake_data_root = tmp_path / "data"
-    fake_results_root = tmp_path / "results_obs"
-    monkeypatch.setattr(cv, "data_root", lambda: fake_data_root)
-    monkeypatch.setattr(cv, "results_root", lambda: fake_results_root)
-    canonical_rows = []
-    auth_q_obs = None
-    for row in rows:
-        obs_npy = cv._registered_observation_qv_path(row)
-        obs_npy.parent.mkdir(parents=True, exist_ok=True)
-        np.save(obs_npy, np.full((100, 2), 3.100 / 3.5, dtype=np.float32))
-        if auth_q_obs is None:
-            auth_q_obs = float(np.asarray(np.load(obs_npy), dtype=np.float64)[-1, 0] * 3.5)
-        canonical_rows.append({**row, "observation_qv_path": str(obs_npy)})
-    rows = canonical_rows
-    folds = cv.make_folds(rows)
-    monkeypatch.setattr(cv, "root", lambda: tmp_path)
-    cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows))
-    cv.publish(
-        tmp_path / "c2_dev_4fold_cv_summary.json",
-        {
-            "table": [
-                {
-                    "rank": 10,
-                    "selector": "capacity_weighted_medoid",
-                    "overall": {"n": 90, "passes": 52, "crashes": 0, "mae_mah": 5.372},
-                }
-            ]
-        },
-    )
-
-    selections = []
-    for idx, entry in enumerate(rows):
-        (k,) = [i for i, f in enumerate(folds) if entry["cell_id"] in f["outer"]]
-        d = tmp_path / "reloads" / f"fold_{k}_svd10" / entry["slug"]
-        pool = dict(
-            fold=k,
-            rank=10,
-            cell_id=entry["cell_id"],
-            rpt=entry["target_rpt_cycle"],
-            draws=[[0.0] * 11, [1.0] * 11],
-            off_subspace_l2=2.0,
-            model_dir=str(tmp_path / f"fold_{k}_svd10"),
-        )
-        cv.publish(d / "pool.json", pool)
-        p_path = d / "particle_0.json"
-        if idx > 0:
-            cv.publish(
-                p_path,
-                {
-                    "status": "completed",
-                    "cell_id": entry["cell_id"],
-                    "target_rpt_cycle": entry["target_rpt_cycle"],
-                    "q_obs_ah": auth_q_obs,
-                    "q_reload_ah": auth_q_obs + 0.002,
-                    "abs_capacity_err_ah": 0.002,
-                    "particle_index": 0,
-                    "coordinates": pool["draws"][0],
-                    "model_dir": pool["model_dir"],
-                },
-            )
-        selections.append(
-            {
-                "index": idx,
-                "fold": k,
-                "cell_id": entry["cell_id"],
-                "rpt": entry["target_rpt_cycle"],
-                "slug": entry["slug"],
-                "winning_feature_set": "qeq_local_phys",
-                "winning_weighting": "cell_equal",
-                "selected_particle_index": 0,
-                "selected_predicted_capacity_ah": 3.101,
-                "selected_q_eq_bounded_ah": 3.120,
-                "selected_q_eq_raw_ah": 3.120,
-                "selected_both_roots_feasible": True,
-                "cached_on_disk": idx > 0,
-            }
-        )
-
-    ablation_doc = {
-        "cached_selection_count": 89,
-        "missing_backfill_count": 1,
-        "missing_backfills": [
-            {
-                "task_index": 0,
-                "endpoint_index": 0,
-                "fold": selections[0]["fold"],
-                "slug": rows[0]["slug"],
-                "particle_index": 0,
-                "particle_path": str(
-                    tmp_path / "reloads" / f"fold_{selections[0]['fold']}_svd10" / rows[0]["slug"] / "particle_0.json"
-                ),
-            }
-        ],
-        "selections": selections,
-        "ablation_table": [],
-        "fold_winners": [],
-        "synthetic_qeq_feasibility": {},
-        "outer_pool_qeq_feasibility": {},
-    }
-    cv.publish(cv.layer2_root() / "ablation_and_selection.json", ablation_doc)
-
-    runner_calls = []
-    monkeypatch.setattr(cv, "reload_particle", lambda *a: runner_calls.append(a) or {})
-
-    # Forged manifest injecting a validation cell (cell 5) must be rejected before runner.
-    forged_manifest = cv.read(tmp_path / "manifest.json")
-    forged_manifest["endpoints"][0]["cell_id"] = 5
-    forged_manifest["folds"][selections[0]["fold"]]["outer"].append(5)
-    (tmp_path / "manifest.json").write_text(json.dumps(forged_manifest), encoding="utf-8")
-    with pytest.raises(ValueError):
-        cv.layer2_eval_one(0)
-    assert runner_calls == []
-
-    # Restore valid manifest, then test mismatched particle_index and fold.
-    cv.publish(tmp_path / "manifest.json", dict(folds=folds, endpoints=rows)) if False else (tmp_path / "manifest.json").write_text(
-        json.dumps(dict(folds=folds, endpoints=rows)), encoding="utf-8"
-    )
-    bad_ablation = json.loads(json.dumps(ablation_doc))
-    bad_ablation["missing_backfills"][0]["particle_index"] = 1
-    (cv.layer2_root() / "ablation_and_selection.json").write_text(json.dumps(bad_ablation), encoding="utf-8")
-    with pytest.raises(ValueError):
-        cv.layer2_eval_one(0)
-    assert runner_calls == []
-
-    bad_ablation = json.loads(json.dumps(ablation_doc))
-    bad_ablation["missing_backfills"][0]["fold"] = (selections[0]["fold"] + 1) % 4
-    (cv.layer2_root() / "ablation_and_selection.json").write_text(json.dumps(bad_ablation), encoding="utf-8")
-    with pytest.raises(ValueError):
-        cv.layer2_eval_one(0)
-    assert runner_calls == []
-
-    # Restore ablation and populate valid particle_0.json for entry 0
-    (cv.layer2_root() / "ablation_and_selection.json").write_text(json.dumps(ablation_doc), encoding="utf-8")
-    k0 = selections[0]["fold"]
-    p0_path = tmp_path / "reloads" / f"fold_{k0}_svd10" / rows[0]["slug"] / "particle_0.json"
-    valid_p0 = {
-        "status": "completed",
-        "cell_id": rows[0]["cell_id"],
-        "target_rpt_cycle": rows[0]["target_rpt_cycle"],
-        "q_obs_ah": auth_q_obs,
-        "q_reload_ah": auth_q_obs + 0.002,
-        "abs_capacity_err_ah": 0.002,
-        "particle_index": 0,
-        "coordinates": [0.0] * 11,
-        "model_dir": str(tmp_path / f"fold_{k0}_svd10"),
-    }
-    for field, bad_val in [
-        ("cell_id", 999),
-        ("abs_capacity_err_ah", -1.0),
-        ("abs_capacity_err_ah", 0.001),
-        ("q_obs_ah", 3.200),
-    ]:
-        tampered = {**valid_p0, field: bad_val}
-        p0_path.write_text(json.dumps(tampered), encoding="utf-8")
-        with pytest.raises(ValueError):
-            cv.layer2_aggregate()
-
-    # Probe C: swapping manifest observation_qv_path to a temp Q-V and syncing replay values must fail!
-    p0_path.write_text(json.dumps(valid_p0), encoding="utf-8")
-    rogue_obs = tmp_path / "rogue_obs.npy"
-    np.save(rogue_obs, np.full((100, 2), 2.900 / 3.5, dtype=np.float32))
-    rogue_q = float(np.asarray(np.load(rogue_obs), dtype=np.float64)[-1, 0] * 3.5)
-    rogue_manifest = cv.read(tmp_path / "manifest.json")
-    rogue_manifest["endpoints"][0]["observation_qv_path"] = str(rogue_obs)
-    (tmp_path / "manifest.json").write_text(json.dumps(rogue_manifest), encoding="utf-8")
-    p0_path.write_text(
-        json.dumps(
-            {
-                **valid_p0,
-                "q_obs_ah": rogue_q,
-                "q_reload_ah": rogue_q + 0.001,
-                "abs_capacity_err_ah": 0.001,
-            }
-        ),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match="registered observation"):
-        cv.layer2_aggregate()
-
-    # Restore valid manifest & particle_0, then Probe D: negative particle_index (-1) must be rejected!
-    (tmp_path / "manifest.json").write_text(json.dumps(dict(folds=folds, endpoints=rows)), encoding="utf-8")
-    p0_path.write_text(json.dumps(valid_p0), encoding="utf-8")
-    neg_ablation = json.loads(json.dumps(ablation_doc))
-    neg_ablation["selections"][0]["selected_particle_index"] = -1
-    (cv.layer2_root() / "ablation_and_selection.json").write_text(json.dumps(neg_ablation), encoding="utf-8")
-    neg_p = tmp_path / "reloads" / f"fold_{k0}_svd10" / rows[0]["slug"] / "particle_-1.json"
-    neg_p.write_text(
-        json.dumps({**valid_p0, "particle_index": -1, "coordinates": [1.0] * 11}),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match="out of valid range"):
-        cv.layer2_aggregate()
-
-    # Probe E: swapping protocol_source + observation_qv_path on same (cell, RPT) key must fail!
-    (cv.layer2_root() / "ablation_and_selection.json").write_text(json.dumps(ablation_doc), encoding="utf-8")
-    swapped_manifest = cv.read(tmp_path / "manifest.json")
-    orig_entry = swapped_manifest["endpoints"][0]
-    alt_source = "mdh" if orig_entry["protocol_source"] == "mscc" else "mscc"
-    alt_obs = cv._registered_observation_qv_path(
-        {
-            **orig_entry,
-            "protocol_source": alt_source,
-            "slug": f"{alt_source}_cell_{orig_entry['cell_id']}_rpt_{orig_entry['target_rpt_cycle']}",
-        }
-    )
-    alt_obs.parent.mkdir(parents=True, exist_ok=True)
-    np.save(alt_obs, np.full((100, 2), 2.850 / 3.5, dtype=np.float32))
-    alt_q = float(np.asarray(np.load(alt_obs), dtype=np.float64)[-1, 0] * 3.5)
-    swapped_manifest["endpoints"][0]["protocol_source"] = alt_source
-    swapped_manifest["endpoints"][0]["observation_qv_path"] = str(alt_obs)
-    (tmp_path / "manifest.json").write_text(json.dumps(swapped_manifest), encoding="utf-8")
-    p0_path.write_text(
-        json.dumps(
-            {
-                **valid_p0,
-                "q_obs_ah": alt_q,
-                "q_reload_ah": alt_q + 0.001,
-                "abs_capacity_err_ah": 0.001,
-            }
-        ),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match="protocol_source"):
-        cv.layer2_aggregate()
-
-
 def test_endpoint_pool_shard_prior_sampling_and_frozen_mechanics_flow(monkeypatch, tmp_path):
     from scripts import joule_mj1_endpoint_pool_shard as pool_shard
     from scripts.joule_mj1_cccv_interval import _equation_diagnostic_spec
-    from mscc_simulation.cccv_engine import _is_registered_frozen_composite_spec
+    from cccv_simulation.cccv_engine import _is_registered_frozen_composite_spec
 
     assert pool_shard._manifest_uses_frozen_composite_mechanics({}) is False
     assert pool_shard._manifest_uses_frozen_composite_mechanics(

@@ -37,7 +37,7 @@ fi
 
 config_path="${1:-${code_root}/configs/joule_mj1_endpoint_sbi_multi_rpt.json}"
 model_dir="${2:-${code_root}/model/11D/endpoint_sbi_multi_rpt_deepened}"
-output_dir="${3:-${code_root}/results/MSCC/endpoint_sbi_multi_rpt_deepened}"
+output_dir="${3:-${code_root}/results/CCCV/endpoint_sbi_multi_rpt}"
 
 echo "Host: $(hostname)"
 echo "Job ID: ${SLURM_JOB_ID:-none}"

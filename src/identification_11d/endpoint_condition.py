@@ -18,11 +18,11 @@ from typing import Any
 
 import numpy as np
 
-from mscc_simulation.dryout_bridge import DryoutBoundary
-from mscc_simulation.endpoint_state import NativeEndpointContext
-from mscc_simulation.wetted_domain import SolidLithiumInventory
-from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+from cccv_simulation.dryout_bridge import DryoutBoundary
+from cccv_simulation.endpoint_state import NativeEndpointContext
+from cccv_simulation.wetted_domain import SolidLithiumInventory
+from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
 
 
 EXPECTED_SOURCE_PHASE = "rpt200_full_charge_after_soc_pulses"

@@ -8,14 +8,14 @@ import pybamm
 import pytest
 
 from configs.cell_specs.lg_mj1_spec import get_base_params_mj1
-from mscc_simulation.wetted_domain import (
+from cccv_simulation.wetted_domain import (
     ACCESSIBLE_DOMAIN_INPUT,
     SolidLithiumInventory,
     build_joule_mj1_wetted_domain_dfn,
     initialise_wetted_domain_from_state,
     transfer_solid_to_dry_domain,
 )
-from mscc_simulation.equation_diagnostic import (
+from cccv_simulation.equation_diagnostic import (
     EquationDiagnosticSpec,
     add_external_reservoir_increment,
     audit_differential_physical_state_transfer,
@@ -146,7 +146,7 @@ def test_nonphysical_inventory_cannot_enter_dry_pool(value):
 
 def _install_fake_wetted_builder_for_porosity(monkeypatch):
     """Install an unprocessed fake DFN to check factory candidate wiring."""
-    import mscc_simulation.wetted_domain as wetted_domain
+    import cccv_simulation.wetted_domain as wetted_domain
     import identification_7d.prior as seven_d_parameters
 
     events = []
@@ -224,7 +224,7 @@ def _install_fake_wetted_builder_for_porosity(monkeypatch):
 
 
 def _fake_material_porosity_module(monkeypatch, replace):
-    module = ModuleType("mscc_simulation.porosity")
+    module = ModuleType("cccv_simulation.porosity")
     module.replace_material_volume_porosity_submodel = replace
     monkeypatch.setitem(sys.modules, module.__name__, module)
 
@@ -293,7 +293,7 @@ def test_material_volume_porosity_candidate_combines_with_positive_current_candi
     monkeypatch,
 ):
     wetted_domain, events = _install_fake_wetted_builder_for_porosity(monkeypatch)
-    import mscc_simulation.positive_current as positive_current
+    import cccv_simulation.positive_current as positive_current
 
     def replace_positive(model):
         model.submodels["positive primary interface"] = SimpleNamespace(
@@ -328,7 +328,7 @@ def test_material_volume_porosity_candidate_combines_with_positive_current_candi
 
 def test_equation_submodel_hook_runs_after_candidates_before_model_build(monkeypatch):
     wetted_domain, events = _install_fake_wetted_builder_for_porosity(monkeypatch)
-    import mscc_simulation.positive_current as positive_current
+    import cccv_simulation.positive_current as positive_current
 
     def replace_positive(model):
         model.submodels["positive primary interface"] = SimpleNamespace(kind="positive")
@@ -358,7 +358,7 @@ def test_equation_submodel_hook_runs_after_candidates_before_model_build(monkeyp
 
 
 def test_domain_handoff_preserves_solid_states_and_maps_liquid_amount():
-    from mscc_simulation.state_transfer import cache_physical_state
+    from cccv_simulation.state_transfer import cache_physical_state
 
     solid = pybamm.Variable("probe solid concentration")
     electrolyte = pybamm.Variable("Porosity times concentration [mol.m-3]", scale=1000)
@@ -399,7 +399,7 @@ def test_domain_handoff_preserves_solid_states_and_maps_liquid_amount():
 
 
 def _equation_migration_fixture(*, rename_target_last=False, electrolyte_scale=1.0):
-    from mscc_simulation.equation_diagnostic import ELECTROLYTE_AMOUNT_STATE_NAME
+    from cccv_simulation.equation_diagnostic import ELECTROLYTE_AMOUNT_STATE_NAME
 
     sizes = [11] * 13 + [9]
     source_variables = []
@@ -509,8 +509,8 @@ def test_equation_diagnostic_spec_is_immutable_and_tracks_are_fixed():
 
 
 def test_extra_external_reservoir_injection_preserves_wetted_and_solid_state():
-    from mscc_simulation.dryout_bridge import DryoutBoundary
-    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
 
     solid = SolidLithiumInventory(0.08, 0.07, 1e-4, 2e-4, 1e-6, 2e-6)
     local = DryoutBoundary(
@@ -584,7 +584,7 @@ def test_equation_option_migration_rejects_renamed_differential_state():
 
 
 def test_equation_state_migration_resolves_mesh_from_discretisation():
-    from mscc_simulation.equation_diagnostic import _mesh_coordinates, _state_model_mesh
+    from cccv_simulation.equation_diagnostic import _mesh_coordinates, _state_model_mesh
 
     mesh = {"negative electrode": SimpleNamespace(nodes=np.arange(2, dtype=np.float64))}
     model = SimpleNamespace(
@@ -609,10 +609,10 @@ def test_equation_state_migration_resolves_mesh_from_discretisation():
 
 
 def test_equation_candidate_rebind_checks_mass_volume_and_preserves_lam(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as endpoint
-    from mscc_simulation.dryout_bridge import DryoutBoundary
-    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-    from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+    import cccv_simulation.endpoint_initial_state as endpoint
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
 
     source, target_model, target_solution = _equation_migration_fixture(
         electrolyte_scale=1.125,
@@ -662,7 +662,7 @@ def test_equation_candidate_rebind_checks_mass_volume_and_preserves_lam(monkeypa
         metal_porosity_lambda=1.0,
         metal_porosity_reference_profile=None,
     )
-    import mscc_simulation.wetted_domain as wetted_domain
+    import cccv_simulation.wetted_domain as wetted_domain
     monkeypatch.setattr(wetted_domain, "build_joule_mj1_wetted_domain_dfn", lambda **kwargs: source_option_model)
     monkeypatch.setattr(
         endpoint,

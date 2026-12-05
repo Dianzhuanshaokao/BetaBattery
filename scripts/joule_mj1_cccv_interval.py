@@ -83,7 +83,7 @@ def _seven_d_info(args: argparse.Namespace) -> dict[str, Any]:
             "verdict_emitted": False,
         }
     if args.seven_d_mode == "b0_corner":
-        from mscc_simulation.equation_diagnostic import B0_LOG10
+        from cccv_simulation.equation_diagnostic import B0_LOG10
 
         values = [float(value) for value in B0_LOG10]
         role = "feasibility_seed"
@@ -358,7 +358,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--checkpoint-path", type=Path)
     parser.add_argument(
         "--eleven-d-mode",
-        choices=("B2", "explicit", "snapshot_0p1c", "conditional_sbi"),
+        choices=("explicit", "snapshot_0p1c", "conditional_sbi"),
     )
     parser.add_argument(
         "--eleven-d-selection",
@@ -384,7 +384,6 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--data-dir", type=Path, default=os.environ.get("BETABATTERY_DATA_DIR"))
     parser.add_argument("--results-dir", type=Path, default=os.environ.get("BETABATTERY_RESULTS_DIR"))
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--allow-mscc-upstream-diagnostic", action="store_true")
     parser.add_argument("--counterfactual-protocol-code", choices=("M", "D", "H"))
     parser.add_argument("--enable-stress-lam-telemetry", action="store_true")
     parser.add_argument("--extra-reservoir-ul", type=float, default=0.0)
@@ -395,7 +394,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _equation_diagnostic_spec(args: argparse.Namespace, seven_d_info: Mapping[str, Any]):
-    from mscc_simulation.composite_anode_mechanics import FROZEN_GR_SIOX_MODE_NAME
+    from cccv_simulation.composite_anode_mechanics import FROZEN_GR_SIOX_MODE_NAME
 
     requested = bool(
         args.enable_stress_lam_telemetry
@@ -410,7 +409,7 @@ def _equation_diagnostic_spec(args: argparse.Namespace, seven_d_info: Mapping[st
             f"unsupported --volume-stress-mode {args.volume_stress_mode!r}"
         )
     if not requested:
-        from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
+        from cccv_simulation.equation_diagnostic import EquationDiagnosticSpec
 
         return EquationDiagnosticSpec(
             track="joule_mj1_frozen_composite_mechanics",
@@ -419,7 +418,7 @@ def _equation_diagnostic_spec(args: argparse.Namespace, seven_d_info: Mapping[st
         )
 
     from identification_7d.prior import load_li2025_7d_prior
-    from mscc_simulation.equation_diagnostic import (
+    from cccv_simulation.equation_diagnostic import (
         EquationDiagnosticSpec,
         equation_diagnostic_from_row,
     )
@@ -448,13 +447,13 @@ def _equation_diagnostic_spec(args: argparse.Namespace, seven_d_info: Mapping[st
     model_options = dict(volume_spec.model_option_overrides)
     parameter_overrides = dict(volume_spec.parameter_overrides)
     if args.lam_mode is not None:
-        from mscc_simulation.graphite_mechanics_diagnostic import (
+        from cccv_simulation.graphite_mechanics_diagnostic import (
             build_graphite_lam_diagnostic_spec,
         )
 
         vector = seven_d_info.get("seven_d_log10")
         if vector is None:
-            from mscc_simulation.equation_diagnostic import B0_LOG10
+            from cccv_simulation.equation_diagnostic import B0_LOG10
 
             vector = B0_LOG10
         seven_d = tuple(float(value) for value in vector)
@@ -531,7 +530,7 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
                 if args.capacity_surrogate is None:
                     args.capacity_surrogate = PHASE3_11D_MODEL_DIR / PHASE3_CAPACITY_SURROGATE
     if args.eleven_d_mode is None:
-        args.eleven_d_mode = "B2"
+        args.eleven_d_mode = "conditional_sbi"
     if args.eleven_d_selection is None:
         args.eleven_d_selection = "draw0"
     if args.eleven_d_count is None:
@@ -551,23 +550,11 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
     elif args.seven_d_model_dir is not None:
         raise ValueError("--seven-d-model-dir requires --seven-d-mode cccv_model")
     surrogate_selections = {"capacity_weighted_medoid", "capacity_anchored"}
-    if args.eleven_d_mode == "B2":
-        if args.model_dir is None:
-            raise ValueError("--eleven-d-mode B2 requires --model-dir")
-        if args.eleven_d_selection in surrogate_selections and args.capacity_surrogate is None:
-            raise ValueError(f"{args.eleven_d_selection} requires --capacity-surrogate")
     if not math.isfinite(float(args.extra_reservoir_ul)) or args.extra_reservoir_ul < 0:
         raise ValueError("--extra-reservoir-ul must be finite and nonnegative")
-    if (
-        args.counterfactual_protocol_code is not None
-        and args.allow_mscc_upstream_diagnostic
-    ):
-        raise ValueError(
-            "--counterfactual-protocol-code cannot be combined with --allow-mscc-upstream-diagnostic"
-        )
     seven_d_info = _seven_d_info(args)
     equation_diagnostic = _equation_diagnostic_spec(args, seven_d_info)
-    from mscc_simulation.cccv_engine import _checkpoint_export_diagnostic_allowed
+    from cccv_simulation.cccv_engine import _checkpoint_export_diagnostic_allowed
 
     if args.eleven_d_mode == "conditional_sbi":
         if args.model_dir is None:
@@ -588,15 +575,13 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
 
     if args.full_two_mode_rpt and (
         args.counterfactual_protocol_code is not None
-        or args.allow_mscc_upstream_diagnostic
         or not _checkpoint_export_diagnostic_allowed(equation_diagnostic)
     ):
         raise ValueError(
         "counterfactual or non-frozen physical diagnostic overrides cannot export a full two-mode nominal RPT checkpoint"
         )
     if args.seven_d_mode == "cccv_model" and (
-        args.allow_mscc_upstream_diagnostic
-        or not _checkpoint_export_diagnostic_allowed(equation_diagnostic)
+        not _checkpoint_export_diagnostic_allowed(equation_diagnostic)
     ):
         raise ValueError("cccv_model requires the registered nominal frozen-mechanics path")
     output_dir = Path(args.output_dir).expanduser().resolve()
@@ -788,22 +773,22 @@ def _run_validated(
     output_dir: Path,
 ) -> dict[str, Any]:
 
-    from mscc_simulation.cccv_checkpoint import resolve_cccv_checkpoint_path
-    from mscc_simulation.config import load_p2d_runtime_config
-    from mscc_simulation.cccv_engine import (
+    from cccv_simulation.cccv_checkpoint import resolve_cccv_checkpoint_path
+    from cccv_simulation.config import load_p2d_runtime_config
+    from cccv_simulation.cccv_engine import (
         JouleMj1CCCVEngine,
         _has_non_readonly_equation_overrides,
         validate_nominal_cccv_checkpoint_provenance,
     )
-    from mscc_simulation.endpoint_target import (
+    from cccv_simulation.endpoint_target import (
         DEFAULT_PRIOR_CONFIG,
         DEFAULT_SIMULATION_CONFIG,
         _build_default_target_assembler,
         _resolve_rpt_reference,
         load_observation_qv,
     )
-    from mscc_simulation.rpt_protocol import load_nominal_rpt_method_contract
-    from mscc_simulation.wetted_domain_forward import (
+    from cccv_simulation.rpt_protocol import load_nominal_rpt_method_contract
+    from cccv_simulation.wetted_domain_forward import (
         JouleMj1WettedDomainForward,
         build_registered_idaklu_solver,
     )
@@ -832,7 +817,6 @@ def _run_validated(
         protocol_history=history,
         checkpoint_path=checkpoint_path,
         source_evidence=source_evidence,
-        allow_mscc_upstream_diagnostic=args.allow_mscc_upstream_diagnostic,
     )
     if args.seven_d_mode == "checkpoint":
         from identification_7d.prior import decode_li2025_7d
@@ -923,7 +907,7 @@ def _run_validated(
                 MODEL_FILENAME,
                 load_cccv_interval_7d_model,
             )
-            from mscc_simulation.cccv_engine import _checkpoint_export_diagnostic_allowed
+            from cccv_simulation.cccv_engine import _checkpoint_export_diagnostic_allowed
 
             model_path = (
                 Path(args.seven_d_model_dir).expanduser().resolve()
@@ -962,7 +946,7 @@ def _run_validated(
                     verdict_emitted=False,
                 )
             equation_diagnostic = _equation_diagnostic_spec(args, seven_d_info)
-            if args.allow_mscc_upstream_diagnostic or not _checkpoint_export_diagnostic_allowed(equation_diagnostic):
+            if not _checkpoint_export_diagnostic_allowed(equation_diagnostic):
                 raise ValueError("cccv_model requires the registered nominal frozen-mechanics path")
         assembler, _meta = _build_default_target_assembler(
             root=PROJECT_ROOT,
@@ -1021,8 +1005,8 @@ def _run_validated(
                 from identification_7d.fixed_parameters import (
                     build_endpoint_fixed_parameter_candidate,
                 )
-                from mscc_simulation.spatial_average import corrected_spatial_averages
-                from mscc_simulation.cccv_engine import _checkpoint_export_diagnostic_allowed
+                from cccv_simulation.spatial_average import corrected_spatial_averages
+                from cccv_simulation.cccv_engine import _checkpoint_export_diagnostic_allowed
 
                 gate = rpt.get("m1_gate")
                 if not isinstance(gate, Mapping) or gate.get("m1_pass") is not True:
@@ -1048,7 +1032,7 @@ def _run_validated(
                     },
                 )
                 resolved_diag = _equation_diagnostic_spec(args, seven_d_info)
-                if args.allow_mscc_upstream_diagnostic or not _checkpoint_export_diagnostic_allowed(
+                if not _checkpoint_export_diagnostic_allowed(
                     resolved_diag
                 ):
                     raise ValueError(
@@ -1178,7 +1162,6 @@ def _run_validated(
             protocol_history=history,
             target_builder=target_builder,
             source_evidence=source_evidence,
-            allow_mscc_upstream_diagnostic=args.allow_mscc_upstream_diagnostic,
             forward_factory=forward_factory,
             seven_d_source=seven_d_info,
             counterfactual_protocol_code=args.counterfactual_protocol_code,
@@ -1281,7 +1264,7 @@ def _run_validated(
         defer_terminal_rpt = run_terminal_rpt
         terminal_checkpoint_dir = (
             output_dir / f"rpt_{args.end_rpt}_checkpoint"
-            if args.full_two_mode_rpt and not args.allow_mscc_upstream_diagnostic and not cccv_model_chain
+            if args.full_two_mode_rpt and not cccv_model_chain
             else None
         )
         collect_m2_probes = args.collect_m2_probes or cccv_model_chain

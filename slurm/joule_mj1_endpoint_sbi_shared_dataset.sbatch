@@ -17,7 +17,7 @@ code_root="${SLURM_SUBMIT_DIR:?submit from the BetaBattery checkout}"
 source_root="${BETABATTERY_SOURCE_ROOT:-/home/zxsun/BetaBattery}"
 cohort_config="${BETABATTERY_ENDPOINT_SHARED_CONFIG:-${code_root}/configs/joule_mj1_endpoint_sbi_shared.json}"
 native_root="${BETABATTERY_ENDPOINT_NATIVE_ROOT:-${source_root}/results/MSCC/endpoint_shared_native}"
-pool_root="${BETABATTERY_ENDPOINT_SHARED_OUTPUT_ROOT:-${source_root}/results/MSCC/endpoint_shared_prior_1000_spatial_product}"
+pool_root="${BETABATTERY_ENDPOINT_SHARED_OUTPUT_ROOT:-${source_root}/results/CCCV/endpoint_shared_prior_1000_spatial_product}"
 cd "${code_root}"
 mkdir -p slurm_logs
 
@@ -212,7 +212,7 @@ attempt_num=1
 while true; do
     set +e
     "${python_bin}" -u scripts/joule_mj1_endpoint_sbi_dataset.py \
-        --config "${code_root}/configs/mscc_simulation.json" \
+        --config "${code_root}/configs/joule_mj1_cccv_simulation.json" \
         --candidate-spec "${candidate_spec}" \
         --checkpoint "${checkpoint_path}" \
         --interval-index "${interval_index}" \

@@ -17,11 +17,11 @@ from identification_11d.endpoint_condition import (
     fit_endpoint_condition_projector,
     fit_endpoint_condition_scaler,
 )
-from mscc_simulation.dryout_bridge import DryoutBoundary
-from mscc_simulation.endpoint_state import NativeEndpointContext
-from mscc_simulation.wetted_domain import SolidLithiumInventory
-from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+from cccv_simulation.dryout_bridge import DryoutBoundary
+from cccv_simulation.endpoint_state import NativeEndpointContext
+from cccv_simulation.wetted_domain import SolidLithiumInventory
+from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
 
 
 RPT200_PHASE = "rpt200_full_charge_after_soc_pulses"

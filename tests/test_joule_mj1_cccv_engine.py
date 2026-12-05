@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 
-def test_cccv_import_does_not_load_mscc_runtime() -> None:
+def test_cccv_import_uses_cccv_namespace() -> None:
     root = Path(__file__).resolve().parents[1]
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(
@@ -21,9 +21,9 @@ def test_cccv_import_does_not_load_mscc_runtime() -> None:
         [
             sys.executable,
             "-c",
-            "import sys; import mscc_simulation.cccv_engine; "
-            "assert 'mscc_simulation.arbitrary_rpt_runner' not in sys.modules; "
-            "assert 'mscc_simulation.mscc_engine' not in sys.modules",
+            "import sys; from cccv_simulation.cccv_engine import JouleMj1CCCVEngine; "
+            "assert JouleMj1CCCVEngine.__module__ == 'cccv_simulation.cccv_engine'; "
+            "assert 'mscc_simulation' not in sys.modules",
         ],
         check=True,
         cwd=root,
@@ -34,7 +34,7 @@ def test_cccv_import_does_not_load_mscc_runtime() -> None:
 
 
 def test_cccv_checkpoint_resolver_uses_cccv_tree_and_allows_explicit_archive(tmp_path) -> None:
-    from mscc_simulation.cccv_checkpoint import resolve_cccv_checkpoint_path
+    from cccv_simulation.cccv_checkpoint import resolve_cccv_checkpoint_path
 
     results = tmp_path / "results"
     mscc_checkpoint = results / "MSCC/cell_8/rpt_400/endpoint_checkpoint.json"
@@ -61,10 +61,10 @@ def test_cccv_checkpoint_resolver_uses_cccv_tree_and_allows_explicit_archive(tmp
 
 
 def _boundary_pair():
-    from mscc_simulation.dryout_bridge import DryoutBoundary
-    from mscc_simulation.wetted_domain import SolidLithiumInventory
-    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-    from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
 
     solid = SolidLithiumInventory(
         negative_particles_mol=0.01,
@@ -102,7 +102,7 @@ def _boundary_pair():
 
 
 def _prepared_state():
-    from mscc_simulation.endpoint_initial_state import PostRPTPreparedState
+    from cccv_simulation.endpoint_initial_state import PostRPTPreparedState
 
     boundary, handoff = _boundary_pair()
     candidate = SimpleNamespace(
@@ -155,7 +155,7 @@ def _prepared_state():
 
 
 def _engine(forward_factory=None):
-    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
 
     return JouleMj1CCCVEngine.from_post_rpt_state(
         _prepared_state(),
@@ -166,8 +166,8 @@ def _engine(forward_factory=None):
 
 
 def _nominal_step_results(code="D"):
-    from mscc_simulation.cccv_engine import _expected_step_termination
-    from mscc_simulation.rpt_protocol import cycle_step_list
+    from cccv_simulation.cccv_engine import _expected_step_termination
+    from cccv_simulation.rpt_protocol import cycle_step_list
 
     values = []
     for index, step in enumerate(cycle_step_list(code)):
@@ -203,7 +203,7 @@ def _nominal_step_results(code="D"):
 
 
 def test_mscc_checkpoint_with_nominal_looking_protocol_code_is_rejected():
-    from mscc_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
+    from cccv_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
 
     provenance = {
         "cell_id": 8,
@@ -250,8 +250,8 @@ def test_mscc_checkpoint_with_nominal_looking_protocol_code_is_rejected():
 
 
 def test_from_nominal_checkpoint_rejects_mscc_before_loading_or_projecting(tmp_path, monkeypatch):
-    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
-    import mscc_simulation.endpoint_state as endpoint_state
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    import cccv_simulation.endpoint_state as endpoint_state
 
     metadata = {
         "cell_id": 8,
@@ -292,9 +292,9 @@ def test_from_nominal_checkpoint_rejects_mscc_before_loading_or_projecting(tmp_p
 
 
 def test_from_nominal_checkpoint_reuses_shared_post_rpt_preparation(tmp_path, monkeypatch):
-    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
-    import mscc_simulation.cccv_engine as cccv
-    import mscc_simulation.endpoint_state as endpoint_state
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    import cccv_simulation.cccv_engine as cccv
+    import cccv_simulation.endpoint_state as endpoint_state
 
     path = tmp_path / "endpoint_checkpoint.json"
     path.write_text("{}", encoding="utf-8")
@@ -352,8 +352,8 @@ def test_from_nominal_checkpoint_reuses_shared_post_rpt_preparation(tmp_path, mo
 
 
 def test_nominal_source_validation_requires_exact_prior_mdh_records():
-    from mscc_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
-    from mscc_simulation.rpt_protocol import cycle_step_list
+    from cccv_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
+    from cccv_simulation.rpt_protocol import cycle_step_list
 
     protocol_history = "DMMHD"
     records = []
@@ -449,7 +449,7 @@ def test_nominal_source_validation_requires_exact_prior_mdh_records():
 
 
 def test_run_nominal_rpt_partial_mode_has_no_continuation_qualification(monkeypatch):
-    import mscc_simulation.rpt_protocol as rpt
+    import cccv_simulation.rpt_protocol as rpt
 
     boundary, handoff = _boundary_pair()
     state = SimpleNamespace(last_state=object())
@@ -584,7 +584,7 @@ def test_run_nominal_rpt_partial_mode_has_no_continuation_qualification(monkeypa
 
 
 def _run_fake_m1_nominal_rpt(monkeypatch, *, q_sim, q_obs=3.1, q_initial=0.0, m1_only=False):
-    import mscc_simulation.rpt_protocol as rpt
+    import cccv_simulation.rpt_protocol as rpt
 
     boundary, handoff = _boundary_pair()
     batches = [
@@ -781,7 +781,7 @@ def test_rejected_cycle_keeps_last_accepted_native_state_and_ledger():
 
 
 def test_successful_cycle_matches_run_coupled_m_cycle_contract_and_advances_atomically(monkeypatch):
-    import mscc_simulation.cccv_engine as cccv
+    import cccv_simulation.cccv_engine as cccv
 
     next_state = object()
     boundary, handoff = _boundary_pair()
@@ -876,7 +876,7 @@ def test_successful_cycle_matches_run_coupled_m_cycle_contract_and_advances_atom
 
 
 def test_fork_and_capacity_probe_do_not_write_to_main_trajectory(monkeypatch):
-    import mscc_simulation.cccv_engine as cccv
+    import cccv_simulation.cccv_engine as cccv
 
     monkeypatch.setattr(
         cccv,
@@ -917,10 +917,10 @@ def test_terminal_rpt_exports_checkpoint_only_after_complete_two_mode_protocol(
     monkeypatch, tmp_path
 ):
     from dataclasses import replace
-    import mscc_simulation.cccv_engine as cccv
-    import mscc_simulation.rpt_protocol as rpt
-    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
-    from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
+    import cccv_simulation.cccv_engine as cccv
+    import cccv_simulation.rpt_protocol as rpt
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    from cccv_simulation.equation_diagnostic import EquationDiagnosticSpec
 
     monkeypatch.setattr(
         cccv,
@@ -1032,8 +1032,8 @@ def test_terminal_rpt_exports_checkpoint_only_after_complete_two_mode_protocol(
 
 
 def test_partial_terminal_rpt_never_stages_or_exports_a_checkpoint(monkeypatch, tmp_path):
-    import mscc_simulation.cccv_engine as cccv
-    import mscc_simulation.rpt_protocol as rpt
+    import cccv_simulation.cccv_engine as cccv
+    import cccv_simulation.rpt_protocol as rpt
 
     monkeypatch.setattr(
         cccv,
@@ -1097,7 +1097,7 @@ def test_partial_terminal_rpt_never_stages_or_exports_a_checkpoint(monkeypatch, 
 
 
 def test_historical_termination_and_cell_id_mismatches_are_rejected():
-    from mscc_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
+    from cccv_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
 
     protocol_history = "DMMHD"
     records = []
@@ -1215,7 +1215,7 @@ def test_historical_termination_and_cell_id_mismatches_are_rejected():
 def test_review_hardening_override_export_nonadjacent_rpt_and_summary_truth(monkeypatch, tmp_path):
     import os
     from scripts import joule_mj1_cccv_interval as cli
-    import mscc_simulation.rpt_protocol as rpt
+    import cccv_simulation.rpt_protocol as rpt
 
     monkeypatch.setattr(os, "environ", os.environ.copy())
 
@@ -1246,7 +1246,7 @@ def test_review_hardening_override_export_nonadjacent_rpt_and_summary_truth(monk
             },
         }
     )
-    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
 
     engine_200 = JouleMj1CCCVEngine.from_post_rpt_state(prepared, protocol_history="DMMHD")
     with pytest.raises(ValueError, match="adjacent 100-cycle RPT"):
@@ -1270,68 +1270,6 @@ def test_review_hardening_override_export_nonadjacent_rpt_and_summary_truth(monk
         cli.run(args)
     assert os.environ.get("BETABATTERY_DATA_DIR") != str(data_dir)
     assert os.environ.get("BETABATTERY_RESULTS_DIR") != str(results_dir)
-
-    engine._diagnostic_mscc_override = True
-    with pytest.raises(ValueError, match="diagnostic MSCC-upstream override"):
-        engine.run_cycles(
-            max_cycles=100,
-            end_rpt_cycle=500,
-            run_terminal_rpt=True,
-            full_two_mode_rpt=True,
-            rpt_reference={},
-            rpt_method_contract={},
-            checkpoint_dir=tmp_path / "blocked_export",
-        )
-    with pytest.raises(ValueError, match="diagnostic MSCC-upstream override"):
-        engine.run_terminal_rpt(
-            rpt_cycle=500,
-            reference={},
-            method_contract={},
-            full_two_mode=True,
-            checkpoint_dir=tmp_path / "blocked_export",
-        )
-    with pytest.raises(ValueError, match="diagnostic MSCC-upstream override"):
-        engine.run_terminal_rpt(
-            rpt_cycle=500,
-            reference={},
-            method_contract={},
-            full_two_mode=True,
-        )
-
-    saw_no_stage = []
-    monkeypatch.setattr(
-        rpt,
-        "run_nominal_rpt",
-        lambda **kwargs: (
-            saw_no_stage.append(kwargs["on_full_charge_state"])
-            or {
-                "status": "completed",
-                "full_rpt_protocol_complete": True,
-                "completed_mode_rates": [0.1, 0.5],
-                "completed_step_count": 144,
-                "accepted_batch_count": 38,
-                "completed_model_time_s": 100.0,
-                "continuation_solution": object(),
-                "continuation_state_provenance": {"rpt_cycle": 500, "full_rpt_protocol_complete": True},
-                "final_boundary": engine.boundary,
-                "final_handoff": engine._pending_handoff,
-                "mechanical_lam_increment_mol": 1e-9,
-                "capacity_observation_record": {"forward": {"step_results": []}},
-            }
-        ),
-    )
-    term_report, saved = engine.run_terminal_rpt(
-        rpt_cycle=500,
-        reference={},
-        method_contract={},
-        full_two_mode=False,
-        checkpoint_dir=None,
-    )
-    assert saw_no_stage == [None]
-    assert saved is None
-    assert term_report["checkpoint_exported"] is False
-    assert term_report["diagnostic_mscc_upstream_override"] is True
-    assert term_report["exact_waveform_match"] is False
 
     clean_engine = _engine()
     monkeypatch.setattr(
@@ -1366,9 +1304,9 @@ def test_review_hardening_override_export_nonadjacent_rpt_and_summary_truth(monk
 
 
 def test_counterfactual_protocol_validation_and_source_history_are_strict(tmp_path, monkeypatch):
-    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
-    import mscc_simulation.cccv_engine as cccv
-    import mscc_simulation.endpoint_state as endpoint_state
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    import cccv_simulation.cccv_engine as cccv
+    import cccv_simulation.endpoint_state as endpoint_state
 
     with pytest.raises(ValueError, match="counterfactual_protocol_code"):
         JouleMj1CCCVEngine.from_post_rpt_state(
@@ -1377,17 +1315,6 @@ def test_counterfactual_protocol_validation_and_source_history_are_strict(tmp_pa
 
     path = tmp_path / "endpoint_checkpoint.json"
     path.write_text("{}", encoding="utf-8")
-    with pytest.raises(ValueError, match="cannot be combined"):
-        JouleMj1CCCVEngine.from_nominal_checkpoint(
-            path,
-            cell_id=8,
-            rpt_cycle=400,
-            protocol_history="DMMHD",
-            target_builder=lambda *_: pytest.fail("must reject before loading"),
-            allow_mscc_upstream_diagnostic=True,
-            counterfactual_protocol_code="D",
-        )
-
     monkeypatch.setattr(
         endpoint_state,
         "load_endpoint_checkpoint",
@@ -1411,8 +1338,8 @@ def test_counterfactual_protocol_validation_and_source_history_are_strict(tmp_pa
 
 
 def test_counterfactual_same_code_marks_branch_and_continues_actual_provenance(monkeypatch):
-    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
-    import mscc_simulation.cccv_engine as cccv
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    import cccv_simulation.cccv_engine as cccv
 
     boundary, handoff = _boundary_pair()
     states = [object(), object(), object()]
@@ -1516,8 +1443,8 @@ def test_counterfactual_rejection_rolls_back_all_engine_state():
 
 def test_terminal_export_gates_and_readonly_telemetry_exception(tmp_path):
     from dataclasses import replace
-    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine, _has_non_readonly_equation_overrides
-    from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine, _has_non_readonly_equation_overrides
+    from cccv_simulation.equation_diagnostic import EquationDiagnosticSpec
 
     readonly = EquationDiagnosticSpec(
         track="test", candidate_id="telemetry", enable_stress_lam_telemetry=True
@@ -1575,9 +1502,9 @@ def test_terminal_export_gates_and_readonly_telemetry_exception(tmp_path):
 
 def test_stress_lam_telemetry_error_is_diagnostic_only(monkeypatch):
     from dataclasses import replace
-    from mscc_simulation.cccv_engine import JouleMj1CCCVEngine
-    from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
-    import mscc_simulation.cccv_engine as cccv
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    from cccv_simulation.equation_diagnostic import EquationDiagnosticSpec
+    import cccv_simulation.cccv_engine as cccv
 
     boundary, handoff = _boundary_pair()
     next_state = object()
@@ -1610,7 +1537,7 @@ def test_stress_lam_telemetry_error_is_diagnostic_only(monkeypatch):
 
     monkeypatch.setattr(cccv, "rebuild_boundary_and_handoff", lambda _record: (boundary, handoff))
     monkeypatch.setattr(
-        "mscc_simulation.equation_diagnostic.summarize_stress_lam_cycle",
+        "cccv_simulation.equation_diagnostic.summarize_stress_lam_cycle",
         lambda *_args: (_ for _ in ()).throw(RuntimeError("telemetry broke")),
     )
     spec = EquationDiagnosticSpec(
@@ -1718,7 +1645,7 @@ def test_interval_cli_rejects_export_overrides_before_environment_writes(tmp_pat
 
 
 def test_export_override_detector_checks_every_registered_physical_override():
-    from mscc_simulation.cccv_engine import _has_non_readonly_equation_overrides
+    from cccv_simulation.cccv_engine import _has_non_readonly_equation_overrides
 
     assert _has_non_readonly_equation_overrides(None) is False
     assert _has_non_readonly_equation_overrides(SimpleNamespace(
@@ -1771,13 +1698,13 @@ def test_interval_cli_defaults_to_frozen_composite_mechanics_for_projection_rpt_
 ):
     from dataclasses import replace
     from scripts import joule_mj1_cccv_interval as cli
-    from mscc_simulation.cccv_engine import (
+    from cccv_simulation.cccv_engine import (
         JouleMj1CCCVEngine,
         _checkpoint_export_diagnostic_allowed,
         _has_non_readonly_equation_overrides,
     )
-    from mscc_simulation.composite_anode_mechanics import FROZEN_GR_SIOX_MODE_NAME
-    from mscc_simulation.endpoint_continuation import prepare_endpoint_targets
+    from cccv_simulation.composite_anode_mechanics import FROZEN_GR_SIOX_MODE_NAME
+    from cccv_simulation.endpoint_continuation import prepare_endpoint_targets
 
     args = cli._parser().parse_args([
         "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
@@ -1860,12 +1787,12 @@ def test_interval_cli_accepts_snapshot_and_conditional_sbi_draw0_modes(tmp_path)
 
 def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assembler(tmp_path, monkeypatch):
     from scripts import joule_mj1_cccv_interval as cli
-    import mscc_simulation.cccv_checkpoint as checkpoint_paths
-    import mscc_simulation.cccv_engine as cccv
-    import mscc_simulation.config as config
-    import mscc_simulation.endpoint_target as endpoint_target
-    import mscc_simulation.rpt_protocol as rpt
-    from mscc_simulation.equation_diagnostic import SUPPORTED_VOLUME_STRESS_MODES
+    import cccv_simulation.cccv_checkpoint as checkpoint_paths
+    import cccv_simulation.cccv_engine as cccv
+    import cccv_simulation.config as config
+    import cccv_simulation.endpoint_target as endpoint_target
+    import cccv_simulation.rpt_protocol as rpt
+    from cccv_simulation.equation_diagnostic import SUPPORTED_VOLUME_STRESS_MODES
 
     data_dir = tmp_path / "data"
     results_dir = tmp_path / "results"
@@ -1946,7 +1873,7 @@ def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assemb
 
 
 def test_nominal_provenance_rejects_same_code_counterfactual_markers():
-    from mscc_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
+    from cccv_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
 
     protocol_history = "DMMHD"
     records = []
@@ -2621,11 +2548,11 @@ def test_interval_cli_validates_capacity_anchored_and_persists_draw_start_11d(tm
     import math
     import numpy as np
     from scripts import joule_mj1_cccv_interval as cli
-    import mscc_simulation.cccv_checkpoint as checkpoint_paths
-    import mscc_simulation.endpoint_target as runner
-    import mscc_simulation.cccv_engine as cccv
-    import mscc_simulation.config as config
-    import mscc_simulation.rpt_protocol as rpt
+    import cccv_simulation.cccv_checkpoint as checkpoint_paths
+    import cccv_simulation.endpoint_target as runner
+    import cccv_simulation.cccv_engine as cccv
+    import cccv_simulation.config as config
+    import cccv_simulation.rpt_protocol as rpt
 
     data_dir = tmp_path / "data"
     results_dir = tmp_path / "results"
@@ -3004,7 +2931,7 @@ def test_cccv_7db_model_pure_json_gbr_inversion_saturation_and_fit_cli(tmp_path,
 
 
 def test_prepare_post_rpt_state_invokes_post_m1_candidate_resolver_only_on_success(monkeypatch):
-    import mscc_simulation.endpoint_initial_state as eis
+    import cccv_simulation.endpoint_initial_state as eis
 
     called = {"count": 0, "rebind_forward": None}
     base_candidate = SimpleNamespace(seven_d_role="ckpt", parameter_values={})
@@ -3083,8 +3010,8 @@ def test_from_nominal_checkpoint_uses_post_m1_resolved_candidate_and_allowed_7d_
     monkeypatch, tmp_path
 ):
     import identification_7d.fixed_parameters as fp
-    import mscc_simulation.cccv_engine as ce
-    import mscc_simulation.endpoint_state as es
+    import cccv_simulation.cccv_engine as ce
+    import cccv_simulation.endpoint_state as es
     import scripts.joule_mj1_cccv_interval as cli
 
     ckpt_7d = (-17.54, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0)

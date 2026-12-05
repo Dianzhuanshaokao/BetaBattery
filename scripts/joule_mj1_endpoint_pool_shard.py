@@ -35,13 +35,13 @@ from identification_11d.endpoint_runner import run_endpoint_rpt200_0p1c_batch
 from identification_11d.sbi_0p1c_prior import sample_prior
 from identification_11d.endpoint_sbi import EndpointRPTCondition
 from identification_7d.fixed_parameters import build_endpoint_fixed_parameter_candidate
-from mscc_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
-from mscc_simulation.spatial_average import corrected_spatial_averages
-from mscc_simulation.wetted_domain_forward import (
+from cccv_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
+from cccv_simulation.spatial_average import corrected_spatial_averages
+from cccv_simulation.wetted_domain_forward import (
     JouleMj1WettedDomainForward,
     build_registered_idaklu_solver,
 )
-from project_paths import PROJECT_ROOT, data_root, results_root
+from project_paths import PROJECT_ROOT, data_root, results_root, resolve_config_path
 
 
 DEFAULT_MIXTURE_TIERS: tuple[tuple[float | None, float], ...] = (
@@ -93,12 +93,9 @@ def _shard_slice(total_count: int, shard_index: int, num_shards: int) -> tuple[i
     return start, stop
 
 
-def _effective_candidate_spec(entry: Mapping[str, Any], raw_spec: Mapping[str, Any]) -> dict[str, Any]:
-    spec = dict(raw_spec)
+def _require_nominal_pool_entry(entry: Mapping[str, Any]) -> None:
     if entry.get("protocol_source") == "mscc":
-        spec["protocol_code"] = str(entry["protocol_code"])
-        spec["protocol_history"] = str(entry["protocol_history"])
-    return spec
+        raise ValueError("CCCV candidate pools require nominal Joule checkpoints")
 
 
 DEFAULT_STOICH_TIERS: tuple[dict[str, Any], ...] = (
@@ -159,8 +156,8 @@ def generate_mixture_candidates(
 
 
 def _frozen_composite_mechanics_spec():
-    from mscc_simulation.composite_anode_mechanics import FROZEN_GR_SIOX_MODE_NAME
-    from mscc_simulation.equation_diagnostic import EquationDiagnosticSpec
+    from cccv_simulation.composite_anode_mechanics import FROZEN_GR_SIOX_MODE_NAME
+    from cccv_simulation.equation_diagnostic import EquationDiagnosticSpec
 
     return EquationDiagnosticSpec(
         track="joule_mj1_frozen_composite_mechanics",
@@ -377,7 +374,7 @@ def _stage_a_runtime_payloads(
         },
         "endpoint_count": len(endpoints),
         "prior_config_path": "configs/sbi_0p1c_prior.json",
-        "simulation_config_path": "configs/mscc_simulation.json",
+        "simulation_config_path": "configs/joule_mj1_cccv_simulation.json",
         "endpoints": endpoints,
     }
     return pool_manifest, shared, candidate_specs
@@ -553,6 +550,7 @@ def run_endpoint_shard(
     recover_crash: bool = False,
 ) -> dict[str, Any]:
     """Execute one shard slice [start:stop] using 1 CPU thread per P2D solve."""
+    _require_nominal_pool_entry(entry)
     if (shard_output_dir / "shard_done.json").is_file():
         raise FileExistsError(f"refusing existing shard output: {shard_output_dir}")
     shard_dataset_dir = shard_output_dir / "dataset"
@@ -560,7 +558,7 @@ def run_endpoint_shard(
         raise FileExistsError(f"refusing existing shard dataset: {shard_dataset_dir}")
 
     prior_cfg = load_prior_config(_rooted(manifest.get("prior_config_path", "configs/sbi_0p1c_prior.json")))
-    sim_cfg = _load_json(_rooted(manifest.get("simulation_config_path", "configs/mscc_simulation.json")))
+    sim_cfg = _load_json(resolve_config_path(_rooted(manifest.get("simulation_config_path", "configs/joule_mj1_cccv_simulation.json"))))
     data_dir = data_root().resolve()
     res_dir = results_root().resolve()
 
@@ -761,6 +759,7 @@ def merge_endpoint_shards(
     pools_root: Path,
 ) -> dict[str, Any]:
     """Merge completed shard datasets atomically into one published pool directory."""
+    _require_nominal_pool_entry(entry)
     pool_dir = validate_output_root(pools_root / entry["pool_subdir"])
     if pool_dir.exists():
         raise FileExistsError(f"refusing to overwrite published pool: {pool_dir}")
@@ -851,8 +850,7 @@ def merge_endpoint_shards(
     )
     save_endpoint_sbi_dataset(merged, pool_dir)
 
-    spec_7d_raw = _load_json(_rooted(entry["source_7d_spec_path"]))
-    cand_spec = _effective_candidate_spec(entry, spec_7d_raw)
+    cand_spec = _load_json(_rooted(entry["source_7d_spec_path"]))
     smoke_attempts = [
         {
             "candidate_id": int(item["candidate_id"]),
@@ -925,7 +923,7 @@ def main() -> None:
         "--output-dir",
         type=Path,
         default=default_results
-        / "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_m1/conditional_11d",
+        / "CCCV/stage_a_m1/conditional_11d",
     )
 
     args = parser.parse_args()

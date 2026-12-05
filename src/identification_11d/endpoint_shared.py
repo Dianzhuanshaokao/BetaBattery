@@ -32,7 +32,7 @@ from identification_11d.endpoint_training import (
     PROJECTED_NATIVE_CONDITION_SCHEMA,
     QV_OBSERVATION_DIM,
 )
-from mscc_simulation.endpoint_state import (
+from cccv_simulation.endpoint_state import (
     NativeEndpointContext,
     load_endpoint_checkpoint,
 )
@@ -115,6 +115,8 @@ def load_shared_config_dict(payload: Mapping[str, Any]) -> dict[str, Any]:
     cells = config.get("cell_endpoints")
     if not isinstance(cells, list) or not cells:
         raise ValueError("shared config must declare endpoint cells")
+    if any(entry.get("protocol_source") == "mscc" for entry in cells):
+        raise ValueError("CCCV endpoint pools require nominal Joule checkpoints")
     multi_rpt = _is_multi_rpt_config(config)
     if multi_rpt:
         endpoint_keys = [
@@ -285,7 +287,7 @@ def _coordinates_equal(first: Any, second: Any) -> bool:
 
 
 def _native_inventory_totals(context: NativeEndpointContext) -> dict[str, float]:
-    from mscc_simulation.wetted_domain_forward import extract_wetted_solid_lithium
+    from cccv_simulation.wetted_domain_forward import extract_wetted_solid_lithium
 
     last_state = getattr(context.native_solution, "last_state", None)
     if last_state is None:
@@ -319,10 +321,10 @@ def _read_start_11d_source(config: Mapping[str, Any], entry: Mapping[str, Any]) 
         )
         return {
             "path": Path(source_path).as_posix(),
-            "role": str(entry.get("source_11d_role", "mscc_continuous_native_chain")),
+            "role": str(entry.get("source_11d_role", "native_endpoint_chain")),
             "sampling_coordinates_11d": coordinates.tolist(),
             "coordinate_names": list(entry.get("coordinate_names", ())),
-            "semantics": entry.get("source_11d_semantics", "continuous_mscc_chain"),
+            "semantics": entry.get("source_11d_semantics", "continuous_native_chain"),
         }
     index_path = _resolve_project_path(config["source_contracts"]["source_11d_interval_index"])
     index = _read_json(index_path)
@@ -418,11 +420,7 @@ def _check_sampling_summary(
     registered = _read_candidate_spec(entry)
     if not isinstance(spec, Mapping):
         raise SharedEndpointInputError("pool summary lacks its per-cell candidate spec")
-    is_mscc_ablation = allow_mixture and entry.get("protocol_source") == "mscc"
     spec_keys = (
-        "cell_id", "start_rpt_cycle", "end_rpt_cycle",
-        "candidate_role", "draw_index", "initial_11d_source",
-    ) if is_mscc_ablation else (
         "cell_id", "start_rpt_cycle", "end_rpt_cycle", "protocol_code",
         "protocol_history", "candidate_role", "draw_index", "initial_11d_source",
     )
@@ -432,12 +430,6 @@ def _check_sampling_summary(
             raise SharedEndpointInputError(
                 f"cell {entry['cell_id']} generated candidate spec differs at {key}"
             )
-    if is_mscc_ablation:
-        for key in ("protocol_code", "protocol_history"):
-            if spec.get(key) != entry.get(key):
-                raise SharedEndpointInputError(
-                    f"cell {entry['cell_id']} MSCC candidate spec differs from entry at {key}"
-                )
     if not np.array_equal(
         np.asarray(spec.get("theta_log10"), dtype=np.float64),
         np.asarray(registered.get("theta_log10"), dtype=np.float64),
@@ -720,23 +712,10 @@ def _load_ready_pool(
         raise SharedEndpointInputError(f"cell {cell_id} protocol history differs from the cohort config")
     from identification_11d.endpoint_evaluation import load_query_provenance
 
-    if (
-        config is not None
-        and config.get("experiment") == EXPERIMENT_ABLATION
-        and entry.get("protocol_source") == "mscc"
-        and "observation_qv_path" in entry
-    ):
-        source_observation = _resolve_project_path(entry["observation_qv_path"])
-        source_report = (
-            _resolve_project_path(entry["observation_report_path"])
-            if "observation_report_path" in entry
-            else source_observation.with_name("report.json")
-        )
-    else:
-        source_observation = (
-            data_root / "LG_MJ1" / "observations" / f"cell_{cell_id}" / f"rpt_{configured_cycle}" / "observation_qv.npy"
-        )
-        source_report = source_observation.with_name("report.json")
+    source_observation = (
+        data_root / "LG_MJ1" / "observations" / f"cell_{cell_id}" / f"rpt_{configured_cycle}" / "observation_qv.npy"
+    )
+    source_report = source_observation.with_name("report.json")
     query_provenance = load_query_provenance(
         dataset,
         dataset_root=dataset_root,

@@ -6,7 +6,7 @@ import numpy as np
 import pybamm
 import pytest
 
-from mscc_simulation.volume_observation import (
+from cccv_simulation.volume_observation import (
     _DIAGNOSTIC_VARIABLES,
     add_volume_diagnostic_variables,
     extract_volume_diagnostic,

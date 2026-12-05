@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from mscc_simulation.endpoint_state import (
+from cccv_simulation.endpoint_state import (
     EndpointStateMappingRequest,
     EndpointStateMappingResult,
     EndpointStateMappingUnavailable,
@@ -299,7 +299,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import json
 
-from mscc_simulation.endpoint_state import (
+from cccv_simulation.endpoint_state import (
     EndpointCheckpoint,
     load_endpoint_checkpoint,
     save_endpoint_checkpoint,

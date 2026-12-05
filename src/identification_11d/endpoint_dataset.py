@@ -8,7 +8,7 @@ One row is a ``(theta, x)`` pair for an endpoint-conditioned posterior:
   explicit candidate. It is used exactly as registered; no coordinate is
   frozen, clipped or replaced by a snapshot/posterior mean.
 * ``x`` is the model-encoded RPT200 0.1C CC-CV discharge Q-V curve obtained
-  from that candidate after :func:`mscc_simulation.endpoint_initial_state.
+  from that candidate after :func:`cccv_simulation.endpoint_initial_state.
   build_endpoint_corrected_state` maps the saved native full-charge checkpoint
   with the explicit eps_s/theta projection.
 * ``condition`` is the fixed native endpoint context (same cell/RPT/phase),
@@ -73,8 +73,8 @@ from identification_11d.endpoint_sbi import (
     decode_endpoint_11d_candidate,
 )
 from data_processing.mj1_raw_qv import encode_qv, validate_output_root
-from mscc_simulation.endpoint_initial_state import build_endpoint_corrected_state
-from mscc_simulation.endpoint_state import (
+from cccv_simulation.endpoint_initial_state import build_endpoint_corrected_state
+from cccv_simulation.endpoint_state import (
     EndpointStateMappingRequest,
     EndpointStateProjectionInfeasible,
 )
@@ -2111,17 +2111,16 @@ def _hidden_inputs(config: Mapping[str, Any], *, data_dir: Path, results_dir: Pa
         RPT100ReservoirState,
         load_cell_rpt_11d_draw,
     )
-    from mscc_simulation.config import load_mscc_runtime_config
-    from mscc_simulation.dryout_bridge import DryoutBoundary
-    from mscc_simulation.rpt_protocol import load_nominal_rpt_method_contract
-    from mscc_simulation.wetted_domain import SolidLithiumInventory
-    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from cccv_simulation.config import load_p2d_runtime_config
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.rpt_protocol import load_nominal_rpt_method_contract
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
     from project_paths import PROJECT_ROOT
 
     pilot = config.get("interval_pilot", {})
     cell = int(pilot.get("cell_id", 1))
     start = int(pilot.get("start_rpt_cycle", 200))
-    history = str(pilot.get("protocol_history", "MSCC"))
     lg_root = data_dir / "LG_MJ1"
     draw = load_cell_rpt_11d_draw(
         PROJECT_ROOT,
@@ -2130,12 +2129,13 @@ def _hidden_inputs(config: Mapping[str, Any], *, data_dir: Path, results_dir: Pa
         summary_path=results_dir / "11D/closed_loop/posterior_summary.npz",
         records_path=lg_root / "observations/records.csv",
     )
+    history = str(pilot.get("protocol_history") or Path(draw.source_member).parts[0])
     if "mechanistic_state" in config and "reservoir_state" in config:
         base: Mapping[str, Any] = config
         domain: Mapping[str, Any] = config["wetted_domain"]
         contracts = dict(config.get("source_contracts", {}))
     else:
-        _, base, domain, _ = load_mscc_runtime_config(root=PROJECT_ROOT)
+        _, base, domain, _ = load_p2d_runtime_config(root=PROJECT_ROOT)
         if "fixed_condition_source" in config:
             base = json.loads((PROJECT_ROOT / config["fixed_condition_source"]["base_pilot_config"]).read_text(encoding="utf-8"))
         if "source_contracts" in config and "accessible_domain_contract" in config["source_contracts"]:

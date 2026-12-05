@@ -27,10 +27,11 @@ def lab_root(value=None) -> Path | None:
 
 
 _ALIASES = {
+    "mscc_simulation.json": "configs/joule_mj1_cccv_simulation.json",
     "mj1_li2025_7d_informative_prior.json": "configs/internal/joule_mj1_7d_prior_margins.json",
-    "joule_mj1_7d_simulation.json": "configs/mscc_simulation.json",
-    "joule_mj1_7d_plating_scale_0p00001.json": "configs/mscc_simulation.json",
-    "joule_mj1_7d_wetted_domain_pilot.json": "configs/mscc_simulation.json",
+    "joule_mj1_7d_simulation.json": "configs/joule_mj1_cccv_simulation.json",
+    "joule_mj1_7d_plating_scale_0p00001.json": "configs/joule_mj1_cccv_simulation.json",
+    "joule_mj1_7d_wetted_domain_pilot.json": "configs/joule_mj1_cccv_simulation.json",
     "joule_mj1_rpt_protocol.json": "configs/internal/joule_mj1_rpt_protocol.json",
     "sbi_0p1c_physical_prior.json": "configs/sbi_0p1c_prior.json",
     "sbi_0p1c_training.json": "configs/sbi_0p1c_posterior.json",

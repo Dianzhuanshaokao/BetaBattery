@@ -17,7 +17,7 @@ import numpy as np
 from identification_11d.sbi_0p1c_prior import decode_parameters
 
 if TYPE_CHECKING:
-    from mscc_simulation.endpoint_state import (
+    from cccv_simulation.endpoint_state import (
         EndpointStateMappingRequest,
         NativeEndpointContext,
     )
@@ -135,7 +135,7 @@ def build_endpoint_state_mapping_request(
 ) -> EndpointStateMappingRequest:
     """Package the complete decoded 11D candidate for the endpoint mapper.
 
-    The mapper is owned by ``mscc_simulation.endpoint_state``. This
+    The mapper is owned by ``cccv_simulation.endpoint_state``. This
     function only creates its request; it never edits source arrays, applies an
     identity mapping, constructs a default mapper, or runs a forward model.
     """
@@ -145,7 +145,7 @@ def build_endpoint_state_mapping_request(
         sampling_coordinates_11d,
         prior_config=prior_config,
     )
-    from mscc_simulation.endpoint_state import EndpointStateMappingRequest
+    from cccv_simulation.endpoint_state import EndpointStateMappingRequest
 
     return EndpointStateMappingRequest(
         native_context=condition.native_context,

@@ -83,8 +83,8 @@ def test_run_replay_accepts_encoded_observed_qv_with_stubbed_p2d(tmp_path, monke
     import identification_11d.endpoint_shared as shared_mod
     import identification_11d.endpoint_train as train_mod
     import identification_7d.fixed_parameters as fp_mod
-    import mscc_simulation.endpoint_state as state_mod
-    import mscc_simulation.wetted_domain_forward as fwd_mod
+    import cccv_simulation.endpoint_state as state_mod
+    import cccv_simulation.wetted_domain_forward as fwd_mod
 
     mod = _load_replay_module()
     root = Path(__file__).resolve().parents[1]
@@ -239,8 +239,8 @@ def test_run_replay_supports_rpt300_with_multi_rpt_transformer_phases(tmp_path, 
     import identification_11d.endpoint_shared as shared_mod
     import identification_11d.endpoint_train as train_mod
     import identification_7d.fixed_parameters as fp_mod
-    import mscc_simulation.endpoint_state as state_mod
-    import mscc_simulation.wetted_domain_forward as fwd_mod
+    import cccv_simulation.endpoint_state as state_mod
+    import cccv_simulation.wetted_domain_forward as fwd_mod
 
     mod = _load_replay_module()
     root = Path(__file__).resolve().parents[1]

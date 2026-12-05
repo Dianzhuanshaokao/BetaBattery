@@ -110,7 +110,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--cell-id", type=int, required=True)
     p.add_argument("--rpt-cycle", type=int, default=200)
     p.add_argument("--output-dir", type=Path, required=True)
-    p.add_argument("--config", type=Path, default=Path("configs/mscc_simulation.json"))
+    p.add_argument("--config", type=Path, default=Path("configs/joule_mj1_cccv_simulation.json"))
     p.add_argument("--shared-config", type=Path, default=Path("configs/joule_mj1_endpoint_sbi_shared.json"))
     p.add_argument("--pool-dir", type=Path, default=None)
     p.add_argument("--checkpoint", type=Path, default=None)
@@ -161,9 +161,9 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
     from data_processing.mj1_raw_qv import load_config as load_prior_config
     from identification_11d.sbi_0p1c_posterior import build_prior
     from identification_7d.fixed_parameters import build_endpoint_fixed_parameter_candidate
-    from mscc_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
-    from mscc_simulation.spatial_average import corrected_spatial_averages
-    from mscc_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
+    from cccv_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
+    from cccv_simulation.spatial_average import corrected_spatial_averages
+    from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
 
     rpt_cycle_req = int(args.rpt_cycle)
     if args.draw_count < 1 or args.draw_seed < 0 or args.cell_id < 1 or rpt_cycle_req < 200:

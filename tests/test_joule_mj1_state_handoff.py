@@ -6,7 +6,7 @@ import numpy as np
 import pybamm
 import pytest
 
-from mscc_simulation.state_transfer import cache_physical_state
+from cccv_simulation.state_transfer import cache_physical_state
 
 
 @pytest.mark.parametrize("reference", [0, 7])
