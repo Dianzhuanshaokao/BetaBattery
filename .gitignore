@@ -59,3 +59,7 @@ data/**
 !data/LG_MJ1/observations/**
 scratch/
 .superpowers/
+
+# Local weights for the frozen CCCV conditional 11D package
+/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator.pt
+/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/train9_q25_local_phys_mmse_cell_equal.joblib

@@ -812,6 +812,212 @@ def select_capacity_weighted_medoid(
     )
 
 
+def select_capacity_anchored(
+    draws: np.ndarray,
+    predicted_capacity_ah: np.ndarray,
+    *,
+    q_query_ah: float,
+    prior_config: Mapping[str, Any],
+    predicted_sigma_ah: np.ndarray | None = None,
+    q_42_bounded_ah: np.ndarray | None = None,
+    v_at_q0_v: np.ndarray | None = None,
+    root_42_feasible: np.ndarray | None = None,
+    quantile_crossed_mask: np.ndarray | None = None,
+    medoid_risk_gate_ah: float | None = None,
+    medoid_dims: Sequence[int] | None = None,
+) -> tuple[np.ndarray, int, dict[str, Any]]:
+    """Select the unique bounded posterior draw minimizing capacity-anchored risk (lexicographic tie-break)."""
+    coordinates = np.asarray(draws, dtype=np.float64)
+    capacity = np.asarray(predicted_capacity_ah, dtype=np.float64)
+    q_query = float(q_query_ah)
+    if coordinates.ndim != 2 or coordinates.shape[1] != 11 or coordinates.shape[0] < 1:
+        raise ValueError("draws must have shape (K, 11) with K >= 1")
+    if capacity.shape != (len(coordinates),) or not np.isfinite(capacity).all():
+        raise ValueError("predicted_capacity_ah must contain one finite value per draw")
+    if not math.isfinite(q_query) or q_query <= 0.0:
+        raise ValueError("q_query_ah must be finite and positive")
+    if not np.isfinite(coordinates).all():
+        raise ValueError("draws must contain only finite coordinates")
+    if not np.asarray(physical_domain_mask(coordinates, prior_config), dtype=bool).all():
+        raise ValueError("draws contain coordinates outside the joint physical domain")
+    residuals = capacity - q_query
+    abs_residuals = np.abs(residuals)
+    sigma: np.ndarray | None = None
+    q42: np.ndarray | None = None
+    v0_arr: np.ndarray | None = None
+    r42_arr: np.ndarray | None = None
+    crossed: np.ndarray | None = None
+    if quantile_crossed_mask is not None:
+        crossed = np.asarray(quantile_crossed_mask, dtype=bool)
+        if crossed.shape != (len(coordinates),):
+            raise ValueError("quantile_crossed_mask must contain one boolean per draw")
+        if bool(crossed.all()):
+            raise ValueError(
+                "all posterior draws exhibited quantile crossing (q90 < q10); selection failed closed"
+            )
+    if predicted_sigma_ah is not None:
+        sigma = np.asarray(predicted_sigma_ah, dtype=np.float64)
+        valid_sig = np.ones(len(coordinates), dtype=bool) if crossed is None else (~crossed)
+        if (
+            sigma.shape != (len(coordinates),)
+            or not np.isfinite(sigma[valid_sig]).all()
+            or np.any(sigma[valid_sig] < 0.0)
+        ):
+            raise ValueError(
+                "predicted_sigma_ah must contain one finite nonnegative value per non-crossing draw"
+            )
+    if q_42_bounded_ah is not None:
+        q42 = np.asarray(q_42_bounded_ah, dtype=np.float64)
+        if q42.shape != (len(coordinates),) or not np.isfinite(q42).all():
+            raise ValueError("q_42_bounded_ah must contain one finite value per draw")
+    if v_at_q0_v is not None:
+        v0_arr = np.asarray(v_at_q0_v, dtype=np.float64)
+        if v0_arr.shape != (len(coordinates),) or not np.isfinite(v0_arr).all():
+            raise ValueError("v_at_q0_v must contain one finite value per draw")
+    if root_42_feasible is not None:
+        r42_arr = np.asarray(root_42_feasible, dtype=bool)
+        if r42_arr.shape != (len(coordinates),):
+            raise ValueError("root_42_feasible must contain one boolean per draw")
+    if medoid_risk_gate_ah is not None and (
+        not math.isfinite(float(medoid_risk_gate_ah)) or float(medoid_risk_gate_ah) <= 0.0
+    ):
+        raise ValueError("medoid_risk_gate_ah must be finite and positive when provided")
+
+    valid_mask = np.ones(len(coordinates), dtype=bool) if crossed is None else (~crossed)
+    scores: np.ndarray
+    if sigma is not None and q42 is not None:
+        scores = np.where(
+            valid_mask, np.square(residuals) + np.square(sigma) + np.square(q42), np.inf
+        )
+        selection_rule = "capacity_anchored_mmse_full_charge_risk_argmin"
+    elif sigma is not None:
+        scores = np.where(valid_mask, np.square(residuals) + np.square(sigma), np.inf)
+        selection_rule = "capacity_anchored_mmse_risk_argmin"
+    elif q42 is not None:
+        scores = np.where(valid_mask, np.square(residuals) + np.square(q42), np.inf)
+        selection_rule = "capacity_anchored_full_charge_risk_argmin"
+    else:
+        scores = np.where(valid_mask, abs_residuals, np.inf)
+        selection_rule = "capacity_anchored_surrogate_residual_argmin"
+
+    medoid_eligible_count: int | None = None
+    medoid_fallback_used: bool | None = None
+    selected_medoid_mean_l2: float | None = None
+    resolved_medoid_dims: tuple[int, ...] | None = None
+    if medoid_risk_gate_ah is not None and (sigma is not None or q42 is not None):
+        risk_ah = np.sqrt(scores)
+        params = prior_config["prior"]["parameters"]
+        lows = np.asarray([float(p["low"]) for p in params], dtype=np.float64)
+        widths = np.asarray([float(p["high"]) - float(p["low"]) for p in params], dtype=np.float64)
+        if len(params) != 11 or not np.isfinite(widths).all() or np.any(widths <= 0.0):
+            raise ValueError("invalid prior box for standardized medoid")
+        if medoid_dims is not None:
+            dims_list = [int(d) for d in medoid_dims]
+            if (
+                not dims_list
+                or len(set(dims_list)) != len(dims_list)
+                or any(d < 0 or d >= 11 for d in dims_list)
+            ):
+                raise ValueError("medoid_dims must contain distinct indices in 0..10")
+            resolved_medoid_dims = tuple(dims_list)
+        normalized = (coordinates - lows) / widths
+        sub = normalized if resolved_medoid_dims is None else normalized[:, list(resolved_medoid_dims)]
+        dp = sub[:, None, :] - sub[None, :, :]
+        centrality = np.sqrt(np.sum(dp * dp, axis=2)).mean(axis=1)
+        eligible = np.flatnonzero(valid_mask & (risk_ah < float(medoid_risk_gate_ah)))
+        medoid_eligible_count = int(len(eligible))
+        if len(eligible) > 0:
+            medoid_fallback_used = False
+            local_best = int(np.argmin(centrality[eligible]))
+            index = int(eligible[local_best])
+            selection_rule = (
+                f"capacity_anchored_mmse_full_charge_option_h_4d_medoid_{str(round(float(medoid_risk_gate_ah) * 1000.0, 2)).rstrip('0').rstrip('.').replace('.', 'p')}mah"
+                if resolved_medoid_dims == (7, 8, 9, 10)
+                else "capacity_anchored_mmse_full_charge_medoid_3p5mah"
+            )
+        else:
+            medoid_fallback_used = True
+            index = int(np.argmin(scores))
+            selection_rule = (
+                "capacity_anchored_mmse_full_charge_option_h_4d_medoid_fallback_argmin"
+                if resolved_medoid_dims == (7, 8, 9, 10)
+                else "capacity_anchored_mmse_full_charge_medoid_fallback_argmin"
+            )
+        selected_medoid_mean_l2 = float(centrality[index])
+    else:
+        index = int(np.argmin(scores))
+
+    cap_min = float(np.min(capacity))
+    cap_max = float(np.max(capacity))
+    report: dict[str, Any] = {
+        "selection_rule": selection_rule,
+        "candidate_count": int(len(coordinates)),
+        "selected_index": index,
+        "q_query_ah": q_query,
+        "selected_predicted_capacity_ah": float(capacity[index]),
+        "selected_predicted_residual_ah": float(residuals[index]),
+        "predicted_capacity_min_ah": cap_min,
+        "predicted_capacity_max_ah": cap_max,
+        "q_query_within_predicted_range": bool(cap_min <= q_query <= cap_max),
+        "within_5mah_count": int(np.sum(abs_residuals < 0.005)),
+        "draw0_predicted_capacity_ah": float(capacity[0]),
+        "draw0_predicted_residual_ah": float(residuals[0]),
+        "draw0_sampling_coordinates_11d": [float(v) for v in coordinates[0]],
+    }
+    if crossed is not None:
+        report["quantile_crossed_count"] = int(np.sum(crossed))
+        report["draw0_quantile_crossed"] = bool(crossed[0])
+    if medoid_risk_gate_ah is not None:
+        report["medoid_risk_gate_ah"] = float(medoid_risk_gate_ah)
+        report["medoid_eligible_count"] = medoid_eligible_count
+        report["medoid_fallback_used"] = medoid_fallback_used
+        report["selected_medoid_mean_l2_distance"] = selected_medoid_mean_l2
+        if resolved_medoid_dims is not None:
+            report["medoid_dims"] = list(resolved_medoid_dims)
+    if sigma is not None:
+        valid_sig_vals = sigma[valid_mask]
+        report.update(
+            {
+                "selected_predicted_sigma_ah": float(sigma[index]),
+                "selected_mmse_score_ah2": float(scores[index]),
+                "selected_risk_ah": float(math.sqrt(scores[index])),
+                "draw0_predicted_sigma_ah": (
+                    None if (crossed is not None and bool(crossed[0])) else float(sigma[0])
+                ),
+                "draw0_mmse_score_ah2": (
+                    None if (crossed is not None and bool(crossed[0])) else float(scores[0])
+                ),
+                "predicted_sigma_min_ah": float(np.min(valid_sig_vals)),
+                "predicted_sigma_max_ah": float(np.max(valid_sig_vals)),
+            }
+        )
+    if q42 is not None:
+        report.update(
+            {
+                "selected_q_42_bounded_ah": float(q42[index]),
+                "draw0_q_42_bounded_ah": float(q42[0]),
+                "q_42_bounded_min_ah": float(np.min(q42)),
+                "q_42_bounded_max_ah": float(np.max(q42)),
+                "within_5mah_and_q42_5mah_count": int(
+                    np.sum(valid_mask & (abs_residuals < 0.005) & (np.abs(q42) < 0.005))
+                ),
+            }
+        )
+    if sigma is not None or q42 is not None:
+        report["selected_risk_terms_ah2"] = {
+            "residual_sq_ah2": float(residuals[index] ** 2),
+            "sigma_sq_ah2": None if sigma is None else float(sigma[index] ** 2),
+            "q_42_sq_ah2": None if q42 is None else float(q42[index] ** 2),
+        }
+    if v0_arr is not None:
+        report["selected_v_at_q0_v"] = float(v0_arr[index])
+        report["draw0_v_at_q0_v"] = float(v0_arr[0])
+    if r42_arr is not None:
+        report["selected_root_42_feasible"] = bool(r42_arr[index])
+        report["draw0_root_42_feasible"] = bool(r42_arr[0])
+    return coordinates[index].copy(), index, report
+
+
 def build_draw0_candidate_document(theta: Any, *, prior_config: dict[str, Any],
                                    selected_model: dict[str, Any],
                                    query_provenance: dict[str, Any]) -> dict[str, Any]:

@@ -17,7 +17,8 @@ DEFAULT_PRIOR_CONFIG = Path("configs/sbi_0p1c_prior.json")
 DEFAULT_CONDITIONAL_11D_MODEL_RELATIVE = Path("model/11D/endpoint_sbi_multi_rpt_deepened")
 DEFAULT_SNAPSHOT_11D_MODEL_RELATIVE = Path("model/11D/SBI_0.1C")
 VALID_ELEVEN_D_SOURCES = ("conditional_sbi", "snapshot_0p1c", "legacy_posterior_summary")
-VALID_ELEVEN_D_MODES = ("draw", "posterior_mean", "in_domain_medoid", "capacity_weighted_medoid")
+SURROGATE_ELEVEN_D_MODES = ("capacity_weighted_medoid", "capacity_anchored")
+VALID_ELEVEN_D_MODES = ("draw", "posterior_mean", "in_domain_medoid", *SURROGATE_ELEVEN_D_MODES)
 VALID_ELEVEN_D_SEED_MODES = ("fixed", "per_endpoint_hash")
 
 def _require_non_bool_int(value: Any, *, name: str) -> int:
@@ -151,10 +152,10 @@ def _resolve_selector_identity(
 
     if eleven_d_info is not None and isinstance(eleven_d_info.get("selector_identity"), Mapping):
         return dict(eleven_d_info["selector_identity"])
-    if eleven_d_mode == "capacity_weighted_medoid":
+    if eleven_d_mode in SURROGATE_ELEVEN_D_MODES:
         if eleven_d_capacity_surrogate is None:
             raise ValueError(
-                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_capacity_surrogate"
+                f"eleven_d_mode={eleven_d_mode!r} requires eleven_d_capacity_surrogate"
             )
         bundle = load_validated_capacity_surrogate(eleven_d_capacity_surrogate)
         return build_selector_identity(
@@ -214,14 +215,14 @@ def _build_default_target_assembler(
         raise ValueError(
             f"eleven_d_mode must be one of {VALID_ELEVEN_D_MODES}, got {eleven_d_mode!r}"
         )
-    if eleven_d_mode == "capacity_weighted_medoid" and eleven_d_info is None:
+    if eleven_d_mode in SURROGATE_ELEVEN_D_MODES and eleven_d_info is None:
         if eleven_d_source != "conditional_sbi":
             raise ValueError(
-                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_source='conditional_sbi'"
+                f"eleven_d_mode={eleven_d_mode!r} requires eleven_d_source='conditional_sbi'"
             )
         if eleven_d_capacity_surrogate is None:
             raise ValueError(
-                "eleven_d_mode='capacity_weighted_medoid' requires eleven_d_capacity_surrogate"
+                f"eleven_d_mode={eleven_d_mode!r} requires eleven_d_capacity_surrogate"
             )
     resolved_capacity_surrogate = (
         None

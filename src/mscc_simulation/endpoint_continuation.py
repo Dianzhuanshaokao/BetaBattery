@@ -238,7 +238,15 @@ def prepare_endpoint_targets(
         )
         if rpt_candidate is None:
             raise ValueError("RPT-tail candidate builder returned no candidate")
-    forward = forward_factory(rpt_candidate.parameter_values, rpt_tail_seven_d)
+    forward = forward_factory(
+        rpt_candidate.parameter_values,
+        rpt_tail_seven_d,
+        **(
+            {"equation_diagnostic": equation_diagnostic}
+            if equation_diagnostic is not None
+            else {}
+        ),
+    )
     tail_kwargs = dict(rpt_run_kwargs)
     tail_kwargs["full_parameter_values"] = rpt_candidate.parameter_values
     tail_kwargs["log10_7d_parameters"] = rpt_tail_seven_d
@@ -246,6 +254,7 @@ def prepare_endpoint_targets(
     engine = dict(engine_kwargs)
     engine["candidate"] = candidate
     if equation_diagnostic is not None:
+        tail_kwargs["equation_diagnostic"] = equation_diagnostic
         engine["equation_diagnostic"] = equation_diagnostic
         engine["_target_candidate_forward_factory"] = (
             lambda equation_diagnostic=equation_diagnostic: forward_factory(

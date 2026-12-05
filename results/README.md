@@ -60,8 +60,8 @@ tar -I zstd --acls --xattrs --keep-old-files -xf \
 | --- | --- |
 | `inputs/` | 来源登记、405 条记录与源成员路径 |
 | `simulations/` | 50,000 次尝试的候选观测与失败记录 |
-| `training/` | 200D→11D SNPE/NSF 训练报告、配置和 spec；权重在 `model/11D/SBI_0.1C/estimator.pt` |
-| `posterior_evaluation/` | 验证集逐维描述量；使用 `model/11D/SBI_0.1C/estimator.pt` |
+| `training/` | 200D→11D SNPE/NSF 训练报告、配置和 spec；快照权重的恢复入口见 [模型索引](../model/README.md) |
+| `posterior_evaluation/` | 验证集逐维描述量；使用该次冻结的快照权重 |
 | [11D容量 SHAP 样本](parameter_shap/shap_beeswarm_capacity_origin.csv) | 11D validation 容量响应的 TreeSHAP 输入表（与7D共用合并表） |
 | `real_identification/`、`closed_loop/`、`closed_loop_reproduction/` | 真实曲线反演、401 条闭环及其独立复现；输入来自 `data/LG_MJ1/observations/` |
 | `splits/`、`source_semantics/`、`inputs/`、`parameter_trajectory_cell_1/` | 切分、来源语义、来源登记与 cell 1 参数轨迹 |
@@ -84,7 +84,7 @@ tar -I zstd --acls --xattrs --keep-old-files -xf \
 
 | 模型 | 路径 | 状态 |
 | --- | --- | --- |
-| 11D SNPE/NSF（`SBI_0.1C`） | `model/11D/SBI_0.1C/estimator.pt` | 可用；`Sbi0p1cPosterior.load` 默认加载 |
+| 11D SNPE/NSF（`SBI_0.1C`） | [快照模型恢复](../model/README.md) | 由原分支提取，复现实验显式指定模型路径 |
 | 多 RPT 条件 11D | `worktrees/mscc_simulation/model/11D/endpoint_sbi_multi_rpt_deepened/` | MSCC Mode A 默认端点模型 |
 | 11D 端点 Zero-Shot 与目标微调 | `c22c366:model/11D/endpoint_sbi_deepened/` | 历史 202D 模型。零样本盲测 NLL `1.5232`、P2D `35.54 mV`，目标微调 `1.3306±0.0479`、`33.15 mV` |
 | 7D 共享区间模型（corrected） | `c22c366:model/7D/joule_mj1_7d_interval_model_corrected/` | 2,540 行与 best epoch 8，适用旧物理版本 M/D/H |

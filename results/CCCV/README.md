@@ -17,5 +17,5 @@ Phase 3 的三个终点超差都发生在 M1、M2 已通过的区间。c60 的 R
 ## 运行与归档
 
 - 新 CCCV 结果写入本目录。默认起点检查点路径为 `CCCV/cell_<id>/rpt_<cycle>/endpoint_full_charge/endpoint_checkpoint.json`。存于旧目录的 CCCV 原生检查点用 `--checkpoint-path` 显式指定。
-- 已拟合的 CCCV 7D-B 和配套条件 11D 保存在 `worktrees/stage_a_closed_loop`。主分支当前提供前向运行入口，完整模型驱动与联合评分接入见[当前任务](../../Workthrough.md)和[模型索引](../../model/README.md)。
+- CCCV 7D-B 和配套条件 11D 已接入主分支的区间入口。运行时选用 `--seven-d-mode cccv_model`，模型位置见 [模型索引](../../model/README.md)。
 - 全量总账仍为 405 个端点、324 个区间，保留缺测、排除和失败。Phase 3 独立 test 为 0/48，继续封存，`release_ready=false`。留出终点仅用于评分。

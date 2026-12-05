@@ -34,11 +34,83 @@ from mscc_simulation.wetted_domain_forward import (
 
 _CYCLE_PHASES = ("CC1", "CV1", "CC2", "CV2", "discharge_CC", "discharge_CV")
 _NOMINAL_CAPACITY_AH = 3.5
+_FROZEN_MECHANICS_TRACK = "joule_mj1_frozen_composite_mechanics"
+
+
+def _frozen_composite_mechanics_identity() -> dict[str, str]:
+    from mscc_simulation.composite_anode_mechanics import FROZEN_GR_SIOX_MODE_NAME
+
+    return {
+        "mode": FROZEN_GR_SIOX_MODE_NAME,
+        "volume_curve": FROZEN_GR_SIOX_MODE_NAME,
+        "lam_mode": "stress-driven",
+    }
+
+
+def _is_registered_frozen_composite_spec(spec: Any | None) -> bool:
+    if spec is None:
+        return False
+    from mscc_simulation.composite_anode_mechanics import (
+        FROZEN_GR_SIOX_MODE_NAME,
+        FROZEN_GR_SIOX_VOLUME_SPEC,
+    )
+    from mscc_simulation.equation_diagnostic import (
+        EquationDiagnosticSpec,
+        _VolumeChangeSubmodelHook,
+    )
+
+    hook = getattr(spec, "submodel_hook", None)
+    return bool(
+        isinstance(spec, EquationDiagnosticSpec)
+        and spec.track == _FROZEN_MECHANICS_TRACK
+        and spec.candidate_id == FROZEN_GR_SIOX_MODE_NAME
+        and not spec.model_option_overrides
+        and not spec.parameter_overrides
+        and spec.extra_external_reservoir_ul == 0.0
+        and spec.metal_porosity_lambda == 1.0
+        and spec.metal_porosity_reference_profile is None
+        and spec.graphite_volume_stress_mode == FROZEN_GR_SIOX_MODE_NAME
+        and spec.volume_change_spec == FROZEN_GR_SIOX_VOLUME_SPEC
+        and isinstance(hook, _VolumeChangeSubmodelHook)
+        and hook.spec == FROZEN_GR_SIOX_VOLUME_SPEC
+        and not spec.enable_stress_lam_telemetry
+        and not spec.allow_outside_registered_7d_prior
+    )
+
+
+def _checkpoint_mechanical_identity(spec: Any | None) -> dict[str, str] | None:
+    if _is_registered_frozen_composite_spec(spec):
+        return _frozen_composite_mechanics_identity()
+    return None
+
+
+def _validate_checkpoint_mechanical_identity(
+    checkpoint: Mapping[str, Any], *, requested_spec: Any | None,
+) -> None:
+    provenance = checkpoint.get("provenance")
+    if requested_spec is None and not isinstance(provenance, Mapping):
+        return
+    if not isinstance(provenance, Mapping):
+        raise ValueError("nominal CCCV checkpoint has no provenance mapping")
+    if requested_spec is not None and not _is_registered_frozen_composite_spec(requested_spec):
+        raise ValueError("arbitrary diagnostic mechanics overrides cannot reload a nominal CCCV checkpoint")
+    declared = provenance.get("mechanical_model_identity")
+    expected = _checkpoint_mechanical_identity(requested_spec)
+    if declared is not None and declared != _frozen_composite_mechanics_identity():
+        raise ValueError("checkpoint declares an unsupported composite mechanics identity")
+    if declared != expected:
+        raise ValueError("checkpoint and requested frozen composite mechanics identities differ")
+
+
+def _checkpoint_export_diagnostic_allowed(spec: Any | None) -> bool:
+    return not _has_non_readonly_equation_overrides(spec)
 
 
 def _has_non_readonly_equation_overrides(spec: Any | None) -> bool:
     """Return whether a diagnostic spec changes the solved physical model."""
     if spec is None:
+        return False
+    if _is_registered_frozen_composite_spec(spec):
         return False
     return bool(
         getattr(spec, "model_option_overrides", {})
@@ -263,6 +335,12 @@ def validate_nominal_cccv_checkpoint_provenance(
     provenance = metadata.get("provenance")
     if not isinstance(provenance, Mapping):
         raise ValueError("nominal CCCV checkpoint has no provenance mapping")
+    declared_mechanics = provenance.get("mechanical_model_identity")
+    if (
+        declared_mechanics is not None
+        and declared_mechanics != _frozen_composite_mechanics_identity()
+    ):
+        raise ValueError("checkpoint declares an unsupported composite mechanics identity")
     expected_event = f"rpt{rpt_cycle}_full_charge_after_soc_pulses"
     for record, label in ((metadata, "checkpoint"), (provenance, "checkpoint provenance")):
         if record.get("cell_id") != cell_id or record.get("rpt_cycle") != rpt_cycle:
@@ -643,10 +721,14 @@ class JouleMj1CCCVEngine:
             rpt_run_kwargs=target.rpt_run_kwargs,
             engine_kwargs=target.engine_kwargs,
         )
+        _validate_checkpoint_mechanical_identity(
+            metadata,
+            requested_spec=prepared.equation_diagnostic,
+        )
         engine = cls.from_post_rpt_state(
             prepared,
             protocol_history=protocol_history,
-            candidate=getattr(target, "candidate", None),
+            candidate=prepared.candidate or getattr(target, "candidate", None),
             forward_factory=forward_factory,
             progress_callback=progress_callback,
             seven_d_source=seven_d_source,
@@ -1378,7 +1460,7 @@ class JouleMj1CCCVEngine:
             raise ValueError(
                 "diagnostic MSCC-upstream override runs cannot export nominal CCCV continuation checkpoints"
             )
-        if _has_non_readonly_equation_overrides(self.equation_diagnostic) and (
+        if not _checkpoint_export_diagnostic_allowed(self.equation_diagnostic) and (
             checkpoint_dir is not None or full_two_mode_rpt
         ):
             raise ValueError(
@@ -1403,7 +1485,7 @@ class JouleMj1CCCVEngine:
             raise ValueError(
                 "diagnostic MSCC-upstream override runs cannot export nominal CCCV continuation checkpoints"
             )
-        if _has_non_readonly_equation_overrides(self.equation_diagnostic) and (
+        if not _checkpoint_export_diagnostic_allowed(self.equation_diagnostic) and (
             checkpoint_dir is not None or full_two_mode
         ):
             raise ValueError(
@@ -1420,6 +1502,12 @@ class JouleMj1CCCVEngine:
 
         def stage_checkpoint(payload: Mapping[str, Any]) -> None:
             staged_payload = dict(payload)
+            identity = _checkpoint_mechanical_identity(self.equation_diagnostic)
+            if identity is not None:
+                staged_payload["provenance"] = {
+                    **dict(staged_payload["provenance"]),
+                    "mechanical_model_identity": identity,
+                }
             staged_payload["model_time_s"] = starting_model_time_s + float(
                 payload["model_time_s"]
             )

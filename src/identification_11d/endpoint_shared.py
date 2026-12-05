@@ -313,8 +313,12 @@ def _read_start_11d_source(config: Mapping[str, Any], entry: Mapping[str, Any]) 
             raise SharedEndpointInputError(
                 f"cell {entry['cell_id']} explicit initial_11d_coordinates must be 11 finite floats"
             )
+        source_path = config["source_contracts"].get(
+            "source_11d_anchor_manifest",
+            config["source_contracts"].get("source_11d_interval_index", ""),
+        )
         return {
-            "path": Path(config["source_contracts"].get("source_11d_interval_index", "")).as_posix(),
+            "path": Path(source_path).as_posix(),
             "role": str(entry.get("source_11d_role", "mscc_continuous_native_chain")),
             "sampling_coordinates_11d": coordinates.tolist(),
             "coordinate_names": list(entry.get("coordinate_names", ())),
@@ -3349,7 +3353,12 @@ def finetune_endpoint_posterior_on_target_cell(
     return report
 
 
-SUPPORTED_CAPACITY_SURROGATE_SCHEMAS = ("baseline_14d", "qeq_local_phys")
+SUPPORTED_CAPACITY_SURROGATE_SCHEMAS = (
+    "baseline_14d",
+    "qeq_local_phys",
+    "q25_local_phys_mmse",
+)
+QUANTILE_90_10_NORMAL_SPAN = 2.5631031310892007
 _LEGACY_14D_SURROGATE_SCHEMA = (
     "theta_11d + accessible_fraction + eps_s_n*theta_n + eps_s_p*(1-theta_p)"
 )
@@ -3399,7 +3408,7 @@ def build_selector_identity(
 ) -> dict[str, Any]:
     """Construct canonical frozen selector_identity metadata."""
     mode = str(eleven_d_mode)
-    if mode != "capacity_weighted_medoid":
+    if mode not in {"capacity_weighted_medoid", "capacity_anchored"}:
         return {
             "eleven_d_mode": mode,
             "feature_schema": None,
@@ -3408,11 +3417,11 @@ def build_selector_identity(
         }
     if feature_schema not in SUPPORTED_CAPACITY_SURROGATE_SCHEMAS:
         raise ValueError(
-            f"capacity_weighted_medoid selector_identity requires feature_schema in "
+            f"{mode} selector_identity requires feature_schema in "
             f"{SUPPORTED_CAPACITY_SURROGATE_SCHEMAS}, got {feature_schema!r}"
         )
     if not isinstance(surrogate_sha256, str) or len(surrogate_sha256) != 64:
-        raise ValueError("capacity_weighted_medoid selector_identity requires valid surrogate_sha256")
+        raise ValueError(f"{mode} selector_identity requires valid surrogate_sha256")
     resolved_path = None if surrogate_path is None else str(Path(surrogate_path).expanduser().resolve())
     return {
         "eleven_d_mode": mode,
@@ -3535,12 +3544,36 @@ def load_validated_capacity_surrogate(surrogate_path: str | Path) -> dict[str, A
                 f"but schema {feature_schema!r} requires {expected_dim}"
             )
     declared_target = meta.get("prediction_target")
+    q10_estimator: Any | None = None
+    q90_estimator: Any | None = None
     if feature_schema == "qeq_local_phys":
         if declared_target != "Q_P2D - Q_eq_bounded":
             raise ValueError(
                 f"qeq_local_phys surrogate must declare prediction_target='Q_P2D - Q_eq_bounded', "
                 f"got {declared_target!r}"
             )
+    elif feature_schema == "q25_local_phys_mmse":
+        if declared_target != "Q_P2D - q_25_bounded":
+            raise ValueError(
+                f"q25_local_phys_mmse surrogate must declare prediction_target='Q_P2D - q_25_bounded', "
+                f"got {declared_target!r}"
+            )
+        if not isinstance(loaded, Mapping):
+            raise ValueError(
+                f"q25_local_phys_mmse surrogate must be a structured mapping bundle: {resolved}"
+            )
+        q10_estimator = loaded.get("q10_estimator")
+        q90_estimator = loaded.get("q90_estimator")
+        for label, q_est in (("q10_estimator", q10_estimator), ("q90_estimator", q90_estimator)):
+            if q_est is None or not hasattr(q_est, "predict"):
+                raise ValueError(f"q25_local_phys_mmse bundle lacks valid {label}: {resolved}")
+            _assert_not_dummy_regressor(q_est)
+            q_nf = getattr(q_est, "n_features_in_", None)
+            if q_nf is not None and int(q_nf) != expected_dim:
+                raise ValueError(
+                    f"capacity surrogate {label} expects {q_nf} features, "
+                    f"but schema {feature_schema!r} produces {expected_dim}"
+                )
     elif declared_target is not None and declared_target not in {"Q_P2D", "q_p2d", "q_p2d_ah"}:
         raise ValueError(
             f"baseline_14d surrogate declares incompatible prediction_target={declared_target!r}"
@@ -3553,7 +3586,7 @@ def load_validated_capacity_surrogate(surrogate_path: str | Path) -> dict[str, A
             f"but schema {feature_schema!r} produces {expected_dim}"
         )
 
-    return {
+    bundle = {
         "estimator": estimator,
         "feature_schema": str(feature_schema),
         "surrogate_sha256": actual_sha256,
@@ -3561,6 +3594,10 @@ def load_validated_capacity_surrogate(surrogate_path: str | Path) -> dict[str, A
         "train_cells": sorted(train_cells),
         "metadata": meta,
     }
+    if q10_estimator is not None and q90_estimator is not None:
+        bundle["q10_estimator"] = q10_estimator
+        bundle["q90_estimator"] = q90_estimator
+    return bundle
 
 
 def infer_endpoint_conditional_11d(
@@ -3585,11 +3622,13 @@ def infer_endpoint_conditional_11d(
 ) -> dict[str, Any]:
     """Infer 11D parameters conditioned on live NativeEndpointContext + 0.1C Q-V."""
     from identification_11d.endpoint_sbi import decode_endpoint_11d_candidate
+    from identification_11d.sbi_0p1c_posterior import physical_domain_mask
     from identification_11d.endpoint_evaluation import (
         _CountingPosterior,
         bounded_posterior_draws,
         capacity_features,
         deterministic_endpoint_seed,
+        select_capacity_anchored,
         select_capacity_weighted_medoid,
         select_in_domain_medoid,
     )
@@ -3600,16 +3639,17 @@ def infer_endpoint_conditional_11d(
     )
     from data_processing.mj1_raw_qv import load_config as load_prior_config
 
-    if mode not in {"draw", "posterior_mean", "in_domain_medoid", "capacity_weighted_medoid"}:
+    surrogate_modes = {"capacity_weighted_medoid", "capacity_anchored"}
+    if mode not in {"draw", "posterior_mean", "in_domain_medoid", *surrogate_modes}:
         raise ValueError(
             "eleven_d_mode must be 'draw', 'posterior_mean', 'in_domain_medoid', "
-            f"or 'capacity_weighted_medoid', got {mode!r}"
+            f"'capacity_weighted_medoid', or 'capacity_anchored', got {mode!r}"
         )
     surrogate_path: Path | None = None
     surrogate_bundle: dict[str, Any] | None = None
-    if mode == "capacity_weighted_medoid":
+    if mode in surrogate_modes:
         if capacity_surrogate_path is None:
-            raise ValueError("capacity_weighted_medoid requires capacity_surrogate_path")
+            raise ValueError(f"{mode} requires capacity_surrogate_path")
         surrogate_path = Path(capacity_surrogate_path).expanduser().resolve()
         surrogate_bundle = load_validated_capacity_surrogate(surrogate_path)
     if seed_mode not in ("fixed", "per_endpoint_hash"):
@@ -3690,9 +3730,15 @@ def infer_endpoint_conditional_11d(
         raise RuntimeError(f"conditional 11D bounded sampling failed: {rejection_report}")
 
     selected_index = None
+    selected_original_draw_index = None
     medoid_report = None
     predicted_capacity_ah: np.ndarray | None = None
+    predicted_sigma_ah: np.ndarray | None = None
+    quantile_crossed_mask: np.ndarray | None = None
     qeq_window: dict[str, np.ndarray] | None = None
+    option_h_applied = False
+    option_h_kinetic_median_7d: np.ndarray | None = None
+    option_h_valid_indices: np.ndarray | None = None
     if mode == "draw":
         coords = draws_arr[int(draw_index)]
         summary_role = "bounded_posterior_draw"
@@ -3705,6 +3751,7 @@ def infer_endpoint_conditional_11d(
         coords, selected_index, medoid_report = select_in_domain_medoid(
             draws_arr, prior_config=prior_cfg
         )
+        selected_original_draw_index = selected_index
         summary_role = "bounded_posterior_in_domain_medoid"
         selector_identity = build_selector_identity(eleven_d_mode=mode)
     else:
@@ -3712,39 +3759,138 @@ def infer_endpoint_conditional_11d(
         feature_schema = surrogate_bundle["feature_schema"]
         surrogate_sha256 = surrogate_bundle["surrogate_sha256"]
         predictor = surrogate_bundle["estimator"]
+        candidate_draws = draws_arr
+        if mode == "capacity_anchored" and feature_schema == "q25_local_phys_mmse":
+            option_h_applied = True
+            option_h_kinetic_median_7d = np.median(draws_arr[:, :7], axis=0)
+            hybrid_all = draws_arr.copy()
+            hybrid_all[:, :7] = option_h_kinetic_median_7d[None, :]
+            hybrid_domain_mask = np.asarray(physical_domain_mask(hybrid_all, prior_cfg), dtype=bool)
+            option_h_valid_indices = np.flatnonzero(hybrid_domain_mask)
+            if len(option_h_valid_indices) == 0:
+                raise ValueError(
+                    "Option H posterior-median kinetics yielded zero candidates inside the joint physical domain"
+                )
+            candidate_draws = hybrid_all[option_h_valid_indices]
         if feature_schema == "baseline_14d":
             accessible_fraction = float(context.boundary.accessible_fraction)
             predicted_capacity_ah = np.asarray(
-                predictor.predict(capacity_features(draws_arr, accessible_fraction)),
+                predictor.predict(capacity_features(candidate_draws, accessible_fraction)),
                 dtype=np.float64,
             )
         else:
             ckpt_summary = extract_context_local_summary(context)
             qeq_window = compute_quasi_static_capacity_window(
-                draws_arr, ckpt_summary["accessible_fraction"]
+                candidate_draws, ckpt_summary["accessible_fraction"]
             )
             features_41d = build_layer2_feature_matrix(
-                draws_arr,
+                candidate_draws,
                 ckpt_summary,
                 feature_set="qeq_local_phys",
                 qeq_window=qeq_window,
             )
             pred_residual_ah = np.asarray(predictor.predict(features_41d), dtype=np.float64)
-            predicted_capacity_ah = (
-                np.asarray(qeq_window["q_eq_bounded_ah"], dtype=np.float64) + pred_residual_ah
-            )
+            if feature_schema == "q25_local_phys_mmse":
+                q_base_ah = np.asarray(qeq_window["q_25_bounded_ah"], dtype=np.float64)
+                predicted_capacity_ah = q_base_ah + pred_residual_ah
+                q10_ah = q_base_ah + np.asarray(
+                    surrogate_bundle["q10_estimator"].predict(features_41d), dtype=np.float64
+                )
+                q90_ah = q_base_ah + np.asarray(
+                    surrogate_bundle["q90_estimator"].predict(features_41d), dtype=np.float64
+                )
+                if (
+                    q10_ah.shape != (len(candidate_draws),)
+                    or q90_ah.shape != (len(candidate_draws),)
+                    or not np.isfinite(q10_ah).all()
+                    or not np.isfinite(q90_ah).all()
+                ):
+                    raise ValueError(
+                        "q25_local_phys_mmse quantile estimators produced malformed or non-finite predictions"
+                    )
+                quantile_crossed_mask = q90_ah < q10_ah
+                if bool(quantile_crossed_mask.all()):
+                    raise ValueError(
+                        "all q25_local_phys_mmse draws exhibited quantile crossing (q90 < q10)"
+                    )
+                predicted_sigma_ah = np.where(
+                    quantile_crossed_mask,
+                    np.inf,
+                    (q90_ah - q10_ah) / QUANTILE_90_10_NORMAL_SPAN,
+                )
+            else:
+                predicted_capacity_ah = (
+                    np.asarray(qeq_window["q_eq_bounded_ah"], dtype=np.float64) + pred_residual_ah
+                )
         if (
-            predicted_capacity_ah.shape != (len(draws_arr),)
+            predicted_capacity_ah.shape != (len(candidate_draws),)
             or not np.isfinite(predicted_capacity_ah).all()
         ):
             raise ValueError("capacity surrogate produced malformed or non-finite predictions")
-        coords, selected_index, medoid_report = select_capacity_weighted_medoid(
-            draws_arr,
-            predicted_capacity_ah,
-            prior_config=prior_cfg,
-            capacity_scale_ah=float(capacity_scale_ah),
-        )
-        summary_role = "bounded_posterior_capacity_weighted_medoid"
+        if mode == "capacity_weighted_medoid":
+            coords, selected_index, medoid_report = select_capacity_weighted_medoid(
+                candidate_draws,
+                predicted_capacity_ah,
+                prior_config=prior_cfg,
+                capacity_scale_ah=float(capacity_scale_ah),
+            )
+            selected_original_draw_index = selected_index
+            summary_role = "bounded_posterior_capacity_weighted_medoid"
+        else:
+            q_query_ah = float(qv_arr[-1, 0]) * 3.5
+            use_q42_consistency = (
+                feature_schema == "q25_local_phys_mmse" and qeq_window is not None
+            )
+            coords, selected_index, medoid_report = select_capacity_anchored(
+                candidate_draws,
+                predicted_capacity_ah,
+                q_query_ah=q_query_ah,
+                prior_config=prior_cfg,
+                predicted_sigma_ah=predicted_sigma_ah,
+                q_42_bounded_ah=(
+                    np.asarray(qeq_window["q_42_bounded_ah"], dtype=np.float64)
+                    if use_q42_consistency
+                    else None
+                ),
+                v_at_q0_v=(
+                    np.asarray(qeq_window["v_at_q0_v"], dtype=np.float64)
+                    if qeq_window is not None
+                    else None
+                ),
+                root_42_feasible=(
+                    np.asarray(qeq_window["root_42_feasible"], dtype=bool)
+                    if qeq_window is not None
+                    else None
+                ),
+                quantile_crossed_mask=quantile_crossed_mask,
+                medoid_risk_gate_ah=(
+                    0.0025
+                    if option_h_applied
+                    else (0.0035 if use_q42_consistency else None)
+                ),
+                medoid_dims=(7, 8, 9, 10) if option_h_applied else None,
+            )
+            if option_h_applied and option_h_valid_indices is not None and option_h_kinetic_median_7d is not None:
+                selected_original_draw_index = int(option_h_valid_indices[selected_index])
+                medoid_report["option_h_applied"] = True
+                medoid_report["option_h_kinetic_median_7d"] = option_h_kinetic_median_7d.tolist()
+                medoid_report["option_h_domain_valid_count"] = int(len(option_h_valid_indices))
+                medoid_report["option_h_domain_rejected_count"] = int(
+                    len(draws_arr) - len(option_h_valid_indices)
+                )
+                medoid_report["selected_original_draw_index"] = selected_original_draw_index
+                summary_role = "bounded_posterior_option_h_median_kinetics_medoid"
+            else:
+                selected_original_draw_index = selected_index
+                summary_role = (
+                    "bounded_posterior_capacity_anchored_mmse_full_charge_medoid"
+                    if (predicted_sigma_ah is not None and use_q42_consistency)
+                    else (
+                        "bounded_posterior_capacity_anchored_mmse"
+                        if predicted_sigma_ah is not None
+                        else "bounded_posterior_capacity_anchored"
+                    )
+                )
         selector_identity = build_selector_identity(
             eleven_d_mode=mode,
             feature_schema=feature_schema,
@@ -3753,7 +3899,7 @@ def infer_endpoint_conditional_11d(
         )
 
     decoded = decode_endpoint_11d_candidate(coords, prior_config=prior_cfg)
-    reported_draw_index = int(draw_index) if mode == "draw" else selected_index
+    reported_draw_index = int(draw_index) if mode == "draw" else selected_original_draw_index
     result = {
         "eleven_d_source": "conditional_sbi",
         "eleven_d_mode": mode,
@@ -3777,14 +3923,17 @@ def infer_endpoint_conditional_11d(
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }
-    if mode in {"in_domain_medoid", "capacity_weighted_medoid"}:
-        result["medoid_report"] = medoid_report
+    if mode in {"in_domain_medoid", "capacity_weighted_medoid", "capacity_anchored"}:
+        if mode == "capacity_anchored":
+            result["capacity_anchored_report"] = medoid_report
+        else:
+            result["medoid_report"] = medoid_report
         result["effective_seed"] = int(effective_seed)
         result["seed_mode"] = seed_mode
     elif seed_mode == "per_endpoint_hash":
         result["effective_seed"] = int(effective_seed)
         result["seed_mode"] = seed_mode
-    if mode == "capacity_weighted_medoid":
+    if mode in surrogate_modes:
         assert (
             surrogate_path is not None
             and surrogate_bundle is not None
@@ -3794,11 +3943,63 @@ def infer_endpoint_conditional_11d(
         result["capacity_surrogate_path"] = str(surrogate_path)
         result["capacity_surrogate_feature_schema"] = surrogate_bundle["feature_schema"]
         result["capacity_surrogate_sha256"] = surrogate_bundle["surrogate_sha256"]
-        result["capacity_scale_ah"] = float(capacity_scale_ah)
+        if mode == "capacity_weighted_medoid":
+            result["capacity_scale_ah"] = float(capacity_scale_ah)
+        draw0_pos = (
+            (int(np.flatnonzero(option_h_valid_indices == 0)[0]) if np.any(option_h_valid_indices == 0) else None)
+            if option_h_applied and option_h_valid_indices is not None
+            else 0
+        )
         result["selected_predicted_capacity_ah"] = float(predicted_capacity_ah[selected_index])
+        result["draw0_predicted_capacity_ah"] = (
+            None if draw0_pos is None else float(predicted_capacity_ah[draw0_pos])
+        )
+        result["draw0_sampling_coordinates_11d"] = [float(v) for v in draws_arr[0]]
+        if option_h_applied and option_h_valid_indices is not None and option_h_kinetic_median_7d is not None:
+            result["option_h_applied"] = True
+            result["option_h_kinetic_median_7d"] = option_h_kinetic_median_7d.tolist()
+            result["option_h_domain_valid_count"] = int(len(option_h_valid_indices))
+            result["option_h_domain_rejected_count"] = int(
+                len(draws_arr) - len(option_h_valid_indices)
+            )
+            result["selected_original_draw_index"] = selected_original_draw_index
+        if predicted_sigma_ah is not None:
+            result["selected_predicted_sigma_ah"] = float(predicted_sigma_ah[selected_index])
+            result["draw0_predicted_sigma_ah"] = (
+                None
+                if (
+                    draw0_pos is None
+                    or (quantile_crossed_mask is not None and bool(quantile_crossed_mask[draw0_pos]))
+                )
+                else float(predicted_sigma_ah[draw0_pos])
+            )
+            if isinstance(medoid_report, Mapping) and "selected_mmse_score_ah2" in medoid_report:
+                result["selected_mmse_score_ah2"] = float(medoid_report["selected_mmse_score_ah2"])
+            if isinstance(medoid_report, Mapping) and "selected_risk_terms_ah2" in medoid_report:
+                result["selected_risk_terms_ah2"] = dict(medoid_report["selected_risk_terms_ah2"])
+        if quantile_crossed_mask is not None:
+            result["quantile_crossed_count"] = int(np.sum(quantile_crossed_mask))
+        if isinstance(medoid_report, Mapping) and "medoid_fallback_used" in medoid_report:
+            result["medoid_risk_gate_ah"] = medoid_report.get("medoid_risk_gate_ah")
+            result["medoid_eligible_count"] = medoid_report.get("medoid_eligible_count")
+            result["medoid_fallback_used"] = medoid_report.get("medoid_fallback_used")
+            result["selected_medoid_mean_l2_distance"] = medoid_report.get(
+                "selected_medoid_mean_l2_distance"
+            )
         if qeq_window is not None:
             result["selected_q_eq_bounded_ah"] = float(
                 qeq_window["q_eq_bounded_ah"][selected_index]
+            )
+            result["selected_q_25_bounded_ah"] = float(
+                qeq_window["q_25_bounded_ah"][selected_index]
+            )
+            result["q_25_bounded_ah"] = float(qeq_window["q_25_bounded_ah"][selected_index])
+            result["selected_q_42_bounded_ah"] = float(
+                qeq_window["q_42_bounded_ah"][selected_index]
+            )
+            result["selected_v_at_q0_v"] = float(qeq_window["v_at_q0_v"][selected_index])
+            result["selected_root_42_feasible"] = bool(
+                qeq_window["root_42_feasible"][selected_index]
             )
     return result
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
+from decimal import Decimal
 import json
 import math
 from numbers import Real
@@ -277,6 +278,8 @@ def _progress_snapshot(result, current_batch):
         "verdict_emitted", "accepted_batch_count", "completed_step_count",
     )
     snapshot = {key: result[key] for key in fields if key in result}
+    if result.get("m1_gate") is not None:
+        snapshot["m1_gate"] = result["m1_gate"]
     if current_batch is not None:
         batch = current_batch.get("batch", {})
         snapshot["current_batch"] = {
@@ -291,7 +294,7 @@ def _progress_snapshot(result, current_batch):
             "status": current_batch.get("status"),
             "accepted_for_continuation": current_batch.get("accepted_for_continuation"),
         }
-        if result.get("status") not in {"running", "completed"}:
+        if result.get("status") not in {"running", "completed"} or result.get("m1_gate") is not None:
             snapshot["current_batch_record"] = current_batch
     if result.get("solver_progress") is not None:
         snapshot["solver_progress"] = result["solver_progress"]
@@ -372,6 +375,9 @@ def run_nominal_rpt(
     on_accepted_batch=None, on_full_charge_state=None, publish_progress=None,
     mode_c_rates: Sequence[float] | None = None,
     equation_diagnostic=None,
+    m1_reference_capacity_ah: float | None = None,
+    m1_reference_source: str | None = None,
+    m1_only: bool = False,
 ):
     """Execute every required batch once; only whole success releases a next M.
 
@@ -386,6 +392,17 @@ def run_nominal_rpt(
         raise ValueError("positive_current_candidate must be boolean")
     if type(material_volume_porosity_candidate) is not bool:
         raise ValueError("material_volume_porosity_candidate must be boolean")
+    if type(m1_only) is not bool:
+        raise ValueError("m1_only must be boolean")
+    if m1_reference_capacity_ah is not None:
+        if isinstance(m1_reference_capacity_ah, bool) or not isinstance(
+            m1_reference_capacity_ah, Real
+        ) or not math.isfinite(float(m1_reference_capacity_ah)) or float(
+            m1_reference_capacity_ah
+        ) <= 0:
+            raise ValueError("M1 reference capacity must be finite and positive")
+    if m1_only and m1_reference_capacity_ah is None:
+        raise ValueError("m1_only requires the registered observed endpoint capacity")
     if (negative_jtot_atol_a_m2 is not None
             and (type(negative_jtot_atol_a_m2) not in (float, int)
                  or negative_jtot_atol_a_m2 != _NEGATIVE_JTOT_ATOL_A_M2)):
@@ -457,6 +474,7 @@ def run_nominal_rpt(
         "completed_model_time_s": 0.0,
         "continuation_state_provenance": None, "pulse_diagnostics": [],
         "capacity_observation_record": None,
+        "m1_gate": None,
         "solver_progress": None,
     }
     if negative_jtot_atol_a_m2 is not None:
@@ -634,6 +652,43 @@ def run_nominal_rpt(
                     })
                 if batch["kind"] == "full_discharge" and batch["mode_c_rate"] == .1:
                     result["capacity_observation_record"] = attempt
+                    if m1_reference_capacity_ah is not None and result["m1_gate"] is None:
+                        from data_processing.mj1_raw_qv import concatenate_cc_cv_discharge_steps
+
+                        q_capacity, _voltage, _concatenation = concatenate_cc_cv_discharge_steps(
+                            solved["step_results"]
+                        )
+                        q_sim = float(q_capacity[-1] - q_capacity[0])
+                        q_obs = float(m1_reference_capacity_ah)
+                        error_mah_decimal = (
+                            Decimal(str(q_sim)) - Decimal(str(q_obs))
+                        ) * Decimal("1000")
+                        error_mah = float(error_mah_decimal)
+                        passed = abs(error_mah_decimal) < Decimal("5.0")
+                        result["m1_gate"] = {
+                            "status": "passed" if passed else "failed",
+                            "q_sim_ah": q_sim,
+                            "q_obs_ah": q_obs,
+                            "e0_mAh": error_mah,
+                            "threshold_mAh": 5.0,
+                            "comparison": "abs(e0_mAh) < 5.0",
+                            "m1_pass": passed,
+                            "source": m1_reference_source,
+                            "batch_index": int(batch["batch_index"]),
+                            "batch_events": int(solved["completed_event_count"]),
+                            "m1_only": m1_only,
+                            "aging_cycles": 0,
+                            "parameter_truth_available": False,
+                            "verdict_emitted": False,
+                        }
+                        if not passed:
+                            result["status"] = "m1_gate_failed"
+                            publish(result)
+                            return result
+                        if m1_only:
+                            result["status"] = "m1_only_complete"
+                            publish(result)
+                            return result
                 publish(result)
             except Exception as exc:
                 publish_jtot_atol_audit()

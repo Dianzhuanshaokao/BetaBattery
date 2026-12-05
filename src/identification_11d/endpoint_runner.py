@@ -208,12 +208,15 @@ def _corrected_wetted_state(
             "endpoint checkpoint boundary must be an AccessibleDomainBoundary"
         )
 
+    frozen_mechanics = getattr(request.forward, "equation_diagnostic", None) is not None
+    audit_solver = request.forward.solver if frozen_mechanics else solver_factory()
+    audit_var_pts = request.forward.var_pts if frozen_mechanics else dict(var_pts)
     with corrected_spatial_averages():
         audit = evaluate_wetted_initial_state(
             request.forward.model,
             request.forward.parameter_values,
-            solver_factory(),
-            dict(var_pts),
+            audit_solver,
+            audit_var_pts,
             fraction=float(request.accessible_fraction),
         )
     return rebuild_endpoint_candidate_target_state(

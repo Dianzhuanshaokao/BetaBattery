@@ -303,6 +303,52 @@ def _run(request, **overrides):
     return run_endpoint_rpt200_0p1c_batch(request, **kwargs)
 
 
+def test_corrected_wetted_state_audits_the_same_frozen_mechanics_model(monkeypatch):
+    import identification_11d.endpoint_runner as runner_module
+    from scripts.joule_mj1_endpoint_pool_shard import _frozen_composite_mechanics_spec
+
+    request = _request()
+    equation_diagnostic = _frozen_composite_mechanics_spec()
+    model = SimpleNamespace(equation_diagnostic=equation_diagnostic)
+    request.forward.model = model
+    request.forward.equation_diagnostic = equation_diagnostic
+    captured = {}
+    audit_result = {"inventory": "audited"}
+    mapped_result = ("handoff", "boundary", {"delta": 0.0}, {"accepted": True})
+
+    def audit(actual_model, actual_parameter_values, actual_solver, actual_var_pts, **_kwargs):
+        captured["model"] = actual_model
+        captured["parameter_values"] = actual_parameter_values
+        captured["solver"] = actual_solver
+        captured["var_pts"] = actual_var_pts
+        assert actual_model.equation_diagnostic is equation_diagnostic
+        return audit_result
+
+    def rebuild(_boundary, _handoff, *, audit, **_kwargs):
+        captured["audit"] = audit
+        return mapped_result
+
+    monkeypatch.setattr(runner_module, "evaluate_wetted_initial_state", audit)
+    monkeypatch.setattr(
+        runner_module, "rebuild_endpoint_candidate_target_state", rebuild
+    )
+    monkeypatch.setattr(runner_module, "corrected_spatial_averages", nullcontext)
+
+    result = runner_module._corrected_wetted_state(
+        request,
+        solver_factory=lambda: pytest.fail("frozen mechanics audit must reuse the forward solver"),
+        var_pts=VAR_PTS,
+    )
+
+    assert result is mapped_result
+    assert captured["model"] is request.forward.model
+    assert captured["parameter_values"] is request.forward.parameter_values
+    assert captured["solver"] is request.forward.solver
+    assert captured["var_pts"] is request.forward.var_pts
+    assert captured["audit"] is audit_result
+    assert request.forward.equation_diagnostic is equation_diagnostic
+
+
 def test_runner_runs_only_the_batch_zero_0p1c_full_discharge(fake_audit):
     request = _request()
     forward = request.forward

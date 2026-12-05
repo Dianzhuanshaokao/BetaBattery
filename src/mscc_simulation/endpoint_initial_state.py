@@ -1350,6 +1350,9 @@ def prepare_post_rpt_state(
     target_candidate_forward_factory = engine_kwargs.pop(
         "_target_candidate_forward_factory", None
     )
+    post_m1_candidate_resolver = engine_kwargs.pop(
+        "_post_m1_candidate_resolver", None
+    )
     equation_diagnostic = engine_kwargs.pop("equation_diagnostic", None)
     rpt_kwargs = dict(rpt_run_kwargs)
     rpt_tail_seven_d_role = rpt_kwargs.pop("_endpoint_rpt_tail_seven_d_role", None)
@@ -1430,6 +1433,18 @@ def prepare_post_rpt_state(
     duplicates = sorted(set(engine_kwargs) & _ENDPOINT_EXPLICIT_ENGINE_KEYS)
     if duplicates:
         raise ValueError(f"engine_kwargs may not override explicit keys: {duplicates}")
+    if post_m1_candidate_resolver is not None:
+        if not callable(post_m1_candidate_resolver):
+            raise TypeError("_post_m1_candidate_resolver must be callable")
+        resolved = post_m1_candidate_resolver(rpt)
+        if not isinstance(resolved, Mapping) or resolved.get("candidate") is None:
+            raise ValueError("_post_m1_candidate_resolver must return a mapping with 'candidate'")
+        candidate = resolved["candidate"]
+        engine_kwargs["candidate"] = candidate
+        if "target_candidate_forward_factory" in resolved:
+            target_candidate_forward_factory = resolved["target_candidate_forward_factory"]
+        if "equation_diagnostic" in resolved:
+            equation_diagnostic = resolved["equation_diagnostic"]
     engine_boundary = rpt["final_boundary"]
     engine_handoff = rpt["final_handoff"]
     engine_candidate_handoff_rebind = None

@@ -1,32 +1,16 @@
-# BetaBattery 模型与工作树
+# 模型与运行入口
 
-每个活跃工作树最多放一套 11D 和一套 7D 模型。模型工件存放在该工作树的 `model/11D/` 或 `model/7D/`，共享数据和运行证据位于主检出的 `data/` 和 `results/`。
+`feat/cccv-engine` 的 [CCCV 区间入口](../scripts/joule_mj1_cccv_interval.py) 在 `--seven-d-mode cccv_model` 下默认使用 Phase 3 的模型组合。传入同芯原生满充检查点即可使用这一组合，检查点需要位于 RPT200、300 或 400。
 
-| 工作树 | 11D | 7D | 用途 |
-| --- | --- | --- | --- |
-| 项目主检出 `feat/cccv-engine` | [SBI_0.1C](11D/SBI_0.1C/estimator.pt) 快照。条件 11D 前向需指定适配的模型位置，或传入已有 11D 坐标。 | 当前区间入口接受 `b0_corner`、`prior_mode` 或显式向量。 | CCCV 前向与续接开发；下行的专用 7D-B 模型尚待接入本入口。 |
-| 原分支 `codex/mscc-engine` | [SBI_0.1C](11D/SBI_0.1C/estimator.pt) 快照 | MSCC 按具名协议显式指定 | 保留 MSCC 路线与原有代码/结果。 |
-| Stage A Phase 3 冻结开发工作树 | [R1+R2 条件 11D](../worktrees/stage_a_closed_loop/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/README.md) | [CCCV 7D-B](../worktrees/stage_a_closed_loop/model/7D/joule_mj1_cccv_interval_model.json)，已拟合并实跑 | 复现 Phase 3 的开发模型，联合达标 `9/12`。[实跑证据](../results/CCCV/README.md) |
-| `worktrees/mscc_simulation` | `model/11D/endpoint_sbi_multi_rpt_deepened/` | 按运行合同传入显式参数或 Track A 后验 | MSCC Mode A 条件热加载；与 CCCV 模型隔离。 |
-| `worktrees/mscc_n8_v5` | `model/11D/joule_mj1_phase2_n8_r1r2_atomic_svd10_s1/` | `model/7D/joule_mj1_mscc_7d_conditional_dev_frozen_v5_rpt/` | Issue #30 的冻结 MSCC 验证，保留原 `n8_s44` 起点口径。Stage A 历史 N8 筛选和扫描只作原权重开发证据。[结果索引](../results/MSCC/README.md#issue-30-分阶段证据) |
+| 工件 | 路径 |
+| --- | --- |
+| 条件 11D 规范和本机权重 | [R1+R2 条件 11D](11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/README.md) 下的 `estimator_spec.json` 和 `estimator.pt` |
+| 容量代理 | 同一 11D 目录下的 `train9_q25_local_phys_mmse_cell_equal.joblib` |
+| CCCV 7D-B | [joule_mj1_cccv_interval_model.json](7D/joule_mj1_cccv_interval_model.json) |
 
-## 运行入口
+权重和容量代理是本机文件，Git 跟踪模型规范和 7D-B JSON。Phase 3 的留一折模型仍在 [留一模型目录](../results/MSCC/joule_mj1_stage_a_closed_loop/seven_d_loo_models_7db/) 下，需用 `--seven-d-model-dir` 指定对应折。冻结批次的运行分组和成绩见 [CCCV 结果索引](../results/CCCV/README.md)。
 
-在 `feat/cccv-engine` 使用 [0.1C 快照 CLI](../scripts/sbi_0p1c.py) 和 [CCCV 区间 CLI](../scripts/joule_mj1_cccv_interval.py)。P1 可行性回放通过 `--eleven-d-mode explicit --eleven-d-values` 传入检查点来源记录中的有效 11D 坐标。正式起点采用同芯起点 RPT 的 11D 辨识模型输出并独立回放验证。[Stage A 闭环合同](../AGENTS.md#stage-a-cccv-闭环)
-
-在 `worktrees/mscc_simulation` 运行 [相邻 RPT CLI](../scripts/joule_mj1_adjacent_rpt_mscc.py)。Mode A 从该工作树默认加载多 RPT 条件权重。Mode B 用 `--eleven-d-source snapshot_0p1c --eleven-d-model-dir "$project/model/11D/SBI_0.1C"` 读取快照模型，其中 `$project` 是当前 `feat/cccv-engine` 项目主检出的根路径。
-
-需要同时使用快照与条件 11D 的 [MSCC 滚动闭环](../scripts/joule_mj1_mscc_closed_loop.py) 从主检出启动，并显式传入 `--eleven-d-model-dir "$project/worktrees/mscc_simulation/model/11D/endpoint_sbi_multi_rpt_deepened"`。
-
-从主检出进入 MSCC 工作树时可设置共享路径。
-
-```bash
-project="$(git rev-parse --show-toplevel)"
-export BETABATTERY_DATA_DIR="$project/data"
-export BETABATTERY_RESULTS_DIR="$project/results"
-cd "$project/worktrees/mscc_simulation"
-export PYTHONPATH=src:.
-```
+MSCC 的多 RPT 条件 11D 和 N8/v5 工件分别位于 `worktrees/mscc_simulation` 与 `worktrees/mscc_n8_v5`。快照 `SBI_0.1C` 在 `codex/mscc-engine@c7ace8d` 保留，通过 `git archive c7ace8d model/11D/SBI_0.1C` 提取到复现目录，再用 `--model-dir` 或 `--eleven-d-model-dir` 显式指定。
 
 ## 历史模型恢复
 

@@ -583,6 +583,178 @@ def test_run_nominal_rpt_partial_mode_has_no_continuation_qualification(monkeypa
         )
 
 
+def _run_fake_m1_nominal_rpt(monkeypatch, *, q_sim, q_obs=3.1, q_initial=0.0, m1_only=False):
+    import mscc_simulation.rpt_protocol as rpt
+
+    boundary, handoff = _boundary_pair()
+    batches = [
+        {
+            "rpt_cycle": 400,
+            "cell_id": 8,
+            "history_code": "DMMHD",
+            "batch_index": 0,
+            "mode_c_rate": 0.1,
+            "kind": "full_discharge",
+            "reference_id": "r400",
+            "steps": [{"phase": "discharge_cc"}, {"phase": "discharge_cv"}],
+        },
+        {
+            "rpt_cycle": 400,
+            "cell_id": 8,
+            "history_code": "DMMHD",
+            "batch_index": 1,
+            "mode_c_rate": 0.5,
+            "kind": "full_charge",
+            "reference_id": "r400",
+            "steps": [{"phase": "charge_cc"}, {"phase": "charge_cv"}],
+        },
+    ]
+    plan = {
+        "selected_mode_rates": [0.1, 0.5],
+        "batches": batches,
+        "batch_count": len(batches),
+        "step_count": 4,
+    }
+    monkeypatch.setattr(rpt, "_require_method", lambda _value: None)
+    monkeypatch.setattr(rpt, "_validate_observed_soc", lambda *_args: None)
+    monkeypatch.setattr(rpt, "_validate_rpt_batch_record", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(rpt, "_pulse_records", lambda *_args: [])
+    monkeypatch.setattr(rpt, "_incoming_state", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(rpt, "nominal_rpt_batch_plan", lambda *_args, **_kwargs: plan)
+    monkeypatch.setattr(rpt, "rebuild_boundary_and_handoff", lambda _record: (boundary, handoff))
+    monkeypatch.setattr(rpt, "cache_physical_state", lambda _state: None)
+    events = []
+    calls = []
+
+    class FakeForward:
+        def __init__(self, **_kwargs):
+            pass
+
+        def run_coupled_rpt_batch(self, *, batch, **_kwargs):
+            calls.append(batch["batch_index"])
+            next_state = SimpleNamespace(last_state=object())
+            solved = {
+                "status": "completed",
+                "cell_id": 8,
+                "cycle_number": 400,
+                "phase": "rpt_protocol_batch",
+                "protocol_code": "DMMHD",
+                "completed_event_count": len(batch["steps"]),
+                "step_results": [
+                    {
+                        "event_completed": True,
+                        "discharge_capacity_ah": (
+                            [q_initial, q_initial + 0.7 * q_sim]
+                            if batch["batch_index"] == 0 and index == 0
+                            else [q_initial + 0.7 * q_sim, q_initial + q_sim]
+                            if batch["batch_index"] == 0
+                            else [0.0, 0.0]
+                        ),
+                        "terminal_voltage_v": (
+                            [3.0, 2.7] if index == 0 else [2.7, 2.5]
+                        ),
+                        "start_time_s": float(index),
+                        "end_time_s": float(index + 1),
+                    }
+                    for index, _step in enumerate(batch["steps"])
+                ],
+                "continuation_solution": next_state,
+                "continuation_state_provenance": {
+                    "cell_id": 8,
+                    "rpt_cycle": 400,
+                    "completed_cycle": 400,
+                    "completed_event": "rpt400_batch_complete",
+                    "protocol_code": "DMMHD",
+                    "state_kind": "pybamm_solution",
+                    "source": "test",
+                },
+            }
+            return {
+                "status": "completed",
+                "accepted_for_continuation": True,
+                "boundary_update": {"accepted": True},
+                "dryout_observables": {"physical_state_valid": True},
+                "whole_cell_lithium_balance_residual_mol": 0.0,
+                "mechanical_lam_increment_mol": 1e-9,
+                "forward": solved,
+                "batch": batch,
+            }
+
+    monkeypatch.setattr(rpt, "JouleMj1WettedDomainForward", FakeForward, raising=False)
+    result = rpt.run_nominal_rpt(
+        rpt_cycle=400,
+        reference={"cell_id": 8, "protocol_code": "DMMHD", "reference_id": "r400"},
+        starting_solution=object(),
+        starting_state_provenance={"cell_id": 8, "completed_cycle": 400},
+        boundary=boundary,
+        handoff=handoff,
+        mechanical_lam_increment_mol=0.0,
+        full_parameter_values={},
+        log10_7d_parameters=(-17.0,) * 7,
+        solver_factory=lambda: object(),
+        max_step_duration="1 hour",
+        var_pts={"x_n": 5},
+        amount_tolerance_mol=2e-9,
+        volume_tolerance_m3=1e-11,
+        ec_partial_molar_volume_m3_mol=6.667e-5,
+        method_contract={},
+        anchor_at_0p1c_discharge=True,
+        m1_reference_capacity_ah=q_obs,
+        m1_reference_source="report.json",
+        m1_only=m1_only,
+        publish_progress=events.append,
+    )
+    return result, calls, events
+
+
+@pytest.mark.parametrize(
+    ("q_sim", "expected_pass", "expected_batches"),
+    ((3.104, True, 2), (3.105, False, 1)),
+)
+def test_m1_capacity_gate_is_strict_and_stops_rpt_tail_on_failure(
+    monkeypatch, q_sim, expected_pass, expected_batches
+):
+    result, calls, events = _run_fake_m1_nominal_rpt(monkeypatch, q_sim=q_sim)
+
+    assert result["m1_gate"]["e0_mAh"] == pytest.approx(1000 * (q_sim - 3.1))
+    assert result["m1_gate"]["m1_pass"] is expected_pass
+    assert result["m1_gate"]["comparison"] == "abs(e0_mAh) < 5.0"
+    assert len(result["batches"]) == expected_batches
+    assert len(calls) == expected_batches
+    if not expected_pass:
+        assert result["status"] == "m1_gate_failed"
+        assert result["batches"][0]["accepted_for_continuation"] is True
+        assert events[-1]["current_batch_record"]["batch"]["batch_index"] == 0
+
+
+@pytest.mark.parametrize(("q_sim", "expected_pass"), ((3.104, True), (3.105, False)))
+def test_m1_gate_uses_net_capacity_when_rpt_discharge_starts_above_zero(
+    monkeypatch, q_sim, expected_pass
+):
+    result, calls, _events = _run_fake_m1_nominal_rpt(
+        monkeypatch,
+        q_sim=q_sim,
+        q_initial=0.062245,
+    )
+
+    assert result["m1_gate"]["q_sim_ah"] == pytest.approx(q_sim)
+    assert result["m1_gate"]["e0_mAh"] == pytest.approx((q_sim - 3.1) * 1000.0)
+    assert result["m1_gate"]["m1_pass"] is expected_pass
+    assert len(calls) == (2 if expected_pass else 1)
+
+
+def test_m1_only_returns_after_first_batch_with_zero_aging_cycles(monkeypatch):
+    result, calls, events = _run_fake_m1_nominal_rpt(
+        monkeypatch, q_sim=3.104, m1_only=True
+    )
+
+    assert result["status"] == "m1_only_complete"
+    assert result["m1_gate"]["m1_pass"] is True
+    assert result["m1_gate"]["aging_cycles"] == 0
+    assert len(result["batches"]) == len(calls) == 1
+    assert events[-1]["current_batch_record"]["batch"]["batch_index"] == 0
+
+
 def test_rejected_cycle_keeps_last_accepted_native_state_and_ledger():
     class FakeForward:
         def __init__(self, **_kwargs):
@@ -1594,6 +1766,98 @@ def test_interval_cli_lam_beta_must_match_registered_7d_coordinate_and_box(tmp_p
     ] == pytest.approx(1e-8)
 
 
+def test_interval_cli_defaults_to_frozen_composite_mechanics_for_projection_rpt_and_aging(
+    tmp_path,
+):
+    from dataclasses import replace
+    from scripts import joule_mj1_cccv_interval as cli
+    from mscc_simulation.cccv_engine import (
+        JouleMj1CCCVEngine,
+        _checkpoint_export_diagnostic_allowed,
+        _has_non_readonly_equation_overrides,
+    )
+    from mscc_simulation.composite_anode_mechanics import FROZEN_GR_SIOX_MODE_NAME
+    from mscc_simulation.endpoint_continuation import prepare_endpoint_targets
+
+    args = cli._parser().parse_args([
+        "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
+        "--eleven-d-mode", "explicit", "--eleven-d-values", *("0" for _ in range(11)),
+        "--data-dir", str(tmp_path), "--results-dir", str(tmp_path),
+        "--output-dir", str(tmp_path / "unused"),
+    ])
+    spec = cli._equation_diagnostic_spec(args, cli._seven_d_info(args))
+    assert spec.graphite_volume_stress_mode == FROZEN_GR_SIOX_MODE_NAME
+    assert spec.volume_change_spec.name == FROZEN_GR_SIOX_MODE_NAME
+    assert _has_non_readonly_equation_overrides(spec) is False
+    assert _checkpoint_export_diagnostic_allowed(spec) is True
+
+    calls = []
+
+    def forward_factory(*_args, **kwargs):
+        calls.append(kwargs)
+        return object()
+
+    target = prepare_endpoint_targets(
+        request=SimpleNamespace(sampling_parameter_names=(), physical_parameters_by_name={}),
+        source_parameter_values={},
+        seven_d_log10_values=(-17.0,) * 7,
+        seven_d_role="test",
+        sei_reference_thickness_m=5e-9,
+        accessible_fraction=1.0,
+        reference={},
+        rpt_run_kwargs={},
+        engine_kwargs={},
+        forward_factory=forward_factory,
+        candidate_builder=lambda **_kwargs: SimpleNamespace(parameter_values={"target": 1}),
+        equation_diagnostic=spec,
+    )
+    assert calls[0]["equation_diagnostic"] is spec
+    assert target.rpt_run_kwargs["equation_diagnostic"] is spec
+
+    aging_kwargs = {}
+    engine = JouleMj1CCCVEngine.from_post_rpt_state(
+        replace(_prepared_state(), equation_diagnostic=spec),
+        protocol_history="DMMHD",
+        forward_factory=lambda **kwargs: aging_kwargs.update(kwargs) or object(),
+    )
+    engine._make_forward()
+    assert aging_kwargs["equation_diagnostic"] is spec
+    engine._validate_terminal_export_options(
+        run_terminal_rpt=True,
+        full_two_mode_rpt=True,
+        checkpoint_dir=tmp_path / "frozen_checkpoint",
+    )
+
+
+def test_interval_cli_accepts_snapshot_and_conditional_sbi_draw0_modes(tmp_path):
+    from scripts import joule_mj1_cccv_interval as cli
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    base = [
+        "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+    ]
+    snapshot = cli._parser().parse_args(
+        base + ["--eleven-d-mode", "snapshot_0p1c", "--output-dir", str(results_dir / "snapshot")]
+    )
+    cli._validate_cli_args(snapshot)
+    missing_model = cli._parser().parse_args(
+        base + ["--eleven-d-mode", "conditional_sbi", "--output-dir", str(results_dir / "conditional")]
+    )
+    with pytest.raises(ValueError, match="conditional_sbi requires --model-dir"):
+        cli._validate_cli_args(missing_model)
+    conditional = cli._parser().parse_args(
+        base + [
+            "--eleven-d-mode", "conditional_sbi", "--model-dir", str(tmp_path / "model"),
+            "--output-dir", str(results_dir / "conditional_valid"),
+        ]
+    )
+    cli._validate_cli_args(conditional)
+
+
 def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assembler(tmp_path, monkeypatch):
     from scripts import joule_mj1_cccv_interval as cli
     import mscc_simulation.cccv_checkpoint as checkpoint_paths
@@ -1607,6 +1871,9 @@ def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assemb
     results_dir = tmp_path / "results"
     data_dir.mkdir()
     results_dir.mkdir()
+    report_path = data_dir / "LG_MJ1/observations/cell_8/rpt_400/report.json"
+    report_path.parent.mkdir(parents=True)
+    report_path.write_text(json.dumps({"endpoint_capacity_ah": 3.1}), encoding="utf-8")
     checkpoint = results_dir / "checkpoint.json"
     checkpoint.write_text(json.dumps({"provenance": {"protocol_code": "DMMHD"}}), encoding="utf-8")
     monkeypatch.setattr(checkpoint_paths, "resolve_cccv_checkpoint_path", lambda **_kwargs: checkpoint)
@@ -1629,7 +1896,9 @@ def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assemb
     monkeypatch.setattr(
         endpoint_target,
         "_build_default_target_assembler",
-        lambda **kwargs: (observed.update(kwargs) or (lambda *_args: SimpleNamespace(reference={})), {}),
+        lambda **kwargs: (observed.update(kwargs) or (
+            lambda *_args: SimpleNamespace(reference={}, rpt_run_kwargs={})
+        ), {}),
     )
     monkeypatch.setattr(cli, "replace", lambda target, **_kwargs: target)
     prepared = SimpleNamespace(
@@ -1656,6 +1925,7 @@ def test_interval_cli_passes_dynamic_volume_stress_diagnostic_into_target_assemb
     assert "ai2020" in SUPPORTED_VOLUME_STRESS_MODES
     args = cli._parser().parse_args([
         "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
+        "--seven-d-mode", "b0_corner",
         "--eleven-d-mode", "explicit", "--eleven-d-values", *(["0"] * 11),
         "--data-dir", str(data_dir), "--results-dir", str(results_dir),
         "--output-dir", str(results_dir / "ai2020_run"), "--volume-stress-mode", "ai2020",
@@ -2726,3 +2996,1152 @@ def test_stage_a_7d_loo_is_holdout_independent_and_keeps_failures_in_six_cell_de
     assert boundary_fit["leave_one_cell_out"]["mae_abs_r_delta_expected_folds"] == 6
     assert boundary_fit["full_six_cell_dev_fit"]["strict_lt_5mah_e0_hits"]["denominator"] == 6
     assert boundary_fit["same_interval_reachability"]["strict_lt_5mah_r_delta_hits"]["denominator"] == 6
+
+
+def test_cccv_verify_recomputes_strict_gates_roster_and_test_leakage(tmp_path, capsys):
+    from decimal import Decimal
+    from scripts import joule_mj1_cccv_interval as cli
+
+    roster_path = tmp_path / "roster.json"
+    roster = cli.build_interval_roster(
+        data_dir=cli.PROJECT_ROOT / "data",
+        output_path=roster_path,
+    )
+    assert len(roster["intervals"]) == 324
+    assert len(roster["registered_groups"]["p1_6"]) == 6
+    assert len(roster["registered_groups"]["val6"]) == 6
+    assert len(roster["registered_groups"]["dev12"]) == 24
+
+    reports_dir = tmp_path / "intervals"
+    reports_dir.mkdir()
+    target_rows = [
+        row for row in roster["intervals"]
+        if {"p1_6", "val6"} & set(row["roster_groups"])
+    ]
+    report_paths = {}
+    for row in target_rows:
+        q_start = float(row["start_observation"]["endpoint_capacity_ah"])
+        q_end = float(row["end_observation"]["endpoint_capacity_ah"])
+        m1_q_sim = float(Decimal(str(q_start)) + Decimal("0.004"))
+        m3_q_sim = float(Decimal(str(q_end)) + Decimal("0.004"))
+        start = row["start_rpt_cycle"]
+        end = row["end_rpt_cycle"]
+        cell_id = row["cell_id"]
+        m1_q_initial = 0.062245
+        probes = [
+            {
+                "cycle_index": index,
+                "absolute_cycle": start + index,
+                "status": "completed",
+                "capacity_ah": 3.4 - index * 0.001,
+                "fork_independent": True,
+                "main_state_isolated": True,
+                "branch_state_isolated": True,
+            }
+            for index in range(101)
+        ]
+        accepted_boundary = {
+            "accepted": True,
+            "diagnostics": {"physical_pore_volume_conservation_residual_m3": 0.0},
+            "external_update": {
+                "accepted": True,
+                "diagnostics": {
+                    "reaction_lithium_balance_residual_mol": 0.0,
+                    "reaction_ec_balance_residual_mol": 0.0,
+                    "post_reservoir_lithium_candidate_residual_mol": 0.0,
+                    "post_reservoir_ec_candidate_residual_mol": 0.0,
+                    "post_reservoir_volume_candidate_residual_m3": 0.0,
+                    "solid_displacement_pore_residual_m3": 0.0,
+                },
+            },
+        }
+        batch = {
+            "status": "completed",
+            "accepted_for_continuation": True,
+            "batch": {
+                "cell_id": cell_id,
+                "rpt_cycle": start,
+                "batch_index": 0,
+                "kind": "full_discharge",
+                "mode_c_rate": 0.1,
+            },
+            "whole_cell_lithium_balance_residual_mol": 0.0,
+            "boundary_update": accepted_boundary,
+            "dryout_observables": {"physical_state_valid": True},
+            "forward": {
+                "status": "completed",
+                "step_results": [
+                    {
+                        "event_completed": True,
+                        "discharge_capacity_ah": [m1_q_initial, m1_q_initial + 0.7 * m1_q_sim],
+                        "terminal_voltage_v": [3.0, 2.7],
+                    },
+                    {
+                        "event_completed": True,
+                        "discharge_capacity_ah": [m1_q_initial + 0.7 * m1_q_sim, m1_q_initial + m1_q_sim],
+                        "terminal_voltage_v": [2.7, 2.5],
+                    },
+                ],
+            },
+        }
+        report = {
+            "cell_id": cell_id,
+            "start_rpt_cycle": start,
+            "end_rpt_cycle": end,
+            "roster_groups": row["roster_groups"],
+            "status": "completed",
+            "protocol_mode": "nominal_cccv",
+            "is_counterfactual": False,
+            "m1_only": False,
+            "initial_post_rpt": {"full_rpt_protocol_complete": True},
+            "m1_gate": {
+                "q_sim_ah": m1_q_sim,
+                "q_obs_ah": q_start,
+                "m1_pass": True,
+                "batch_record": batch,
+            },
+            "capacity_probes": probes,
+            "m2_probes": cli._m2_probe_summary(probes),
+            "completed_cycles": 100,
+            "attempted_cycles": 100,
+            "last_accepted_cycle": end,
+            "conservation_tolerances": {"lithium_mol": 2e-9, "pore_volume_m3": 1e-11},
+            "cycle_records": [
+                {
+                    "cycle_number": start + index,
+                    "status": "completed",
+                    "accepted_for_continuation": True,
+                    "whole_cell_lithium_balance_residual_mol": 0.0,
+                    "boundary_update": accepted_boundary,
+                    "dryout_observables": {"physical_state_valid": True},
+                }
+                for index in range(1, 101)
+            ],
+            "terminal_rpt": {
+                "status": "completed",
+                "rpt_cycle": end,
+                "full_rpt_protocol_complete": True,
+                "completed_mode_rates": [0.1, 0.5],
+                "completed_step_count": 144,
+                "q_pred_end_ah": m3_q_sim,
+                "q_obs_end_ah": q_end,
+                "capacity_qv": {"model_capacity_ah": m3_q_sim},
+            },
+            "exact_waveform_match": False,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+        output = reports_dir / f"cell_{cell_id}_rpt_{start}" / "cccv_interval_report.json"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report), encoding="utf-8")
+        report_paths[(cell_id, start)] = output
+
+    command = ["verify", "--roster", str(roster_path), "--reports-dir", str(reports_dir)]
+    assert cli.main(command) == 0
+    output = capsys.readouterr().out
+    assert "DONE" in output
+    summary = json.loads(output[: output.rfind("\nDONE")])
+    assert summary["groups"]["p1_6"]["joint_pass_count"] == 6
+    assert summary["groups"]["val6"]["joint_pass_count"] == 6
+    assert summary["fixed_denominator"]["ledger_complete"] is True
+    assert summary["test_split"]["zero_forward_reports"] is True
+    assert summary["release_ready"] is False
+
+    key = next(key for key in report_paths if key[0] == 60)
+    path = report_paths[key]
+    original = json.loads(path.read_text(encoding="utf-8"))
+
+    equal_m1 = json.loads(json.dumps(original))
+    q_obs = Decimal(str(equal_m1["m1_gate"]["q_obs_ah"]))
+    q_sim = float(q_obs + Decimal("0.005"))
+    q_initial = equal_m1["m1_gate"]["batch_record"]["forward"]["step_results"][0]["discharge_capacity_ah"][0]
+    equal_m1["m1_gate"]["q_sim_ah"] = q_sim
+    step0 = equal_m1["m1_gate"]["batch_record"]["forward"]["step_results"][0]["discharge_capacity_ah"]
+    step1 = equal_m1["m1_gate"]["batch_record"]["forward"]["step_results"][1]["discharge_capacity_ah"]
+    step0[-1] = q_initial + 0.7 * q_sim
+    step1[0] = step0[-1]
+    step1[-1] = q_initial + q_sim
+    path.write_text(json.dumps(equal_m1), encoding="utf-8")
+    assert cli.main(command) == 1
+    assert "DONE" not in capsys.readouterr().out
+
+    equal_m2 = json.loads(json.dumps(original))
+    equal_m2["capacity_probes"][20]["capacity_ah"] = equal_m2["capacity_probes"][19]["capacity_ah"]
+    equal_m2["m2_probes"]["capacities_ah"][20] = equal_m2["m2_probes"]["capacities_ah"][19]
+    equal_m2["m2_probes"]["probe_records"][20]["capacity_ah"] = equal_m2["m2_probes"]["probe_records"][19]["capacity_ah"]
+    path.write_text(json.dumps(equal_m2), encoding="utf-8")
+    assert cli.main(command) == 1
+    assert "DONE" not in capsys.readouterr().out
+
+    equal_m3 = json.loads(json.dumps(original))
+    q_obs_end = Decimal(str(equal_m3["terminal_rpt"]["q_obs_end_ah"]))
+    q_sim_end = float(q_obs_end + Decimal("0.005"))
+    equal_m3["terminal_rpt"]["q_pred_end_ah"] = q_sim_end
+    equal_m3["terminal_rpt"]["capacity_qv"]["model_capacity_ah"] = q_sim_end
+    path.write_text(json.dumps(equal_m3), encoding="utf-8")
+    assert cli.main(command) == 1
+    assert "DONE" not in capsys.readouterr().out
+
+    path.write_text(json.dumps(original), encoding="utf-8")
+    test_path = reports_dir / "test_leak" / "cccv_interval_report.json"
+    test_path.parent.mkdir()
+    test_path.write_text(json.dumps({"cell_id": 22, "start_rpt_cycle": 200, "end_rpt_cycle": 300}), encoding="utf-8")
+    assert cli.main(command) == 1
+    leaked = json.loads(capsys.readouterr().out)
+    assert leaked["test_split"]["zero_forward_reports"] is False
+
+
+def test_cccv_7d_grid_start_features_shared_slope_ridge_loo_and_roundtrip(tmp_path):
+    from identification_7d.cccv_interval_model import (
+        CANDIDATE_GRID,
+        CANDIDATE_GRID_SHA256,
+        CCCVInterval7DModel,
+        FEATURE_NAMES,
+        cross_cell_constant_baseline,
+        evaluate_loo_folds,
+        extract_cccv_7d_start_features,
+    )
+    from identification_7d.prior import decode_li2025_7d
+
+    assert len(CANDIDATE_GRID) == 23
+    assert len({tuple(point) for point in CANDIDATE_GRID}) == 23
+    assert CANDIDATE_GRID_SHA256 == "8a73c892d3646c226312a18dddcaa27734d2d958a304a6e414b9e0b9dcc173d1"
+    for point in CANDIDATE_GRID:
+        decode_li2025_7d(point)
+        assert (point[2], point[3], point[4]) == (-7.0, -10.0, -17.525828)
+        assert -17.75 <= point[0] <= -17.0
+        assert -4.522879 <= point[1] <= -4.282255
+        assert -9.0 <= point[5] <= -8.0
+        assert -25.0 <= point[6] <= -22.0
+
+    start = extract_cccv_7d_start_features(
+        protocol_code="D",
+        start_rpt_cycle=300,
+        observed_capacities_ah={200: 3.2, 300: 3.15, 400: 1.0},
+        mean_log10_l_sei_m=-8.4,
+        accessible_wetted_fraction=0.82,
+    )
+    changed_future = extract_cccv_7d_start_features(
+        protocol_code="D",
+        start_rpt_cycle=300,
+        observed_capacities_ah={200: 3.2, 300: 3.15, 400: 3.4},
+        mean_log10_l_sei_m=-8.4,
+        accessible_wetted_fraction=0.82,
+    )
+    assert tuple(start) == FEATURE_NAMES
+    assert start == changed_future
+    assert start["prior_fade_rate"] == pytest.approx((3.2 - 3.15) / 3.5)
+
+    contexts = []
+    for cell_id in range(1, 7):
+        for context_index in range(1 + cell_id % 2):
+            features = {
+                "is_protocol_D": 0.0,
+                "is_protocol_H": 0.0,
+                "start_rpt_cycle": float(200 + 100 * context_index),
+                "q_start_norm": 0.8 + cell_id * 0.001 + context_index * 0.0002,
+                "prior_fade_rate": cell_id * 0.0001,
+                "mean_log10_l_sei_m": -8.5 + cell_id * 0.01,
+                "accessible_wetted_fraction": 0.7 + cell_id * 0.01,
+            }
+            contexts.append({
+                "cell_id": cell_id,
+                "start_rpt_cycle": 200 + 100 * context_index,
+                "features": features,
+                "errors_ah": [0.02 + 0.001 * candidate + 0.0001 * cell_id + 0.0002 * context_index for candidate in range(23)],
+            })
+    expected_center = sum(
+        sum(row["features"]["q_start_norm"] for row in contexts if row["cell_id"] == cell_id)
+        / sum(row["cell_id"] == cell_id for row in contexts)
+        for cell_id in range(1, 7)
+    ) / 6
+    expected_start_center = sum(
+        sum(row["features"]["start_rpt_cycle"] for row in contexts if row["cell_id"] == cell_id)
+        / sum(row["cell_id"] == cell_id for row in contexts)
+        for cell_id in range(1, 7)
+    ) / 6
+    model = CCCVInterval7DModel.fit(contexts, lambdas=(0.1, 1.0, 10.0))
+    assert model.center[0] == 0.0 and model.scale[0] == 1.0
+    assert model.center[1] == 0.0 and model.scale[1] == 1.0
+    assert model.center[2] == pytest.approx(expected_start_center)
+    assert model.center[3] == pytest.approx(expected_center)
+    assert len(model.slopes_ah) == 7 and len(model.intercepts_ah) == 23
+    prediction = model.predict(start)
+    assert len(prediction["predicted_residuals_ah"]) == 23
+    assert prediction["seven_d_log10"] == list(CANDIDATE_GRID[prediction["selected_candidate_index"]])
+    saved = model.save(tmp_path / "model.json")
+    loaded = CCCVInterval7DModel.load(saved)
+    assert loaded.predict(start) == prediction
+    assert loaded.regularization == model.regularization
+    assert loaded.to_dict()["parameter_truth_available"] is False
+    assert loaded.to_dict()["verdict_emitted"] is False
+    tied = CCCVInterval7DModel(
+        center=(0.0,) * 7,
+        scale=(1.0,) * 7,
+        intercepts_ah=(0.0,) * 23,
+        slopes_ah=(0.0,) * 7,
+        regularization=1.0,
+        lambda_cv_scores=(),
+        training_cell_ids=(),
+        training_context_count=0,
+    )
+    assert tied.predict(start)["selected_candidate_index"] == 0
+    first_loo = evaluate_loo_folds(contexts, lambdas=(0.1, 1.0, 10.0))
+    second_loo = evaluate_loo_folds(contexts, lambdas=(0.1, 1.0, 10.0))
+    assert first_loo == second_loo
+    assert len(first_loo["folds"]) == 6
+    assert cross_cell_constant_baseline(contexts)["candidate_index"] == 0
+
+
+def test_cccv_fit_7d_cli_freezes_the_registered_18_cell_model(tmp_path, capsys):
+    from identification_7d.cccv_interval_model import CANDIDATE_GRID, CANDIDATE_GRID_SHA256, FEATURE_NAMES
+    from scripts import joule_mj1_cccv_interval as cli
+
+    pool = tmp_path / "training_pool"
+    pool.mkdir()
+    intervals = (*cli.DEFAULT_P1_6, *cli.DEFAULT_DEV12)
+    protocol_by_cell = {60: "M", 77: "H", 33: "D", 47: "M", 8: "D", 21: "H"}
+    for interval_index, (cell_id, start, end) in enumerate(intervals):
+        protocol = protocol_by_cell.get(cell_id, ("M", "D", "H")[interval_index % 3])
+        features = {
+            "is_protocol_D": float(protocol == "D"),
+            "is_protocol_H": float(protocol == "H"),
+            "start_rpt_cycle": float(start),
+            "q_start_norm": 0.8 + cell_id * 0.0001,
+            "prior_fade_rate": cell_id * 0.00001,
+            "mean_log10_l_sei_m": -8.5 + cell_id * 0.001,
+            "accessible_wetted_fraction": 0.75 + cell_id * 0.0001,
+        }
+        assert tuple(features) == FEATURE_NAMES
+        groups = cli._registered_interval_groups(cell_id, start, end)
+        for candidate_index, candidate in enumerate(CANDIDATE_GRID):
+            report = {
+                "cell_id": cell_id,
+                "start_rpt_cycle": start,
+                "end_rpt_cycle": end,
+                "roster_groups": groups,
+                "status": "completed",
+                "completed_cycles": 100,
+                "m1_only": False,
+                "start_features": features,
+                "seven_d_log10": list(candidate),
+                "terminal_rpt": {
+                    "status": "completed",
+                    "rpt_cycle": end,
+                    "full_rpt_protocol_complete": True,
+                    "completed_mode_rates": [0.1, 0.5],
+                    "q_obs_end_ah": 3.0,
+                    "capacity_qv": {"model_capacity_ah": 3.0 + 0.0001 * candidate_index},
+                },
+            }
+            path = pool / f"cell_{cell_id}_rpt_{start}_candidate_{candidate_index}" / "cccv_interval_report.json"
+            path.parent.mkdir()
+            path.write_text(json.dumps(report), encoding="utf-8")
+
+    model_path = tmp_path / "model" / "7D" / "joule_mj1_cccv_interval_model.json"
+    report_path = tmp_path / "fit_report.json"
+    loo_dir = tmp_path / "loo_models"
+    rc = cli.main([
+        "fit-7d",
+        "--training-pool", str(pool),
+        "--model-out", str(model_path),
+        "--report-out", str(report_path),
+        "--loo-models-dir", str(loo_dir),
+    ])
+    assert rc == 0
+    result = json.loads(capsys.readouterr().out)
+    saved = json.loads(model_path.read_text(encoding="utf-8"))
+    assert result["training_cell_count"] == 18
+    assert result["training_context_count"] == 30
+    assert len(result["leave_one_cell_out"]["folds"]) == 18
+    assert len(result["loo_model_paths"]) == 18
+    fold_60 = json.loads(Path(result["loo_model_paths"]["60"]).read_text(encoding="utf-8"))
+    assert 60 not in fold_60["training_cell_ids"]
+    assert len(fold_60["training_cell_ids"]) == 17
+    assert saved["candidate_grid_sha256"] == CANDIDATE_GRID_SHA256
+    assert saved["parameter_truth_available"] is False
+    assert saved["verdict_emitted"] is False
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    args = cli._parser().parse_args([
+        "--cell-id", "9", "--start-rpt", "200", "--end-rpt", "300", "--max-cycles", "100",
+        "--seven-d-mode", "cccv_model", "--seven-d-model-dir", str(model_path.parent),
+        "--eleven-d-mode", "explicit", "--eleven-d-values", *("0" for _ in range(11)),
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+        "--output-dir", str(results_dir / "interval"),
+    ])
+    seven_d, _equation, _data, _results, _output = cli._validate_cli_args(args)
+    assert seven_d["seven_d_mode"] == "cccv_model"
+
+
+def test_select_capacity_anchored_rule_tie_breaking_and_validation():
+    import math
+    import numpy as np
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.endpoint_evaluation import select_capacity_anchored
+    from identification_11d.endpoint_shared import build_selector_identity
+
+    prior_cfg = load_prior_config(Path("configs/sbi_0p1c_prior.json"))
+    base = np.asarray(
+        [-13.0, -13.0, -5.0, -5.0, 2.0, 1.5, -3.0, 0.6, 0.55, 0.7, 0.2],
+        dtype=np.float64,
+    )
+    draws = np.stack([base + np.asarray([0.002 * i] + [0.0] * 10) for i in range(5)], axis=0)
+    predicted = np.asarray([3.020, 3.097, 3.103, 3.101, 3.099], dtype=np.float64)
+
+    # Tie at |3.101 - 3.100| == |3.099 - 3.100| == 0.001 must pick smallest index (3 < 4).
+    selected, idx, report = select_capacity_anchored(
+        draws,
+        predicted,
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+    )
+    assert idx == 3
+    assert np.allclose(selected, draws[3])
+    assert report["selection_rule"] == "capacity_anchored_surrogate_residual_argmin"
+    assert report["candidate_count"] == 5
+    assert report["selected_index"] == 3
+    assert report["q_query_within_predicted_range"] is True
+    assert report["within_5mah_count"] == 4
+    assert math.isclose(report["draw0_predicted_capacity_ah"], 3.020, abs_tol=1e-12)
+    assert np.allclose(report["draw0_sampling_coordinates_11d"], draws[0])
+
+    # Out-of-range query sets q_query_within_predicted_range=False and still picks closest boundary draw.
+    _, idx_oob, report_oob = select_capacity_anchored(
+        draws,
+        predicted,
+        q_query_ah=3.150,
+        prior_config=prior_cfg,
+    )
+    assert idx_oob == 2
+    assert report_oob["q_query_within_predicted_range"] is False
+    assert report_oob["within_5mah_count"] == 0
+
+    # Invalid domain draw raises.
+    bad_draws = draws.copy()
+    bad_draws[0, 7] = 0.99  # eps_s_n outside physical domain
+    with pytest.raises(ValueError, match="outside the joint physical domain"):
+        select_capacity_anchored(bad_draws, predicted, q_query_ah=3.10, prior_config=prior_cfg)
+
+    identity = build_selector_identity(
+        eleven_d_mode="capacity_anchored",
+        feature_schema="qeq_local_phys",
+        surrogate_sha256="a" * 64,
+        surrogate_path="/tmp/fake_surrogate.joblib",
+    )
+    assert identity["eleven_d_mode"] == "capacity_anchored"
+    assert identity["feature_schema"] == "qeq_local_phys"
+
+    # MMSE risk selection: draw 3 has residual 0.001 but high sigma 0.015 (score 2.26e-4),
+    # while draws 1 & 2 tie at residual 0.003 and sigma 0.001 (score 1.0e-5) -> must pick idx 1.
+    sigmas = np.asarray([0.001, 0.001, 0.001, 0.015, 0.015], dtype=np.float64)
+    mmse_sel, mmse_idx, mmse_report = select_capacity_anchored(
+        draws,
+        predicted,
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=sigmas,
+    )
+    assert mmse_idx == 1
+    assert np.allclose(mmse_sel, draws[1])
+    assert mmse_report["selection_rule"] == "capacity_anchored_mmse_risk_argmin"
+    assert math.isclose(mmse_report["selected_predicted_sigma_ah"], 0.001, abs_tol=1e-12)
+    assert math.isclose(mmse_report["selected_mmse_score_ah2"], 0.003**2 + 0.001**2, abs_tol=1e-12)
+    assert math.isclose(mmse_report["draw0_predicted_sigma_ah"], 0.001, abs_tol=1e-12)
+
+    with pytest.raises(ValueError, match="predicted_sigma_ah must contain one finite nonnegative value"):
+        select_capacity_anchored(
+            draws,
+            predicted,
+            q_query_ah=3.100,
+            prior_config=prior_cfg,
+            predicted_sigma_ah=np.asarray([0.001, -0.001, 0.001, 0.001, 0.001]),
+        )
+
+    mmse_identity = build_selector_identity(
+        eleven_d_mode="capacity_anchored",
+        feature_schema="q25_local_phys_mmse",
+        surrogate_sha256="b" * 64,
+        surrogate_path="/tmp/fake_q25_mmse.joblib",
+    )
+    assert mmse_identity["feature_schema"] == "q25_local_phys_mmse"
+
+    # Full-charge consistency risk: draw 1 has huge q_42 = -0.20 Ah, draw 2 has q_42 = -0.001 Ah -> must pick idx 2.
+    q42 = np.asarray([-0.15, -0.20, -0.001, -0.001, -0.001], dtype=np.float64)
+    v0 = np.asarray([4.11, 4.10, 4.199, 4.199, 4.199], dtype=np.float64)
+    r42 = np.asarray([True, True, True, True, True], dtype=bool)
+    fc_sel, fc_idx, fc_report = select_capacity_anchored(
+        draws,
+        predicted,
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=sigmas,
+        q_42_bounded_ah=q42,
+        v_at_q0_v=v0,
+        root_42_feasible=r42,
+    )
+    assert fc_idx == 2
+    assert np.allclose(fc_sel, draws[2])
+    assert fc_report["selection_rule"] == "capacity_anchored_mmse_full_charge_risk_argmin"
+    assert math.isclose(fc_report["selected_q_42_bounded_ah"], -0.001, abs_tol=1e-12)
+    assert math.isclose(fc_report["selected_v_at_q0_v"], 4.199, abs_tol=1e-12)
+    assert fc_report["selected_root_42_feasible"] is True
+    assert math.isclose(
+        fc_report["selected_mmse_score_ah2"],
+        0.003**2 + 0.001**2 + (-0.001) ** 2,
+        abs_tol=1e-12,
+    )
+    assert math.isclose(fc_report["selected_risk_terms_ah2"]["q_42_sq_ah2"], 1e-6, abs_tol=1e-15)
+
+    # Plan B: quantile crossing must be excluded (never rewarded with sigma=0),
+    # all-crossed fails closed, and eligible R < 3.5 mAh picks the standardized 11D L2 medoid.
+    crossed_draws = np.stack(
+        [
+            base + np.asarray([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, 0.0, 0.0]),  # outlier corner (crossed)
+            base + np.asarray([-2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]), # eligible edge
+            base + np.asarray([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),  # eligible center (medoid!)
+            base + np.asarray([0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+            base + np.asarray([-0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+        ],
+        axis=0,
+    )
+    pred_pb = np.asarray([3.100, 3.100, 3.101, 3.120, 3.080], dtype=np.float64)
+    sig_pb = np.asarray([np.inf, 0.0005, 0.0008, 0.001, 0.001], dtype=np.float64)
+    q42_pb = np.asarray([-0.0001, -0.0005, -0.0010, -0.001, -0.001], dtype=np.float64)
+    crossed_mask = np.asarray([True, False, False, False, False], dtype=bool)
+    pb_sel, pb_idx, pb_report = select_capacity_anchored(
+        crossed_draws,
+        pred_pb,
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=sig_pb,
+        q_42_bounded_ah=q42_pb,
+        v_at_q0_v=v0,
+        root_42_feasible=r42,
+        quantile_crossed_mask=crossed_mask,
+        medoid_risk_gate_ah=0.0035,
+    )
+    assert pb_idx == 2
+    assert np.allclose(pb_sel, crossed_draws[2])
+    assert pb_report["selection_rule"] == "capacity_anchored_mmse_full_charge_medoid_3p5mah"
+    assert pb_report["quantile_crossed_count"] == 1
+    assert pb_report["medoid_eligible_count"] == 2
+    assert pb_report["medoid_fallback_used"] is False
+
+    # Empty eligible set falls back to minimum non-crossing R.
+    _, fb_idx, fb_report = select_capacity_anchored(
+        crossed_draws,
+        np.asarray([3.100, 3.104, 3.106, 3.120, 3.080], dtype=np.float64),
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=sig_pb,
+        q_42_bounded_ah=q42_pb,
+        quantile_crossed_mask=crossed_mask,
+        medoid_risk_gate_ah=0.0035,
+    )
+    assert fb_idx == 1
+    assert fb_report["medoid_fallback_used"] is True
+    assert fb_report["selection_rule"] == "capacity_anchored_mmse_full_charge_medoid_fallback_argmin"
+
+    # All-crossed fails closed.
+    with pytest.raises(ValueError, match="quantile crossing"):
+        select_capacity_anchored(
+            crossed_draws,
+            pred_pb,
+            q_query_ah=3.100,
+            prior_config=prior_cfg,
+            predicted_sigma_ah=np.full(5, np.inf),
+            q_42_bounded_ah=q42_pb,
+            quantile_crossed_mask=np.ones(5, dtype=bool),
+            medoid_risk_gate_ah=0.0035,
+        )
+
+
+def test_interval_cli_validates_capacity_anchored_and_persists_draw_start_11d(tmp_path, monkeypatch):
+    import math
+    import numpy as np
+    from scripts import joule_mj1_cccv_interval as cli
+    import mscc_simulation.cccv_checkpoint as checkpoint_paths
+    import mscc_simulation.endpoint_target as runner
+    import mscc_simulation.cccv_engine as cccv
+    import mscc_simulation.config as config
+    import mscc_simulation.rpt_protocol as rpt
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    surrogate_path = tmp_path / "surr.joblib"
+    surrogate_path.write_bytes(b"placeholder")
+    base = [
+        "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "1",
+        "--seven-d-mode", "prior_mode",
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+    ]
+
+    # conditional_sbi + capacity_anchored requires surrogate and seed 0
+    missing_surr = cli._parser().parse_args(
+        base + [
+            "--eleven-d-mode", "conditional_sbi",
+            "--eleven-d-selection", "capacity_anchored",
+            "--model-dir", str(tmp_path / "model"),
+            "--output-dir", str(results_dir / "missing_surr"),
+        ]
+    )
+    with pytest.raises(ValueError, match="capacity_anchored requires --capacity-surrogate"):
+        cli._validate_cli_args(missing_surr)
+
+    bad_seed = cli._parser().parse_args(
+        base + [
+            "--eleven-d-mode", "conditional_sbi",
+            "--eleven-d-selection", "capacity_anchored",
+            "--eleven-d-seed", "7",
+            "--model-dir", str(tmp_path / "model"),
+            "--capacity-surrogate", str(surrogate_path),
+            "--output-dir", str(results_dir / "bad_seed"),
+        ]
+    )
+    with pytest.raises(ValueError, match="conditional_sbi requires --eleven-d-seed 0"):
+        cli._validate_cli_args(bad_seed)
+
+    bad_snapshot = cli._parser().parse_args(
+        base + [
+            "--eleven-d-mode", "snapshot_0p1c",
+            "--eleven-d-selection", "capacity_anchored",
+            "--capacity-surrogate", str(surrogate_path),
+            "--output-dir", str(results_dir / "bad_snapshot"),
+        ]
+    )
+    with pytest.raises(ValueError, match="snapshot_0p1c requires draw0 with seed 0"):
+        cli._validate_cli_args(bad_snapshot)
+
+    valid = cli._parser().parse_args(
+        base + [
+            "--eleven-d-mode", "conditional_sbi",
+            "--eleven-d-selection", "capacity_anchored",
+            "--eleven-d-count", "64",
+            "--eleven-d-seed", "0",
+            "--model-dir", str(tmp_path / "model"),
+            "--capacity-surrogate", str(surrogate_path),
+            "--m1-only",
+            "--output-dir", str(results_dir / "anchored_valid"),
+        ]
+    )
+    cli._validate_cli_args(valid)
+
+    # Verify draw_start_11d is persisted into manifest and report even when M1 stops early.
+    report_path = data_dir / "LG_MJ1/observations/cell_8/rpt_400/report.json"
+    report_path.parent.mkdir(parents=True)
+    report_path.write_text(json.dumps({"endpoint_capacity_ah": 3.0}), encoding="utf-8")
+    checkpoint = results_dir / "checkpoint.json"
+    checkpoint.write_text(json.dumps({"provenance": {"protocol_code": "DMMHD"}}), encoding="utf-8")
+    monkeypatch.setattr(checkpoint_paths, "resolve_cccv_checkpoint_path", lambda **_kwargs: checkpoint)
+    monkeypatch.setattr(cccv, "validate_nominal_cccv_checkpoint_provenance", lambda *_args, **_kwargs: {"status": "accepted"})
+    monkeypatch.setattr(runner, "load_observation_qv", lambda **_kwargs: np.zeros((100, 2), dtype=np.float32))
+    monkeypatch.setattr(runner, "_resolve_rpt_reference", lambda **_kwargs: {"protocol_code": "DMMHD"})
+    monkeypatch.setattr(
+        config,
+        "load_p2d_runtime_config",
+        lambda *_args, **_kwargs: (
+            {"source_contracts": {"method_contract": "method.json"}, "solver": {
+                "rtol": 1e-6, "atol": 1e-6,
+                "registered_algebraic_root_tol": 1e-9,
+                "registered_algebraic_root_step_tol": 1e-9,
+            }}, None, None, tmp_path / "simulation.json",
+        ),
+    )
+    monkeypatch.setattr(rpt, "load_nominal_rpt_method_contract", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(
+        cli,
+        "replace",
+        lambda target, **kwargs: SimpleNamespace(**{**vars(target), **kwargs}),
+    )
+    fake_draw_meta = {
+        "mode": "capacity_anchored",
+        "selected_index": 7,
+        "selected_predicted_capacity_ah": 3.0005,
+        "capacity_anchored_report": {"selected_index": 7, "within_5mah_count": 21},
+    }
+    captured_mode: dict[str, Any] = {}
+
+    def fake_assembler_builder(**kwargs):
+        captured_mode["eleven_d_mode"] = kwargs["eleven_d_mode"]
+        captured_mode["eleven_d_draw_count"] = kwargs["eleven_d_draw_count"]
+        def _asm(_ckpt, _ctx):
+            return SimpleNamespace(reference={"protocol_code": "DMMHD"}, rpt_run_kwargs={})
+        return _asm, {"draw_start_11d": fake_draw_meta}
+
+    monkeypatch.setattr(runner, "_build_default_target_assembler", fake_assembler_builder)
+
+    def fake_from_checkpoint(_path, *, target_builder, **_kwargs):
+        target = target_builder(None, None)
+        target.rpt_run_kwargs["publish_progress"](
+            {"m1_gate": {"m1_pass": True, "error_mah": 0.4, "threshold_mah": 5.0}}
+        )
+        raise RuntimeError("m1_only_stop")
+
+    monkeypatch.setattr(cccv.JouleMj1CCCVEngine, "from_nominal_checkpoint", staticmethod(fake_from_checkpoint))
+    out = cli.run(valid)
+    assert captured_mode == {"eleven_d_mode": "capacity_anchored", "eleven_d_draw_count": 64}
+    assert out["status"] == "m1_only_complete"
+    assert out["draw_start_11d"] == fake_draw_meta
+    saved_manifest = json.loads((results_dir / "anchored_valid" / "run_manifest.json").read_text(encoding="utf-8"))
+    saved_report = json.loads((results_dir / "anchored_valid" / "cccv_interval_report.json").read_text(encoding="utf-8"))
+    assert saved_manifest["draw_start_11d"] == fake_draw_meta
+    assert saved_report["draw_start_11d"] == fake_draw_meta
+    assert saved_manifest["eleven_d_selection"] == "capacity_anchored"
+    assert saved_manifest["eleven_d_count"] == 64
+
+    fake_ctx = SimpleNamespace(
+        native_solution={
+            "Negative SEI thickness [m]": SimpleNamespace(
+                entries=np.asarray([[1e-8], [1e-8], [1e-8]], dtype=np.float64)
+            )
+        }
+    )
+    assert math.isclose(cli._mean_log10_negative_sei_m(fake_ctx), -8.0, abs_tol=1e-12)
+
+
+def test_option_h_4d_medoid_and_domain_recheck():
+    import math
+    import numpy as np
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.endpoint_evaluation import select_capacity_anchored
+
+    prior_cfg = load_prior_config(Path("configs/sbi_0p1c_prior.json"))
+    # All draws share identical median kinetics on dims 0..6, differing on thermo dims 7..10.
+    kin = [-13.1, -12.8, -3.6, -3.9, 2.8, 1.8, -3.95]
+    draws = np.asarray(
+        [
+            kin + [0.68, 0.54, 0.72, 0.19],  # eligible edge (high eps_s_n)
+            kin + [0.60, 0.54, 0.72, 0.19],  # eligible center (4D medoid!)
+            kin + [0.59, 0.54, 0.72, 0.19],  # pool neighbor near center (ineligible)
+            kin + [0.61, 0.54, 0.72, 0.19],  # pool neighbor near center (ineligible)
+            kin + [0.60, 0.545, 0.715, 0.19],  # pool neighbor near center (ineligible)
+        ],
+        dtype=np.float64,
+    )
+    pred = np.asarray([3.100, 3.101, 3.120, 3.080, 3.070], dtype=np.float64)
+    sig = np.asarray([0.0005, 0.0006, 0.001, 0.001, 0.001], dtype=np.float64)
+    q42 = np.asarray([-0.0002, -0.0005, -0.001, -0.001, -0.001], dtype=np.float64)
+    sel, idx, rep = select_capacity_anchored(
+        draws,
+        pred,
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=sig,
+        q_42_bounded_ah=q42,
+        quantile_crossed_mask=np.zeros(5, dtype=bool),
+        medoid_risk_gate_ah=0.0025,
+        medoid_dims=(7, 8, 9, 10),
+    )
+    assert idx == 1
+    assert np.allclose(sel, draws[1])
+    assert rep["selection_rule"] == "capacity_anchored_mmse_full_charge_option_h_4d_medoid_2p5mah"
+    assert rep["medoid_dims"] == [7, 8, 9, 10]
+    assert rep["medoid_eligible_count"] == 2
+    assert rep["medoid_fallback_used"] is False
+    assert math.isfinite(rep["selected_medoid_mean_l2_distance"])
+
+    # Tie-break must choose first index (smallest original index).
+    tie_draws = np.asarray(
+        [
+            kin + [0.60, 0.54, 0.72, 0.19],
+            kin + [0.60, 0.54, 0.72, 0.19],
+        ],
+        dtype=np.float64,
+    )
+    _, tie_idx, _ = select_capacity_anchored(
+        tie_draws,
+        np.asarray([3.100, 3.100], dtype=np.float64),
+        q_query_ah=3.100,
+        prior_config=prior_cfg,
+        predicted_sigma_ah=np.asarray([0.0005, 0.0005], dtype=np.float64),
+        q_42_bounded_ah=np.asarray([-0.0005, -0.0005], dtype=np.float64),
+        quantile_crossed_mask=np.zeros(2, dtype=bool),
+        medoid_risk_gate_ah=0.0035,
+        medoid_dims=(7, 8, 9, 10),
+    )
+    assert tie_idx == 0
+
+
+def test_cccv_7db_model_pure_json_gbr_inversion_saturation_and_fit_cli(tmp_path, capsys):
+    import math
+    import numpy as np
+    from sklearn.ensemble import GradientBoostingRegressor
+    from identification_7d.cccv_interval_model import (
+        ANCHOR_D_SEI_LOG10,
+        ANCHOR_GRID_7DB,
+        ANCHOR_GRID_7DB_SHA256,
+        CCCVInterval7DBModel,
+        FEATURE_NAMES,
+        MODEL_KIND_7DB,
+        STAGE1_GBR_PARAMS,
+        dsei_log10_to_u,
+        load_cccv_interval_7d_model,
+        u_to_dsei_log10,
+    )
+    from scripts import joule_mj1_cccv_interval as cli
+
+    # Roundtrip normalization between d_sei_log10 and u in [0, 1]
+    assert math.isclose(dsei_log10_to_u(ANCHOR_D_SEI_LOG10[0]), 0.0, abs_tol=1e-12)
+    assert math.isclose(dsei_log10_to_u(ANCHOR_D_SEI_LOG10[-1]), 1.0, abs_tol=1e-12)
+    for d_val in ANCHOR_D_SEI_LOG10:
+        assert math.isclose(u_to_dsei_log10(dsei_log10_to_u(d_val)), d_val, abs_tol=1e-12)
+
+    # Synthetic Stage-1 (20 dev cells) and Stage-2 (18 cells x 30 contexts x 4 anchors = 120 runs)
+    intervals = (*cli.DEFAULT_P1_6, *cli.DEFAULT_DEV12)
+    all_18_cells = sorted({cid for cid, _, _ in intervals})
+    assert len(all_18_cells) == 18
+
+    # Build minimal synthetic observations/records.csv + report.json for the 18 cells + 2 extra dev cells
+    data_dir = tmp_path / "data"
+    obs_dir = data_dir / "LG_MJ1" / "observations"
+    obs_dir.mkdir(parents=True)
+    split_path = tmp_path / "split.json"
+    dev_ids = sorted(set(all_18_cells) | {1, 2})
+    split_path.write_text(
+        json.dumps({"cell_ids": {"development": dev_ids, "validation": [5, 7], "test": [22, 43, 66]}}),
+        encoding="utf-8",
+    )
+    records_lines = ["cell_id,nominal_checkpoint_cycles,status,report,source_member,quality_notes"]
+    for cid in dev_ids:
+        hist = "DMHMD" if cid % 2 == 0 else "DDHDM"
+        q_cur = 3.20 - 0.0002 * cid
+        for rpt in (100, 200, 300, 400, 500):
+            rel = f"cell_{cid}/rpt_{rpt}/report.json"
+            p = obs_dir / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps({"endpoint_capacity_ah": q_cur}), encoding="utf-8")
+            records_lines.append(f"{cid},{rpt},encoded_not_inferred,{rel},{hist}/cell_{cid}.csv,[]")
+            q_cur -= 0.045 + 0.005 * (hist[min(rpt // 100, 4)] == "H")
+    (obs_dir / "records.csv").write_text("\n".join(records_lines) + "\n", encoding="utf-8")
+
+    # Build synthetic 120-run Stage-2 4-anchor pool with exact known linear-in-u physics (b = -0.050 Ah)
+    pool_dir = tmp_path / "pool_120"
+    pool_dir.mkdir()
+    anchor_us = [dsei_log10_to_u(d) for d in ANCHOR_D_SEI_LOG10]
+    for idx, (cid, start, end) in enumerate(intervals):
+        proto = ("M", "D", "H")[idx % 3]
+        feats = {
+            "is_protocol_D": float(proto == "D"),
+            "is_protocol_H": float(proto == "H"),
+            "start_rpt_cycle": float(start),
+            "q_start_norm": 0.88 - 0.0001 * cid,
+            "prior_fade_rate": 0.015 + 0.00005 * cid,
+            "mean_log10_l_sei_m": -8.0 + 0.001 * (start - 200),
+            "accessible_wetted_fraction": 0.97,
+        }
+        assert tuple(feats) == FEATURE_NAMES
+        q_obs_start = 3.10 - 0.0001 * cid
+        q_sim_m1 = q_obs_start + 0.0015  # e0 = +1.5 mAh (< 5 mAh)
+        q_obs_end = q_obs_start - 0.048
+        groups = cli._registered_interval_groups(cid, start, end)
+        for a_idx, (anchor_vec, u_val) in enumerate(zip(ANCHOR_GRID_7DB, anchor_us, strict=True)):
+            dq_sim = -0.025 - 0.050 * u_val - 0.006 * feats["is_protocol_H"] - 0.003 * feats["is_protocol_D"]
+            q_sim_end = q_sim_m1 + dq_sim
+            rep = {
+                "cell_id": cid,
+                "start_rpt_cycle": start,
+                "end_rpt_cycle": end,
+                "roster_groups": groups,
+                "status": "completed",
+                "completed_cycles": 100,
+                "m1_only": False,
+                "m1_gate": {
+                    "m1_pass": True,
+                    "q_sim_ah": q_sim_m1,
+                    "q_obs_ah": q_obs_start,
+                    "e0_mAh": (q_sim_m1 - q_obs_start) * 1000.0,
+                },
+                "start_features": feats,
+                "seven_d_log10": list(anchor_vec),
+                "terminal_rpt": {
+                    "status": "completed",
+                    "rpt_cycle": end,
+                    "full_rpt_protocol_complete": True,
+                    "completed_mode_rates": [0.1, 0.5],
+                    "q_obs_end_ah": q_obs_end,
+                    "capacity_qv": {"model_capacity_ah": q_sim_end},
+                },
+            }
+            out_p = pool_dir / f"cell_{cid}_rpt_{start}_anc_{a_idx}" / "cccv_interval_report.json"
+            out_p.parent.mkdir(parents=True)
+            out_p.write_text(json.dumps(rep), encoding="utf-8")
+
+    model_out = tmp_path / "model" / "7D" / "joule_mj1_cccv_interval_model.json"
+    report_out = tmp_path / "fit_7db_report.json"
+    loo_dir = tmp_path / "loo_7db"
+    rc = cli.main([
+        "fit-7d",
+        "--training-pool", str(pool_dir),
+        "--model-out", str(model_out),
+        "--report-out", str(report_out),
+        "--loo-models-dir", str(loo_dir),
+        "--data-dir", str(data_dir),
+        "--split", str(split_path),
+    ])
+    assert rc == 0
+    fit_res = json.loads(capsys.readouterr().out)
+    assert fit_res["model_family"] == "7db"
+    assert fit_res["model_kind"] == MODEL_KIND_7DB
+    assert fit_res["stage2_anchor_run_count"] == 120
+    assert fit_res["stage2_slope_b_ah"] < 0.0
+    assert math.isclose(fit_res["stage2_slope_b_ah"], -0.050, abs_tol=1e-4)
+    assert fit_res["stage2_gates_passed"] is True
+    assert fit_res["leave_one_cell_out"]["stage2_sim_mae_lt_5mah"] is True
+    assert fit_res["leave_one_cell_out"]["all_folds_negative_slope"] is True
+
+    # Verify strict LOO fold excludes held-out cell from BOTH Stage 1 and Stage 2
+    fold_60 = load_cccv_interval_7d_model(Path(fit_res["loo_model_paths"]["60"]))
+    assert isinstance(fold_60, CCCVInterval7DBModel)
+    assert 60 not in fold_60.stage1_training_cell_ids
+    assert 60 not in fold_60.stage2_training_cell_ids
+    assert len(fold_60.stage2_training_cell_ids) == 17
+
+    # Verify JSON roundtrip + exact sklearn GBR parity + interior & saturation inversion
+    loaded = load_cccv_interval_7d_model(model_out)
+    assert isinstance(loaded, CCCVInterval7DBModel)
+    assert loaded.to_dict()["anchor_grid_sha256"] == ANCHOR_GRID_7DB_SHA256
+
+    # Re-fit sklearn directly to check exact bit-level scalar parity
+    from identification_7d.cccv_interval_model import load_development_experimental_fade_dataset
+    ds = load_development_experimental_fade_dataset(data_dir, split_path=split_path)
+    X_s1 = np.asarray([r["features_5d"] for r in ds["rows"]], dtype=np.float64)
+    y_s1 = np.asarray([r["delta_q_obs_ah"] for r in ds["rows"]], dtype=np.float64)
+    counts = {}
+    for r in ds["rows"]:
+        counts[r["cell_id"]] = counts.get(r["cell_id"], 0) + 1
+    w_s1 = np.asarray([1.0 / (len(counts) * counts[r["cell_id"]]) for r in ds["rows"]], dtype=np.float64)
+    sk_gbr = GradientBoostingRegressor(**STAGE1_GBR_PARAMS).fit(X_s1, y_s1, sample_weight=w_s1)
+    for row in ds["rows"][:10]:
+        p_json = loaded.predict_stage1_delta_q_obs_ah(row["features_5d"])
+        p_sk = float(sk_gbr.predict(np.asarray([row["features_5d"]]))[0])
+        assert math.isclose(p_json, p_sk, abs_tol=1e-12)
+
+    q_feat = {
+        "is_protocol_D": 0.0, "is_protocol_H": 0.0, "start_rpt_cycle": 200.0,
+        "q_start_norm": 0.88, "prior_fade_rate": 0.015,
+        "mean_log10_l_sei_m": -8.0, "accessible_wetted_fraction": 0.97,
+    }
+    pred_mid = loaded.predict(q_feat, m1_e0_ah=0.001)
+    assert pred_mid["saturated"] is False
+    assert pred_mid["saturation_side"] == "none"
+    assert ANCHOR_D_SEI_LOG10[0] <= pred_mid["d_sei_log10"] <= ANCHOR_D_SEI_LOG10[-1]
+    assert math.isclose(
+        pred_mid["predicted_delta_q_sim_ah"],
+        pred_mid["predicted_delta_q_obs_ah"] - 0.001,
+        abs_tol=1e-9,
+    )
+    # Force lower saturation (large negative e0 makes target_delta_q_sim > baseline at u=0)
+    pred_lo = loaded.predict(q_feat, m1_e0_ah=-0.20)
+    assert pred_lo["saturated"] is True and pred_lo["saturation_side"] == "lower"
+    assert math.isclose(pred_lo["d_sei_log10"], ANCHOR_D_SEI_LOG10[0], abs_tol=1e-12)
+    # Force upper saturation (large positive e0 makes target_delta_q_sim deeper than u=1)
+    pred_hi = loaded.predict(q_feat, m1_e0_ah=0.20)
+    assert pred_hi["saturated"] is True and pred_hi["saturation_side"] == "upper"
+    assert math.isclose(pred_hi["d_sei_log10"], ANCHOR_D_SEI_LOG10[-1], abs_tol=1e-12)
+
+
+def test_prepare_post_rpt_state_invokes_post_m1_candidate_resolver_only_on_success(monkeypatch):
+    import mscc_simulation.endpoint_initial_state as eis
+
+    called = {"count": 0, "rebind_forward": None}
+    base_candidate = SimpleNamespace(seven_d_role="ckpt", parameter_values={})
+    resolved_candidate = SimpleNamespace(seven_d_role="resolved_7db", parameter_values={})
+    resolved_forward = SimpleNamespace(name="resolved_fwd")
+
+    monkeypatch.setattr(
+        eis,
+        "build_endpoint_corrected_state",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            solution="sol0",
+            provenance={"rpt_cycle": 200, "source_model_time_s": 0.0, "initialization_semantics": "ok"},
+        ),
+    )
+
+    def _fake_rebind(boundary, handoff, *, candidate_forward, source_solution):
+        called["rebind_forward"] = candidate_forward
+        return boundary, handoff, {"rebound": True}
+
+    monkeypatch.setattr(eis, "_rebind_engine_handoff_to_candidate", _fake_rebind)
+    monkeypatch.setattr(eis, "_endpoint_qv_diagnostic", lambda *_args, **_kwargs: {"status": "completed", "model_capacity_ah": 3.1})
+
+    def _resolver(rpt):
+        called["count"] += 1
+        assert rpt["m1_gate"]["m1_pass"] is True
+        return {
+            "candidate": resolved_candidate,
+            "target_candidate_forward_factory": lambda: resolved_forward,
+        }
+
+    # Case 1: start RPT fails -> resolver must NOT be called
+    monkeypatch.setattr(eis, "run_nominal_rpt", lambda **_kwargs: {"status": "failed", "failure_message": "m1_fail"})
+    failed = eis.prepare_post_rpt_state(
+        SimpleNamespace(native_context=SimpleNamespace(rpt_cycle=200), observation_qv=None),
+        forward=SimpleNamespace(),
+        accessible_fraction=0.98,
+        reference={},
+        rpt_run_kwargs={},
+        engine_kwargs={"candidate": base_candidate, "_post_m1_candidate_resolver": _resolver},
+    )
+    assert failed.status == "rpt_failed"
+    assert called["count"] == 0
+
+    # Case 2: start RPT succeeds -> resolver IS called and rebound
+    monkeypatch.setattr(
+        eis,
+        "run_nominal_rpt",
+        lambda **_kwargs: {
+            "status": "completed",
+            "m1_gate": {"m1_pass": True, "q_sim_ah": 3.101, "q_obs_ah": 3.100, "e0_mAh": 1.0},
+            "batches": [{"forward": {"step_results": [{"discharge_capacity_ah": [0.0, 3.101]}]}}],
+            "completed_model_time_s": 100.0,
+            "final_boundary": "b1",
+            "final_handoff": "h1",
+            "continuation_solution": "sol1",
+            "mechanical_lam_increment_mol": 0.0,
+            "continuation_state_provenance": {"completed_cycle": 200},
+        },
+    )
+    ok = eis.prepare_post_rpt_state(
+        SimpleNamespace(native_context=SimpleNamespace(rpt_cycle=200), observation_qv=None),
+        forward=SimpleNamespace(),
+        accessible_fraction=0.98,
+        reference={},
+        rpt_run_kwargs={},
+        engine_kwargs={"candidate": base_candidate, "_post_m1_candidate_resolver": _resolver},
+    )
+    assert ok.status == "completed"
+    assert called["count"] == 1
+    assert ok.candidate is resolved_candidate
+    assert called["rebind_forward"] is resolved_forward
+    assert ok.engine_candidate_handoff_rebind == {"rebound": True}
+
+
+def test_from_nominal_checkpoint_uses_post_m1_resolved_candidate_and_allowed_7d_roles(
+    monkeypatch, tmp_path
+):
+    import identification_7d.fixed_parameters as fp
+    import mscc_simulation.cccv_engine as ce
+    import mscc_simulation.endpoint_state as es
+    import scripts.joule_mj1_cccv_interval as cli
+
+    ckpt_7d = (-17.54, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0)
+    resolved_7d = (-17.21, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0)
+    ckpt_candidate = SimpleNamespace(
+        seven_d_log10_values=ckpt_7d,
+        parameter_values={"Initial SEI thickness [m]": 5e-9},
+        seven_d_role="native_checkpoint_preserved",
+    )
+    resolved_candidate = SimpleNamespace(
+        seven_d_log10_values=resolved_7d,
+        parameter_values={"Initial SEI thickness [m]": 5e-9},
+        seven_d_role="holdout_frozen_prediction_draw",
+    )
+    ckpt_path = tmp_path / "ckpt.json"
+    ckpt_path.write_text(json.dumps({"cell_id": 60, "rpt_cycle": 200}), encoding="utf-8")
+
+    monkeypatch.setattr(ce, "validate_nominal_cccv_checkpoint_provenance", lambda *a, **k: {"status": "accepted"})
+    monkeypatch.setattr(ce, "_validate_checkpoint_mechanical_identity", lambda *a, **k: None)
+    monkeypatch.setattr(es, "load_endpoint_checkpoint", lambda _p: SimpleNamespace(pending_handoff="h0"))
+    monkeypatch.setattr(es.NativeEndpointContext, "from_rpt_checkpoint", classmethod(lambda cls, _c: SimpleNamespace()))
+
+    fake_target = SimpleNamespace(
+        request=SimpleNamespace(),
+        forward=SimpleNamespace(),
+        accessible_fraction=0.98,
+        reference={},
+        rpt_run_kwargs={},
+        engine_kwargs={
+            "candidate": ckpt_candidate,
+            "solver_factory": lambda: None,
+            "var_pts": {"x_n": 10},
+            "amount_tolerance_mol": 1e-8,
+            "volume_tolerance_m3": 1e-12,
+            "ec_partial_molar_volume_m3_mol": 6.66e-5,
+        },
+        candidate=ckpt_candidate,
+    )
+    fake_prepared = ce.PostRPTPreparedState(
+        status="completed",
+        corrected=None,
+        rpt={"full_rpt_protocol_complete": True},
+        native_state=SimpleNamespace(all_models=[SimpleNamespace()]),
+        candidate_engine_state=None,
+        boundary=SimpleNamespace(accessible_fraction=0.98),
+        pending_handoff=SimpleNamespace(),
+        mechanical_lam_increment_mol=0.0,
+        zero_anchor_discharge_capacity_ah=3.1,
+        baseline_0p1c_discharge_capacity_ah=3.1,
+        model_time_s=100.0,
+        state_provenance={
+            "cell_id": 60,
+            "rpt_cycle": 200,
+            "completed_cycle": 200,
+            "completed_event": "rpt200_two_mode_protocol_complete",
+            "full_rpt_protocol_complete": True,
+            "next_m_cycle": 201,
+            "scope": "conditioned_rpt200_tail",
+            "state_kind": "pybamm_solution",
+            "protocol_code": "DMMHD",
+        },
+        qv_diagnostic=None,
+        observation_qv=None,
+        accepted_handoff=None,
+        candidate_projection_delta=None,
+        equation_diagnostic=None,
+        reservoir_injection=None,
+        engine_candidate_handoff_rebind={"status": "completed"},
+        candidate=resolved_candidate,
+        engine_kwargs={**fake_target.engine_kwargs, "candidate": resolved_candidate},
+        engine_diagnostic_kwargs={},
+        initialization_semantics="ok",
+    )
+    monkeypatch.setattr(ce, "prepare_post_rpt_state", lambda *a, **k: fake_prepared)
+    monkeypatch.setattr(ce, "AccessibleDomainBoundary", type(fake_prepared.boundary))
+    monkeypatch.setattr(ce, "WettedDomainHandoff", type(fake_prepared.pending_handoff))
+
+    engine = ce.JouleMj1CCCVEngine.from_nominal_checkpoint(
+        ckpt_path,
+        cell_id=60,
+        rpt_cycle=200,
+        protocol_history="DMMHD",
+        target_builder=lambda _ckpt, _ctx: fake_target,
+    )
+    assert engine.candidate is resolved_candidate
+    assert engine.log10_7d_parameters == resolved_7d
+
+    # Ensure every literal seven_d_role string in scripts/joule_mj1_cccv_interval.py is allowed
+    import ast
+    tree = ast.parse(Path(cli.__file__).read_text(encoding="utf-8"))
+    found_roles: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg == "seven_d_role":
+            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                found_roles.add(node.value.value)
+        if isinstance(node, ast.Dict):
+            for k, v in zip(node.keys, node.values):
+                if (
+                    isinstance(k, ast.Constant) and k.value == "seven_d_role"
+                    and isinstance(v, ast.Constant) and isinstance(v.value, str)
+                ):
+                    found_roles.add(v.value)
+    assert found_roles, "expected explicit seven_d_role literals in CLI"
+    for role in found_roles:
+        assert role in fp._ALLOWED_7D_ROLE, f"disallowed seven_d_role literal in CLI: {role!r}"
+
+    # Ensure every local/top-level import in scripts/joule_mj1_cccv_interval.py resolves cleanly
+    import importlib
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            mod = importlib.import_module(node.module)
+            for alias in node.names:
+                if alias.name != "*":
+                    assert hasattr(mod, alias.name), f"missing {alias.name} in {node.module}"
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                importlib.import_module(alias.name)

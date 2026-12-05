@@ -2,8 +2,8 @@
 
 ## Stage A CCCV
 
-- **独立开发工作树已跑通模型驱动的区间链。** Phase 3 使用条件 11D 和已拟合的 CCCV 7D-B 完成 12 个百圈区间，M1 和 M2 `12/12`，M3 和联合 `9/12`。整批验收结果为 `failed`，独立 test `0/48`。P1 六芯留一和 c29 开发对照各自的证据和限制见 [CCCV 结果索引](results/CCCV/README.md)。
-- **主分支提供前向与续接。** 区间 CLI 记录映射后的起点误差，当前即使超出 5 mAh 也会进入老化。引擎可输出逐圈探针和终点容量误差。主分支尚未串起 M1 开跑检查、CCCV 7D-B 模型输入和三项联合判定。[主分支 CLI](scripts/joule_mj1_cccv_interval.py) · [冻结模型与工作树入口](worktrees/stage_a_closed_loop/model/README.md)
+- **Phase 3 已跑通模型驱动的区间链。** Phase 3 使用条件 11D 和已拟合的 CCCV 7D-B 完成 12 个百圈区间，M1 和 M2 `12/12`，M3 和联合 `9/12`。整批验收结果为 `failed`，独立 test `0/48`。P1 六芯留一和 c29 开发对照各自的证据和限制见 [CCCV 结果索引](results/CCCV/README.md)。
+- **闭环已合入 `feat/cccv-engine`。** 区间入口串接 M1 起点检查、通过后接入 7D-B、逐圈探针和终点 RPT 评分。Phase 3 的条件 11D 与容量代理落在同一模型目录，7D-B 使用仓库中的 JSON。[区间 CLI](scripts/joule_mj1_cccv_interval.py) · [模型路径](model/README.md)
 - **Issue #32 完成了分支和前向入口解耦。** 分支 `feat/cccv-engine` 从 `c7ace8d` 建立，核心变更为 `cd2896b`。既有回归 `291 passed, 1 skipped` 属于该次工程整改。原 MSCC 主检出的修改保存在 stash 对象 `41ab60afae474519ba443597d9193b4892ba5c2b`。
 
 ## 可用基线

@@ -4,7 +4,7 @@ Stage A 用 11D 有效初态和 7D 退化参数，在 25°C 下按 Joule MJ1 各
 
 **Stage A 按同一运行链验收三件事**。映射后的起点模拟容量与实测相差小于 5 mAh，100 圈模拟容量逐圈严格下降，终点 RPT 模拟容量与实测相差小于 5 mAh。[验收合同](AGENTS.md#stage-a-cccv-闭环)
 
-独立开发工作树已用条件 11D 和 CCCV 7D-B 实跑 12 个区间，M1、M2 各通过 12 个，M3 和三项联合各通过 9 个。当前主分支仍是前向运行入口，完整验收待完成。[运行证据](results/CCCV/README.md) · [当前任务](Workthrough.md)
+Phase 3 已用条件 11D 和 CCCV 7D-B 实跑 12 个区间，M1、M2 各通过 12 个，M3 和三项联合各通过 9 个。闭环入口已合入当前开发分支，完整验收待完成。[运行证据](results/CCCV/README.md) · [当前任务](Workthrough.md)
 
 ## CCCV 与 MSCC 的独立路线
 
@@ -71,8 +71,8 @@ export PYTHONPATH=src:.
 
 依赖与 pytest 配置见 [pyproject.toml](pyproject.toml)。耗时 P2D 与完整测试通过 CPUcompute 运行。各工作树通过 CLI 参数或 `BETABATTERY_DATA_DIR`、`BETABATTERY_RESULTS_DIR` 使用主检出的数据与结果目录。
 
-- **Stage A 两段 CCCV 前向入口**。主分支支持原生检查点续接、条件 11D 或显式坐标、先验或显式 7D 输入。M1 开跑检查、7D-B 模型接入和同链评分已在独立开发工作树实跑，主分支仍待接入。[主分支区间 CLI](scripts/joule_mj1_cccv_interval.py) · [冻结模型与运行入口](worktrees/stage_a_closed_loop/model/README.md)
-- **MSCC 任意 RPT 前向**。在 `worktrees/mscc_simulation` 运行，Mode A 使用该工作树的多 RPT 条件权重，Mode B 显式传入 Stage A 主检出的快照权重。支持 `--action` 或 `--mdh-protocol M|D|H`，默认以完整两 mode 名义 RPT 和检查点导出收尾。[运行 CLI](scripts/joule_mj1_adjacent_rpt_mscc.py) · [Slurm](slurm/joule_mj1_adjacent_rpt_mscc.sbatch) · [模型路径](model/README.md)
+- **Stage A 两段 CCCV 闭环入口**。区间 CLI 指定 `--seven-d-mode cccv_model`，使用本机 Phase 3 模型组合执行 M1 检查、7D-B 前推和三项联合判定。旧路径的原生检查点用 `--checkpoint-path` 显式指定。[区间 CLI](scripts/joule_mj1_cccv_interval.py) · [模型路径](model/README.md)
+- **MSCC 任意 RPT 前向**。在 `worktrees/mscc_simulation` 运行，Mode A 使用该工作树的多 RPT 条件权重，Mode B 从模型索引恢复快照权重并显式传入。支持 `--action` 或 `--mdh-protocol M|D|H`，默认以完整两 mode 名义 RPT 和检查点导出收尾。[运行 CLI](scripts/joule_mj1_adjacent_rpt_mscc.py) · [Slurm](slurm/joule_mj1_adjacent_rpt_mscc.sbatch) · [模型路径](model/README.md)
 - **统一 11D (`SBI_0.1C`) 入口**：[scripts/sbi_0p1c.py](scripts/sbi_0p1c.py)（汇总原数据登记、准备、先验、区域探索、切分、仿真分片、训练、评价、闭环与 `pilot` 等 14 个子命令）。
 
 ## 终点条件与闭环接口入口
