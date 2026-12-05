@@ -9,7 +9,7 @@
 ## 2. 后验结构
 
 - 11D参数：每颗电芯/RPT有效参数posterior；fresh/BOL初始化需独立来源依据，层级汇总方案待确认。
-- 退化参数采用注册的 [7D 先验](../../configs/joule_mj1_7d_prior.json)。旧物理版本的 Joule M/D/H 区间后验可按[模型索引](../../model/README.md#历史模型恢复)复现。Stage A 当期模型尚待按两段 CCCV 建立，MSCC 的 7D 证据按具名协议记录。
+- 退化参数采用注册的 [7D 先验](../../configs/joule_mj1_7d_prior.json)。Stage A 已有独立工作树实跑的 CCCV 7D-B 开发模型，主分支集成状态见[模型索引](../../model/README.md)。MSCC 的 7D 证据按具名协议记录。
 - 后续 belief rollout 每个物理循环从 posterior 采样，保留样本来源与随机种子。Stage A 区间前推采用起点辨识得到的 7D。
 - 本征与退化参数必须分开序列化，防止 DVA 覆盖 `eps_s/theta`。
 

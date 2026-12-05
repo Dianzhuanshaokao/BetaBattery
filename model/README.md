@@ -4,9 +4,9 @@
 
 | 工作树 | 11D | 7D | 用途 |
 | --- | --- | --- | --- |
-| 项目主检出 `feat/cccv-engine` | [SBI_0.1C](11D/SBI_0.1C/estimator.pt) 快照；正式 M1 按运行合同使用同芯起点 RPT 辨识输出 | CCCV 专用 7D 模型待训练；当前 `b0_corner`/`prior_mode`/显式向量仅作具名诊断输入 | Stage A 两段 CCCV。不得回退到 MSCC 专用 7D 权重或把诊断种子称为模型输出。 |
+| 项目主检出 `feat/cccv-engine` | [SBI_0.1C](11D/SBI_0.1C/estimator.pt) 快照。条件 11D 前向需指定适配的模型位置，或传入已有 11D 坐标。 | 当前区间入口接受 `b0_corner`、`prior_mode` 或显式向量。 | CCCV 前向与续接开发；下行的专用 7D-B 模型尚待接入本入口。 |
 | 原分支 `codex/mscc-engine` | [SBI_0.1C](11D/SBI_0.1C/estimator.pt) 快照 | MSCC 按具名协议显式指定 | 保留 MSCC 路线与原有代码/结果。 |
-| Stage A Phase 3 冻结开发对照（历史工作树） | `worktrees/stage_a_closed_loop/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/` | `worktrees/stage_a_closed_loop/model/7D/joule_mj1_cccv_interval_model.json` | 联合达标 `9/12`，仅作历史开发证据，不作当前 CCCV 7D 模型。[结果索引](../results/MSCC/README.md#issue-31-stage-a-cccv-与-p1) |
+| Stage A Phase 3 冻结开发工作树 | [R1+R2 条件 11D](../worktrees/stage_a_closed_loop/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/README.md) | [CCCV 7D-B](../worktrees/stage_a_closed_loop/model/7D/joule_mj1_cccv_interval_model.json)，已拟合并实跑 | 复现 Phase 3 的开发模型，联合达标 `9/12`。[实跑证据](../results/CCCV/README.md) |
 | `worktrees/mscc_simulation` | `model/11D/endpoint_sbi_multi_rpt_deepened/` | 按运行合同传入显式参数或 Track A 后验 | MSCC Mode A 条件热加载；与 CCCV 模型隔离。 |
 | `worktrees/mscc_n8_v5` | `model/11D/joule_mj1_phase2_n8_r1r2_atomic_svd10_s1/` | `model/7D/joule_mj1_mscc_7d_conditional_dev_frozen_v5_rpt/` | Issue #30 的冻结 MSCC 验证，保留原 `n8_s44` 起点口径。Stage A 历史 N8 筛选和扫描只作原权重开发证据。[结果索引](../results/MSCC/README.md#issue-30-分阶段证据) |
 

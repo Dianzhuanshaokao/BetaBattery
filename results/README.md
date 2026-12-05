@@ -2,6 +2,8 @@
 
 `results/` 保存仿真工步与科学运行结果；默认由 Git 忽略，只有显式选择的小型索引、报告和图表纳入版本管理。模型文件单独放在项目根 `model/`，不在此目录复制。
 
+Stage A 两段 CCCV 的当前开发证据见 [CCCV 索引](CCCV/README.md)，其中链接到沿用旧路径的 Phase 3、P1 和 c29 产物。
+
 ## Issue #30 修复前输出归档
 
 E1、E3 的两个 `pre_fix_revision_outputs` 共 48 项，已有同名的正式 `tasks/` 结果。原目录经压缩归档并逐项对比后移出 `results/`，占用由 1011.2 MiB 降至归档的 204.1 MiB。需要恢复时从项目根运行：

@@ -1,8 +1,10 @@
 # BetaBattery Joule MJ1 数字孪生与 DFN 仿真
 
-以 Joule LG INR18650-MJ1、25°C 为基础，用 **11D 有效初态与 7D 退化参数**驱动原生 DFN。当前项目主检出使用独立分支 `feat/cccv-engine`，由 `codex/mscc-engine@c7ace8d` 建立；MSCC 分支和历史结果保留各自用途。CCCV 专用 7D 模型、完整同链验收尚未完成。最新六芯开发证据为 M1 `6/6`、M2 `6/6`、M3 严格 `<5 mAh` `4/6`，终点 MAE `2.985 mAh`，独立 test 仍封存，`release_ready=false`。[CCCV 结果索引](results/CCCV/README.md) · [模型索引](model/README.md) · [Issue #31 阶段签认](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31#issuecomment-7316106846)
+Stage A 用 11D 有效初态和 7D 退化参数，在 25°C 下按 Joule MJ1 各芯的名义两段 CCCV 协议运行原生 DFN。当前开发分支为 `feat/cccv-engine`。
 
-**Stage A 完成标准**为同一区间的 11D 模型热加载与独立起点容量回放、7D 模型驱动的逐圈严格下降，以及终点 RPT 与实测容量的对照。两端均沿用 `<5 mAh` 容量目标。[验收合同](AGENTS.md#stage-a-cccv-闭环) · [现有证据与缺口](Workthrough.md)
+**Stage A 按同一运行链验收三件事**。映射后的起点模拟容量与实测相差小于 5 mAh，100 圈模拟容量逐圈严格下降，终点 RPT 模拟容量与实测相差小于 5 mAh。[验收合同](AGENTS.md#stage-a-cccv-闭环)
+
+独立开发工作树已用条件 11D 和 CCCV 7D-B 实跑 12 个区间，M1、M2 各通过 12 个，M3 和三项联合各通过 9 个。当前主分支仍是前向运行入口，完整验收待完成。[运行证据](results/CCCV/README.md) · [当前任务](Workthrough.md)
 
 ## CCCV 与 MSCC 的独立路线
 
@@ -69,7 +71,7 @@ export PYTHONPATH=src:.
 
 依赖与 pytest 配置见 [pyproject.toml](pyproject.toml)。耗时 P2D 与完整测试通过 CPUcompute 运行。各工作树通过 CLI 参数或 `BETABATTERY_DATA_DIR`、`BETABATTERY_RESULTS_DIR` 使用主检出的数据与结果目录。
 
-- **Stage A 两段 CCCV 前向入口**。接收合格原生检查点，支持条件 11D 或显式坐标，以及先验或显式 7D 输入。冻结的 11D 与 7D-B 同链运行入口位于独立 Stage A 工作树。[主检出区间 CLI](scripts/joule_mj1_cccv_interval.py) · [冻结模型与运行入口](worktrees/stage_a_closed_loop/model/README.md)
+- **Stage A 两段 CCCV 前向入口**。主分支支持原生检查点续接、条件 11D 或显式坐标、先验或显式 7D 输入。M1 开跑检查、7D-B 模型接入和同链评分已在独立开发工作树实跑，主分支仍待接入。[主分支区间 CLI](scripts/joule_mj1_cccv_interval.py) · [冻结模型与运行入口](worktrees/stage_a_closed_loop/model/README.md)
 - **MSCC 任意 RPT 前向**。在 `worktrees/mscc_simulation` 运行，Mode A 使用该工作树的多 RPT 条件权重，Mode B 显式传入 Stage A 主检出的快照权重。支持 `--action` 或 `--mdh-protocol M|D|H`，默认以完整两 mode 名义 RPT 和检查点导出收尾。[运行 CLI](scripts/joule_mj1_adjacent_rpt_mscc.py) · [Slurm](slurm/joule_mj1_adjacent_rpt_mscc.sbatch) · [模型路径](model/README.md)
 - **统一 11D (`SBI_0.1C`) 入口**：[scripts/sbi_0p1c.py](scripts/sbi_0p1c.py)（汇总原数据登记、准备、先验、区域探索、切分、仿真分片、训练、评价、闭环与 `pilot` 等 14 个子命令）。
 
