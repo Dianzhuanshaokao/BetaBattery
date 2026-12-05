@@ -3,7 +3,8 @@
 ## Stage A CCCV
 
 - **Phase 3 已跑通模型驱动的区间链。** Phase 3 使用条件 11D 和已拟合的 CCCV 7D-B 完成 12 个百圈区间，M1 和 M2 `12/12`，M3 和联合 `9/12`。整批验收结果为 `failed`，独立 test `0/48`。P1 六芯留一和 c29 开发对照各自的证据和限制见 [CCCV 结果索引](results/CCCV/README.md)。
-- **闭环已合入 `feat/cccv-engine`。** 区间入口串接 M1 起点检查、通过后接入 7D-B、逐圈探针和终点 RPT 评分。Phase 3 的条件 11D 与容量代理落在同一模型目录，7D-B 使用仓库中的 JSON。[区间 CLI](scripts/joule_mj1_cccv_interval.py) · [模型路径](model/README.md)
+- **闭环已合入 `feat/cccv-engine`（`6faff9f`）。** 区间入口串接 M1 起点检查、通过后接入 7D-B、逐圈探针和终点 RPT 评分。主检出实载条件 11D、容量代理和 7D-B，已有报告复评分为 M1/M2 12/12、M3/联合 9/12。清理后 CCCV 和文档检查 44 项通过。[区间 CLI](scripts/joule_mj1_cccv_interval.py) · [模型路径](model/README.md)
+- 已回收 Phase 3、M1 gate、7D model 三棵旧工作树。Phase 3 的未提交文档保存在 stash `b2d3a22`，M1 作业日志保存在 `slurm_logs/stage_a_m1_gate/`。旧筛选与扫描入口可从提交 `22ffe9e` 恢复。
 - **Issue #32 完成了分支和前向入口解耦。** 分支 `feat/cccv-engine` 从 `c7ace8d` 建立，核心变更为 `cd2896b`。既有回归 `291 passed, 1 skipped` 属于该次工程整改。原 MSCC 主检出的修改保存在 stash 对象 `41ab60afae474519ba443597d9193b4892ba5c2b`。
 
 ## 可用基线
