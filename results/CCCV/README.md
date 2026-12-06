@@ -18,6 +18,9 @@ Phase 3 的三个终点超差都发生在 M1、M2 已通过的区间。c60 的 R
 - 7D-B 开发集误差分解：57 dev 芯 / 170 区间 Stage-1 LOO MAE 11.74 mAh（最大 77.64 mAh），18 折双 LOO 等芯 MAE 11.83 mAh（Stage-1 主导 13.67 vs 截断 2.17 vs Stage-2 代理 2.11 mAh）；协议切换与 Stage-2 归一化 `log10(D_sei)` 两候选均恶化双 LOO，均不进入 Wave 2C（含探索期读取共享 `roster.json` 的 P2 程序性披露）。[7D-B 误差诊断](stage_a_diagnostics/seven_d_error_audit/summary.md)
 - 1C 分段与原始松弛窗对齐：完整复现 Issue #31 评论 #10 全部基准；57 dev 芯 228 段实测中位 $J=+27.83$、$E_{10}=12.66$ mAh；18 芯 × 6 RPT 确认 `0..901` 行有效时钟、行 `902..1501` 缺钟、RPT500 缺 SOC 表；可核实组 2 慢松弛尾段（`600–1798 s`，量程 ~2.0–3.5 mV）压降与实测 $J$ 在控制 RPT 阶段后仍强相关（偏相关 `r=0.916–0.921`）；冻结 Wave 2A/2B 配对为 `c29@RPT200` + `c14@RPT300`。 [1C 与松弛窗诊断](stage_a_diagnostics/one_c_and_relaxation_audit/summary.md)
 
+**Wave 2A 数值收敛归档（`59631_[0-7]` + `59639`，Lead A 终审签认 `gate_passed=false` / `wave2b_triggered=false` / `numerical_convergence_verified=false`）。**
+- 8/8 预算用尽且零重试（另保留 `59622` 0 秒启动前日志路径失误归档于 `stage_a_wave2/wave2a_failed_launch_59622/`）；仅完成 12/296 项（Arm4 vs Arm1 RPT 0.1C/0.5C 差 `0.0 mAh`），余 284 项缺失。有效留档 B 档 4/4 RPT（74/74 步，Li `≤9.69e-15 mol`，孔体积 `0`）、Arm4 2/2 尾态精确往返（`exact_roundtrip=true`）与 Arm3 2/2 152→500 守恒重映射及单次 DAE 一致化（`alg_inf = 9.427e-11` / `6.674e-12`）；B 档在老化入口因 `engine.pending_handoff` 报错中止，S 档 4/4 在统一 `atol=1e-14` 且关闭负极 `jtot` 分量容差下触发 `IDA_ERR_FAIL`（单因果未证实），时间/网格/10 圈重载收敛仍 `UNVERIFIED`。[冻结合同](stage_a_wave2/wave2a_frozen_contract.json) · [Wave 2A 归档摘要](stage_a_wave2/wave2a/summary.md)
+
 ## 运行与归档
 
 - 新 CCCV 结果写入本目录。默认起点检查点路径为 `CCCV/cell_<id>/rpt_<cycle>/endpoint_full_charge/endpoint_checkpoint.json`。存于旧目录的 CCCV 原生检查点用 `--checkpoint-path` 显式指定。

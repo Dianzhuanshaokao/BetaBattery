@@ -1,20 +1,19 @@
 # 当前任务
 
-在 `feat/cccv-engine` 推进 Issue #31 的 Stage A CCCV 闭环（[验收定义](AGENTS.md#stage-a-cccv-闭环)）。**当前 Active Leader：Lead B（`antigravity / gemini-4-neon`）**。**Wave 1 离线诊断已收口**（跨家族盲审 `claude-opus-5-5` 结论 `PASS_WITH_CAVEATS`，0 P0 / 0 P1），现等待 Dispatcher 审批 **Wave 2 小型正交 `CPUcompute` 短窗实算清单**；独立 `test` 0/48 继续封存，冻结 `val6` 禁调参，Wave 3 控制/RL 原型暂不开启。
+在 `feat/cccv-engine` 推进 Issue #31 的 Stage A CCCV 闭环（[验收定义](AGENTS.md#stage-a-cccv-闭环)）。**当前 Active Leader：Lead B（`antigravity / gemini-4-neon`）**。**本轮 Wave 1 离线诊断 + Wave 2A 数值收敛归档已按门控收口**，Wave 2B 未触发（`0/12`），独立 `test` 0/48 继续封存，冻结 `val6` 禁调参，Wave 2C 与 Wave 3 保持关闭。
 
-## Wave 1 已交付结论（零新求解）
+## 本轮已归档结论
 
-- **7D-B 误差分解（Slice 1A）**：57 dev 芯 / 170 区间 Stage-1 LOO MAE **11.74 mAh**（最大 77.64）；18 折双 LOO 等芯 MAE **11.83 mAh**（Stage-1 项 13.67 vs 截断 2.17 vs Stage-2 代理 2.11）。候选 A（协议切换旗标）与候选 B（Stage-2 归一化 `log10(D_sei)` 轴）在纯 dev 双 LOO 上均恶化（+0.62 / +0.53 mAh），**均不进入 Wave 2C**。
-- **1C 分段与松弛窗对齐（Slice 1B）**：精确复现评论 #10 全部基准；57 dev 芯 228 段中位 $J=+27.83$、$E_{10}=12.66$ mAh；108 原始松弛文件确认 `0..901` 有效时钟、行 `902..1501` 缺钟、RPT500 缺 SOC 表；可核实组 2 慢松弛尾段（`600–1798 s`，量程 ~2.0–3.5 mV）压降与实测 $J$ 在控制 RPT 阶段后偏相关仍达 **`r=0.916–0.921`**（留一法稳健）。
-- **冻结配对样本**：`c29@RPT200`（`DDMMD` D→M）+ **`c14@RPT300`（`DMDDD` 纯 D 同协议，复用既有 `exp_a_rpt_fork/c14_300` 与 `pilot_1b_b3_forensic`）**。[结果索引与诊断详情](results/CCCV/README.md) · [成果总览](Achieve.md)
+- **Wave 1 离线诊断（跨家族盲审 `claude-opus-5-5` `PASS_WITH_CAVEATS`，0 P0 / 0 P1）**：7D-B 误差由 Stage-1 主导（57 dev 芯 LOO MAE 11.74 mAh；18 折双 LOO 等芯 MAE 11.83 mAh），候选 A/B 均恶化双 LOO，不进入 Wave 2C；1C 复现评论 #10 全部基准，可核实组 2 慢松弛尾段（`600–1798 s`，量程 ~2.0–3.5 mV）压降与实测 $J$ 控制 RPT 阶段后偏相关 `r=0.916–0.921`；锁定配对 `c29@RPT200` + `c14@RPT300`。
+- **Wave 2A 数值收敛 8 路实跑（`59631_[0-7]` + `59639`，Lead A `gpt-6.2-sol xhigh` 终审签认）**：`gate_passed=false`、`wave2b_triggered=false`、`numerical_convergence_verified=false`（8/8 预算用尽、零重试；`59622` 0 秒日志路径失误已另行归档）。
+  - 有效留档：B 档 4/4 完成 20/20 批 74/74 步锚定 RPT（~100 s/路，Li 残差 `≤9.69e-15 mol`、孔体积残差 `0`），Arm4 2/2 通过 10/10 尾态精确往返（`exact_roundtrip=true`，RPT 与 Arm1 差 `0.0 mAh`）；Arm3 2/2 通过 152→500 守恒有限体积重映射与单次显式 DAE 一致化（`alg_inf = 9.427e-11` / `6.674e-12`，`diff_unchanged=true`）。
+  - 失败归因：B 档 4 路在首圈老化前因驱动读取不存在的 `engine.pending_handoff` 报错中止；S 档 4 路（统一 `atol=1e-14` 且关闭负极 `jtot` 分量容差）全部在 RPT 积分中触发 `IDA_ERR_FAIL`（负极 `jtot` 是合理嫌疑，但因多容差同改且缺逐变量误差日志，单因果未证实）。时间容差、网格与 10 圈重载收敛均仍为 `UNVERIFIED`。[结果索引](results/CCCV/README.md) · [成果总览](Achieve.md)
 
-## 待批下一步（Wave 2 · 小型正交 `CPUcompute` 短窗实算）
+## 下一项待授权（Lead A 最小数值与工程处方）
 
-固定 7D、短窗（10 圈 + 边界 RPT）、去重已有法医资产、按门控串联，**本轮不开 Wave 2C**：
-1. **Wave 2A（数值收敛三联检，8 条短窗：`c29@RPT200` ×4 + `c14@RPT300` ×4）**：基准复现、严时间/代数容差（`rtol=1e-9, atol=1e-14, root_tol=1e-12`）、加密网格（`10/6/10 + 20/20`，同历史或守恒重映射）、连续推进 vs 检查点重载。**硬分叉门**：若数值偏差与实测 $E_{10}$/$J$ 同量级则停修离散/续接；若远小于实测（如 `<1 mAh`）则进 2B。
-2. **Wave 2B（11D 热加载拆解 + 多 M1 后验分散度，12 条短窗）**：`c29@RPT200` 补 2 条热加载拆解臂（`c14` 已有三臂不重跑）+ `c29`/`c14` 各 5 个独立 M1 合格（`<5 mAh`）条件 11D 后验候选跑 10 圈与松弛/脉冲残差对照，判定优先增强 11D 观测选参还是试探可逆物理。
+- 隔离保留未合入的 `feat/wave2a-convergence @ ec6a94b`（位于 `.t3/worktrees/BetaBattery/t3-06bec939-58b6a62a69d16d6f`），待新预算授权后：① 修复驱动两处 handoff 读取（复用引擎快照 `.handoff`）；② 首个 S 档对照保持 `rtol=1e-9`、基础 `atol=1e-14` 及现行求根容差，仅按 `y_slices` 变量名在粗/细网与 CC/CV 模型上动态恢复负极 `jtot` 分量 `atol=1e-10`（CV 电流保持 `1e-14`），先复核原失败批次再执行完整 2A 门控。
 
 ## 阻塞与边界
 
-- Wave 2 涉及新增 `CPUcompute` 实算预算与阶段边界（可选切 Lead A `codex / gpt-6.2-sol xhigh` 主控复杂数值任务），须获 Dispatcher 明确授权后启动。
-- 严禁触碰独立 `test`（0/48）、严禁对 `val6` 调参或改写 `configs/` 冻结物理参数。
+- 新一轮 `CPUcompute` 实算预算、Wave 2B 重开、修改 `configs/` 或合入 `feat/wave2a-convergence` 均须 Dispatcher 新授权。
+- 严禁触碰独立 `test`（0/48）或用 `val6` 调参；`release_ready=false, parameter_truth_available=false, verdict_emitted=false`。
