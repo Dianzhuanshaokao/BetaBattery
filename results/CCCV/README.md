@@ -14,6 +14,10 @@ Phase 3 的三个终点超差都发生在 M1、M2 已通过的区间。c60 的 R
 
 **c29 的 M1 通过。** 映射后的模拟起点为 3.118672 Ah，实测为 3.120641 Ah，误差 −1.969 mAh。3.180018 Ah 来自同一满充检查点未应用该次 11D 映射的原生模拟对照，两次模拟之差 −61.345 mAh 仅供诊断。c29 的 1C 形状使用更正件，M3 仍为 0/4。[M1 原始记录](../MSCC/joule_mj1_stage_a_nonlinear_m3/c29_shape_comparison/c29_rpt201_projection_protocol_contrast/m1_gate.json) · [原生模拟对照](../MSCC/joule_mj1_stage_a_nonlinear_m3/c29_shape_comparison/c29_rpt200_short_contrast/B1/rpt_200/rpt_protocol_record.json) · [1C 形状更正](../MSCC/joule_mj1_stage_a_nonlinear_m3/c29_shape_comparison/shape_scoring_1c_verified.json)
 
+**Wave 1 离线诊断（零新求解，跨家族盲审 `PASS_WITH_CAVEATS`，0 P0 / 0 P1）。**
+- 7D-B 开发集误差分解：57 dev 芯 / 170 区间 Stage-1 LOO MAE 11.74 mAh（最大 77.64 mAh），18 折双 LOO 等芯 MAE 11.83 mAh（Stage-1 主导 13.67 vs 截断 2.17 vs Stage-2 代理 2.11 mAh）；协议切换与 Stage-2 归一化 `log10(D_sei)` 两候选均恶化双 LOO，均不进入 Wave 2C（含探索期读取共享 `roster.json` 的 P2 程序性披露）。[7D-B 误差诊断](stage_a_diagnostics/seven_d_error_audit/summary.md)
+- 1C 分段与原始松弛窗对齐：完整复现 Issue #31 评论 #10 全部基准；57 dev 芯 228 段实测中位 $J=+27.83$、$E_{10}=12.66$ mAh；18 芯 × 6 RPT 确认 `0..901` 行有效时钟、行 `902..1501` 缺钟、RPT500 缺 SOC 表；可核实组 2 慢松弛尾段（`600–1798 s`，量程 ~2.0–3.5 mV）压降与实测 $J$ 在控制 RPT 阶段后仍强相关（偏相关 `r=0.916–0.921`）；冻结 Wave 2A/2B 配对为 `c29@RPT200` + `c14@RPT300`。 [1C 与松弛窗诊断](stage_a_diagnostics/one_c_and_relaxation_audit/summary.md)
+
 ## 运行与归档
 
 - 新 CCCV 结果写入本目录。默认起点检查点路径为 `CCCV/cell_<id>/rpt_<cycle>/endpoint_full_charge/endpoint_checkpoint.json`。存于旧目录的 CCCV 原生检查点用 `--checkpoint-path` 显式指定。
