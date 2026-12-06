@@ -3307,3 +3307,52 @@ def test_cccv_7dc_json_roundtrip_quadratic_inversion_and_legacy_dispatch(tmp_pat
         "--model-family", "7dc",
     ])
     assert fit_args.model_family == "7dc"
+
+
+def test_cccv_7dc_extra_trees_serialization_matches_sklearn():
+    import numpy as np
+    from sklearn.ensemble import ExtraTreesRegressor
+    from identification_7d.cccv_interval_model import (
+        STAGE1_7DC_FEATURE_NAMES,
+        _predict_extra_trees_scalar,
+        _serialize_extra_trees,
+    )
+
+    rng = np.random.default_rng(12345)
+    n_features = len(STAGE1_7DC_FEATURE_NAMES)
+    x_train = rng.normal(size=(48, n_features)).astype(np.float64)
+    y_train = (
+        0.02 * x_train[:, 0]
+        - 0.015 * np.maximum(x_train[:, 1], 0.0)
+        + 0.005 * x_train[:, 2] * x_train[:, 3]
+    )
+    params = {
+        "criterion": "absolute_error",
+        "n_estimators": 25,
+        "max_depth": 6,
+        "min_samples_leaf": 2,
+        "max_features": 0.6,
+        "random_state": 0,
+        "n_jobs": 1,
+    }
+    est = ExtraTreesRegressor(**params)
+    est.fit(x_train, y_train)
+    payload = _serialize_extra_trees(est, params)
+    assert any(len(t["feature"]) > 1 for t in payload["trees"])
+
+    x_query = rng.normal(size=(24, n_features)).astype(np.float64)
+    # Also include exact split-threshold boundary points from tree 0.
+    tree0 = payload["trees"][0]
+    for feat_idx, thresh in zip(tree0["feature"], tree0["threshold"]):
+        if feat_idx >= 0:
+            row = x_query[0].copy()
+            row[feat_idx] = thresh
+            x_query = np.vstack([x_query, row])
+            break
+    sklearn_preds = est.predict(x_query)
+    json_preds = np.array(
+        [_predict_extra_trees_scalar(payload, row) for row in x_query],
+        dtype=np.float64,
+    )
+    assert np.allclose(json_preds, sklearn_preds, rtol=0.0, atol=1e-12)
+
