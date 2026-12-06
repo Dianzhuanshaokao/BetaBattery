@@ -2384,6 +2384,7 @@ def _detect_pool_family(pool_dir: Path) -> str:
     paths = sorted(pool_dir.rglob("cccv_interval_report.json"))
     if not paths:
         raise ValueError("training pool contains no cccv_interval_report.json records")
+    has_7db = False
     for path in paths:
         report = _json(path)
         seven_d = report.get("seven_d_log10")
@@ -2396,15 +2397,15 @@ def _detect_pool_family(pool_dir: Path) -> str:
                     math.isclose(a, b, rel_tol=0.0, abs_tol=1e-10)
                     for a, b in zip(vec, ANCHOR_GRID_7DD[index], strict=True)
                 )
-                for index in (1, 2, 4, 5)
+                for index in (4, 5)
             ):
                 return "7dd"
             if math.isclose(vec[0], -17.30, rel_tol=0.0, abs_tol=1e-10) and all(
                 math.isclose(a, b, rel_tol=0.0, abs_tol=1e-10)
                 for a, b in zip(vec, ANCHOR_GRID_7DB[2], strict=True)
             ):
-                return "7db"
-    return "v1"
+                has_7db = True
+    return "7db" if has_7db else "v1"
 
 
 def fit_7d_model(
