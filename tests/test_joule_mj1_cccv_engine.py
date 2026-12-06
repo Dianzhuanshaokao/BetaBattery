@@ -3309,6 +3309,259 @@ def test_cccv_7dc_json_roundtrip_quadratic_inversion_and_legacy_dispatch(tmp_pat
     assert fit_args.model_family == "7dc"
 
 
+def test_cccv_7dd_json_roundtrip_cubic_inversion_and_extended_prior_guard(tmp_path):
+    import math
+
+    from identification_7d.cccv_interval_model import (
+        CCCVInterval7DDModel,
+        FEATURE_NAMES,
+        MODEL_KIND_7DD,
+        STAGE1_7DC_FEATURE_NAMES,
+        EXTENDED_D_SEI_BOUNDS_LOG10,
+        REGISTERED_LI2025_D_SEI_UPPER_LOG10,
+        extended_dsei_log10_to_u,
+        load_cccv_interval_7d_model,
+        u_ext_to_dsei_log10,
+    )
+    from scripts import joule_mj1_cccv_interval as cli
+
+    params = {
+        "criterion": "absolute_error",
+        "n_estimators": 1,
+        "max_depth": 4,
+        "min_samples_leaf": 2,
+        "max_features": 1.0,
+        "random_state": 0,
+        "n_jobs": 1,
+    }
+    stage1_features = {name: 0.0 for name in STAGE1_7DC_FEATURE_NAMES}
+    stage1_features.update({"start_rpt_cycle": 200.0, "prior_fade_rate": 0.01})
+    stage2_features = {
+        "is_protocol_D": 0.0,
+        "is_protocol_H": 0.0,
+        "start_rpt_cycle": 200.0,
+        "q_start_norm": 0.9,
+        "prior_fade_rate": 0.01,
+        "mean_log10_l_sei_m": -8.5,
+        "accessible_wetted_fraction": 0.85,
+    }
+    assert tuple(stage2_features) == FEATURE_NAMES
+    coefficients = [0.0] * 17
+    coefficients[0] = -0.02
+    coefficients[8] = -0.08
+    coefficients[12] = 0.015
+    coefficients[16] = -0.004
+    u_expected = 0.2
+    curve = (
+        coefficients[0]
+        + coefficients[8] * u_expected
+        + coefficients[12] * u_expected**2
+        + coefficients[16] * u_expected**3
+    )
+    prior_fade_ah = stage1_features["prior_fade_rate"] * 3.5
+    model = CCCVInterval7DDModel(
+        stage1_extra_trees={
+            "estimator_kind": "ExtraTreesRegressor",
+            "params": params,
+            "feature_order": list(STAGE1_7DC_FEATURE_NAMES),
+            "trees": [{
+                "children_left": [-1],
+                "children_right": [-1],
+                "feature": [-2],
+                "threshold": [-2.0],
+                "value": [curve + prior_fade_ah],
+            }],
+        },
+        stage1_training_cell_ids=(1, 2, 3),
+        stage1_training_interval_count=9,
+        stage1_skipped_intervals=(),
+        stage1_selected_params=params,
+        stage1_inner_5fold_scores=({"params": params, "cell_weighted_mae_ah": 0.0},),
+        stage2_center=(0.0,) * len(FEATURE_NAMES),
+        stage2_scale=(1.0,) * len(FEATURE_NAMES),
+        stage2_coefficients_ah=tuple(coefficients),
+        stage2_regularization=0.1,
+        stage2_lambda_cv_scores=({"lambda": 0.1, "cell_weighted_sim_mae_ah": 0.0},),
+        stage2_training_cell_ids=(1, 2, 3),
+        stage2_training_context_count=6,
+    )
+    assert model.to_dict()["schema_version"] == 4
+    assert model.to_dict()["model_kind"] == MODEL_KIND_7DD
+    assert model.to_dict()["extended_d_sei_bounds_log10"] == list(EXTENDED_D_SEI_BOUNDS_LOG10)
+    assert model.to_dict()["registered_li2025_d_sei_upper_log10"] == REGISTERED_LI2025_D_SEI_UPPER_LOG10
+    assert (
+        model.to_dict()["prediction_telemetry"]["outside_registered_li2025_prior"]["expression"]
+        == "bool(d_sei_log10 > -17.0)"
+    )
+
+    prediction = model.predict(
+        stage1_features,
+        stage2_features=stage2_features,
+        m1_e0_ah=0.0,
+    )
+    assert abs(prediction["u_ext"] - u_expected) < 1e-12
+    assert prediction["outside_registered_li2025_prior"] is False
+    assert prediction["parameter_truth_available"] is False
+    assert prediction["verdict_emitted"] is False
+
+    # The cubic derivative is negative at both endpoints but positive at its
+    # interior vertex, so the analytic guard must reject the curve.
+    with pytest.raises(ValueError, match="interior vertex"):
+        CCCVInterval7DDModel._invert_strictly_decreasing_cubic(
+            -0.1,
+            base=-0.02,
+            linear=-0.1,
+            quadratic=1.0,
+            cubic=-1.0,
+        )
+
+    # Exercise the opt-in boundary using a valid, strictly decreasing cubic
+    # target whose solution lies above the registered -17.0 upper bound.
+    target_u = 0.8
+    target_delta = (
+        coefficients[0]
+        + coefficients[8] * target_u
+        + coefficients[12] * target_u**2
+        + coefficients[16] * target_u**3
+    )
+    predicted_delta_q_obs = model.predict_stage1_residual_ah(stage1_features) - prior_fade_ah
+    out_prediction = model.predict(
+        stage1_features,
+        stage2_features=stage2_features,
+        m1_e0_ah=predicted_delta_q_obs - target_delta,
+    )
+    assert out_prediction["d_sei_log10"] > REGISTERED_LI2025_D_SEI_UPPER_LOG10
+    assert out_prediction["outside_registered_li2025_prior"] is True
+    with pytest.raises(ValueError, match="--allow-extended-7d-prior"):
+        cli._check_7dd_extended_prior_opt_in(
+            out_prediction, allow_extended_7d_prior=False
+        )
+    assert cli._check_7dd_extended_prior_opt_in(
+        out_prediction, allow_extended_7d_prior=True
+    ) is True
+
+    path = model.save(tmp_path / "7dd" / "joule_mj1_cccv_interval_model.json")
+    loaded = load_cccv_interval_7d_model(path)
+    assert isinstance(loaded, CCCVInterval7DDModel)
+    loaded_prediction = loaded.predict(
+        stage1_features,
+        stage2_features=stage2_features,
+        m1_e0_ah=0.0,
+    )
+    assert loaded_prediction == prediction
+    for d_value in EXTENDED_D_SEI_BOUNDS_LOG10:
+        assert math.isclose(
+            u_ext_to_dsei_log10(extended_dsei_log10_to_u(d_value)),
+            d_value,
+            abs_tol=1e-12,
+        )
+
+    assert cli._fit_7d_parser().parse_args([
+        "--training-pool", str(tmp_path / "pool"),
+        "--report-out", str(tmp_path / "report.json"),
+        "--model-family", "7dd",
+    ]).model_family == "7dd"
+    run_args = cli._parser().parse_args([
+        "--cell-id", "8", "--start-rpt", "200", "--end-rpt", "300",
+        "--max-cycles", "100", "--output-dir", str(tmp_path / "run"),
+    ])
+    assert run_args.allow_extended_7d_prior is False
+    opted_in_args = cli._parser().parse_args([
+        "--cell-id", "8", "--start-rpt", "200", "--end-rpt", "300",
+        "--max-cycles", "100", "--output-dir", str(tmp_path / "run_opted_in"),
+        "--allow-extended-7d-prior",
+    ])
+    assert opted_in_args.allow_extended_7d_prior is True
+
+
+def test_cccv_7dd_pool_reader_accepts_only_180_registered_development_anchors(tmp_path):
+    import json
+    import shutil
+
+    from identification_7d.cccv_interval_model import (
+        ANCHOR_GRID_7DD,
+        EXTENDED_ANCHOR_D_SEI_LOG10,
+        FEATURE_NAMES,
+    )
+    from scripts import joule_mj1_cccv_interval as cli
+
+    intervals = (*cli.DEFAULT_P1_6, *cli.DEFAULT_DEV12)
+    used_cells = sorted({cell_id for cell_id, _start, _end in intervals})
+    development_ids = list(used_cells)
+    development_ids.extend(
+        cell_id for cell_id in range(1, 100) if cell_id not in set(development_ids)
+    )
+    development_ids = sorted(development_ids[:57])
+    assert set(used_cells).issubset(development_ids)
+    split_path = tmp_path / "split.json"
+    split_path.write_text(
+        json.dumps({"cell_ids": {"development": development_ids, "validation": [90], "test": [91]}}),
+        encoding="utf-8",
+    )
+    pool_dir = tmp_path / "pool_180"
+    features = {
+        "is_protocol_D": 0.0,
+        "is_protocol_H": 0.0,
+        "start_rpt_cycle": 200.0,
+        "q_start_norm": 0.9,
+        "prior_fade_rate": 0.015,
+        "mean_log10_l_sei_m": -8.2,
+        "accessible_wetted_fraction": 0.95,
+    }
+    assert tuple(features) == FEATURE_NAMES
+    for group, records in (("p1_6", cli.DEFAULT_P1_6), ("dev12", cli.DEFAULT_DEV12)):
+        for cell_id, start, end in records:
+            q_obs_start, q_sim_m1, q_obs_end = 3.1, 3.101, 3.05
+            for anchor_index, anchor_vec in enumerate(ANCHOR_GRID_7DD):
+                q_sim_end = q_sim_m1 - 0.02 - 0.04 * anchor_index
+                report = {
+                    "cell_id": cell_id,
+                    "start_rpt_cycle": start,
+                    "end_rpt_cycle": end,
+                    "roster_groups": [group],
+                    "status": "completed",
+                    "completed_cycles": 100,
+                    "m1_only": False,
+                    "m1_gate": {"m1_pass": True, "q_sim_ah": q_sim_m1, "q_obs_ah": q_obs_start},
+                    "start_features": {**features, "start_rpt_cycle": float(start)},
+                    "seven_d_log10": list(anchor_vec),
+                    "terminal_rpt": {
+                        "status": "completed",
+                        "full_rpt_protocol_complete": True,
+                        "completed_mode_rates": [0.1, 0.5],
+                        "q_obs_end_ah": q_obs_end,
+                        "capacity_qv": {"model_capacity_ah": q_sim_end},
+                    },
+                }
+                directory = pool_dir / f"{group}_cell_{cell_id}_rpt_{start}_anc_{anchor_index}"
+                directory.mkdir(parents=True)
+                (directory / "cccv_interval_report.json").write_text(
+                    json.dumps(report), encoding="utf-8"
+                )
+
+    # A malformed validation report would fail if the reader opened it.
+    sealed_dir = pool_dir / "val6_cell_90_rpt_200_anc_0"
+    sealed_dir.mkdir()
+    (sealed_dir / "cccv_interval_report.json").write_text("not-json", encoding="utf-8")
+
+    contexts = cli._fit_7dd_stage2_contexts_from_pool(pool_dir, split_path=split_path)
+    assert len(contexts) == 30
+    assert len({row["cell_id"] for row in contexts}) == 18
+    assert sum(row["roster_groups"] == ["p1_6"] for row in contexts) == 6
+    assert sum(row["roster_groups"] == ["dev12"] for row in contexts) == 24
+    assert all(len(row["delta_q_sim_ah"]) == len(EXTENDED_ANCHOR_D_SEI_LOG10) for row in contexts)
+
+    # Legacy 7D-B pool aliases must be rejected before their report is opened.
+    linked_run = pool_dir / "p1_6_cell_8_rpt_400_anc_0"
+    legacy_target = tmp_path / "legacy_7db_run"
+    legacy_target.mkdir()
+    (legacy_target / "cccv_interval_report.json").write_text("not-json", encoding="utf-8")
+    shutil.rmtree(linked_run)
+    linked_run.symlink_to(legacy_target, target_is_directory=True)
+    with pytest.raises(ValueError, match="must not be a symlink"):
+        cli._fit_7dd_stage2_contexts_from_pool(pool_dir, split_path=split_path)
+
+
 def test_cccv_7dc_extra_trees_serialization_matches_sklearn():
     import numpy as np
     from sklearn.ensemble import ExtraTreesRegressor

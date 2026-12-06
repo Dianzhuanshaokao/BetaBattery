@@ -48,6 +48,7 @@ MODEL_FILENAME = "joule_mj1_cccv_interval_model.json"
 MODEL_KIND = "joule_mj1_cccv_shared_slope_ridge_v1"
 MODEL_KIND_7DB = "joule_mj1_cccv_7db_continuous_dsei_v1"
 MODEL_KIND_7DC = "joule_mj1_cccv_7dc_curated23_quad_u_v1"
+MODEL_KIND_7DD = "joule_mj1_cccv_7dd_curated23_ext6_cubic_u_v1"
 STAGE1_FEATURE_NAMES = FEATURE_NAMES[:5]
 STAGE1_FEATURE_COUNT = len(STAGE1_FEATURE_NAMES)
 STAGE1_7DC_FEATURE_NAMES = (
@@ -96,6 +97,12 @@ STAGE1_7DC_EXTRA_TREES_GRID = tuple(
 ANCHOR_D_SEI_LOG10 = (-17.75, -17.60, -17.30, -17.00)
 SQRT_D_SEI_MIN = 10.0 ** (0.5 * ANCHOR_D_SEI_LOG10[0])
 SQRT_D_SEI_MAX = 10.0 ** (0.5 * ANCHOR_D_SEI_LOG10[-1])
+EXTENDED_ANCHOR_D_SEI_LOG10 = (-17.75, -17.50, -17.25, -17.00, -16.50, -16.25)
+EXTENDED_D_SEI_BOUNDS_LOG10 = (EXTENDED_ANCHOR_D_SEI_LOG10[0], EXTENDED_ANCHOR_D_SEI_LOG10[-1])
+REGISTERED_LI2025_D_SEI_UPPER_LOG10 = -17.0
+SQRT_D_SEI_EXTENDED_MIN = 10.0 ** (0.5 * EXTENDED_D_SEI_BOUNDS_LOG10[0])
+SQRT_D_SEI_EXTENDED_MAX = 10.0 ** (0.5 * EXTENDED_D_SEI_BOUNDS_LOG10[1])
+STAGE2_7DD_LAMBDAS = (1e-4, 1e-3, 1e-2, 1e-1, 1.0)
 STAGE1_GBR_PARAMS = {
     "loss": "absolute_error",
     "n_estimators": 100,
@@ -103,6 +110,41 @@ STAGE1_GBR_PARAMS = {
     "learning_rate": 0.1,
     "random_state": 0,
 }
+
+
+def extended_dsei_log10_to_u(d_sei_log10: float) -> float:
+    """Normalize sqrt(D_sei) onto [0, 1] over the 7D-D extended anchor span."""
+    value = float(d_sei_log10)
+    if not math.isfinite(value):
+        raise ValueError("d_sei_log10 must be finite")
+    return float(
+        (10.0 ** (0.5 * value) - SQRT_D_SEI_EXTENDED_MIN)
+        / (SQRT_D_SEI_EXTENDED_MAX - SQRT_D_SEI_EXTENDED_MIN)
+    )
+
+
+def u_ext_to_dsei_log10(u_ext: float) -> float:
+    """Map normalized extended sqrt(D_sei) coordinate in [0, 1] back to log10(D_sei)."""
+    value = float(u_ext)
+    if not math.isfinite(value) or not (0.0 <= value <= 1.0):
+        raise ValueError(f"extended normalized sqrt(D_sei) coordinate must lie in [0, 1], got {u_ext!r}")
+    sqrt_d = SQRT_D_SEI_EXTENDED_MIN + value * (
+        SQRT_D_SEI_EXTENDED_MAX - SQRT_D_SEI_EXTENDED_MIN
+    )
+    return float(2.0 * math.log10(sqrt_d))
+
+
+def _anchor_grid_7dd() -> tuple[tuple[float, ...], ...]:
+    return tuple(
+        (float(d_sei), *(float(value) for value in BASE_SEVEN_D_LOG10[1:]))
+        for d_sei in EXTENDED_ANCHOR_D_SEI_LOG10
+    )
+
+
+ANCHOR_GRID_7DD = _anchor_grid_7dd()
+ANCHOR_GRID_7DD_SHA256 = hashlib.sha256(
+    json.dumps(ANCHOR_GRID_7DD, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+).hexdigest()
 
 
 def _anchor_grid_7db() -> tuple[tuple[float, ...], ...]:
@@ -1646,6 +1688,156 @@ def _select_stage2_quad_regularization(
     return float(selected["lambda"]), scores
 
 
+def _normalize_stage2_contexts_7dd(
+    contexts: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    if not contexts:
+        raise ValueError("7D-D Stage-2 requires at least one context")
+    normalized: list[dict[str, Any]] = []
+    seen: set[tuple[int, int]] = set()
+    for row in contexts:
+        cell_id = row.get("cell_id")
+        start_rpt = row.get("start_rpt_cycle", row.get("start_rpt"))
+        if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
+            raise ValueError("7D-D Stage-2 cell_id must be a positive integer")
+        if isinstance(start_rpt, bool) or not isinstance(start_rpt, int):
+            raise ValueError("7D-D Stage-2 start_rpt_cycle must be an integer")
+        key = (cell_id, start_rpt)
+        if key in seen:
+            raise ValueError(f"duplicate 7D-D Stage-2 context {key}")
+        seen.add(key)
+        features = _feature_vector(row.get("features", row.get("start_features")))
+        delta_q_sim = np.asarray(row.get("delta_q_sim_ah"), dtype=np.float64)
+        if delta_q_sim.shape != (len(EXTENDED_ANCHOR_D_SEI_LOG10),) or not np.isfinite(delta_q_sim).all():
+            raise ValueError(
+                f"7D-D context {key} must have {len(EXTENDED_ANCHOR_D_SEI_LOG10)} finite anchor outcomes"
+            )
+        entry: dict[str, Any] = {
+            "cell_id": cell_id,
+            "start_rpt_cycle": start_rpt,
+            "features": features,
+            "delta_q_sim_ah": delta_q_sim,
+        }
+        for name in ("m1_e0_ah", "delta_q_obs_ah"):
+            if row.get(name) is not None:
+                value = float(row[name])
+                if not math.isfinite(value):
+                    raise ValueError(f"7D-D context {key} has non-finite {name}")
+                entry[name] = value
+        if row.get("roster_groups") is not None:
+            entry["roster_groups"] = list(row["roster_groups"])
+        normalized.append(entry)
+    return normalized
+
+
+def _fit_stage2_cubic_coefficients(
+    contexts: Sequence[Mapping[str, Any]], *, regularization: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    center, scale, standardized = _standardize(contexts)
+    anchor_us = np.asarray(
+        [extended_dsei_log10_to_u(value) for value in EXTENDED_ANCHOR_D_SEI_LOG10],
+        dtype=np.float64,
+    )
+    n_contexts = len(contexts)
+    n_anchors = len(anchor_us)
+    design = np.zeros((n_contexts * n_anchors, 17), dtype=np.float64)
+    targets = np.zeros(n_contexts * n_anchors, dtype=np.float64)
+    context_weights = _cell_weights(contexts)
+    sample_weights = np.zeros(n_contexts * n_anchors, dtype=np.float64)
+    for context_index, row in enumerate(contexts):
+        features = row["features"]
+        z = standardized[context_index]
+        is_d, is_h = float(features[0]), float(features[1])
+        for anchor_index, u_value in enumerate(anchor_us):
+            index = context_index * n_anchors + anchor_index
+            u2 = u_value * u_value
+            design[index] = (
+                1.0,
+                *z,
+                u_value,
+                u_value * is_d,
+                u_value * is_h,
+                u_value * z[5],
+                u2,
+                u2 * is_d,
+                u2 * is_h,
+                u2 * z[5],
+                u2 * u_value,
+            )
+            targets[index] = float(row["delta_q_sim_ah"][anchor_index])
+            sample_weights[index] = context_weights[context_index] / n_anchors
+    weighted = design * sample_weights[:, None]
+    gram = design.T @ weighted
+    rhs = design.T @ (sample_weights * targets)
+    gram[1:, 1:] += float(regularization) * np.eye(16)
+    coefficients = np.linalg.solve(gram, rhs)
+    return center, scale, coefficients
+
+
+def _predict_stage2_cubic_delta_q_sim(
+    features: Mapping[str, float] | Sequence[float],
+    *,
+    u: float | np.ndarray,
+    center: np.ndarray,
+    scale: np.ndarray,
+    coefficients: np.ndarray,
+) -> np.ndarray | float:
+    x = _feature_vector(features)
+    z = (x - center) / scale
+    base = float(coefficients[0] + coefficients[1:8] @ z)
+    linear = float(coefficients[8] + coefficients[9] * x[0] + coefficients[10] * x[1] + coefficients[11] * z[5])
+    quadratic = float(coefficients[12] + coefficients[13] * x[0] + coefficients[14] * x[1] + coefficients[15] * z[5])
+    cubic = float(coefficients[16])
+    value = np.asarray(u, dtype=np.float64)
+    prediction = base + linear * value + quadratic * value**2 + cubic * value**3
+    if isinstance(u, np.ndarray):
+        return prediction
+    return float(prediction)
+
+
+def _select_stage2_cubic_regularization(
+    contexts: Sequence[Mapping[str, Any]],
+    lambdas: Sequence[float] = STAGE2_7DD_LAMBDAS,
+) -> tuple[float, list[dict[str, float]]]:
+    cell_ids = sorted({int(row["cell_id"]) for row in contexts})
+    if len(cell_ids) < 2:
+        raise ValueError("7D-D Stage-2 cell-group LOO requires at least two cells")
+    values = sorted({float(value) for value in lambdas})
+    if not values or any(not math.isfinite(value) or value <= 0.0 for value in values):
+        raise ValueError("7D-D Stage-2 ridge lambdas must be finite and positive")
+    anchor_us = np.asarray(
+        [extended_dsei_log10_to_u(value) for value in EXTENDED_ANCHOR_D_SEI_LOG10],
+        dtype=np.float64,
+    )
+    scores: list[dict[str, float]] = []
+    for regularization in values:
+        predictions: list[np.ndarray] = []
+        validation_contexts: list[Mapping[str, Any]] = []
+        for heldout_cell in cell_ids:
+            training = [row for row in contexts if int(row["cell_id"]) != heldout_cell]
+            validation = [row for row in contexts if int(row["cell_id"]) == heldout_cell]
+            center, scale, coefficients = _fit_stage2_cubic_coefficients(
+                training, regularization=regularization
+            )
+            for row in validation:
+                validation_contexts.append(row)
+                predictions.append(np.asarray(
+                    _predict_stage2_cubic_delta_q_sim(
+                        row["features"], u=anchor_us, center=center, scale=scale,
+                        coefficients=coefficients,
+                    ),
+                    dtype=np.float64,
+                ))
+        scores.append({
+            "lambda": regularization,
+            "cell_weighted_sim_mae_ah": _weighted_stage2_sim_mae(
+                validation_contexts, predictions
+            ),
+        })
+    selected = min(scores, key=lambda row: (row["cell_weighted_sim_mae_ah"], -row["lambda"]))
+    return float(selected["lambda"]), scores
+
+
 @dataclass(frozen=True)
 class CCCVInterval7DBModel:
     """Two-stage physics-decoupled continuous D_sei inversion model (7D-B)."""
@@ -2218,6 +2410,401 @@ class CCCVInterval7DCModel:
         return cls.from_dict(payload)
 
 
+@dataclass(frozen=True)
+class CCCVInterval7DDModel:
+    """Curated23 residual Stage-1 plus extended six-anchor cubic Stage-2."""
+
+    stage1_extra_trees: Mapping[str, Any]
+    stage1_training_cell_ids: tuple[int, ...]
+    stage1_training_interval_count: int
+    stage1_skipped_intervals: tuple[Mapping[str, Any], ...]
+    stage1_selected_params: Mapping[str, Any]
+    stage1_inner_5fold_scores: tuple[Mapping[str, Any], ...]
+    stage2_center: tuple[float, ...]
+    stage2_scale: tuple[float, ...]
+    stage2_coefficients_ah: tuple[float, ...]
+    stage2_regularization: float
+    stage2_lambda_cv_scores: tuple[Mapping[str, float], ...]
+    stage2_training_cell_ids: tuple[int, ...]
+    stage2_training_context_count: int
+
+    @classmethod
+    def fit(
+        cls,
+        stage1_rows: Sequence[Mapping[str, Any]],
+        stage2_contexts: Sequence[Mapping[str, Any]],
+        *,
+        lambdas: Sequence[float] = STAGE2_7DD_LAMBDAS,
+        stage1_skipped_intervals: Sequence[Mapping[str, Any]] = (),
+    ) -> "CCCVInterval7DDModel":
+        normalized_stage1 = _normalize_7dc_stage1_rows(stage1_rows)
+        stage1_payload, selection = _fit_stage1_7dc_extra_trees(normalized_stage1)
+        return cls._fit_with_stage1_payload(
+            normalized_stage1,
+            stage1_payload,
+            selection,
+            stage2_contexts,
+            lambdas=lambdas,
+            stage1_skipped_intervals=stage1_skipped_intervals,
+        )
+
+    @classmethod
+    def _fit_with_stage1_payload(
+        cls,
+        stage1_rows: Sequence[Mapping[str, Any]],
+        stage1_payload: Mapping[str, Any],
+        stage1_selection: Mapping[str, Any],
+        stage2_contexts: Sequence[Mapping[str, Any]],
+        *,
+        lambdas: Sequence[float] = STAGE2_7DD_LAMBDAS,
+        stage1_skipped_intervals: Sequence[Mapping[str, Any]] = (),
+    ) -> "CCCVInterval7DDModel":
+        normalized_stage1 = _normalize_7dc_stage1_rows(stage1_rows)
+        normalized_stage2 = _normalize_stage2_contexts_7dd(stage2_contexts)
+        selected_lambda, cv_scores = _select_stage2_cubic_regularization(
+            normalized_stage2, lambdas
+        )
+        center, scale, coefficients = _fit_stage2_cubic_coefficients(
+            normalized_stage2, regularization=selected_lambda
+        )
+        return cls(
+            stage1_extra_trees=_validate_extra_trees_payload(stage1_payload),
+            stage1_training_cell_ids=tuple(sorted({int(row["cell_id"]) for row in normalized_stage1})),
+            stage1_training_interval_count=len(normalized_stage1),
+            stage1_skipped_intervals=tuple(dict(item) for item in stage1_skipped_intervals),
+            stage1_selected_params=dict(stage1_selection["selected_params"]),
+            stage1_inner_5fold_scores=tuple(dict(row) for row in stage1_selection["inner_5fold_scores"]),
+            stage2_center=tuple(float(value) for value in center),
+            stage2_scale=tuple(float(value) for value in scale),
+            stage2_coefficients_ah=tuple(float(value) for value in coefficients),
+            stage2_regularization=float(selected_lambda),
+            stage2_lambda_cv_scores=tuple(dict(row) for row in cv_scores),
+            stage2_training_cell_ids=tuple(sorted({int(row["cell_id"]) for row in normalized_stage2})),
+            stage2_training_context_count=len(normalized_stage2),
+        )
+
+    def predict_stage1_residual_ah(
+        self, features: Mapping[str, float] | Sequence[float]
+    ) -> float:
+        return _predict_extra_trees_scalar(
+            self.stage1_extra_trees, _stage1_7dc_feature_vector(features)
+        )
+
+    def predict_stage2_delta_q_sim_ah(
+        self,
+        features: Mapping[str, float] | Sequence[float],
+        *,
+        u: float | np.ndarray,
+    ) -> float | np.ndarray:
+        return _predict_stage2_cubic_delta_q_sim(
+            features,
+            u=u,
+            center=np.asarray(self.stage2_center, dtype=np.float64),
+            scale=np.asarray(self.stage2_scale, dtype=np.float64),
+            coefficients=np.asarray(self.stage2_coefficients_ah, dtype=np.float64),
+        )
+
+    def _stage2_curve_parameters(
+        self, features: Mapping[str, float] | Sequence[float]
+    ) -> tuple[float, float, float, float]:
+        x = _feature_vector(features)
+        center = np.asarray(self.stage2_center, dtype=np.float64)
+        scale = np.asarray(self.stage2_scale, dtype=np.float64)
+        coefficients = np.asarray(self.stage2_coefficients_ah, dtype=np.float64)
+        z = (x - center) / scale
+        base = float(coefficients[0] + coefficients[1:8] @ z)
+        linear = float(
+            coefficients[8]
+            + coefficients[9] * x[0]
+            + coefficients[10] * x[1]
+            + coefficients[11] * z[5]
+        )
+        quadratic = float(
+            coefficients[12]
+            + coefficients[13] * x[0]
+            + coefficients[14] * x[1]
+            + coefficients[15] * z[5]
+        )
+        return base, linear, quadratic, float(coefficients[16])
+
+    @staticmethod
+    def _invert_strictly_decreasing_cubic(
+        target: float,
+        *,
+        base: float,
+        linear: float,
+        quadratic: float,
+        cubic: float,
+    ) -> tuple[float | None, float, bool, str, float, float]:
+        target, base, linear, quadratic, cubic = map(
+            float, (target, base, linear, quadratic, cubic)
+        )
+        if not all(math.isfinite(value) for value in (target, base, linear, quadratic, cubic)):
+            raise ValueError("Stage-2 cubic target and coefficients must be finite")
+
+        def derivative(u: float) -> float:
+            return float(linear + 2.0 * quadratic * u + 3.0 * cubic * u * u)
+
+        derivative0 = derivative(0.0)
+        derivative1 = derivative(1.0)
+        vertex = None
+        if abs(cubic) > 1e-15:
+            vertex = -quadratic / (3.0 * cubic)
+        if (
+            not derivative0 < 0.0
+            or not derivative1 < 0.0
+            or (vertex is not None and 0.0 < vertex < 1.0 and not derivative(vertex) < 0.0)
+        ):
+            raise ValueError(
+                "Stage-2 cubic must be strictly decreasing on [0, 1]; "
+                f"endpoint slopes are {derivative0!r}, {derivative1!r}, "
+                f"interior vertex is {None if vertex is None or not 0.0 < vertex < 1.0 else derivative(vertex)!r}"
+            )
+
+        def curve(u: float) -> float:
+            return float(base + linear * u + quadratic * u * u + cubic * u * u * u)
+
+        value0 = curve(0.0)
+        value1 = curve(1.0)
+        if target > value0:
+            raw, clamped, saturated, side = None, 0.0, True, "lower"
+        elif target < value1:
+            raw, clamped, saturated, side = None, 1.0, True, "upper"
+        elif target == value0:
+            raw, clamped, saturated, side = 0.0, 0.0, False, "none"
+        elif target == value1:
+            raw, clamped, saturated, side = 1.0, 1.0, False, "none"
+        else:
+            low, high = 0.0, 1.0
+            for _ in range(80):
+                mid = 0.5 * (low + high)
+                if curve(mid) > target:
+                    low = mid
+                else:
+                    high = mid
+                if high - low <= 1e-12:
+                    break
+            raw = 0.5 * (low + high)
+            clamped, saturated, side = raw, False, "none"
+        return (
+            None if raw is None else float(raw),
+            float(clamped),
+            bool(saturated),
+            side,
+            derivative0,
+            derivative1,
+        )
+
+    def predict(
+        self,
+        stage1_features: Mapping[str, float] | Sequence[float],
+        *,
+        stage2_features: Mapping[str, float] | Sequence[float],
+        m1_e0_ah: float,
+    ) -> dict[str, Any]:
+        e0 = float(m1_e0_ah)
+        if not math.isfinite(e0):
+            raise ValueError("m1_e0_ah must be finite")
+        x23 = _stage1_7dc_feature_vector(stage1_features)
+        x7 = _feature_vector(stage2_features)
+        predicted_residual = self.predict_stage1_residual_ah(x23)
+        prior_fade_ah = float(
+            x23[STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")] * NOMINAL_CAPACITY_AH
+        )
+        predicted_delta_q_obs = float(predicted_residual - prior_fade_ah)
+        target_delta_q_sim = float(predicted_delta_q_obs - e0)
+        base, linear, quadratic, cubic = self._stage2_curve_parameters(x7)
+        raw, clamped, saturated, side, derivative0, derivative1 = (
+            self._invert_strictly_decreasing_cubic(
+                target_delta_q_sim,
+                base=base,
+                linear=linear,
+                quadratic=quadratic,
+                cubic=cubic,
+            )
+        )
+        d_sei_log10 = u_ext_to_dsei_log10(clamped)
+        seven_d_log10 = [float(d_sei_log10), *(float(value) for value in BASE_SEVEN_D_LOG10[1:])]
+        predicted_delta_q_sim = float(self.predict_stage2_delta_q_sim_ah(x7, u=clamped))
+        return {
+            "model_kind": MODEL_KIND_7DD,
+            "seven_d_log10": seven_d_log10,
+            "d_sei_log10": float(d_sei_log10),
+            "anchor_grid_sha256": ANCHOR_GRID_7DD_SHA256,
+            "stage1_predicted_residual_ah": float(predicted_residual),
+            "prior_fade_ah": prior_fade_ah,
+            "predicted_delta_q_obs_ah": predicted_delta_q_obs,
+            "m1_e0_ah": e0,
+            "target_delta_q_sim_ah": target_delta_q_sim,
+            "predicted_delta_q_sim_ah": predicted_delta_q_sim,
+            "stage2_baseline_u0_ah": float(base),
+            "stage2_linear_ah": float(linear),
+            "stage2_quadratic_ah": float(quadratic),
+            "stage2_cubic_ah": float(cubic),
+            "stage2_derivative_u0_ah": derivative0,
+            "stage2_derivative_u1_ah": derivative1,
+            "u_raw": raw,
+            "u_ext": clamped,
+            "u_clamped": clamped,
+            "saturated": saturated,
+            "saturation_side": side,
+            "outside_registered_li2025_prior": bool(
+                d_sei_log10 > REGISTERED_LI2025_D_SEI_UPPER_LOG10
+            ),
+            "extended_d_sei_bounds_log10": list(EXTENDED_D_SEI_BOUNDS_LOG10),
+            "registered_li2025_d_sei_upper_log10": REGISTERED_LI2025_D_SEI_UPPER_LOG10,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": 4,
+            "model_kind": MODEL_KIND_7DD,
+            "seven_d_parameter_order": list(PARAMETER_ORDER),
+            "base_seven_d_log10": [float(value) for value in BASE_SEVEN_D_LOG10],
+            "anchor_d_sei_log10": list(EXTENDED_ANCHOR_D_SEI_LOG10),
+            "extended_d_sei_bounds_log10": list(EXTENDED_D_SEI_BOUNDS_LOG10),
+            "registered_li2025_d_sei_upper_log10": REGISTERED_LI2025_D_SEI_UPPER_LOG10,
+            "anchor_grid": [list(row) for row in ANCHOR_GRID_7DD],
+            "anchor_grid_sha256": ANCHOR_GRID_7DD_SHA256,
+            "outside_registered_li2025_prior_definition": "bool(d_sei_log10 > -17.0), reported per prediction",
+            "prediction_telemetry": {
+                "outside_registered_li2025_prior": {
+                    "type": "boolean",
+                    "expression": "bool(d_sei_log10 > -17.0)",
+                },
+                "extended_d_sei_bounds_log10": list(EXTENDED_D_SEI_BOUNDS_LOG10),
+                "registered_li2025_d_sei_upper_log10": REGISTERED_LI2025_D_SEI_UPPER_LOG10,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            },
+            "stage1": {
+                "target": "delta_q_obs_ah + prior_fade_ah",
+                "inverse_target": "predicted_residual_ah - prior_fade_ah",
+                "target_unit": "Ah",
+                "feature_order": list(STAGE1_7DC_FEATURE_NAMES),
+                "source_policy": "causal_observations_and_retention_prefix_only_no_cleaned_no_relaxation",
+                "weighting": "equal total weight per development cell",
+                "training_cell_ids": list(self.stage1_training_cell_ids),
+                "training_cell_count": len(self.stage1_training_cell_ids),
+                "training_interval_count": self.stage1_training_interval_count,
+                "skipped_intervals": [dict(row) for row in self.stage1_skipped_intervals],
+                "extra_trees": dict(self.stage1_extra_trees),
+                "selected_params": dict(self.stage1_selected_params),
+                "inner_5fold_scores": [dict(row) for row in self.stage1_inner_5fold_scores],
+                "inner_cv": "GroupKFold(5), groups=whole cell, score=mean per-cell MAE",
+            },
+            "stage2": {
+                "target": "Q_sim(end) - Q_sim_M1(start)",
+                "target_unit": "Ah",
+                "feature_order": list(FEATURE_NAMES),
+                "formula": "a + w^T*z + (b0 + b_D*is_D + b_H*is_H + b_sei*z_sei)*u + (c0 + c_D*is_D + c_H*is_H + c_sei*z_sei)*u^2 + d*u^3",
+                "coefficient_order": [
+                    "intercept_a", *(f"w_{name}" for name in FEATURE_NAMES),
+                    "b0", "b_D", "b_H", "b_sei",
+                    "c0", "c_D", "c_H", "c_sei", "d",
+                ],
+                "standardization": {
+                    "fit_scope": "training cells only; equal total weight per cell",
+                    "center": list(self.stage2_center),
+                    "scale": list(self.stage2_scale),
+                    "zero_variance_rule": "centered to zero with scale 1",
+                },
+                "coefficients_ah": list(self.stage2_coefficients_ah),
+                "lambda": float(self.stage2_regularization),
+                "lambda_cv_scores": [dict(row) for row in self.stage2_lambda_cv_scores],
+                "lambda_selection": "nested cell-group LOO over the six extended anchors; minimum cell-weighted sim MAE; ties choose larger lambda",
+                "training_cell_ids": list(self.stage2_training_cell_ids),
+                "training_cell_count": len(self.stage2_training_cell_ids),
+                "training_context_count": self.stage2_training_context_count,
+                "anchor_count_per_context": len(EXTENDED_ANCHOR_D_SEI_LOG10),
+                "anchor_d_sei_log10": list(EXTENDED_ANCHOR_D_SEI_LOG10),
+            },
+            "training_cell_ids": list(self.stage2_training_cell_ids),
+            "training_context_count": self.stage2_training_context_count,
+            "inversion_rule": "analytic strict-decrease check on [0,1], then deterministic bisection to 1e-12 and explicit endpoint saturation",
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+
+    def save(self, path: str | Path) -> Path:
+        destination = Path(path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(
+            json.dumps(self.to_dict(), ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        return destination
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "CCCVInterval7DDModel":
+        if payload.get("schema_version") != 4 or payload.get("model_kind") != MODEL_KIND_7DD:
+            raise ValueError("unsupported CCCV 7D-D model schema")
+        if tuple(payload.get("seven_d_parameter_order", ())) != PARAMETER_ORDER:
+            raise ValueError("7D-D model parameter order differs from registered prior")
+        if tuple(float(value) for value in payload.get("anchor_d_sei_log10", ())) != EXTENDED_ANCHOR_D_SEI_LOG10:
+            raise ValueError("7D-D model anchor D_sei grid differs from the extended six-anchor grid")
+        if tuple(tuple(float(value) for value in row) for row in payload.get("anchor_grid", ())) != ANCHOR_GRID_7DD:
+            raise ValueError("7D-D model anchor grid differs from the extended six-anchor grid")
+        if payload.get("anchor_grid_sha256") != ANCHOR_GRID_7DD_SHA256:
+            raise ValueError("7D-D model anchor grid hash differs from the extended six-anchor grid")
+        if tuple(float(value) for value in payload.get("extended_d_sei_bounds_log10", ())) != EXTENDED_D_SEI_BOUNDS_LOG10:
+            raise ValueError("7D-D model extended D_sei bounds are invalid")
+        if float(payload.get("registered_li2025_d_sei_upper_log10")) != REGISTERED_LI2025_D_SEI_UPPER_LOG10:
+            raise ValueError("7D-D model registered Li2025 upper bound differs")
+        stage1 = payload["stage1"]
+        if tuple(stage1.get("feature_order", ())) != STAGE1_7DC_FEATURE_NAMES:
+            raise ValueError("7D-D Stage-1 feature order differs from curated23")
+        extra_trees = _validate_extra_trees_payload(stage1["extra_trees"])
+        stage2 = payload["stage2"]
+        if tuple(stage2.get("feature_order", ())) != FEATURE_NAMES:
+            raise ValueError("7D-D Stage-2 feature order differs from registered 7D order")
+        expected_order = (
+            "intercept_a",
+            *(f"w_{name}" for name in FEATURE_NAMES),
+            "b0", "b_D", "b_H", "b_sei", "c0", "c_D", "c_H", "c_sei", "d",
+        )
+        if tuple(stage2.get("coefficient_order", ())) != expected_order:
+            raise ValueError("7D-D Stage-2 coefficient order differs from the registered cubic form")
+        standardization = stage2["standardization"]
+        center = tuple(float(value) for value in standardization["center"])
+        scale = tuple(float(value) for value in standardization["scale"])
+        coefficients = tuple(float(value) for value in stage2["coefficients_ah"])
+        regularization = float(stage2["lambda"])
+        if (
+            len(center) != FEATURE_COUNT
+            or len(scale) != FEATURE_COUNT
+            or len(coefficients) != 17
+            or any(not math.isfinite(value) for value in (*center, *scale, *coefficients, regularization))
+            or any(value <= 0.0 for value in scale)
+            or regularization <= 0.0
+        ):
+            raise ValueError("7D-D Stage-2 coefficients, scales, or lambda are invalid")
+        return cls(
+            stage1_extra_trees=extra_trees,
+            stage1_training_cell_ids=tuple(int(value) for value in stage1["training_cell_ids"]),
+            stage1_training_interval_count=int(stage1["training_interval_count"]),
+            stage1_skipped_intervals=tuple(dict(row) for row in stage1.get("skipped_intervals", ())),
+            stage1_selected_params=dict(stage1["selected_params"]),
+            stage1_inner_5fold_scores=tuple(dict(row) for row in stage1["inner_5fold_scores"]),
+            stage2_center=center,
+            stage2_scale=scale,
+            stage2_coefficients_ah=coefficients,
+            stage2_regularization=regularization,
+            stage2_lambda_cv_scores=tuple(dict(row) for row in stage2["lambda_cv_scores"]),
+            stage2_training_cell_ids=tuple(int(value) for value in stage2["training_cell_ids"]),
+            stage2_training_context_count=int(stage2["training_context_count"]),
+        )
+
+    @classmethod
+    def load(cls, path: str | Path) -> "CCCVInterval7DDModel":
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(payload, Mapping):
+            raise ValueError("CCCV 7D-D model JSON must be an object")
+        return cls.from_dict(payload)
+
+
 def _error_metrics_mah(errors_mah: Sequence[float], cell_ids: Sequence[int]) -> dict[str, Any]:
     errors = np.asarray(errors_mah, dtype=np.float64)
     if errors.size == 0:
@@ -2462,16 +3049,285 @@ def evaluate_7dc_loo_folds(
     return result
 
 
+def evaluate_7dd_loo_folds(
+    stage1_rows: Sequence[Mapping[str, Any]],
+    stage2_contexts: Sequence[Mapping[str, Any]],
+    *,
+    lambdas: Sequence[float] = STAGE2_7DD_LAMBDAS,
+    stage1_skipped_intervals: Sequence[Mapping[str, Any]] = (),
+    return_models: bool = False,
+) -> dict[str, Any]:
+    """Evaluate Stage-1 cell LOO and strict dual LOO on the six-anchor dev pool."""
+    normalized_stage1 = _normalize_7dc_stage1_rows(stage1_rows)
+    normalized_stage2 = _normalize_stage2_contexts_7dd(stage2_contexts)
+    stage1_cells = sorted({int(row["cell_id"]) for row in normalized_stage1})
+    stage2_cells = sorted({int(row["cell_id"]) for row in normalized_stage2})
+    if len(stage1_cells) != 57 or len(normalized_stage1) != 170:
+        raise ValueError(
+            f"7D-D Stage-1 LOO requires 57 development cells and 170 intervals, got {len(stage1_cells)} cells / {len(normalized_stage1)} intervals"
+        )
+    if len(stage2_cells) != 18 or len(normalized_stage2) != 30:
+        raise ValueError("7D-D Stage-2 LOO requires 18 development cells and 30 contexts")
+    stage1_source_by_key = {
+        (int(row["cell_id"]), int(row["start_rpt_cycle"])): row for row in stage1_rows
+    }
+    stage2_source_by_key = {
+        (int(row["cell_id"]), int(row["start_rpt_cycle"])): row for row in stage2_contexts
+    }
+    stage2_by_cell: dict[int, list[dict[str, Any]]] = {}
+    for row in normalized_stage2:
+        stage2_by_cell.setdefault(int(row["cell_id"]), []).append(row)
+    anchor_us = np.asarray(
+        [extended_dsei_log10_to_u(value) for value in EXTENDED_ANCHOR_D_SEI_LOG10],
+        dtype=np.float64,
+    )
+    in_prior_anchor_indices = [
+        index for index, value in enumerate(EXTENDED_ANCHOR_D_SEI_LOG10)
+        if value <= REGISTERED_LI2025_D_SEI_UPPER_LOG10
+    ]
+
+    stage1_errors: list[float] = []
+    stage1_error_cells: list[int] = []
+    stage1_context_records: list[dict[str, Any]] = []
+    stage1_models: dict[int, tuple[dict[str, Any], dict[str, Any]]] = {}
+    fold_models: dict[int, CCCVInterval7DDModel] = {}
+    six_anchor_errors: list[float] = []
+    six_anchor_cells: list[int] = []
+    four_anchor_errors: list[float] = []
+    four_anchor_cells: list[int] = []
+    e100_errors: list[float] = []
+    e100_cells: list[int] = []
+    double_loo_contexts: list[dict[str, Any]] = []
+    double_loo_folds: list[dict[str, Any]] = []
+
+    for heldout_cell in stage1_cells:
+        train_stage1 = [row for row in normalized_stage1 if int(row["cell_id"]) != heldout_cell]
+        heldout_stage1 = [row for row in normalized_stage1 if int(row["cell_id"]) == heldout_cell]
+        stage1_payload, selection = _fit_stage1_7dc_extra_trees(train_stage1)
+        stage1_models[heldout_cell] = (stage1_payload, selection)
+        for normalized_row in heldout_stage1:
+            key = (heldout_cell, int(normalized_row["start_rpt_cycle"]))
+            source_row = stage1_source_by_key[key]
+            features = normalized_row["features"]
+            predicted_residual = _predict_extra_trees_scalar(stage1_payload, features)
+            prior_fade_ah = float(
+                features[STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")] * NOMINAL_CAPACITY_AH
+            )
+            predicted_delta = float(predicted_residual - prior_fade_ah)
+            actual_delta = float(source_row["delta_q_obs_ah"])
+            error_mah = (predicted_delta - actual_delta) * 1000.0
+            stage1_errors.append(error_mah)
+            stage1_error_cells.append(heldout_cell)
+            stage1_context_records.append({
+                "cell_id": heldout_cell,
+                "start_rpt_cycle": key[1],
+                "actual_delta_q_obs_ah": actual_delta,
+                "predicted_residual_ah": float(predicted_residual),
+                "prior_fade_ah": prior_fade_ah,
+                "predicted_delta_q_obs_ah": predicted_delta,
+                "error_mAh": float(error_mah),
+            })
+        if heldout_cell not in stage2_by_cell:
+            continue
+
+        train_stage2 = [row for row in normalized_stage2 if int(row["cell_id"]) != heldout_cell]
+        model = CCCVInterval7DDModel._fit_with_stage1_payload(
+            train_stage1,
+            stage1_payload,
+            selection,
+            train_stage2,
+            lambdas=lambdas,
+            stage1_skipped_intervals=stage1_skipped_intervals,
+        )
+        if heldout_cell in model.stage1_training_cell_ids or heldout_cell in model.stage2_training_cell_ids:
+            raise RuntimeError(f"7D-D strict dual LOO included held-out cell {heldout_cell}")
+        fold_models[heldout_cell] = model
+        context_records: list[dict[str, Any]] = []
+        fold_six_anchor_errors: list[float] = []
+        fold_four_anchor_errors: list[float] = []
+        inversion_failures = 0
+        for normalized_row in stage2_by_cell[heldout_cell]:
+            key = (heldout_cell, int(normalized_row["start_rpt_cycle"]))
+            source_row = stage2_source_by_key[key]
+            source_stage1 = stage1_source_by_key[key]
+            predicted_anchors = np.asarray(
+                model.predict_stage2_delta_q_sim_ah(normalized_row["features"], u=anchor_us),
+                dtype=np.float64,
+            )
+            actual_anchors = np.asarray(normalized_row["delta_q_sim_ah"], dtype=np.float64)
+            six_mae_mah = float(np.mean(np.abs(predicted_anchors - actual_anchors)) * 1000.0)
+            four_mae_mah = float(
+                np.mean(np.abs(
+                    predicted_anchors[in_prior_anchor_indices]
+                    - actual_anchors[in_prior_anchor_indices]
+                )) * 1000.0
+            )
+            six_anchor_errors.append(six_mae_mah)
+            six_anchor_cells.append(heldout_cell)
+            four_anchor_errors.append(four_mae_mah)
+            four_anchor_cells.append(heldout_cell)
+            fold_six_anchor_errors.append(six_mae_mah)
+            fold_four_anchor_errors.append(four_mae_mah)
+            context_rec: dict[str, Any] = {
+                "cell_id": heldout_cell,
+                "start_rpt_cycle": key[1],
+                "roster_groups": list(source_row.get("roster_groups", ())),
+                "actual_delta_q_sim_ah": actual_anchors.tolist(),
+                "predicted_delta_q_sim_ah": predicted_anchors.tolist(),
+                "stage2_proxy_6_anchor_mae_mAh": six_mae_mah,
+                "stage2_proxy_4_anchor_in_prior_mae_mAh": four_mae_mah,
+            }
+            try:
+                prediction = model.predict(
+                    source_stage1.get("features_23", source_stage1.get("features")),
+                    stage2_features=normalized_row["features"],
+                    m1_e0_ah=float(normalized_row["m1_e0_ah"]),
+                )
+                actual_delta_at_u = float(np.interp(
+                    float(prediction["u_ext"]), anchor_us, actual_anchors
+                ))
+                actual_e100_ah = float(
+                    float(normalized_row["m1_e0_ah"])
+                    + actual_delta_at_u
+                    - float(normalized_row["delta_q_obs_ah"])
+                )
+                error_mah = actual_e100_ah * 1000.0
+                context_rec.update({
+                    "prediction": prediction,
+                    "interpolated_actual_delta_q_sim_ah": actual_delta_at_u,
+                    "actual_e100_ah": actual_e100_ah,
+                    "actual_e100_mAh": error_mah,
+                })
+                e100_errors.append(error_mah)
+                e100_cells.append(heldout_cell)
+            except ValueError as exc:
+                if not str(exc).startswith("Stage-2 cubic must be strictly decreasing on [0, 1]"):
+                    raise
+                inversion_failures += 1
+                context_rec["inversion_error"] = str(exc)
+            context_records.append(context_rec)
+            double_loo_contexts.append(context_rec)
+        double_loo_folds.append({
+            "heldout_cell_id": heldout_cell,
+            "stage1_training_cell_count": len(model.stage1_training_cell_ids),
+            "stage1_heldout_excluded": heldout_cell not in model.stage1_training_cell_ids,
+            "stage2_training_cell_count": len(model.stage2_training_cell_ids),
+            "stage2_heldout_excluded": heldout_cell not in model.stage2_training_cell_ids,
+            "stage1_selected_params": dict(selection["selected_params"]),
+            "stage2_selected_lambda": model.stage2_regularization,
+            "stage2_proxy_6_anchor_mae_mAh": float(np.mean(fold_six_anchor_errors)),
+            "stage2_proxy_4_anchor_in_prior_mae_mAh": float(np.mean(fold_four_anchor_errors)),
+            "inversion_failure_count": inversion_failures,
+            "contexts": context_records,
+        })
+
+    stage2_6_metrics = _error_metrics_mah(six_anchor_errors, six_anchor_cells)
+    stage2_4_metrics = _error_metrics_mah(four_anchor_errors, four_anchor_cells)
+    e100_metrics = _error_metrics_mah(e100_errors, e100_cells)
+    p1_records = [row for row in double_loo_contexts if "p1_6" in row.get("roster_groups", ())]
+    p1_e100_records = [row for row in p1_records if "actual_e100_mAh" in row]
+    p1_e100_metrics = _error_metrics_mah(
+        [float(row["actual_e100_mAh"]) for row in p1_e100_records],
+        [int(row["cell_id"]) for row in p1_e100_records],
+    )
+    result: dict[str, Any] = {
+        "model_kind": MODEL_KIND_7DD,
+        "dev_cells_only": True,
+        "validation_cells_read": 0,
+        "test_cells_read": 0,
+        "stage1_loo": {
+            **_error_metrics_mah(stage1_errors, stage1_error_cells),
+            "cell_count": len(stage1_cells),
+            "interval_count": len(normalized_stage1),
+            "folds": [
+                {
+                    "heldout_cell_id": cell_id,
+                    "stage1_training_cell_count": len(stage1_cells) - 1,
+                    "selected_params": dict(stage1_models[cell_id][1]["selected_params"]),
+                }
+                for cell_id in stage1_cells
+            ],
+            "contexts": stage1_context_records,
+        },
+        "stage2_loo_6_anchor": {
+            **stage2_6_metrics,
+            "cell_count": len(stage2_cells),
+            "anchor_count_per_context": len(EXTENDED_ANCHOR_D_SEI_LOG10),
+        },
+        "stage2_loo_4_anchor_in_prior": {
+            **stage2_4_metrics,
+            "cell_count": len(stage2_cells),
+            "anchor_count_per_context": len(in_prior_anchor_indices),
+            "anchor_d_sei_log10": [EXTENDED_ANCHOR_D_SEI_LOG10[index] for index in in_prior_anchor_indices],
+        },
+        "strict_double_loo": {
+            "n_contexts": len(normalized_stage2),
+            "n_cells": len(stage2_cells),
+            "fold_count": len(double_loo_folds),
+            "stage1_and_stage2_both_exclude_heldout": all(
+                row["stage1_heldout_excluded"] and row["stage2_heldout_excluded"]
+                for row in double_loo_folds
+            ),
+            "e100_interval_weighted": e100_metrics,
+            "e100_cell_weighted_mae_mAh": e100_metrics["cell_weighted_mae_mah"],
+            "saturated_count": sum(
+                bool(row.get("prediction", {}).get("saturated")) for row in double_loo_contexts
+            ),
+            "sat_upper_count": sum(
+                row.get("prediction", {}).get("saturation_side") == "upper"
+                for row in double_loo_contexts
+            ),
+            "sat_lower_count": sum(
+                row.get("prediction", {}).get("saturation_side") == "lower"
+                for row in double_loo_contexts
+            ),
+            "outside_registered_li2025_prior_count": sum(
+                bool(row.get("prediction", {}).get("outside_registered_li2025_prior"))
+                for row in double_loo_contexts
+            ),
+            "inversion_failure_count": sum(
+                int(row["inversion_failure_count"]) for row in double_loo_folds
+            ),
+            "all_inversion_contexts_strictly_monotone": all(
+                int(row["inversion_failure_count"]) == 0 for row in double_loo_folds
+            ),
+            "stage2_proxy_6_anchor": stage2_6_metrics,
+            "stage2_proxy_4_anchor_in_prior": stage2_4_metrics,
+            "folds": double_loo_folds,
+            "contexts": double_loo_contexts,
+            "p1_6": {
+                **p1_e100_metrics,
+                "n_contexts": len(p1_records),
+                "saturated_count": sum(
+                    bool(row.get("prediction", {}).get("saturated")) for row in p1_records
+                ),
+                "outside_registered_li2025_prior_count": sum(
+                    bool(row.get("prediction", {}).get("outside_registered_li2025_prior"))
+                    for row in p1_records
+                ),
+                "intervals": p1_records,
+            },
+        },
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    if return_models:
+        result["_fold_models"] = fold_models
+    return result
+
+
 def load_cccv_interval_7d_model(
     path: str | Path,
-) -> CCCVInterval7DModel | CCCVInterval7DBModel | CCCVInterval7DCModel:
-    """Load legacy v1, continuous 7D-B, or curated23/quadratic 7D-C models."""
+) -> CCCVInterval7DModel | CCCVInterval7DBModel | CCCVInterval7DCModel | CCCVInterval7DDModel:
+    """Load legacy v1, 7D-B, 7D-C, or extended cubic 7D-D models."""
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(payload, Mapping):
         raise ValueError("CCCV interval 7D model JSON must be an object")
     kind = payload.get("model_kind")
     if kind == MODEL_KIND_7DC:
         return CCCVInterval7DCModel.from_dict(payload)
+    if kind == MODEL_KIND_7DD:
+        return CCCVInterval7DDModel.from_dict(payload)
     if kind == MODEL_KIND_7DB:
         return CCCVInterval7DBModel.from_dict(payload)
     if kind == MODEL_KIND:
@@ -2574,11 +3430,14 @@ __all__ = [
     "ANCHOR_D_SEI_LOG10",
     "ANCHOR_GRID_7DB",
     "ANCHOR_GRID_7DB_SHA256",
+    "ANCHOR_GRID_7DD",
+    "ANCHOR_GRID_7DD_SHA256",
     "BASE_SEVEN_D_LOG10",
     "CANDIDATE_GRID",
     "CANDIDATE_GRID_SHA256",
     "CCCVInterval7DBModel",
     "CCCVInterval7DCModel",
+    "CCCVInterval7DDModel",
     "CCCVInterval7DModel",
     "DEFAULT_LAMBDAS",
     "FEATURE_NAMES",
@@ -2586,13 +3445,20 @@ __all__ = [
     "MODEL_KIND",
     "MODEL_KIND_7DB",
     "MODEL_KIND_7DC",
+    "MODEL_KIND_7DD",
+    "EXTENDED_ANCHOR_D_SEI_LOG10",
+    "EXTENDED_D_SEI_BOUNDS_LOG10",
+    "REGISTERED_LI2025_D_SEI_UPPER_LOG10",
+    "STAGE2_7DD_LAMBDAS",
     "STAGE1_FEATURE_NAMES",
     "STAGE1_7DC_FEATURE_NAMES",
     "STAGE1_GBR_PARAMS",
     "cross_cell_constant_baseline",
     "dsei_log10_to_u",
+    "extended_dsei_log10_to_u",
     "evaluate_7db_loo_folds",
     "evaluate_7dc_loo_folds",
+    "evaluate_7dd_loo_folds",
     "evaluate_loo_folds",
     "extract_cccv_7dc_start_features",
     "extract_cccv_7d_start_features",
@@ -2600,4 +3466,5 @@ __all__ = [
     "load_development_experimental_fade_dataset_7dc",
     "load_development_experimental_fade_dataset",
     "u_to_dsei_log10",
+    "u_ext_to_dsei_log10",
 ]

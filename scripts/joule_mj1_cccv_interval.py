@@ -56,6 +56,35 @@ def _write_json(path: Path, value: Any) -> None:
     os.replace(pending, path)
 
 
+def _check_7dd_extended_prior_opt_in(
+    prediction: Mapping[str, Any], *, allow_extended_7d_prior: bool
+) -> bool:
+    d_sei = float(prediction["d_sei_log10"])
+    if not math.isfinite(d_sei):
+        raise ValueError("7D-D predicted d_sei_log10 must be finite")
+    outside = bool(d_sei > -17.0)
+    if outside and not allow_extended_7d_prior:
+        raise ValueError(
+            "7D-D prediction is outside the registered Li2025 prior "
+            "(d_sei_log10 > -17.0); pass --allow-extended-7d-prior to run this diagnostic"
+        )
+    return outside
+
+
+def _outside_registered_7d_prior(seven_d_info: Mapping[str, Any]) -> bool:
+    d_sei = seven_d_info.get("d_sei_log10")
+    if d_sei is None:
+        values = seven_d_info.get("seven_d_log10")
+        if not isinstance(values, (list, tuple)) or len(values) != 7:
+            return False
+        d_sei = values[0]
+    try:
+        value = float(d_sei)
+    except (TypeError, ValueError):
+        return False
+    return bool(math.isfinite(value) and value > -17.0)
+
+
 def _seven_d_info(args: argparse.Namespace) -> dict[str, Any]:
     if args.seven_d_mode == "checkpoint":
         if args.seven_d_values is not None:
@@ -377,6 +406,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--seven-d-values", "--seven-d-log10", dest="seven_d_values", type=float, nargs=7)
     parser.add_argument("--seven-d-model-dir", type=Path)
+    parser.add_argument("--allow-extended-7d-prior", action="store_true", default=False)
     parser.add_argument("--probe-every", type=int, default=1)
     parser.add_argument("--collect-m2-probes", action="store_true")
     parser.add_argument("--full-two-mode-rpt", action="store_true")
@@ -548,8 +578,16 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
         model_path = Path(args.seven_d_model_dir).expanduser().resolve() / MODEL_FILENAME
         if not model_path.is_file():
             raise FileNotFoundError(f"CCCV interval 7D model not found: {model_path}")
+        if getattr(args, "allow_extended_7d_prior", False):
+            model_kind = _json(model_path).get("model_kind")
+            from identification_7d.cccv_interval_model import MODEL_KIND_7DD
+
+            if model_kind != MODEL_KIND_7DD:
+                raise ValueError("--allow-extended-7d-prior requires a fitted 7D-D model")
     elif args.seven_d_model_dir is not None:
         raise ValueError("--seven-d-model-dir requires --seven-d-mode cccv_model")
+    elif getattr(args, "allow_extended_7d_prior", False):
+        raise ValueError("--allow-extended-7d-prior requires --seven-d-mode cccv_model with a 7D-D model")
     surrogate_selections = {"capacity_weighted_medoid", "capacity_anchored"}
     if not math.isfinite(float(args.extra_reservoir_ul)) or args.extra_reservoir_ul < 0:
         raise ValueError("--extra-reservoir-ul must be finite and nonnegative")
@@ -754,6 +792,18 @@ def _continuous_conservation_pass(
 def run(args: argparse.Namespace) -> dict[str, Any]:
     seven_d_info, equation_diagnostic, data_dir, results_dir, output_dir = _validate_cli_args(args)
     with _scoped_path_env(data_dir, results_dir):
+        if getattr(args, "allow_extended_7d_prior", False):
+            from identification_7d.prior import outside_registered_7d_prior_diagnostic
+
+            with outside_registered_7d_prior_diagnostic():
+                return _run_validated(
+                    args,
+                    seven_d_info=seven_d_info,
+                    equation_diagnostic=equation_diagnostic,
+                    data_dir=data_dir,
+                    results_dir=results_dir,
+                    output_dir=output_dir,
+                )
         return _run_validated(
             args,
             seven_d_info=seven_d_info,
@@ -907,6 +957,7 @@ def _run_validated(
             from identification_7d.cccv_interval_model import (
                 CCCVInterval7DBModel,
                 CCCVInterval7DCModel,
+                CCCVInterval7DDModel,
                 MODEL_FILENAME,
                 load_cccv_interval_7d_model,
             )
@@ -935,7 +986,7 @@ def _run_validated(
                     parameter_truth_available=False,
                     verdict_emitted=False,
                 )
-            elif isinstance(model, CCCVInterval7DCModel):
+            elif isinstance(model, (CCCVInterval7DCModel, CCCVInterval7DDModel)):
                 from identification_7d.prior import decode_li2025_7d
                 from identification_7d.cccv_interval_model import extract_cccv_7dc_start_features
 
@@ -952,7 +1003,11 @@ def _run_validated(
                 seven_d_info.update(
                     seven_d_log10=ckpt_seven_d,
                     seven_d_role="native_checkpoint_preserved",
-                    seven_d_source="cccv_interval_7dc_model",
+                    seven_d_source=(
+                        "cccv_interval_7dd_model"
+                        if isinstance(model, CCCVInterval7DDModel)
+                        else "cccv_interval_7dc_model"
+                    ),
                     model_path=str(model_path),
                     model_kind=model.to_dict()["model_kind"],
                     anchor_grid_sha256=model.to_dict()["anchor_grid_sha256"],
@@ -1045,19 +1100,41 @@ def _run_validated(
                 if not _finite_number(q_sim_m1) or not _finite_number(q_obs_m1):
                     raise ValueError("CCCV model post-M1 selection requires finite M1 capacities")
                 m1_e0_ah = float(q_sim_m1) - float(q_obs_m1)
-                if isinstance(post_m1_cccv_model, CCCVInterval7DCModel):
+                if isinstance(post_m1_cccv_model, (CCCVInterval7DCModel, CCCVInterval7DDModel)):
                     if stage1_7dc_features is None or start_features is None:
-                        raise ValueError("7D-C post-M1 selection requires both causal Stage-1 and state features")
+                        raise ValueError("7D-C/7D-D post-M1 selection requires both causal Stage-1 and state features")
                     prediction = post_m1_cccv_model.predict(
                         stage1_7dc_features,
                         stage2_features=start_features,
                         m1_e0_ah=m1_e0_ah,
                     )
-                    seven_d_source = "cccv_interval_7dc_model"
+                    if isinstance(post_m1_cccv_model, CCCVInterval7DDModel):
+                        predicted_d_sei = float(prediction["d_sei_log10"])
+                        outside_registered = bool(predicted_d_sei > -17.0)
+                        seven_d_info.update(
+                            seven_d_log10=list(prediction["seven_d_log10"]),
+                            d_sei_log10=predicted_d_sei,
+                            outside_registered_li2025_prior=outside_registered,
+                        )
+                        outside_registered = _check_7dd_extended_prior_opt_in(
+                            prediction,
+                            allow_extended_7d_prior=bool(
+                                getattr(args, "allow_extended_7d_prior", False)
+                            ),
+                        )
+                        seven_d_source = "cccv_interval_7dd_model"
+                    else:
+                        outside_registered = False
+                        seven_d_source = "cccv_interval_7dc_model"
                 else:
                     prediction = post_m1_cccv_model.predict(start_features, m1_e0_ah=m1_e0_ah)
+                    outside_registered = False
                     seven_d_source = "cccv_interval_7db_model"
                 seven_d_tuple = tuple(float(v) for v in prediction["seven_d_log10"])
+                seven_d_info.update(
+                    d_sei_log10=prediction.get("d_sei_log10", seven_d_tuple[0]),
+                    outside_registered_li2025_prior=outside_registered,
+                )
                 seven_d_info.update(
                     seven_d_log10=list(seven_d_tuple),
                     seven_d_role="holdout_frozen_prediction_draw",
@@ -1158,6 +1235,8 @@ def _run_validated(
         "capacity_surrogate": None if capacity_surrogate is None else str(capacity_surrogate),
         "draw_start_11d": None,
         "seven_d_source": seven_d_info,
+        "allow_extended_7d_prior": bool(getattr(args, "allow_extended_7d_prior", False)),
+        "outside_registered_li2025_prior": _outside_registered_7d_prior(seven_d_info),
         "protocol_mode": (
             "counterfactual_cccv"
             if args.counterfactual_protocol_code is not None
@@ -1231,6 +1310,8 @@ def _run_validated(
             draw_start_11d=dict(eleven_d_capture) if eleven_d_capture else None,
             seven_d_source=seven_d_info,
             seven_d_log10=seven_d_info.get("seven_d_log10"),
+            allow_extended_7d_prior=bool(getattr(args, "allow_extended_7d_prior", False)),
+            outside_registered_li2025_prior=_outside_registered_7d_prior(seven_d_info),
             equation_diagnostic=(
                 None if equation_diagnostic is None else equation_diagnostic.as_record()
             ),
@@ -1402,6 +1483,8 @@ def _run_validated(
             seven_d_source=seven_d_info,
             seven_d_log10=seven_d_info.get("seven_d_log10"),
             seven_d_mode=args.seven_d_mode,
+            allow_extended_7d_prior=bool(getattr(args, "allow_extended_7d_prior", False)),
+            outside_registered_li2025_prior=_outside_registered_7d_prior(seven_d_info),
             start_features=seven_d_info.get("start_features"),
             roster_groups=_registered_interval_groups(args.cell_id, args.start_rpt, args.end_rpt),
             model_training=bool(
@@ -1418,7 +1501,12 @@ def _run_validated(
             cycle_path = output_dir / f"m_cycle_{int(cycle_record['cycle_number'])}.json"
             _write_json(cycle_path, cycle_record)
         _write_json(output_dir / "cccv_interval_report.json", report)
-        manifest.update(status=report["status"], report_path=str(output_dir / "cccv_interval_report.json"))
+        manifest.update(
+            status=report["status"],
+            report_path=str(output_dir / "cccv_interval_report.json"),
+            allow_extended_7d_prior=bool(getattr(args, "allow_extended_7d_prior", False)),
+            outside_registered_li2025_prior=_outside_registered_7d_prior(seven_d_info),
+        )
     except Exception as exc:
         previous_report = locals().get("report")
         report = dict(previous_report) if isinstance(previous_report, Mapping) else {}
@@ -1434,6 +1522,8 @@ def _run_validated(
             "seven_d_source": seven_d_info,
             "seven_d_log10": seven_d_info.get("seven_d_log10"),
             "seven_d_mode": args.seven_d_mode,
+            "allow_extended_7d_prior": bool(getattr(args, "allow_extended_7d_prior", False)),
+            "outside_registered_li2025_prior": _outside_registered_7d_prior(seven_d_info),
             "start_features": seven_d_info.get("start_features"),
             "roster_groups": _registered_interval_groups(args.cell_id, args.start_rpt, args.end_rpt),
             "model_training": any(
@@ -1492,6 +1582,8 @@ def _run_validated(
             draw_start_11d=dict(eleven_d_capture) if eleven_d_capture else None,
             status=report["status"],
             report_path=str(output_dir / "cccv_interval_report.json"),
+            allow_extended_7d_prior=bool(getattr(args, "allow_extended_7d_prior", False)),
+            outside_registered_li2025_prior=_outside_registered_7d_prior(seven_d_info),
         )
     _write_json(output_dir / "run_manifest.json", manifest)
     print(
@@ -2124,8 +2216,170 @@ def _fit_7dc_stage2_contexts_from_pool(
     )
 
 
+def _fit_7dd_stage2_contexts_from_pool(
+    pool_dir: Path, *, split_path: Path = DEFAULT_SPLIT_PATH
+) -> list[dict[str, Any]]:
+    """Read only the registered 18-cell pure-dev six-anchor 7D-D pool."""
+    from identification_7d.cccv_interval_model import (
+        ANCHOR_GRID_7DD,
+        EXTENDED_ANCHOR_D_SEI_LOG10,
+    )
+
+    if not pool_dir.is_dir():
+        raise FileNotFoundError(f"7D-D training pool directory not found: {pool_dir}")
+    split_ids = _json(split_path)["cell_ids"]
+    allowed_cells = {int(value) for value in split_ids["development"]}
+    if len(allowed_cells) != 57:
+        raise ValueError(f"7D-D requires 57 development cells in split, got {len(allowed_cells)}")
+    expected_contexts = {
+        (int(cell_id), int(start), int(end), group)
+        for group, intervals in (("p1_6", DEFAULT_P1_6), ("dev12", DEFAULT_DEV12))
+        for cell_id, start, end in intervals
+    }
+    if len(expected_contexts) != 30 or any(cell_id not in allowed_cells for cell_id, *_ in expected_contexts):
+        raise ValueError("7D-D registered Stage-2 contexts must be 30 development intervals")
+
+    directory_pattern = re.compile(
+        r"(?P<group>p1_6|dev12)_cell_(?P<cell>\d+)_rpt_(?P<start>\d+)_anc_(?P<anchor>\d+)"
+    )
+    selected: dict[tuple[int, int, int, str, int], Path] = {}
+    for pattern in ("p1_6_cell_*", "dev12_cell_*"):
+        for directory in pool_dir.glob(pattern):
+            if directory.is_symlink():
+                raise ValueError(f"7D-D pool run directory must not be a symlink: {directory}")
+            if not directory.is_dir():
+                continue
+            match = directory_pattern.fullmatch(directory.name)
+            if match is None:
+                raise ValueError(f"7D-D pool contains a malformed p1_6/dev12 run directory: {directory}")
+            cell_id = int(match.group("cell"))
+            if cell_id not in allowed_cells:
+                continue
+            start = int(match.group("start"))
+            end = start + 100
+            group = match.group("group")
+            anchor_index = int(match.group("anchor"))
+            if (cell_id, start, end, group) not in expected_contexts:
+                raise ValueError(f"7D-D pool contains an unregistered development interval: {directory}")
+            if not 0 <= anchor_index < len(EXTENDED_ANCHOR_D_SEI_LOG10):
+                raise ValueError(f"7D-D pool contains an anchor outside anc_0..5: {directory}")
+            key = (cell_id, start, end, group, anchor_index)
+            if key in selected:
+                raise ValueError(f"duplicate 7D-D Stage-2 run for {key}")
+            selected[key] = directory / "cccv_interval_report.json"
+
+    expected_runs = {
+        (*context, anchor_index)
+        for context in expected_contexts
+        for anchor_index in range(len(EXTENDED_ANCHOR_D_SEI_LOG10))
+    }
+    if set(selected) != expected_runs:
+        missing = sorted(expected_runs - set(selected))
+        extra = sorted(set(selected) - expected_runs)
+        raise ValueError(
+            f"7D-D pool must contain exactly 180 pure-dev anc_0..5 runs; "
+            f"found {len(selected)}, missing={missing[:8]}, extra={extra[:8]}"
+        )
+
+    grouped: dict[tuple[int, int, int], dict[str, Any]] = {}
+    for key, path in sorted(selected.items()):
+        cell_id, start, end, expected_group, anchor_index = key
+        if not path.is_file():
+            raise FileNotFoundError(f"7D-D pool run report is missing: {path}")
+        report = _json(path)
+        if report.get("cell_id") != cell_id or report.get("start_rpt_cycle") != start or report.get("end_rpt_cycle") != end:
+            raise ValueError(f"7D-D pool report identity differs from its registered directory: {path}")
+        groups = report.get("roster_groups")
+        if not isinstance(groups, list):
+            groups = _registered_interval_groups(cell_id, start, end)
+        if groups != [expected_group] or ({"test", "val6", "val_new12"} & set(groups)):
+            raise ValueError(f"7D-D pool report has non-pure-development cohort tags: {path}")
+        if report.get("status") != "completed" or report.get("completed_cycles") != 100 or report.get("m1_only") is True:
+            raise ValueError(f"7D-D training report is not a completed 100-cycle interval: {path}")
+        m1_gate = report.get("m1_gate")
+        if not isinstance(m1_gate, Mapping) or m1_gate.get("m1_pass") is not True:
+            raise ValueError(f"7D-D training report lacks a passing M1 gate: {path}")
+        q_sim_m1 = m1_gate.get("q_sim_ah")
+        q_obs_start = m1_gate.get("q_obs_ah")
+        if not _finite_number(q_sim_m1) or not _finite_number(q_obs_start):
+            raise ValueError(f"7D-D training report lacks finite M1 capacities: {path}")
+        terminal = report.get("terminal_rpt")
+        if (
+            not isinstance(terminal, Mapping)
+            or terminal.get("status") != "completed"
+            or terminal.get("full_rpt_protocol_complete") is not True
+            or sorted(terminal.get("completed_mode_rates") or []) != [0.1, 0.5]
+        ):
+            raise ValueError(f"7D-D training report lacks a complete terminal two-mode RPT: {path}")
+        capacity_qv = terminal.get("capacity_qv")
+        q_sim_end = capacity_qv.get("model_capacity_ah") if isinstance(capacity_qv, Mapping) else None
+        q_obs_end = terminal.get("q_obs_end_ah")
+        if not _finite_number(q_sim_end) or not _finite_number(q_obs_end):
+            raise ValueError(f"7D-D training report lacks finite terminal capacities: {path}")
+        features = report.get("start_features")
+        if not isinstance(features, Mapping):
+            raise ValueError(f"7D-D training report lacks start-only CCCV features: {path}")
+        seven_d = report.get("seven_d_log10")
+        if seven_d is None and isinstance(report.get("seven_d_source"), Mapping):
+            seven_d = report["seven_d_source"].get("seven_d_log10")
+        if not isinstance(seven_d, list) or len(seven_d) != 7:
+            raise ValueError(f"7D-D training report lacks its raw extended 7D anchor vector: {path}")
+        vector = tuple(float(value) for value in seven_d)
+        try:
+            matched_anchor = next(
+                index for index, anchor in enumerate(ANCHOR_GRID_7DD)
+                if all(math.isclose(value, expected, rel_tol=0.0, abs_tol=1e-10)
+                       for value, expected in zip(vector, anchor, strict=True))
+            )
+        except StopIteration as exc:
+            raise ValueError(f"7D-D training report uses a vector outside the extended six-anchor grid: {path}") from exc
+        if matched_anchor != anchor_index:
+            raise ValueError(f"7D-D directory anc_{anchor_index} does not match its parameter vector: {path}")
+        context_key = (cell_id, start, end)
+        record = grouped.setdefault(
+            context_key,
+            {
+                "features": dict(features),
+                "roster_groups": list(groups),
+                "delta_q_sim_ah": {},
+                "m1_e0_ah": float(q_sim_m1) - float(q_obs_start),
+                "delta_q_obs_ah": float(q_obs_end) - float(q_obs_start),
+            },
+        )
+        if record["features"] != dict(features) or record["roster_groups"] != list(groups):
+            raise ValueError(f"start features or cohort tags differ across 7D-D anchors for {context_key}")
+        if not math.isclose(record["m1_e0_ah"], float(q_sim_m1) - float(q_obs_start), rel_tol=0.0, abs_tol=1e-9):
+            raise ValueError(f"M1 e0 differs across 7D-D anchors for {context_key}")
+        if matched_anchor in record["delta_q_sim_ah"]:
+            raise ValueError(f"duplicate 7D-D anchor {matched_anchor} for {context_key}")
+        record["delta_q_sim_ah"][matched_anchor] = float(q_sim_end) - float(q_sim_m1)
+
+    contexts = []
+    for (cell_id, start, end), row in sorted(grouped.items()):
+        if len(row["delta_q_sim_ah"]) != len(EXTENDED_ANCHOR_D_SEI_LOG10):
+            raise ValueError(f"7D-D context {(cell_id, start, end)} lacks one or more anc_0..5 outcomes")
+        contexts.append({
+            "cell_id": cell_id,
+            "start_rpt_cycle": start,
+            "features": row["features"],
+            "roster_groups": list(row["roster_groups"]),
+            "delta_q_sim_ah": [row["delta_q_sim_ah"][index] for index in range(len(EXTENDED_ANCHOR_D_SEI_LOG10))],
+            "m1_e0_ah": row["m1_e0_ah"],
+            "delta_q_obs_ah": row["delta_q_obs_ah"],
+        })
+    cells = {row["cell_id"] for row in contexts}
+    p1_contexts = sum(row["roster_groups"] == ["p1_6"] for row in contexts)
+    dev_contexts = sum(row["roster_groups"] == ["dev12"] for row in contexts)
+    if len(cells) != 18 or p1_contexts != 6 or dev_contexts != 24 or len(contexts) != 30 or len(selected) != 180:
+        raise ValueError(
+            "7D-D Stage-2 requires exactly 18 development cells, 30 contexts, "
+            "6 p1_6 + 24 dev12 contexts, and 180 anchor runs"
+        )
+    return contexts
+
+
 def _detect_pool_family(pool_dir: Path) -> str:
-    from identification_7d.cccv_interval_model import ANCHOR_GRID_7DB
+    from identification_7d.cccv_interval_model import ANCHOR_GRID_7DB, ANCHOR_GRID_7DD
 
     paths = sorted(pool_dir.rglob("cccv_interval_report.json"))
     if not paths:
@@ -2137,6 +2391,14 @@ def _detect_pool_family(pool_dir: Path) -> str:
             seven_d = report["seven_d_source"].get("seven_d_log10")
         if isinstance(seven_d, list) and len(seven_d) == 7:
             vec = tuple(float(v) for v in seven_d)
+            if any(
+                all(
+                    math.isclose(a, b, rel_tol=0.0, abs_tol=1e-10)
+                    for a, b in zip(vec, ANCHOR_GRID_7DD[index], strict=True)
+                )
+                for index in (1, 2, 4, 5)
+            ):
+                return "7dd"
             if math.isclose(vec[0], -17.30, rel_tol=0.0, abs_tol=1e-10) and all(
                 math.isclose(a, b, rel_tol=0.0, abs_tol=1e-10)
                 for a, b in zip(vec, ANCHOR_GRID_7DB[2], strict=True)
@@ -2157,16 +2419,21 @@ def fit_7d_model(
 ) -> dict[str, Any]:
     from identification_7d.cccv_interval_model import (
         ANCHOR_GRID_7DB_SHA256,
+        ANCHOR_GRID_7DD_SHA256,
         CANDIDATE_GRID_SHA256,
         CCCVInterval7DBModel,
         CCCVInterval7DCModel,
+        CCCVInterval7DDModel,
         CCCVInterval7DModel,
         MODEL_FILENAME,
         MODEL_KIND_7DB,
         MODEL_KIND_7DC,
+        MODEL_KIND_7DD,
+        EXTENDED_ANCHOR_D_SEI_LOG10,
         cross_cell_constant_baseline,
         evaluate_7db_loo_folds,
         evaluate_7dc_loo_folds,
+        evaluate_7dd_loo_folds,
         evaluate_loo_folds,
         load_development_experimental_fade_dataset,
         load_development_experimental_fade_dataset_7dc,
@@ -2186,6 +2453,93 @@ def fit_7d_model(
         raise FileExistsError(f"refusing to overwrite LOO fold models directory: {loo_dir}")
 
     family = _detect_pool_family(resolved_pool) if model_family == "auto" else model_family
+    if family == "7dd":
+        stage2_contexts = _fit_7dd_stage2_contexts_from_pool(
+            resolved_pool, split_path=split_path
+        )
+        resolved_data = (
+            Path(os.environ.get("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
+            if data_dir is None
+            else data_dir
+        ).expanduser().resolve()
+        stage1_data = load_development_experimental_fade_dataset_7dc(
+            resolved_data, split_path=split_path
+        )
+        if stage1_data["development_cell_count"] != 57 or stage1_data["interval_count"] != 170:
+            raise ValueError(
+                "7D-D Stage-1 requires exactly 57 development cells and 170 intervals; "
+                f"got {stage1_data['development_cell_count']} cells / {stage1_data['interval_count']} intervals"
+            )
+        stage1_rows = stage1_data["rows"]
+        stage1_cells = set(stage1_data["cell_ids"])
+        if not {int(row["cell_id"]) for row in stage2_contexts}.issubset(stage1_cells):
+            raise ValueError("7D-D six-anchor pool contains a cell outside the 57 development cells")
+        stage1_keys = {
+            (int(row["cell_id"]), int(row["start_rpt_cycle"])) for row in stage1_rows
+        }
+        stage2_keys = {
+            (int(row["cell_id"]), int(row["start_rpt_cycle"])) for row in stage2_contexts
+        }
+        if not stage2_keys.issubset(stage1_keys):
+            raise ValueError("7D-D pool contains a Stage-2 context missing from Stage-1 data")
+        loo = evaluate_7dd_loo_folds(
+            stage1_rows,
+            stage2_contexts,
+            stage1_skipped_intervals=stage1_data["skipped_intervals"],
+            return_models=True,
+        )
+        fold_models = loo.pop("_fold_models")
+        model = CCCVInterval7DDModel.fit(
+            stage1_rows,
+            stage2_contexts,
+            stage1_skipped_intervals=stage1_data["skipped_intervals"],
+        )
+        model.save(model_out)
+        loo_model_paths: dict[str, str] = {}
+        if loo_dir is not None:
+            for heldout_cell, fold_model in sorted(fold_models.items()):
+                fold_path = loo_dir / f"cell_{heldout_cell}" / MODEL_FILENAME
+                fold_model.save(fold_path)
+                loo_model_paths[str(heldout_cell)] = str(fold_path)
+        result = {
+            "status": "completed",
+            "model_family": "7dd",
+            "model_kind": MODEL_KIND_7DD,
+            "model_path": str(model_out),
+            "loo_model_paths": loo_model_paths,
+            "training_pool": str(resolved_pool),
+            "stage1_source_observations": stage1_data["source_observations"],
+            "stage1_source_retention": stage1_data["source_retention"],
+            "stage1_training_cell_ids": list(model.stage1_training_cell_ids),
+            "stage1_training_cell_count": len(model.stage1_training_cell_ids),
+            "stage1_training_interval_count": model.stage1_training_interval_count,
+            "stage1_skipped_intervals": list(stage1_data["skipped_intervals"]),
+            "stage1_selected_params": dict(model.stage1_selected_params),
+            "stage1_inner_5fold_scores": [dict(row) for row in model.stage1_inner_5fold_scores],
+            "stage2_training_cell_ids": list(model.stage2_training_cell_ids),
+            "stage2_training_cell_count": len(model.stage2_training_cell_ids),
+            "stage2_training_context_count": model.stage2_training_context_count,
+            "stage2_anchor_run_count": model.stage2_training_context_count * 6,
+            "anchor_grid_sha256": ANCHOR_GRID_7DD_SHA256,
+            "extended_anchor_d_sei_log10": list(EXTENDED_ANCHOR_D_SEI_LOG10),
+            "extended_d_sei_bounds_log10": [-17.75, -16.25],
+            "registered_li2025_d_sei_upper_log10": -17.0,
+            "stage2_selected_lambda": model.stage2_regularization,
+            "stage2_lambda_cv_scores": [dict(row) for row in model.stage2_lambda_cv_scores],
+            "stage2_coefficients_ah": list(model.stage2_coefficients_ah),
+            "stage1_loo": loo["stage1_loo"],
+            "stage2_loo_6_anchor": loo["stage2_loo_6_anchor"],
+            "stage2_loo_4_anchor_in_prior": loo["stage2_loo_4_anchor_in_prior"],
+            "strict_double_loo": loo["strict_double_loo"],
+            "dev_cells_only": True,
+            "validation_cells_read": 0,
+            "test_cells_read": 0,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+        _write_json(report_out, result)
+        return result
+
     if family == "7dc":
         resolved_data = (
             Path(os.environ.get("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
@@ -2387,7 +2741,7 @@ def _fit_7d_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model-out", type=Path, default=PROJECT_ROOT / "model" / "7D" / MODEL_FILENAME)
     parser.add_argument("--report-out", type=Path, required=True)
     parser.add_argument("--loo-models-dir", type=Path, help="Optional output directory for strict leave-one-cell-out fold models")
-    parser.add_argument("--model-family", choices=("auto", "7dc", "7db", "v1"), default="auto")
+    parser.add_argument("--model-family", choices=("auto", "7dd", "7dc", "7db", "v1"), default="auto")
     parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data")))
     parser.add_argument("--split", type=Path, default=DEFAULT_SPLIT_PATH)
     return parser
@@ -2414,7 +2768,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps({"status": "completed", "roster_path": str(args.output.expanduser().resolve()), "interval_count": len(roster["intervals"])}, ensure_ascii=False))
         return 0
-    if arguments and arguments[0] == "fit-7d":
+    if arguments and arguments[0] in {"fit-7d", "fit-seven-d"}:
         args = _fit_7d_parser().parse_args(arguments[1:])
         result = fit_7d_model(
             pool_dir=args.training_pool,
