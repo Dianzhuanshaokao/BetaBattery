@@ -8,6 +8,7 @@
 | --- | ---: | ---: | ---: | --- |
 | [P1 六芯留一](../MSCC/joule_mj1_cccv_stage_a_uniform_native/p1_02_stage2/summary/stage2_summary.json) | 6/6 | 6/6 | 4/6 | RPT100 容量锚定及候选搜索的开发结果。M2 按该次报告口径，终点 MAE 2.985 mAh。 |
 | [Phase 3 冻结开发运行](../MSCC/joule_mj1_stage_a_closed_loop/verify_summary.json) | 12/12 | 12/12 | 9/12 | 12 条区间均实际串接了条件 11D、CCCV 7D-B 和终点 RPT。联合 9/12，两组为 5/6、4/6，冻结整批验收未通过。 |
+| [Phase 4 36 区间闭环与盲测对照](stage_a_7dc_closed_loop/summary.md) | 36/36 | 36/36 | 7D-C 11/24 / 7D-B 3/12(盲测) | 作业 `59733`/`59779`，Lead A 终审 `PASS_WITH_CAVEATS`。36/36 M1/M2/守恒全通，`test` 0/48 封存；18 验证区间 7D-C 全面优于 7D-B（联合 8/18 vs 7/18，MAE 12.59 vs 14.41 mAh）；官方 `verify=failed`。 |
 | [c29 四锚点开发对照](../MSCC/joule_mj1_stage_a_nonlinear_m3/c29_shape_comparison/shape_scoring_summary.json) | 4/4 | 4/4 | 0/4 | 同一个 RPT200 起点的四个显式 7D 锚点。另一个锁定 11D 对照在 M1 停步。 |
 
 Phase 3 的三个终点超差都发生在 M1、M2 已通过的区间。c60 的 RPT200→300 为 −6.41 mAh，c12 的 RPT300→400 为 +24.13 mAh，c26 的 RPT300→400 为 −8.70 mAh。[逐区间结果与 7D-B 拟合证据](../MSCC/joule_mj1_stage_a_closed_loop/README.md)
@@ -25,6 +26,10 @@ Phase 3 的三个终点超差都发生在 M1、M2 已通过的区间。c60 的 R
 - Wave 2B（`59666` + `59684`）：在 `c29@RPT200` + `c14@RPT300` 证实标准 11D 热加载偏移仅 `-4.3 / -8.4 mAh`，后验分散度主导 1C CC/CV 劈裂，但均无法复现 1C 实测边界回升 $J$ 与早段弯曲（`curv10_mid 0.085–0.756` vs 实测 `4.57–5.69 mAh`）。[Wave 2B 摘要](stage_a_wave2/wave2b/summary.md)
 - 纯开发 57 芯 7D 预测上限审计（零 `validation`/`test` 读取）：`F_phys_compact` 将 Stage-1 整芯 LOO MAE 由 `11.74` 压至 `7.36 mAh`（`102/170 < 5 mAh`），Stage-2 `quad_u + u*(is_D, is_H, log L_SEI)` 将 4 锚点代理 LOO MAE 由 `2.67` 压至 `1.23 mAh`。[dev 7D 审计](stage_a_diagnostics/dev_7d_predictability_audit/summary.md)
 - Stage-2 高衰减 7D 先验轴百圈探针（`59667_[0-5]`，`c29@RPT300` 6/6 完成、M2 101/101 严格递减）：证实注册先验内 `k_pl/beta_p/k_cr` 在 `D_sei=-17.0` 之上仅增 `≤0.13 mAh`，确认 1D `D_sei` 为现行注册先验最大有效衰减轴。[高衰减轴探针](stage_a_diagnostics/stage2_high_fade_axis_probe/summary.md)
+
+**Phase 4 36 区间 M1–M2–M3 闭环验证与 `7D-C` vs `7D-B` 盲测对照（Lead A 终审 `PASS_WITH_CAVEATS`）。**
+- 纯开发 57 芯 `7D-C`（`F_curated23 + ExtraTrees + quad_u`，Opus 5.5 盲审 `APPROVE_WITH_CAVEATS`，零 `validation`/`test` 读取）将 Stage-1 LOO MAE 由 `11.741` 压至 `6.757 mAh`（`-42.4%`），Stage-2 四锚点代理 MAE 由 `2.67` 压至 `1.081 mAh`（`-59.5%`）。[7D-C 拟合报告](stage_a_7dc_closed_loop/seven_d_fit_report_7dc.json) · [7D-C 归档模型](stage_a_7dc_closed_loop/model_7dc/joule_mj1_cccv_interval_model.json)
+- 实跑验证（`59733` 36 路 `0:0`、`59735` 回归 `149 passed`、`59779` 评估）：**M1 36/36（最大 `|e0|=3.5301 mAh`）、M2 36/36（100/100 步严格递减）、连续守恒 36/36（最大 Li 残差 `1.112e-13 mol`、孔体积 `0`）、`test` `0/48` 封存**。18 条跨芯验证（`val6 + val_new12`）7D-C 全面优于 7D-B（联合 `8/18 vs 7/18`、`<10 mAh` `13/18 vs 11/18`、MAE `12.59 vs 14.41 mAh`；两臂均非饱和 14 条为 `7.41 vs 9.34 mAh`；共享 `c73` 两条 `D_sei=-17.0` 饱和段精准同为 `+81.50/+39.11 mAh`）。官方 `verify=failed`（`p1_6+val6` 7D-C 7/12 vs Phase 3 7D-B 9/12），`model/7D/` 暂留冻结 7D-B，Issue #31 保持 `OPEN` 待 Dispatcher 决策。[封存清单](stage_a_7dc_closed_loop/phase4_sealed_manifest.json) · [官方 verify](stage_a_7dc_closed_loop/verify_7dc_summary.json) · [头对头汇总](stage_a_7dc_closed_loop/phase4_head_to_head_summary.json) · [Phase 4 摘要](stage_a_7dc_closed_loop/summary.md)
 
 ## 运行与归档
 
