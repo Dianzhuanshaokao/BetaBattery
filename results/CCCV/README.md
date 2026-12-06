@@ -10,6 +10,7 @@
 | [Phase 3 冻结开发运行](../MSCC/joule_mj1_stage_a_closed_loop/verify_summary.json) | 12/12 | 12/12 | 9/12 | 12 条区间均实际串接了条件 11D、CCCV 7D-B 和终点 RPT。联合 9/12，两组为 5/6、4/6，冻结整批验收未通过。 |
 | [Phase 4 36 区间闭环与盲测对照](stage_a_7dc_closed_loop/summary.md) | 36/36 | 36/36 | 7D-C 11/24 / 7D-B 3/12(盲测) | 作业 `59733`/`59779`，Lead A 终审 `PASS_WITH_CAVEATS`。36/36 M1/M2/守恒全通，`test` 0/48 封存；18 验证区间 7D-C 全面优于 7D-B（联合 8/18 vs 7/18，MAE 12.59 vs 14.41 mAh）；官方 `verify=failed`。 |
 | [Wave 3 纯开发 7D-D 13 区间闭环](stage_a_wave3/dev_7dd_closed_loop/summary.md) | 13/13 | 13/13 | 5/13 (p1_6 4/6) | 作业 `59871`/`59897`，严格纯开发（`val=0/test=0`），Opus 5.5 复核 `PASS`。1,300 圈守恒全通、饱和 `0/13`；7 路既往饱和膝盖段 MAE `17.98→11.06 mAh`（最大 `60.56→20.44 mAh`）。 |
+| [Scheme 3A 7D-D 18 区间前瞻盲评](stage_a_wave3/val18_7dd_blind/summary.md) | 18/18 | 18/18 | 6/18 (`<10 mAh` 13/18) | 作业 `59898`/`59899`，Lead A 终审 `PASS_WITH_CAVEATS`。1,800 圈守恒全通（max Li `8.335e-14 mol`）、饱和 `0/18`、`test` `0/48` 封存；`val_all18` MAE `11.83` / RMSE `18.94` / max `59.49 mAh` 均优于 7D-C/7D-B，`7D-C` 严格 `<5 mAh` 仍为 `8/18` 领先。 |
 | [c29 四锚点开发对照](../MSCC/joule_mj1_stage_a_nonlinear_m3/c29_shape_comparison/shape_scoring_summary.json) | 4/4 | 4/4 | 0/4 | 同一个 RPT200 起点的四个显式 7D 锚点。另一个锁定 11D 对照在 M1 停步。 |
 
 Phase 3 的三个终点超差都发生在 M1、M2 已通过的区间。c60 的 RPT200→300 为 −6.41 mAh，c12 的 RPT300→400 为 +24.13 mAh，c26 的 RPT300→400 为 −8.70 mAh。[逐区间结果与 7D-B 拟合证据](../MSCC/joule_mj1_stage_a_closed_loop/README.md)
