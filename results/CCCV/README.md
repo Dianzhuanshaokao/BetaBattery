@@ -18,8 +18,13 @@ Phase 3 的三个终点超差都发生在 M1、M2 已通过的区间。c60 的 R
 - 7D-B 开发集误差分解：57 dev 芯 / 170 区间 Stage-1 LOO MAE 11.74 mAh（最大 77.64 mAh），18 折双 LOO 等芯 MAE 11.83 mAh（Stage-1 主导 13.67 vs 截断 2.17 vs Stage-2 代理 2.11 mAh）；协议切换与 Stage-2 归一化 `log10(D_sei)` 两候选均恶化双 LOO，均不进入 Wave 2C（含探索期读取共享 `roster.json` 的 P2 程序性披露）。[7D-B 误差诊断](stage_a_diagnostics/seven_d_error_audit/summary.md)
 - 1C 分段与原始松弛窗对齐：完整复现 Issue #31 评论 #10 全部基准；57 dev 芯 228 段实测中位 $J=+27.83$、$E_{10}=12.66$ mAh；18 芯 × 6 RPT 确认 `0..901` 行有效时钟、行 `902..1501` 缺钟、RPT500 缺 SOC 表；可核实组 2 慢松弛尾段（`600–1798 s`，量程 ~2.0–3.5 mV）压降与实测 $J$ 在控制 RPT 阶段后仍强相关（偏相关 `r=0.916–0.921`）；冻结 Wave 2A/2B 配对为 `c29@RPT200` + `c14@RPT300`。 [1C 与松弛窗诊断](stage_a_diagnostics/one_c_and_relaxation_audit/summary.md)
 
-**Wave 2A 数值收敛归档（`59631_[0-7]` + `59639`，Lead A 终审签认 `gate_passed=false` / `wave2b_triggered=false` / `numerical_convergence_verified=false`）。**
-- 8/8 预算用尽且零重试（另保留 `59622` 0 秒启动前日志路径失误归档于 `stage_a_wave2/wave2a_failed_launch_59622/`）；仅完成 12/296 项（Arm4 vs Arm1 RPT 0.1C/0.5C 差 `0.0 mAh`），余 284 项缺失。有效留档 B 档 4/4 RPT（74/74 步，Li `≤9.69e-15 mol`，孔体积 `0`）、Arm4 2/2 尾态精确往返（`exact_roundtrip=true`）与 Arm3 2/2 152→500 守恒重映射及单次 DAE 一致化（`alg_inf = 9.427e-11` / `6.674e-12`）；B 档在老化入口因 `engine.pending_handoff` 报错中止，S 档 4/4 在统一 `atol=1e-14` 且关闭负极 `jtot` 分量容差下触发 `IDA_ERR_FAIL`（单因果未证实），时间/网格/10 圈重载收敛仍 `UNVERIFIED`。[冻结合同](stage_a_wave2/wave2a_frozen_contract.json) · [Wave 2A 归档摘要](stage_a_wave2/wave2a/summary.md)
+**Wave 2A v4 数值收敛通过（Lead A 签认 `numerical_convergence_verified=true`）。**
+- 经 v1（`59631`）→ v2（`59646`/`59654`，5/8 通过）→ v3（`59656`/`59659`，7/8 通过）→ v4（`59660`/`59661`，单路 `c29_arm2` 补齐）闭环收口，最终 **`gate_passed=true`、`8/8` 有效、`296/296` 严格 `< 1.0 mAh`、最大差 `0.204324 mAh`**（c29/c14 152→500 细网 `Arm3−Arm1` `0.2043 / 0.1770 mAh`；`Arm2−Arm1` `1.08e-4 / 8.19e-5 mAh`；双芯 `Arm4−Arm1` `0.0 mAh`；最大 Li 残差 `3.345e-14 mol`、孔体积 `0`）。通用引擎修复已跨家族终审合入 `feat/cccv-engine @ 3c8b5ae`（`122 passed`）。[v4 冻结合同](stage_a_wave2/wave2a_v4_frozen_contract.json) · [v4 评估摘要](stage_a_wave2/wave2a_v4/summary.md)
+
+**Wave 2B（`11/12` 预算）与纯开发集 7D 升级诊断完成。**
+- Wave 2B（`59666` + `59684`）：在 `c29@RPT200` + `c14@RPT300` 证实标准 11D 热加载偏移仅 `-4.3 / -8.4 mAh`，后验分散度主导 1C CC/CV 劈裂，但均无法复现 1C 实测边界回升 $J$ 与早段弯曲（`curv10_mid 0.085–0.756` vs 实测 `4.57–5.69 mAh`）。[Wave 2B 摘要](stage_a_wave2/wave2b/summary.md)
+- 纯开发 57 芯 7D 预测上限审计（零 `validation`/`test` 读取）：`F_phys_compact` 将 Stage-1 整芯 LOO MAE 由 `11.74` 压至 `7.36 mAh`（`102/170 < 5 mAh`），Stage-2 `quad_u + u*(is_D, is_H, log L_SEI)` 将 4 锚点代理 LOO MAE 由 `2.67` 压至 `1.23 mAh`。[dev 7D 审计](stage_a_diagnostics/dev_7d_predictability_audit/summary.md)
+- Stage-2 高衰减 7D 先验轴百圈探针（`59667_[0-5]`，`c29@RPT300` 6/6 完成、M2 101/101 严格递减）：证实注册先验内 `k_pl/beta_p/k_cr` 在 `D_sei=-17.0` 之上仅增 `≤0.13 mAh`，确认 1D `D_sei` 为现行注册先验最大有效衰减轴。[高衰减轴探针](stage_a_diagnostics/stage2_high_fade_axis_probe/summary.md)
 
 ## 运行与归档
 
