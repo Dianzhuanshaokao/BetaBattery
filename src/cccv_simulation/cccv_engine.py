@@ -838,8 +838,20 @@ class JouleMj1CCCVEngine:
                 or coupled.get("accepted_for_continuation") is not True
                 or not isinstance(forward, Mapping)
             ):
+                forward_map = forward if isinstance(forward, Mapping) else {}
                 record["status"] = coupled.get("status", "cycle_rejected")
-                record["failure_traceback"] = coupled.get("failure_traceback")
+                for diag_key in (
+                    "failure_message",
+                    "failure_traceback",
+                    "solver_error_event",
+                    "failure_step_diagnostic",
+                ):
+                    diag_val = coupled.get(diag_key)
+                    if diag_val is None:
+                        diag_val = forward_map.get(diag_key)
+                    if diag_val is not None:
+                        record[diag_key] = _jsonable(diag_val)
+                record.setdefault("failure_traceback", coupled.get("failure_traceback"))
                 record["last_accepted_cycle"] = self.last_accepted_cycle
                 return record
             step_results = forward.get("step_results")

@@ -532,6 +532,18 @@ def run_nominal_rpt(
                 publish_jtot_atol_audit()
                 if not record["accepted_for_continuation"]:
                     result["status"] = record["status"]
+                    forward_rec = record.get("forward") if isinstance(record.get("forward"), Mapping) else {}
+                    for diag_key in (
+                        "failure_message",
+                        "failure_traceback",
+                        "solver_error_event",
+                        "failure_step_diagnostic",
+                    ):
+                        diag_val = record.get(diag_key)
+                        if diag_val is None:
+                            diag_val = forward_rec.get(diag_key)
+                        if diag_val is not None:
+                            result[diag_key] = diag_val
                     publish(result)
                     return result
                 if (negative_jtot_atol_a_m2 is not None

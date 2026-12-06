@@ -43,6 +43,7 @@ def build_registered_idaklu_solver(
     atol: float,
     root_tol: float | None = None,
     root_step_tol: float | None = None,
+    max_error_test_failures: int | None = None,
 ):
     """Build the registered IDAKLUSolver without relaxed step-0 root tolerances.
 
@@ -53,11 +54,21 @@ def build_registered_idaklu_solver(
     Using ``tol=1e-10, step_tol=1e-12`` tightens consistent-IC convergence well
     below the default ``1e-6 / 1e-4`` thresholds without hitting float64 residual
     noise floors, while keeping IDAKLU tolerances, options, and DAE physics
-    completely unchanged.
+    unchanged by default. An explicitly registered max_error_test_failures value
+    is passed through as an IDAKLU option without changing rtol or atol.
     """
     import pybamm
 
-    solver = pybamm.IDAKLUSolver(rtol=float(rtol), atol=float(atol))
+    options = None
+    if max_error_test_failures is not None:
+        if (
+            isinstance(max_error_test_failures, (bool, np.bool_))
+            or not isinstance(max_error_test_failures, (int, np.integer))
+            or max_error_test_failures <= 0
+        ):
+            raise ValueError("max_error_test_failures must be a positive integer")
+        options = {"max_error_test_failures": int(max_error_test_failures)}
+    solver = pybamm.IDAKLUSolver(rtol=float(rtol), atol=float(atol), options=options)
     solver.root_method = pybamm.CasadiAlgebraicSolver(
         tol=REGISTERED_ALGEBRAIC_ROOT_TOL if root_tol is None else float(root_tol),
         step_tol=(
@@ -118,7 +129,9 @@ def _named_state_slices(y_slices, *, variable_name: str, state_count: int):
     return matches, tuple(sorted(indices))
 
 
-def _negative_jtot_state_mapping(model, *, allow_cv: bool = False) -> dict[str, Any]:
+def _negative_jtot_state_mapping(
+    model, *, allow_cv: bool = False, allow_arbitrary_mesh: bool = False,
+) -> dict[str, Any]:
     rhs_count = getattr(model, "len_rhs", None)
     alg_count = getattr(model, "len_alg", None)
     state_count = getattr(model, "len_rhs_and_alg", None)
@@ -126,13 +139,17 @@ def _negative_jtot_state_mapping(model, *, allow_cv: bool = False) -> dict[str, 
     if any(isinstance(value, bool) or not isinstance(value, (int, np.integer)) for value in counts):
         raise ValueError("negative-jtot atol requires discretised 180-state model dimensions")
     rhs_count, alg_count, state_count = map(int, counts)
-    if rhs_count != 152:
-        raise ValueError("negative-jtot atol requires 152 differential states")
-    if allow_cv:
-        if state_count not in (180, 181) or alg_count != state_count - rhs_count:
-            raise ValueError("CV-aware negative-jtot atol requires 180 or 181 states with matching algebraic count")
-    elif (rhs_count, alg_count, state_count) != (152, 28, 180):
-        raise ValueError("negative-jtot atol requires 180 states split as 152 differential + 28 algebraic")
+    if allow_arbitrary_mesh:
+        if rhs_count <= 0 or alg_count <= 0 or state_count != rhs_count + alg_count:
+            raise ValueError("mesh-aware negative-jtot atol requires positive matching rhs/alg counts")
+    else:
+        if rhs_count != 152:
+            raise ValueError("negative-jtot atol requires 152 differential states")
+        if allow_cv:
+            if state_count not in (180, 181) or alg_count != state_count - rhs_count:
+                raise ValueError("CV-aware negative-jtot atol requires 180 or 181 states with matching algebraic count")
+        elif (rhs_count, alg_count, state_count) != (152, 28, 180):
+            raise ValueError("negative-jtot atol requires 180 states split as 152 differential + 28 algebraic")
 
     y_slices = getattr(model, "y_slices", None)
     if not isinstance(y_slices, Mapping):
@@ -154,7 +171,15 @@ def _negative_jtot_state_mapping(model, *, allow_cv: bool = False) -> dict[str, 
             "scale": scale,
             "reference": reference,
         })
-    if (
+    if allow_arbitrary_mesh:
+        if (
+            len(indices) == 0
+            or indices != tuple(range(indices[0], indices[0] + len(indices)))
+            or indices[0] < rhs_count
+            or indices[-1] >= state_count
+        ):
+            raise ValueError("mesh-aware negative-jtot state identity must map to contiguous algebraic indices")
+    elif (
         len(indices) != 5
         or indices != tuple(range(indices[0], indices[0] + 5))
         or indices[0] < rhs_count
@@ -165,20 +190,29 @@ def _negative_jtot_state_mapping(model, *, allow_cv: bool = False) -> dict[str, 
     cv_aliases, cv_indices = _named_state_slices(
         y_slices, variable_name=_CV_CURRENT_VARIABLE, state_count=state_count
     )
-    if not allow_cv and indices != _NEGATIVE_JTOT_STATE_INDICES:
-        raise ValueError("negative-jtot state identity must map exactly to indices 152:157")
-    if allow_cv and state_count == 180:
+    if allow_arbitrary_mesh:
         if cv_indices:
-            raise ValueError("180-state CV-aware model unexpectedly contains a Current variable state")
-        if indices != _NEGATIVE_JTOT_STATE_INDICES:
-            raise ValueError("180-state CV-aware model must map negative-jtot to indices 152:157")
-    elif allow_cv:
-        if len(cv_indices) != 1 or cv_indices[0] < rhs_count or cv_indices[0] >= state_count:
-            raise ValueError("181-state CV model must map one algebraic Current variable [A] state")
-        if cv_indices[0] in indices:
-            raise ValueError("CV Current variable [A] state overlaps negative-jtot state indices")
-        if len(cv_aliases) == 0:
-            raise ValueError("181-state CV model has no Current variable [A] identity")
+            if not allow_cv:
+                raise ValueError("non-CV mesh-aware model unexpectedly contains a Current variable state")
+            if len(cv_indices) != 1 or cv_indices[0] < rhs_count or cv_indices[0] >= state_count:
+                raise ValueError("mesh-aware CV model must map one algebraic Current variable [A] state")
+            if cv_indices[0] in indices:
+                raise ValueError("CV Current variable [A] state overlaps negative-jtot state indices")
+    else:
+        if not allow_cv and indices != _NEGATIVE_JTOT_STATE_INDICES:
+            raise ValueError("negative-jtot state identity must map exactly to indices 152:157")
+        if allow_cv and state_count == 180:
+            if cv_indices:
+                raise ValueError("180-state CV-aware model unexpectedly contains a Current variable state")
+            if indices != _NEGATIVE_JTOT_STATE_INDICES:
+                raise ValueError("180-state CV-aware model must map negative-jtot to indices 152:157")
+        elif allow_cv:
+            if len(cv_indices) != 1 or cv_indices[0] < rhs_count or cv_indices[0] >= state_count:
+                raise ValueError("181-state CV model must map one algebraic Current variable [A] state")
+            if cv_indices[0] in indices:
+                raise ValueError("CV Current variable [A] state overlaps negative-jtot state indices")
+            if len(cv_aliases) == 0:
+                raise ValueError("181-state CV model has no Current variable [A] identity")
 
     return {
         "state_count": state_count,
@@ -198,19 +232,31 @@ def _negative_jtot_state_mapping(model, *, allow_cv: bool = False) -> dict[str, 
     }
 
 
-def _solver_base_atol(solver) -> float:
+def _solver_base_atol(solver, *, allow_arbitrary_base_atol: bool = False) -> float:
     value = getattr(solver, "atol", None)
     result = _constant_scalar_value(value, label="base solver atol")
+    if allow_arbitrary_base_atol:
+        if result <= 0.0:
+            raise ValueError("mesh-aware negative-jtot atol requires a positive scalar solver atol")
+        return result
     if result != _NEGATIVE_JTOT_BASE_ATOL:
         raise ValueError("negative-jtot atol requires the registered scalar solver atol=1e-12")
     return result
 
 
 def _install_negative_jtot_atol(
-    model, *, solver, candidate: float, allow_cv: bool = False, previous=None,
+    model,
+    *,
+    solver,
+    candidate: float,
+    allow_cv: bool = False,
+    allow_arbitrary_mesh: bool = False,
+    previous=None,
 ) -> dict[str, Any]:
-    mapping = _negative_jtot_state_mapping(model, allow_cv=allow_cv)
-    _solver_base_atol(solver)
+    mapping = _negative_jtot_state_mapping(
+        model, allow_cv=allow_cv, allow_arbitrary_mesh=allow_arbitrary_mesh
+    )
+    base_atol = _solver_base_atol(solver, allow_arbitrary_base_atol=allow_arbitrary_mesh)
     current = getattr(model, "atol", None)
     state_count = mapping["state_count"]
     if previous is not None:
@@ -224,8 +270,7 @@ def _install_negative_jtot_atol(
     else:
         initial_source = "model.atol"
         if current is None:
-            baseline_value = _solver_base_atol(solver)
-            baseline = np.full(state_count, baseline_value, dtype=np.float64)
+            baseline = np.full(state_count, base_atol, dtype=np.float64)
             initial_source = "solver.atol"
         else:
             if not isinstance(current, np.ndarray):
@@ -237,7 +282,9 @@ def _install_negative_jtot_atol(
             baseline = np.asarray(current, dtype=np.float64).copy()
         if baseline.shape != (state_count,) or not np.isfinite(baseline).all():
             raise ValueError(f"base model atol must be a finite {state_count}-entry array")
-        if not np.all(baseline == _NEGATIVE_JTOT_BASE_ATOL):
+        if not np.all(baseline == base_atol):
+            if allow_arbitrary_mesh:
+                raise ValueError(f"every base model atol entry must equal {base_atol}")
             raise ValueError("every base model atol entry must equal 1e-12")
         applied = baseline.copy()
         applied[np.asarray(mapping["state_indices"], dtype=np.int64)] = candidate
@@ -246,10 +293,11 @@ def _install_negative_jtot_atol(
     return {
         **mapping,
         "negative_jtot_atol_allow_cv": allow_cv,
+        "negative_jtot_atol_mesh_aware": allow_arbitrary_mesh,
         "initial_source": initial_source,
-        "base_atol": _NEGATIVE_JTOT_BASE_ATOL,
+        "base_atol": float(base_atol),
         "negative_jtot_atol_a_m2": candidate,
-        "unchanged_count": state_count - 5,
+        "unchanged_count": state_count - len(mapping["state_indices"]),
         "cv_current_atol_values": [
             float(baseline[index]) for index in mapping["cv_current_state_indices"]
         ],
@@ -605,6 +653,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         metal_porosity_reference_profile=None,
         negative_jtot_atol_a_m2=None,
         negative_jtot_atol_allow_cv=False,
+        negative_jtot_atol_mesh_aware=False,
         volume_diagnostic=False,
         material_volume_porosity_candidate=False,
         step_stderr_context=None,
@@ -653,6 +702,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         )
         if type(negative_jtot_atol_allow_cv) is not bool:
             raise TypeError("negative_jtot_atol_allow_cv must be a bool")
+        if type(negative_jtot_atol_mesh_aware) is not bool:
+            raise TypeError("negative_jtot_atol_mesh_aware must be a bool")
         for value in (amount_tolerance_mol, volume_tolerance_m3):
             if not math.isfinite(float(value)) or value <= 0:
                 raise ValueError("explicit positive numerical balance tolerances are required")
@@ -714,6 +765,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             self.metal_porosity_reference_profile = metal_porosity_reference_profile
         self.negative_jtot_atol_a_m2 = negative_jtot_atol_a_m2
         self.negative_jtot_atol_allow_cv = negative_jtot_atol_allow_cv
+        self.negative_jtot_atol_mesh_aware = negative_jtot_atol_mesh_aware
         self.negative_jtot_atol_audit = []
 
     def _simulation(self, key, specs):
@@ -746,6 +798,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 solver=self.solver,
                 candidate=self.negative_jtot_atol_a_m2,
                 allow_cv=self.negative_jtot_atol_allow_cv,
+                allow_arbitrary_mesh=getattr(self, "negative_jtot_atol_mesh_aware", False),
                 previous=cached,
             )
             applied_models[id(model)] = applied.pop("_cache")

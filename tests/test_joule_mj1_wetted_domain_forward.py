@@ -1424,3 +1424,147 @@ def test_endpoint_rpt_handoff_freezes_reference_profile_and_audits_default_basel
             provided_profile=reversed_profile,
             parameter_values={"Lithium metal partial molar volume [m3.mol-1]": 1.3e-5},
         )
+
+
+def test_build_registered_idaklu_solver_passes_max_error_test_failures():
+    from cccv_simulation.wetted_domain_forward import build_registered_idaklu_solver
+
+    solver = build_registered_idaklu_solver(
+        rtol=1e-8,
+        atol=1e-12,
+        root_tol=1e-11,
+        root_step_tol=1e-13,
+        max_error_test_failures=20,
+    )
+    assert solver.rtol == 1e-8
+    assert solver.atol == 1e-12
+    assert solver._options["max_error_test_failures"] == 20
+    assert solver.root_method.tol == 1e-11
+    assert solver.root_method.step_tol == 1e-13
+
+    for bad in (0, -5, True, "20"):
+        with pytest.raises(ValueError, match="positive integer"):
+            build_registered_idaklu_solver(rtol=1e-8, atol=1e-12, max_error_test_failures=bad)
+
+
+def test_mesh_aware_negative_jtot_atol_maps_fine_cc_and_cv_models():
+    from cccv_simulation.wetted_domain_forward import _install_negative_jtot_atol
+
+    fine_cc = SimpleNamespace(
+        name="fine_cc",
+        atol=None,
+        len_rhs=500,
+        len_alg=56,
+        len_rhs_and_alg=556,
+        y_slices={
+            _AtolStateVariable("Total negative electrode interfacial current density variable [A.m-2]"): [
+                slice(500, 510)
+            ],
+        },
+    )
+    solver = SimpleNamespace(atol=1e-13)
+    cc_audit = _install_negative_jtot_atol(
+        fine_cc,
+        solver=solver,
+        candidate=1e-10,
+        allow_cv=True,
+        allow_arbitrary_mesh=True,
+    )
+    assert cc_audit["state_indices"] == list(range(500, 510))
+    assert cc_audit["base_atol"] == 1e-13
+    assert cc_audit["unchanged_count"] == 546
+    assert cc_audit["cv_current_state_indices"] == []
+    assert np.all(fine_cc.atol[:500] == 1e-13)
+    assert np.all(fine_cc.atol[500:510] == 1e-10)
+    assert np.all(fine_cc.atol[510:] == 1e-13)
+
+    fine_cv = SimpleNamespace(
+        name="fine_cv",
+        atol=None,
+        len_rhs=500,
+        len_alg=57,
+        len_rhs_and_alg=557,
+        y_slices={
+            _AtolStateVariable("Current variable [A]", scale=3.5): [slice(500, 501)],
+            _AtolStateVariable("Total negative electrode interfacial current density variable [A.m-2]"): [
+                slice(501, 511)
+            ],
+        },
+    )
+    cv_audit = _install_negative_jtot_atol(
+        fine_cv,
+        solver=solver,
+        candidate=1e-10,
+        allow_cv=True,
+        allow_arbitrary_mesh=True,
+    )
+    assert cv_audit["state_indices"] == list(range(501, 511))
+    assert cv_audit["cv_current_state_indices"] == [500]
+    assert cv_audit["cv_current_atol_values"] == [1e-13]
+    assert fine_cv.atol[500] == 1e-13
+    assert np.all(fine_cv.atol[501:511] == 1e-10)
+
+    bad_scale = SimpleNamespace(
+        name="fine_bad_scale",
+        atol=None,
+        len_rhs=500,
+        len_alg=56,
+        len_rhs_and_alg=556,
+        y_slices={
+            _AtolStateVariable(
+                "Total negative electrode interfacial current density variable [A.m-2]",
+                scale=2.0,
+            ): [slice(500, 510)],
+        },
+    )
+    with pytest.raises(ValueError, match="scale 1 and reference 0"):
+        _install_negative_jtot_atol(
+            bad_scale,
+            solver=solver,
+            candidate=1e-10,
+            allow_cv=True,
+            allow_arbitrary_mesh=True,
+        )
+
+
+def test_cccv_engine_run_cycle_surfaces_forward_solver_error_diagnostics():
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+
+    engine = object.__new__(JouleMj1CCCVEngine)
+    engine._terminal = False
+    engine._starting_rpt_cycle = 200
+    engine._state = SimpleNamespace()
+    engine._state_provenance = {"completed_cycle": 200}
+    engine._model_time_s = 0.0
+    engine.boundary = SimpleNamespace()
+    engine._pending_handoff = SimpleNamespace()
+    engine.mechanical_lam_increment_mol = 0.0
+    engine.ec_partial_molar_volume_m3_mol = 1.0
+    engine.protocol_history = "DDMMD"
+    engine.counterfactual_protocol_code = None
+    engine.cell_id = 29
+    engine.equation_diagnostic = None
+    engine._trajectory = []
+    engine.seven_d_source = {}
+
+    class _FailForward:
+        def run_coupled_m_cycle(self, **_kwargs):
+            return {
+                "status": "cycle_solver_failed",
+                "accepted_for_continuation": False,
+                "forward": {
+                    "status": "cycle_solver_failed",
+                    "failure_message": "SolverError: IDA_ERR_FAIL",
+                    "failure_traceback": "tb-line",
+                    "solver_error_event": {"step_number": [3, 6], "failed_active_phase": "CC2"},
+                    "failure_step_diagnostic": {"failed_step_index": 2, "failed_active_phase": "CC2"},
+                },
+            }
+
+    engine._make_forward = lambda: _FailForward()
+    record = engine.run_cycle(201)
+    assert record["status"] == "cycle_solver_failed"
+    assert record["failure_message"] == "SolverError: IDA_ERR_FAIL"
+    assert record["failure_traceback"] == "tb-line"
+    assert record["solver_error_event"]["failed_active_phase"] == "CC2"
+    assert record["failure_step_diagnostic"]["failed_step_index"] == 2
