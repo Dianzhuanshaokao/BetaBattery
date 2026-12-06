@@ -65,7 +65,7 @@
 - 手工 worktree 使用项目根的 `worktrees/<任务名>/`。T3 委派使用工具管理的隔离检出。每个检出同一时间只有一个写者。科学输出统一写入主工作树的 `results/`，运行时通过项目路径参数或 `BETABATTERY_RESULTS_DIR` 指向该目录。[Worktree 规则](TEAM.md#5-worktree-规则)
 - 委派须获用户明确授权。阶段团队授权覆盖该阶段内符合条件的后续切片和复核，直到阶段收口、授权撤回或范围改变。仅批准方案或仅授权一批 Worker 时，按该授权的实际范围执行。越界前须获新授权。[团队宪章](TEAM.md)
 - 科学选择须确认，常规实现按既有授权推进。固定尝试的预算按原授权执行，禁止自动复用已消耗预算或重试、补抽。
-- pp、`PYTHONPATH=src:.`；CPUcompute仿真/GPUcompute训练，禁登录节点耗时计算及rtk proxy。集群预检沿用全局，mem省略或0。
+- pp、`PYTHONPATH=src:.`；CPUcompute仿真/GPUcompute训练，禁登录节点耗时计算及rtk proxy。集群预检沿用全局，mem省略或0；单个仿真实际仅占 1 核，Slurm 按 `--cpus-per-task=1` 申请，多分配核数无益。
 - 计算/数据按RED→GREEN→REFACTOR、保留traceback。src用相对路径或BETABATTERY_DATA_DIR/BETABATTERY_RESULTS_DIR，CLI拒绝覆盖科学输出。
 
 ## 8. 按需读取
