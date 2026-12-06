@@ -3129,3 +3129,181 @@ def test_from_nominal_checkpoint_uses_post_m1_resolved_candidate_and_allowed_7d_
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 importlib.import_module(alias.name)
+
+
+def test_cccv_7dc_curated23_features_are_causal_and_fail_closed(tmp_path):
+    import numpy as np
+    from identification_7d.cccv_interval_model import (
+        STAGE1_7DC_FEATURE_NAMES,
+        extract_cccv_7dc_start_features,
+    )
+
+    data_dir = tmp_path / "data"
+    observations_dir = data_dir / "LG_MJ1" / "observations"
+    retention_dir = data_dir / "LG_MJ1" / "raw" / "retention"
+    retention_dir.mkdir(parents=True)
+    history = "DMDXX"  # only h[:RPT200//100 + 1] is admissible at this start.
+    header = [""] + [str(cell_id) for cell_id in range(1, 82)]
+    histories = ["CYC"] + [history if cell_id == 1 else "MMMMM" for cell_id in range(1, 82)]
+    lines = [",".join(header), ",".join(histories)]
+    for cycle in range(1, 402):
+        row = [str(cycle)]
+        for cell_id in range(1, 82):
+            value = 3.30 - 0.0003 * cycle - 1e-7 * cycle**2
+            row.append("FUTURE_SENTINEL" if cell_id == 1 and cycle > 200 else f"{value:.9f}")
+        lines.append(",".join(row))
+    (retention_dir / "Retention.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    for rpt_cycle, capacity in ((100, 3.24), (200, 3.20)):
+        rpt_dir = observations_dir / "cell_1" / f"rpt_{rpt_cycle}"
+        rpt_dir.mkdir(parents=True)
+        q = np.linspace(0.0, capacity, 100, dtype=np.float32)
+        v = np.linspace(4.2, 2.6, 100, dtype=np.float32)
+        encoded = np.column_stack((q / 3.5, (v - 2.5) / 1.7)).astype(np.float32)
+        np.save(rpt_dir / "observation_qv.npy", encoded)
+        (rpt_dir / "report.json").write_text(
+            json.dumps({
+                "cell_id": 1,
+                "nominal_checkpoint_cycles": rpt_cycle,
+                "status": "encoded_not_inferred",
+                "endpoint_capacity_ah": capacity,
+            }),
+            encoding="utf-8",
+        )
+    future_rpt_dir = observations_dir / "cell_1" / "rpt_300"
+    future_rpt_dir.mkdir(parents=True)
+    (future_rpt_dir / "report.json").write_text("not-json", encoding="utf-8")
+
+    features = extract_cccv_7dc_start_features(
+        cell_id=1, start_rpt_cycle=200, data_dir=data_dir
+    )
+    assert tuple(features) == STAGE1_7DC_FEATURE_NAMES
+    assert len(features) == 23
+    assert all(np.isfinite(value) for value in features.values())
+    assert features["is_protocol_D"] == 1.0
+    assert features["prev_is_D"] == 0.0 and features["prev_is_H"] == 0.0
+    assert features["sev_delta"] == 1.0
+    assert features["prior_fade_rate"] == pytest.approx((3.24 - 3.20) / 3.5)
+    assert features["r1c_pol_gap_r"] == pytest.approx(
+        float(np.float32(3.20 / 3.5) * 3.5)
+        - (3.30 - 0.0003 * 200 - 1e-7 * 200**2), abs=1e-7
+    )
+    with pytest.raises(ValueError, match="RPT100"):
+        extract_cccv_7dc_start_features(
+            cell_id=1, start_rpt_cycle=100, data_dir=tmp_path / "missing"
+        )
+
+
+def test_cccv_7dc_json_roundtrip_quadratic_inversion_and_legacy_dispatch(tmp_path):
+    from identification_7d.cccv_interval_model import (
+        CCCVInterval7DCModel,
+        CCCVInterval7DModel,
+        FEATURE_NAMES,
+        STAGE1_7DC_FEATURE_NAMES,
+        load_cccv_interval_7d_model,
+    )
+
+    selected_params = {
+        "criterion": "absolute_error",
+        "n_estimators": 200,
+        "max_depth": 4,
+        "min_samples_leaf": 2,
+        "max_features": 1.0,
+        "random_state": 0,
+        "n_jobs": 1,
+    }
+    leaf = {
+        "children_left": [-1],
+        "children_right": [-1],
+        "feature": [-2],
+        "threshold": [-2.0],
+        "value": [-0.01],
+    }
+    extra_trees = {
+        "estimator_kind": "ExtraTreesRegressor",
+        "params": selected_params,
+        "feature_order": list(STAGE1_7DC_FEATURE_NAMES),
+        "trees": [dict(leaf) for _ in range(200)],
+    }
+    stage1_features = {name: 0.0 for name in STAGE1_7DC_FEATURE_NAMES}
+    stage1_features.update({"start_rpt_cycle": 200.0, "prior_fade_rate": 0.01})
+    stage2_features = {
+        "is_protocol_D": 0.0,
+        "is_protocol_H": 0.0,
+        "start_rpt_cycle": 200.0,
+        "q_start_norm": 0.9,
+        "prior_fade_rate": 0.01,
+        "mean_log10_l_sei_m": -8.5,
+        "accessible_wetted_fraction": 0.85,
+    }
+    model = CCCVInterval7DCModel(
+        stage1_extra_trees=extra_trees,
+        stage1_training_cell_ids=(1, 2, 3, 4, 5, 6),
+        stage1_training_interval_count=6,
+        stage1_skipped_intervals=(),
+        stage1_selected_params=selected_params,
+        stage1_inner_5fold_scores=({"params": selected_params, "cell_weighted_mae_ah": 0.0},),
+        stage2_center=(0.0,) * len(FEATURE_NAMES),
+        stage2_scale=(1.0,) * len(FEATURE_NAMES),
+        stage2_coefficients_ah=(-0.02, *(0.0 for _ in FEATURE_NAMES), -0.05, 0.0, 0.0, 0.0, 0.004),
+        stage2_regularization=0.1,
+        stage2_lambda_cv_scores=({"lambda": 0.1, "cell_weighted_sim_mae_ah": 0.0},),
+        stage2_training_cell_ids=(1, 2, 3, 4, 5, 6),
+        stage2_training_context_count=6,
+    )
+    assert model.stage1_extra_trees["params"]["n_estimators"] == 200
+    assert model.to_dict()["schema_version"] == 3
+    assert model.to_dict()["model_kind"] == "joule_mj1_cccv_7dc_curated23_quad_u_v1"
+
+    u_expected = 0.37
+    base, slope, quadratic = -0.02, -0.06, 0.004
+    recovered = model._invert_strictly_decreasing_quad(
+        base + slope * u_expected + quadratic * u_expected**2,
+        base=base,
+        slope=slope,
+        quadratic=quadratic,
+    )
+    assert recovered[0] == pytest.approx(u_expected, abs=1e-12)
+    assert recovered[1] == pytest.approx(u_expected, abs=1e-12)
+    assert recovered[2] is False and recovered[3] == "none"
+
+    prediction = model.predict(
+        stage1_features,
+        stage2_features=stage2_features,
+        m1_e0_ah=0.001,
+    )
+    assert prediction["stage2_derivative_u0_ah"] < 0.0
+    assert prediction["stage2_derivative_u1_ah"] < 0.0
+    model_path = model.save(tmp_path / "7dc" / "joule_mj1_cccv_interval_model.json")
+    loaded = load_cccv_interval_7d_model(model_path)
+    assert isinstance(loaded, CCCVInterval7DCModel)
+    prediction_loaded = loaded.predict(
+        stage1_features,
+        stage2_features=stage2_features,
+        m1_e0_ah=0.001,
+    )
+    for key in prediction:
+        if isinstance(prediction[key], float):
+            assert abs(prediction[key] - prediction_loaded[key]) < 1e-12
+        else:
+            assert prediction[key] == prediction_loaded[key]
+
+    legacy_v1 = CCCVInterval7DModel(
+        center=(0.0,) * 7,
+        scale=(1.0,) * 7,
+        intercepts_ah=(0.0,) * 23,
+        slopes_ah=(0.0,) * 7,
+        regularization=1.0,
+        lambda_cv_scores=(),
+        training_cell_ids=(),
+        training_context_count=0,
+    )
+    legacy_path = legacy_v1.save(tmp_path / "v1" / "joule_mj1_cccv_interval_model.json")
+    assert isinstance(load_cccv_interval_7d_model(legacy_path), CCCVInterval7DModel)
+    from scripts import joule_mj1_cccv_interval as cli
+    fit_args = cli._fit_7d_parser().parse_args([
+        "--training-pool", str(tmp_path / "pool"),
+        "--report-out", str(tmp_path / "report.json"),
+        "--model-family", "7dc",
+    ])
+    assert fit_args.model_family == "7dc"

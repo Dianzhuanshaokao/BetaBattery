@@ -12,6 +12,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import sys
 import time
 from typing import Any, Mapping
@@ -870,6 +871,7 @@ def _run_validated(
     def target_builder(checkpoint: Any, context: Any):
         nonlocal equation_diagnostic
         start_features = None
+        stage1_7dc_features = None
         if args.start_rpt >= 200 and (
             args.seven_d_mode == "cccv_model"
             or args.collect_m2_probes
@@ -899,11 +901,12 @@ def _run_validated(
                 prior_capacity_source=str(prior_capacity_path),
             )
 
-        post_m1_7db_model = None
-        post_m1_7db_model_path: Path | None = None
+        post_m1_cccv_model = None
+        post_m1_cccv_model_path: Path | None = None
         if args.seven_d_mode == "cccv_model":
             from identification_7d.cccv_interval_model import (
                 CCCVInterval7DBModel,
+                CCCVInterval7DCModel,
                 MODEL_FILENAME,
                 load_cccv_interval_7d_model,
             )
@@ -917,8 +920,8 @@ def _run_validated(
             if isinstance(model, CCCVInterval7DBModel):
                 from identification_7d.prior import decode_li2025_7d
 
-                post_m1_7db_model = model
-                post_m1_7db_model_path = model_path
+                post_m1_cccv_model = model
+                post_m1_cccv_model_path = model_path
                 ckpt_seven_d = [float(v) for v in context.seven_d_log10_values]
                 decode_li2025_7d(ckpt_seven_d)
                 seven_d_info.update(
@@ -928,6 +931,32 @@ def _run_validated(
                     model_path=str(model_path),
                     model_kind=model.to_dict()["model_kind"],
                     anchor_grid_sha256=model.to_dict()["anchor_grid_sha256"],
+                    post_m1_selection_deferred=True,
+                    parameter_truth_available=False,
+                    verdict_emitted=False,
+                )
+            elif isinstance(model, CCCVInterval7DCModel):
+                from identification_7d.prior import decode_li2025_7d
+                from identification_7d.cccv_interval_model import extract_cccv_7dc_start_features
+
+                post_m1_cccv_model = model
+                post_m1_cccv_model_path = model_path
+                stage1_7dc_features = extract_cccv_7dc_start_features(
+                    cell_id=args.cell_id,
+                    start_rpt_cycle=args.start_rpt,
+                    data_dir=data_dir,
+                    protocol_code=protocol_code,
+                )
+                ckpt_seven_d = [float(v) for v in context.seven_d_log10_values]
+                decode_li2025_7d(ckpt_seven_d)
+                seven_d_info.update(
+                    seven_d_log10=ckpt_seven_d,
+                    seven_d_role="native_checkpoint_preserved",
+                    seven_d_source="cccv_interval_7dc_model",
+                    model_path=str(model_path),
+                    model_kind=model.to_dict()["model_kind"],
+                    anchor_grid_sha256=model.to_dict()["anchor_grid_sha256"],
+                    start_features_7dc=stage1_7dc_features,
                     post_m1_selection_deferred=True,
                     parameter_truth_available=False,
                     verdict_emitted=False,
@@ -994,13 +1023,13 @@ def _run_validated(
             "reference": {**dict(target.reference), "protocol_code": history},
             "rpt_run_kwargs": rpt_run_kwargs,
         }
-        if post_m1_7db_model is not None and post_m1_7db_model_path is not None:
+        if post_m1_cccv_model is not None and post_m1_cccv_model_path is not None:
             engine_kwargs = dict(target.engine_kwargs)
             base_candidate = engine_kwargs.get("candidate")
             if base_candidate is None:
-                raise ValueError("7D-B post-M1 resolver requires base endpoint candidate")
+                raise ValueError("CCCV post-M1 resolver requires base endpoint candidate")
 
-            def _resolve_post_m1_7db(rpt: Mapping[str, Any]) -> dict[str, Any]:
+            def _resolve_post_m1_cccv_model(rpt: Mapping[str, Any]) -> dict[str, Any]:
                 nonlocal equation_diagnostic
                 from identification_7d.fixed_parameters import (
                     build_endpoint_fixed_parameter_candidate,
@@ -1010,19 +1039,30 @@ def _run_validated(
 
                 gate = rpt.get("m1_gate")
                 if not isinstance(gate, Mapping) or gate.get("m1_pass") is not True:
-                    raise ValueError("7D-B post-M1 selection requires a passing M1 gate")
+                    raise ValueError("CCCV model post-M1 selection requires a passing M1 gate")
                 q_sim_m1 = gate.get("q_sim_ah")
                 q_obs_m1 = gate.get("q_obs_ah")
                 if not _finite_number(q_sim_m1) or not _finite_number(q_obs_m1):
-                    raise ValueError("7D-B post-M1 selection requires finite M1 capacities")
+                    raise ValueError("CCCV model post-M1 selection requires finite M1 capacities")
                 m1_e0_ah = float(q_sim_m1) - float(q_obs_m1)
-                prediction = post_m1_7db_model.predict(start_features, m1_e0_ah=m1_e0_ah)
+                if isinstance(post_m1_cccv_model, CCCVInterval7DCModel):
+                    if stage1_7dc_features is None or start_features is None:
+                        raise ValueError("7D-C post-M1 selection requires both causal Stage-1 and state features")
+                    prediction = post_m1_cccv_model.predict(
+                        stage1_7dc_features,
+                        stage2_features=start_features,
+                        m1_e0_ah=m1_e0_ah,
+                    )
+                    seven_d_source = "cccv_interval_7dc_model"
+                else:
+                    prediction = post_m1_cccv_model.predict(start_features, m1_e0_ah=m1_e0_ah)
+                    seven_d_source = "cccv_interval_7db_model"
                 seven_d_tuple = tuple(float(v) for v in prediction["seven_d_log10"])
                 seven_d_info.update(
                     seven_d_log10=list(seven_d_tuple),
                     seven_d_role="holdout_frozen_prediction_draw",
-                    seven_d_source="cccv_interval_7db_model",
-                    model_path=str(post_m1_7db_model_path),
+                    seven_d_source=seven_d_source,
+                    model_path=str(post_m1_cccv_model_path),
                     post_m1_selection_deferred=False,
                     post_m1_resolved=True,
                     **{
@@ -1036,7 +1076,7 @@ def _run_validated(
                     resolved_diag
                 ):
                     raise ValueError(
-                        "7D-B post-M1 candidate violates registered nominal frozen-mechanics path"
+                        "CCCV post-M1 candidate violates registered nominal frozen-mechanics path"
                     )
                 equation_diagnostic = resolved_diag
                 sei_ref_m = float(base_candidate.parameter_values["Initial SEI thickness [m]"])
@@ -1077,7 +1117,7 @@ def _run_validated(
                     "equation_diagnostic": resolved_diag,
                 }
 
-            engine_kwargs["_post_m1_candidate_resolver"] = _resolve_post_m1_7db
+            engine_kwargs["_post_m1_candidate_resolver"] = _resolve_post_m1_cccv_model
             replace_kwargs["engine_kwargs"] = engine_kwargs
         return replace(target, **replace_kwargs)
 
@@ -1940,18 +1980,41 @@ def _fit_contexts_from_pool(pool_dir: Path) -> list[dict[str, Any]]:
 
 
 def _fit_7db_stage2_contexts_from_pool(
-    pool_dir: Path, *, split_path: Path = DEFAULT_SPLIT_PATH
+    pool_dir: Path,
+    *,
+    split_path: Path = DEFAULT_SPLIT_PATH,
+    development_only: bool = False,
 ) -> list[dict[str, Any]]:
     from identification_7d.cccv_interval_model import ANCHOR_GRID_7DB
 
     if not pool_dir.is_dir():
         raise FileNotFoundError(f"7D-B training pool directory not found: {pool_dir}")
     grouped: dict[tuple[int, int, int], dict[str, Any]] = {}
-    paths = sorted(pool_dir.rglob("cccv_interval_report.json"))
-    if not paths:
-        raise ValueError("7D-B training pool contains no cccv_interval_report.json records")
     split_ids = _json(split_path)["cell_ids"]
-    forbidden_cells = set(int(v) for v in split_ids["test"]) | set(int(v) for v in split_ids["validation"])
+    if development_only:
+        allowed_cells = {int(value) for value in split_ids["development"]}
+        directories = [
+            directory
+            for pattern in ("p1_6_cell_*", "dev12_cell_*")
+            for directory in pool_dir.glob(pattern)
+            if (match := re.search(r"cell_(\d+)_rpt_", directory.name))
+            and int(match.group(1)) in allowed_cells
+            and directory.is_dir()
+        ]
+        paths = sorted(
+            path
+            for directory in directories
+            for path in directory.glob("cccv_interval_report.json")
+        )
+    else:
+        paths = sorted(pool_dir.rglob("cccv_interval_report.json"))
+    if not paths:
+        raise ValueError("7D-B training pool contains no eligible cccv_interval_report.json records")
+    forbidden_cells = (
+        set()
+        if development_only
+        else set(int(v) for v in split_ids["test"]) | set(int(v) for v in split_ids["validation"])
+    )
     for path in paths:
         report = _json(path)
         cell_id = report.get("cell_id")
@@ -1962,7 +2025,13 @@ def _fit_7db_stage2_contexts_from_pool(
         groups = report.get("roster_groups")
         if not isinstance(groups, list):
             groups = _registered_interval_groups(cell_id, start, end)
-        if "test" in groups or "val6" in groups or cell_id in forbidden_cells:
+        if (
+            "test" in groups
+            or "val6" in groups
+            or "val_new12" in groups
+            or cell_id in forbidden_cells
+            or (development_only and cell_id not in allowed_cells)
+        ):
             raise ValueError(f"7D-B training pool contains a non-development or sealed report: {path}")
         if not ({"p1_6", "dev12"} & set(groups)):
             continue
@@ -2009,6 +2078,7 @@ def _fit_7db_stage2_contexts_from_pool(
             key,
             {
                 "features": dict(features),
+                "roster_groups": list(groups),
                 "delta_q_sim_ah": {},
                 "m1_e0_ah": float(q_sim_m1) - float(q_obs_start),
                 "delta_q_obs_ah": float(q_obs_end) - float(q_obs_start),
@@ -2016,6 +2086,8 @@ def _fit_7db_stage2_contexts_from_pool(
         )
         if record["features"] != dict(features):
             raise ValueError(f"start features differ across anchors for interval {key}")
+        if record["roster_groups"] != list(groups):
+            raise ValueError(f"roster groups differ across anchors for interval {key}")
         if not math.isclose(record["m1_e0_ah"], float(q_sim_m1) - float(q_obs_start), rel_tol=0.0, abs_tol=1e-9):
             raise ValueError(f"M1 e0 differs across anchors for interval {key}")
         if anchor_index in record["delta_q_sim_ah"]:
@@ -2030,6 +2102,7 @@ def _fit_7db_stage2_contexts_from_pool(
             "cell_id": cell_id,
             "start_rpt_cycle": start,
             "features": row["features"],
+            "roster_groups": list(row["roster_groups"]),
             "delta_q_sim_ah": [row["delta_q_sim_ah"][index] for index in range(len(ANCHOR_GRID_7DB))],
             "m1_e0_ah": row["m1_e0_ah"],
             "delta_q_obs_ah": row["delta_q_obs_ah"],
@@ -2040,6 +2113,15 @@ def _fit_7db_stage2_contexts_from_pool(
     if len(cells) != 18 or p1_contexts != 6 or dev_contexts != 24 or len(contexts) != 30:
         raise ValueError("7D-B Stage-2 training requires p1_6 + dev12: 18 cells, 30 contexts, 120 completed anchors")
     return contexts
+
+
+def _fit_7dc_stage2_contexts_from_pool(
+    pool_dir: Path, *, split_path: Path = DEFAULT_SPLIT_PATH
+) -> list[dict[str, Any]]:
+    """Read only p1_6/dev12 simulation reports for split development cells."""
+    return _fit_7db_stage2_contexts_from_pool(
+        pool_dir, split_path=split_path, development_only=True
+    )
 
 
 def _detect_pool_family(pool_dir: Path) -> str:
@@ -2077,13 +2159,17 @@ def fit_7d_model(
         ANCHOR_GRID_7DB_SHA256,
         CANDIDATE_GRID_SHA256,
         CCCVInterval7DBModel,
+        CCCVInterval7DCModel,
         CCCVInterval7DModel,
         MODEL_FILENAME,
         MODEL_KIND_7DB,
+        MODEL_KIND_7DC,
         cross_cell_constant_baseline,
         evaluate_7db_loo_folds,
+        evaluate_7dc_loo_folds,
         evaluate_loo_folds,
         load_development_experimental_fade_dataset,
+        load_development_experimental_fade_dataset_7dc,
     )
 
     resolved_pool = pool_dir.expanduser().resolve()
@@ -2100,6 +2186,77 @@ def fit_7d_model(
         raise FileExistsError(f"refusing to overwrite LOO fold models directory: {loo_dir}")
 
     family = _detect_pool_family(resolved_pool) if model_family == "auto" else model_family
+    if family == "7dc":
+        resolved_data = (
+            Path(os.environ.get("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
+            if data_dir is None
+            else data_dir
+        ).expanduser().resolve()
+        stage1_data = load_development_experimental_fade_dataset_7dc(
+            resolved_data, split_path=split_path
+        )
+        stage1_rows = stage1_data["rows"]
+        stage2_contexts = _fit_7dc_stage2_contexts_from_pool(
+            resolved_pool, split_path=split_path
+        )
+        if not {int(row["cell_id"]) for row in stage2_contexts}.issubset(
+            set(stage1_data["cell_ids"])
+        ):
+            raise ValueError("7D-C pool contains a cell outside the registered development set")
+        loo = evaluate_7dc_loo_folds(
+            stage1_rows,
+            stage2_contexts,
+            stage1_skipped_intervals=stage1_data["skipped_intervals"],
+            return_models=True,
+        )
+        fold_models = loo.pop("_fold_models")
+        model = CCCVInterval7DCModel.fit(
+            stage1_rows,
+            stage2_contexts,
+            stage1_skipped_intervals=stage1_data["skipped_intervals"],
+        )
+        model.save(model_out)
+        loo_model_paths: dict[str, str] = {}
+        if loo_dir is not None:
+            for heldout_cell, fold_model in sorted(fold_models.items()):
+                fold_path = loo_dir / f"cell_{heldout_cell}" / MODEL_FILENAME
+                fold_model.save(fold_path)
+                loo_model_paths[str(heldout_cell)] = str(fold_path)
+        result = {
+            "status": "completed",
+            "model_family": "7dc",
+            "model_kind": MODEL_KIND_7DC,
+            "model_path": str(model_out),
+            "loo_model_paths": loo_model_paths,
+            "training_pool": str(resolved_pool),
+            "stage1_source_observations": stage1_data["source_observations"],
+            "stage1_source_retention": stage1_data["source_retention"],
+            "stage1_training_cell_ids": list(model.stage1_training_cell_ids),
+            "stage1_training_cell_count": len(model.stage1_training_cell_ids),
+            "stage1_training_interval_count": model.stage1_training_interval_count,
+            "stage1_skipped_intervals": list(stage1_data["skipped_intervals"]),
+            "stage1_inner_5fold_scores": [dict(row) for row in model.stage1_inner_5fold_scores],
+            "stage2_training_cell_ids": list(model.stage2_training_cell_ids),
+            "stage2_training_cell_count": len(model.stage2_training_cell_ids),
+            "stage2_training_context_count": model.stage2_training_context_count,
+            "stage2_anchor_run_count": model.stage2_training_context_count * 4,
+            "anchor_grid_sha256": ANCHOR_GRID_7DB_SHA256,
+            "stage1_selected_params": dict(model.stage1_selected_params),
+            "stage2_selected_lambda": model.stage2_regularization,
+            "stage2_lambda_cv_scores": [dict(row) for row in model.stage2_lambda_cv_scores],
+            "stage2_coefficients_ah": list(model.stage2_coefficients_ah),
+            "stage1_loo": loo["stage1_loo"],
+            "stage2_loo": loo["stage2_loo"],
+            "strict_double_loo": loo["strict_double_loo"],
+            "dev_cells_only": True,
+            "validation_cells_read": 0,
+            "test_cells_read": 0,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+        _write_json(report_out, result)
+        return result
+
     if family == "7db":
         resolved_data = (
             Path(os.environ.get("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
@@ -2230,7 +2387,7 @@ def _fit_7d_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model-out", type=Path, default=PROJECT_ROOT / "model" / "7D" / MODEL_FILENAME)
     parser.add_argument("--report-out", type=Path, required=True)
     parser.add_argument("--loo-models-dir", type=Path, help="Optional output directory for strict leave-one-cell-out fold models")
-    parser.add_argument("--model-family", choices=("auto", "7db", "v1"), default="auto")
+    parser.add_argument("--model-family", choices=("auto", "7dc", "7db", "v1"), default="auto")
     parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data")))
     parser.add_argument("--split", type=Path, default=DEFAULT_SPLIT_PATH)
     return parser
