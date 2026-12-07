@@ -2357,12 +2357,13 @@ def _dual_checkpoint_report_issues(report: Mapping[str, Any]) -> list[str]:
     issues: list[str] = []
     source = _report_seven_d_source(report)
     schema_versions = [
-        value for value in (
-            report.get("seven_d_model_schema_version"),
-            report.get("schema_version"),
-            source.get("schema_version"),
+        container[key]
+        for container, key in (
+            (report, "seven_d_model_schema_version"),
+            (report, "schema_version"),
+            (source, "schema_version"),
         )
-        if value is not None
+        if key in container
     ]
     model_kind = source.get("model_kind", report.get("model_kind"))
     if (
