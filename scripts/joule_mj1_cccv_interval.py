@@ -2355,7 +2355,21 @@ def _valid_7de_ramp_schedule(
 
 def _dual_checkpoint_report_issues(report: Mapping[str, Any]) -> list[str]:
     issues: list[str] = []
-    if not _report_uses_7de(report):
+    source = _report_seven_d_source(report)
+    schema_versions = [
+        value for value in (
+            report.get("seven_d_model_schema_version"),
+            report.get("schema_version"),
+            source.get("schema_version"),
+        )
+        if value is not None
+    ]
+    model_kind = source.get("model_kind", report.get("model_kind"))
+    if (
+        model_kind != "joule_mj1_cccv_7de_online_k20_rpt100_v1"
+        or not schema_versions
+        or any(isinstance(value, bool) or value != 7 for value in schema_versions)
+    ):
         issues.append("online_causal_dual_k20_k50 verify requires a schema-v7 7D-E report")
     if report.get("assimilation_mode") != "online_causal_dual_k20_k50":
         issues.append("online_causal_dual_k20_k50 verify requires assimilation_mode='online_causal_dual_k20_k50'")
@@ -2368,7 +2382,9 @@ def _dual_checkpoint_report_issues(report: Mapping[str, Any]) -> list[str]:
     if report.get("parabolic_sei_q0_ah") != 0.100:
         issues.append("online_causal_dual_k20_k50 verify requires parabolic_sei_q0_ah=0.100")
     start = report.get("start_rpt_cycle")
-    if isinstance(start, int) and not isinstance(start, bool):
+    if isinstance(start, bool) or not isinstance(start, int) or start not in (200, 300, 400):
+        issues.append("online_causal_dual_k20_k50 verify requires start_rpt_cycle in {200, 300, 400}")
+    else:
         if report.get("max_cycle_read") != start + 50:
             issues.append("online_causal_dual_k20_k50 verify requires max_cycle_read=start_rpt_cycle+50")
         if report.get("max_observed_retention_cycle") != start + 50:
@@ -2377,18 +2393,24 @@ def _dual_checkpoint_report_issues(report: Mapping[str, Any]) -> list[str]:
         if not _finite_number(report.get(key)):
             issues.append(f"online_causal_dual_k20_k50 verify requires finite {key}")
     events = report.get("assimilation_events")
-    if not isinstance(events, list) or [event.get("checkpoint_k") for event in events if isinstance(event, Mapping)] != [20, 50]:
+    events_list = events if isinstance(events, list) else []
+    if (
+        not isinstance(events, list)
+        or len(events_list) != 2
+        or any(not isinstance(event, Mapping) for event in events_list)
+        or [event.get("checkpoint_k") for event in events_list] != [20, 50]
+    ):
         issues.append("online_causal_dual_k20_k50 verify requires assimilation_events at K=20 and K=50")
     d0 = report.get("d_sei_k0_log10")
     d20 = report.get("d_sei_k20_log10")
     d50 = report.get("d_sei_k50_log10")
     schedule = report.get("d_sei_ramp_schedule")
+    event20 = next((event for event in events_list if isinstance(event, Mapping) and event.get("checkpoint_k") == 20), {})
     if _finite_number(d20) and _finite_number(d50):
         # The top-level ramp is the final K=50 ramp; the K=20 ramp lives in assimilation_events.
         issues.extend(_valid_7de_ramp_schedule(
             schedule, min_cycle=50, d_sei_prev=float(d20), d_sei_target=float(d50)
         ))
-        event20 = next((event for event in events if isinstance(event, Mapping) and event.get("checkpoint_k") == 20), {})
         if event20:
             issues.extend(_valid_7de_ramp_schedule(
                 event20.get("d_sei_ramp_schedule"), min_cycle=20,
@@ -2396,8 +2418,12 @@ def _dual_checkpoint_report_issues(report: Mapping[str, Any]) -> list[str]:
             ))
     outside = report.get("outside_registered_li2025_prior")
     all_values = [float(value) for value in (d0, d20, d50) if _finite_number(value)]
-    if schedule and isinstance(schedule, list):
-        all_values.extend(float(row[1]) for row in schedule if isinstance(row, (list, tuple)) and len(row) == 2 and _finite_number(row[1]))
+    for sched in (schedule, event20.get("d_sei_ramp_schedule") if isinstance(event20, Mapping) else None):
+        if sched and isinstance(sched, list):
+            all_values.extend(
+                float(row[1]) for row in sched
+                if isinstance(row, (list, tuple)) and len(row) == 2 and _finite_number(row[1])
+            )
     expected_outside = bool(all_values and max(all_values) > -17.0)
     if outside is not expected_outside:
         issues.append("online_causal_dual_k20_k50 verify outside_registered_li2025_prior disagrees with K0/K20/K50/ramp values")

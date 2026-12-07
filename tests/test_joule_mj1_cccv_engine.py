@@ -5160,3 +5160,20 @@ def test_cccv_7de_dual_cli_serializes_reserved_keys_and_regime(tmp_path, monkeyp
     assert cli._assimilation_report_issues(saved_report, "online_causal_dual_k20_k50") == []
     assert cli._assimilation_report_issues(saved_report, "open_loop")
     assert cli._assimilation_report_issues(saved_report, "online_causal_cycle_20")
+
+    # Lead A negative eligibility guards: v5/v6 schema, RPT100 start, and null assimilation_events.
+    for bad_schema in (5, 6):
+        mutated = json.loads(json.dumps(saved_report))
+        mutated["seven_d_source"]["schema_version"] = bad_schema
+        issues = cli._assimilation_report_issues(mutated, "online_causal_dual_k20_k50")
+        assert any("schema-v7" in item for item in issues)
+    mutated_rpt100 = json.loads(json.dumps(saved_report))
+    mutated_rpt100["start_rpt_cycle"] = 100
+    mutated_rpt100["max_cycle_read"] = 150
+    mutated_rpt100["max_observed_retention_cycle"] = 150
+    issues_rpt100 = cli._assimilation_report_issues(mutated_rpt100, "online_causal_dual_k20_k50")
+    assert any("start_rpt_cycle in {200, 300, 400}" in item for item in issues_rpt100)
+    mutated_null = json.loads(json.dumps(saved_report))
+    mutated_null["assimilation_events"] = None
+    issues_null = cli._assimilation_report_issues(mutated_null, "online_causal_dual_k20_k50")
+    assert any("assimilation_events" in item for item in issues_null)
