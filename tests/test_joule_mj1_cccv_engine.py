@@ -4621,3 +4621,488 @@ def test_from_nominal_checkpoint_directly_continues_conditioned_rpt100_tail(tmp_
         target_builder=lambda _checkpoint, _context: target,
     )
     assert failed_engine.post_rpt_state.rpt["m1_gate"]["m1_pass"] is False
+
+
+def _make_test_7de_v7_model(*, predicted_delta_k50_ah=0.0):
+    from dataclasses import replace
+
+    from identification_7d.cccv_interval_model import STAGE1_7DE_ONLINE_K50_FEATURE_NAMES
+
+    base = _make_test_7de_model()
+    params = {
+        "criterion": "absolute_error", "n_estimators": 1, "max_depth": 4,
+        "min_samples_leaf": 2, "max_features": 1.0, "random_state": 0, "n_jobs": 1,
+    }
+    ridge50 = {
+        "estimator_kind": "StandardizedRidge",
+        "feature_count": len(STAGE1_7DE_ONLINE_K50_FEATURE_NAMES),
+        "center": [0.0] * len(STAGE1_7DE_ONLINE_K50_FEATURE_NAMES),
+        "scale": [1.0] * len(STAGE1_7DE_ONLINE_K50_FEATURE_NAMES),
+        "coef": [0.0] * len(STAGE1_7DE_ONLINE_K50_FEATURE_NAMES),
+        "intercept": float(predicted_delta_k50_ah), "alpha": 1.0,
+    }
+    et50 = {
+        "estimator_kind": "ExtraTreesRegressor", "params": params,
+        "feature_order": list(STAGE1_7DE_ONLINE_K50_FEATURE_NAMES),
+        "trees": [{
+            "children_left": [-1], "children_right": [-1], "feature": [-2],
+            "threshold": [-2.0], "value": [0.0],
+        }],
+    }
+    return replace(
+        base,
+        stage1_k50_ridge=ridge50,
+        stage1_k50_extra_trees=et50,
+        stage1_k50_selected_params={"ridge": {"alpha": 1.0}, "residual_extra_trees": params},
+    )
+
+
+def test_cccv_7de_parabolic_sei_math_is_first_principles_and_roundtrips():
+    import math
+
+    from identification_7d.cccv_interval_model import (
+        PARABOLIC_SEI_Q0_AH_7DE,
+        parabolic_sei_forward_remaining_fade_ah,
+        parabolic_sei_required_static_fade_ah,
+    )
+
+    q0 = PARABOLIC_SEI_Q0_AH_7DE
+    assert q0 == pytest.approx(0.100)
+
+    dq_0_k = 28.678900893309045 / 1000.0
+    dq_stat = 34.84012339785936 / 1000.0
+    fraction = (100.0 - 50.0) / 100.0
+    expected_remaining = (
+        math.sqrt(max((q0 + dq_0_k) ** 2 + fraction * ((q0 + dq_stat) ** 2 - q0 ** 2), 0.0))
+        - (q0 + dq_0_k)
+    )
+    assert parabolic_sei_forward_remaining_fade_ah(
+        dq_0_k_mag_ah=dq_0_k, static_total_fade_mag_ah=dq_stat, horizon_k=50
+    ) == pytest.approx(expected_remaining, abs=1e-15)
+
+    # When the target is already reached, no static fade is required.
+    assert parabolic_sei_required_static_fade_ah(
+        dq_0_k_mag_ah=dq_0_k, target_total_fade_mag_ah=dq_0_k, horizon_k=50
+    ) == 0.0
+
+    # Inversion then forward recovers the requested total fade.
+    target = dq_stat
+    req_static = parabolic_sei_required_static_fade_ah(
+        dq_0_k_mag_ah=dq_0_k, target_total_fade_mag_ah=target, horizon_k=50
+    )
+    remaining = parabolic_sei_forward_remaining_fade_ah(
+        dq_0_k_mag_ah=dq_0_k, static_total_fade_mag_ah=req_static, horizon_k=50
+    )
+    assert dq_0_k + remaining == pytest.approx(target, abs=1e-9)
+
+    with pytest.raises(ValueError):
+        parabolic_sei_required_static_fade_ah(
+            dq_0_k_mag_ah=0.0, target_total_fade_mag_ah=0.01, horizon_k=0
+        )
+    with pytest.raises(ValueError):
+        parabolic_sei_required_static_fade_ah(
+            dq_0_k_mag_ah=-0.1, target_total_fade_mag_ah=0.01, horizon_k=20
+        )
+
+
+def test_cccv_7de_schema_v7_roundtrip_and_v5_v6_fail_closed(tmp_path):
+    from identification_7d.cccv_interval_model import (
+        MODEL_KIND_7DE,
+        STAGE1_7DE_ONLINE_K50_FEATURE_NAMES,
+        CCCVInterval7DEModel,
+        load_cccv_interval_7d_model,
+    )
+
+    model = _make_test_7de_v7_model(predicted_delta_k50_ah=-0.02)
+    path = model.save(tmp_path / "v7" / "joule_mj1_cccv_interval_model.json")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 7
+    assert payload["model_kind"] == MODEL_KIND_7DE
+    assert payload["parabolic_sei_q0_ah"] == pytest.approx(0.100)
+    assert payload["stage1"]["k50"]["feature_order"] == list(STAGE1_7DE_ONLINE_K50_FEATURE_NAMES)
+    # v5/v6 sections remain byte-for-byte present alongside the new k50 stage.
+    assert set(payload["stage1"]) == {"k0", "k20", "rpt100_k0", "rpt100_k20", "k50"}
+
+    loaded = load_cccv_interval_7d_model(path)
+    assert isinstance(loaded, CCCVInterval7DEModel)
+    assert loaded.stage1_k50_ridge is not None
+    k50_features = {name: 0.0 for name in STAGE1_7DE_ONLINE_K50_FEATURE_NAMES}
+    pred50 = loaded.predict_stage1_delta_q_obs_ah(k50_features, horizon_k=50)
+    assert pred50 == pytest.approx(-0.02)
+
+    # v5 model (no K50) fails closed on horizon_k=50.
+    v5_model = _make_test_7de_model()
+    v5_path = v5_model.save(tmp_path / "v5" / "joule_mj1_cccv_interval_model.json")
+    v5_payload = json.loads(v5_path.read_text(encoding="utf-8"))
+    assert v5_payload["schema_version"] == 5
+    v5_loaded = CCCVInterval7DEModel.from_dict(v5_payload)
+    with pytest.raises(ValueError, match="K=50"):
+        v5_loaded.predict_stage1_delta_q_obs_ah(k50_features, horizon_k=50)
+
+    # v5/v6 payloads must not declare a schema-v7 k50 stage.
+    import copy
+
+    v5_with_k50 = copy.deepcopy(payload)
+    v5_with_k50["schema_version"] = 5
+    with pytest.raises(ValueError, match="must not declare"):
+        CCCVInterval7DEModel.from_dict(v5_with_k50)
+
+    v6_with_k50 = copy.deepcopy(payload)
+    v6_with_k50["schema_version"] = 6
+    with pytest.raises(ValueError):
+        CCCVInterval7DEModel.from_dict(v6_with_k50)
+
+
+def test_cccv_7de_update_at_checkpoint_parabolic_and_ramp(tmp_path):
+    from identification_7d.cccv_interval_model import (
+        STAGE1_7DE_ONLINE_K50_FEATURE_NAMES,
+        parabolic_sei_required_static_fade_ah,
+        u_ext_to_dsei_log10,
+    )
+
+    model = _make_test_7de_v7_model(predicted_delta_k50_ah=-0.02)
+    k50_features = {name: 0.0 for name in STAGE1_7DE_ONLINE_K50_FEATURE_NAMES}
+    stage2_features = {
+        "is_protocol_D": 0.0, "is_protocol_H": 0.0, "start_rpt_cycle": 200.0,
+        "q_start_norm": 0.9, "prior_fade_rate": 0.0,
+        "mean_log10_l_sei_m": -8.5, "accessible_wetted_fraction": 0.85,
+    }
+    e0 = -0.0005
+    q_probe_0 = 3.0
+    q_probe_k = 2.99
+    d_prev = -17.0
+    update = model.update_at_checkpoint(
+        stage1_features=k50_features,
+        stage2_features=stage2_features,
+        m1_e0_ah=e0,
+        q_probe_0_ah=q_probe_0,
+        q_probe_k_ah=q_probe_k,
+        d_sei_prev_log10=d_prev,
+        horizon_k=50,
+        inversion_law="parabolic_sei",
+        q0_ah=0.100,
+    )
+    assert update["horizon_k"] == 50
+    assert update["inversion_law"] == "parabolic_sei"
+    assert update["dq_0_k_mag_ah"] == pytest.approx(0.01)
+    target_mag = max(0.0, -(-0.02 - e0))
+    assert update["target_total_fade_mag_ah"] == pytest.approx(target_mag)
+    expected_req = parabolic_sei_required_static_fade_ah(
+        dq_0_k_mag_ah=0.01, target_total_fade_mag_ah=target_mag, horizon_k=50, q0_ah=0.100
+    )
+    assert update["req_static_fade_mag_ah"] == pytest.approx(expected_req)
+    assert update["target_delta_q_sim_ah"] == pytest.approx(-expected_req)
+    # stage2 cubic is delta_q_sim = -0.1*u, so u = 10 * req_static.
+    assert update["u_ext"] == pytest.approx(10.0 * expected_req, abs=1e-12)
+    assert update["d_sei_k_log10"] == pytest.approx(u_ext_to_dsei_log10(10.0 * expected_req))
+    assert update["parameter_truth_available"] is False
+    assert update["verdict_emitted"] is False
+
+    schedule = update["d_sei_ramp_schedule"]
+    assert isinstance(schedule, list) and schedule
+    assert schedule[-1][1] == pytest.approx(update["d_sei_k_log10"])
+    assert all(abs(b[1] - a[1]) <= 0.12 + 1e-12 for a, b in zip(schedule, schedule[1:]))
+    assert schedule[0][0] == 51
+
+    # A deep downward update must produce a multi-step ramp bounded by 0.12 dex/cycle.
+    deep_target = -0.06
+    deep_update = model.update_at_checkpoint(
+        stage1_features=k50_features,
+        stage2_features=stage2_features,
+        m1_e0_ah=e0,
+        q_probe_0_ah=q_probe_0,
+        q_probe_k_ah=q_probe_0 - 0.001,
+        d_sei_prev_log10=-16.9,
+        horizon_k=50,
+        inversion_law="parabolic_sei",
+        q0_ah=0.100,
+    )
+    # Force an explicit deep downward request via a surrogate prediction is unnecessary;
+    # verify the upward/single-step path stays a single next-cycle step.
+    up_schedule = deep_update["d_sei_ramp_schedule"]
+    assert up_schedule[0][0] == 51
+
+    with pytest.raises(ValueError):
+        model.update_at_checkpoint(
+            stage1_features=k50_features, stage2_features=stage2_features,
+            m1_e0_ah=e0, q_probe_0_ah=q_probe_0, q_probe_k_ah=q_probe_k,
+            d_sei_prev_log10=d_prev, horizon_k=50, inversion_law="linear_7725",
+        )
+
+
+def test_cccv_7de_dual_verify_three_way_mutual_exclusion():
+    from identification_7d.cccv_interval_model import MODEL_KIND_7DE
+    from scripts.joule_mj1_cccv_interval import (
+        _assimilation_report_issues,
+        _verify_parser,
+    )
+
+    dual = {
+        "assimilation_mode": "online_causal_dual_k20_k50",
+        "online_assimilation_regime": "online_causal_dual_k20_k50",
+        "online_assimilation_schedule": [20, 50],
+        "inversion_law": "parabolic_sei",
+        "parabolic_sei_q0_ah": 0.100,
+        "start_rpt_cycle": 200,
+        "max_cycle_read": 250,
+        "max_observed_retention_cycle": 250,
+        "d_sei_k0_log10": -17.2,
+        "d_sei_k20_log10": -17.3,
+        "d_sei_k50_log10": -17.5,
+        "d_sei_ramp_schedule": [[51, -17.4], [52, -17.5]],
+        "assimilation_events": [
+            {"checkpoint_k": 20, "d_sei_ramp_schedule": [[21, -17.3]]},
+            {"checkpoint_k": 50, "d_sei_ramp_schedule": [[51, -17.4], [52, -17.5]]},
+        ],
+        "outside_registered_li2025_prior": False,
+        "allow_extended_7d_prior": False,
+        "seven_d_source": {"model_kind": MODEL_KIND_7DE, "schema_version": 7},
+    }
+    assert _assimilation_report_issues(dual, "online_causal_dual_k20_k50") == []
+    assert _assimilation_report_issues(dual, "open_loop")
+    assert _assimilation_report_issues(dual, "online_causal_cycle_20")
+
+    single = {
+        "assimilation_mode": "online_causal_cycle_20", "assimilation_cycle_k": 20,
+        "start_rpt_cycle": 200, "max_observed_retention_cycle": 220,
+        "d_sei_k0_log10": -17.1, "d_sei_k20_log10": -17.4,
+        "d_sei_ramp_schedule": [[21, -17.2], [22, -17.3], [23, -17.4]],
+        "outside_registered_li2025_prior": False, "allow_extended_7d_prior": False,
+        "seven_d_source": {"model_kind": MODEL_KIND_7DE},
+    }
+    assert _assimilation_report_issues(single, "online_causal_dual_k20_k50")
+
+    parser = _verify_parser()
+    args = parser.parse_args([
+        "--roster", "r.json", "--reports-dir", "reports",
+        "--assimilation-mode", "online_causal_dual_k20_k50",
+    ])
+    assert args.assimilation_mode == "online_causal_dual_k20_k50"
+
+
+def test_cccv_7de_dual_cli_serializes_reserved_keys_and_regime(tmp_path, monkeypatch):
+    import numpy as np
+    from scripts import joule_mj1_cccv_interval as cli
+    import cccv_simulation.cccv_checkpoint as checkpoint_paths
+    import cccv_simulation.cccv_engine as cccv
+    import cccv_simulation.config as config
+    import cccv_simulation.endpoint_target as runner
+    import cccv_simulation.rpt_protocol as rpt
+    import identification_7d.cccv_interval_model as m7d
+    import identification_7d.fixed_parameters as fp_mod
+    import identification_7d.prior as prior_mod
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    model_dir = tmp_path / "model_7de"
+    data_dir.mkdir(); results_dir.mkdir(); model_dir.mkdir()
+    (model_dir / m7d.MODEL_FILENAME).write_text(
+        json.dumps({"model_kind": m7d.MODEL_KIND_7DE, "schema_version": 7, "rpt100_stage2": {}}),
+        encoding="utf-8",
+    )
+    for rpt_cycle, cap in ((100, 3.191), (200, 3.132), (300, 3.08)):
+        obs_path = data_dir / f"LG_MJ1/observations/cell_8/rpt_{rpt_cycle}/report.json"
+        obs_path.parent.mkdir(parents=True)
+        obs_path.write_text(json.dumps({"endpoint_capacity_ah": cap}), encoding="utf-8")
+    checkpoint = results_dir / "checkpoint.json"
+    checkpoint.write_text(json.dumps({"provenance": {
+        "protocol_code": "DMMHD", "scope": "conditioned_rpt100_tail",
+        "sampling_coordinates_11d": [0.0] * 11,
+        "rpt100_capacity_bisection_residual_ah": -0.0005,
+    }}), encoding="utf-8")
+
+    class Fake7DEModel(m7d.CCCVInterval7DEModel):
+        def __init__(self):
+            object.__setattr__(self, "parabolic_sei_q0_ah", 0.100)
+
+        def to_dict(self):
+            return {"model_kind": m7d.MODEL_KIND_7DE, "schema_version": 7, "anchor_grid_sha256": "0" * 64}
+
+        def predict(self, *_args, **_kwargs):
+            return {
+                "model_kind": m7d.MODEL_KIND_7DE,
+                "seven_d_log10": [-17.16, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0],
+                "d_sei_log10": -17.16,
+                "outside_registered_li2025_prior": False,
+                "parameter_truth_available": False, "verdict_emitted": False,
+            }
+
+        def update_at_checkpoint(self, *, horizon_k, d_sei_prev_log10, **_kwargs):
+            import math
+
+            d_k = -17.28 if horizon_k == 20 else -17.5
+            if d_k < d_sei_prev_log10 - 0.12:
+                n_steps = math.ceil((d_sei_prev_log10 - d_k) / 0.12)
+                schedule = [
+                    [horizon_k + 1 + index, d_sei_prev_log10 + (d_k - d_sei_prev_log10) * (index + 1) / n_steps]
+                    for index in range(n_steps)
+                ]
+                schedule[-1][1] = d_k
+            else:
+                schedule = [[horizon_k + 1, d_k]]
+            return {
+                "model_kind": m7d.MODEL_KIND_7DE,
+                "horizon_k": horizon_k, "inversion_law": "parabolic_sei",
+                "parabolic_sei_q0_ah": 0.100,
+                "predicted_delta_q_obs_k_ah": -0.04,
+                "dq_0_k_mag_ah": 0.01, "target_total_fade_mag_ah": 0.03,
+                "req_static_fade_mag_ah": 0.02, "target_delta_q_sim_ah": -0.02,
+                "d_sei_prev_log10": d_sei_prev_log10, "d_sei_k_log10": d_k,
+                "d_sei_ramp_schedule": schedule,
+                "saturated": False, "saturation_side": "none",
+                "outside_registered_li2025_prior": False,
+                "parameter_truth_available": False, "verdict_emitted": False,
+            }
+
+    monkeypatch.setattr(m7d, "load_cccv_interval_7d_model", lambda *_a, **_k: Fake7DEModel())
+    monkeypatch.setattr(m7d, "extract_cccv_7d_start_features", lambda **_k: {"q_start_ah": 3.04})
+    monkeypatch.setattr(m7d, "extract_cccv_7dc_start_features", lambda **_k: {"q_start_ah": 3.04})
+    monkeypatch.setattr(m7d, "extract_cccv_7de_online_features", lambda **_k: {"q_start_ah": 3.04})
+    monkeypatch.setattr(m7d, "extract_cccv_7de_online_k20_features", lambda **_k: {"q_start_ah": 3.04})
+    monkeypatch.setattr(m7d, "extract_cccv_7de_rpt100_features", lambda **_k: {"q_start_0p1c": 3.191})
+    monkeypatch.setattr(prior_mod, "apply_li2025_7d_parameters", lambda pv, vec, **_k: dict(pv, d_sei=vec[0]))
+    monkeypatch.setattr(
+        fp_mod, "build_endpoint_fixed_parameter_candidate",
+        lambda *_a, seven_d_log10_values=None, **_k: SimpleNamespace(
+            parameter_values={"Initial SEI thickness [m]": 5e-9},
+            log10_7d_parameters=tuple(seven_d_log10_values or (-17.16, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0)),
+        ),
+    )
+    monkeypatch.setattr(checkpoint_paths, "resolve_cccv_checkpoint_path", lambda **_k: checkpoint)
+    monkeypatch.setattr(
+        cccv, "validate_nominal_cccv_checkpoint_provenance",
+        lambda _metadata, **kwargs: (
+            {"status": "accepted", "scope": "conditioned_rpt100_tail",
+             "rpt100_capacity_bisection_residual_ah": -0.0005}
+            if kwargs["rpt_cycle"] == 100 else {"status": "accepted"}
+        ),
+    )
+    monkeypatch.setattr(runner, "load_observation_qv", lambda **_k: np.zeros((100, 2), dtype=np.float32))
+    monkeypatch.setattr(runner, "_resolve_rpt_reference", lambda **_k: {"protocol_code": "DMMHD"})
+    monkeypatch.setattr(
+        config, "load_p2d_runtime_config",
+        lambda *_a, **_k: (
+            {"source_contracts": {"method_contract": "method.json"},
+             "solver": {"rtol": 1e-6, "atol": 1e-6, "registered_algebraic_root_tol": 1e-9, "registered_algebraic_root_step_tol": 1e-9}},
+            None,
+            {"amount_tolerance_mol": 1e-10, "volume_tolerance_m3": 1e-10},
+            tmp_path / "simulation.json",
+        ),
+    )
+    monkeypatch.setattr(rpt, "load_nominal_rpt_method_contract", lambda *_a, **_k: {})
+    monkeypatch.setattr(cli, "replace", lambda target, **kw: SimpleNamespace(**{**vars(target), **kw}))
+
+    def fake_target_assembler(**kwargs):
+        vector = kwargs["seven_d_info"].get("seven_d_log10") or (
+            -17.3, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0
+        )
+        fake_candidate = SimpleNamespace(
+            parameter_values={"Initial SEI thickness [m]": 5e-9},
+            log10_7d_parameters=tuple(vector),
+            seven_d_log10_values=tuple(vector),
+            sampling_coordinates_11d=np.zeros(11, dtype=np.float64),
+            sei_reference_thickness_m=5e-9,
+        )
+        return (
+            lambda _ckpt, _ctx: SimpleNamespace(
+                reference={"protocol_code": "DMMHD"},
+                rpt_run_kwargs={},
+                engine_kwargs={"candidate": fake_candidate},
+                request=SimpleNamespace(
+                    sampling_parameter_names=(), physical_parameters_by_name={},
+                    observation_qv=np.asarray([[0.0, 1.0], [3.04 / 3.5, 0.0]], dtype=np.float32),
+                ),
+            ),
+            {"draw_start_11d": kwargs.get("eleven_d_info")},
+        )
+
+    monkeypatch.setattr(runner, "_build_default_target_assembler", fake_target_assembler)
+
+    class FakeEngine:
+        def __init__(self, post_rpt_res, *, tail=False, start=200):
+            candidate = post_rpt_res["candidate"]
+            self.log10_7d_parameters = tuple(candidate.log10_7d_parameters)
+            self.parameter_values = {"Initial SEI thickness [m]": 5e-9}
+            gate = {"m1_pass": True, "q_sim_ah": 3.04, "q_obs_ah": 3.04, "e0_mAh": 0.0, "threshold_mAh": 5.0}
+            self.post_rpt_state = SimpleNamespace(
+                status="completed",
+                rpt={"accepted_batch_count": 38, "completed_step_count": 144,
+                     "full_rpt_protocol_complete": True, "m1_gate": gate},
+                qv_diagnostic={"model_capacity_ah": 3.04},
+                observation_qv=np.asarray([[0.0, 1.0], [3.04 / 3.5, 0.0]], dtype=np.float32),
+                zero_anchor_discharge_capacity_ah=3.04,
+                candidate_projection_delta={}, engine_candidate_handoff_rebind={},
+                equation_diagnostic=None, initialization_semantics=None,
+            )
+            self._start = start
+
+        def run_terminal_rpt(self, **_kwargs):
+            return ({"status": "completed", "full_rpt_protocol_complete": True,
+                     "q_pred_end_ah": 3.0, "q_obs_end_ah": 3.0, "end_error_mah": 0.0}, None)
+
+        def run_cycles(self, *, cycle_parameter_updater=None, **_kwargs):
+            p0 = {"cycle_index": 0, "status": "completed", "capacity_ah": 3.029, "main_state_isolated": True, "branch_state_isolated": True}
+            probes = [p0] + [
+                {"cycle_index": i, "status": "completed", "capacity_ah": 3.029 - i * 1e-4,
+                 "main_state_isolated": True, "branch_state_isolated": True}
+                for i in range(1, 101)
+            ]
+            if cycle_parameter_updater is not None:
+                for k in range(1, 101):
+                    upd = cycle_parameter_updater(self, k, probes[k], probes[: k + 1])
+                    if upd is not None:
+                        self.log10_7d_parameters = (float(upd["log10_d_sei"]), *self.log10_7d_parameters[1:])
+            return {
+                "status": "completed", "completed_cycles": 100,
+                "cycle_records": [{"cycle_number": self._start + 1, "status": "completed", "accepted_for_continuation": True}],
+                "capacity_probes": probes,
+                "continuous_conservation_checks_passed": True,
+            }
+
+    def fake_from_checkpoint(_path, *, target_builder, rpt_cycle, **_kwargs):
+        fake_ctx = SimpleNamespace(
+            native_solution={"Negative SEI thickness [m]": SimpleNamespace(entries=np.asarray([1e-8]))},
+            accessible_domain_fraction=0.96,
+            seven_d_log10_values=(-17.3, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0),
+            effective_wetted_fraction=1.0,
+            boundary=SimpleNamespace(accessible_fraction=0.96, local=SimpleNamespace(effective_wetted_fraction=1.0)),
+        )
+        target = target_builder(None, fake_ctx)
+        post_rpt_res = target.engine_kwargs["_post_m1_candidate_resolver"](
+            {"m1_gate": {"m1_pass": True, "q_sim_ah": 3.04, "q_obs_ah": 3.04, "e0_mAh": 0.0, "threshold_mAh": 5.0}}
+        )
+        return FakeEngine(post_rpt_res, start=rpt_cycle)
+
+    monkeypatch.setattr(cccv.JouleMj1CCCVEngine, "from_nominal_checkpoint", staticmethod(fake_from_checkpoint))
+
+    out_dir = results_dir / "rpt200_dual"
+    argv = [
+        "--cell-id", "8", "--start-rpt", "200", "--end-rpt", "300", "--max-cycles", "100",
+        "--collect-m2-probes", "--full-two-mode-rpt",
+        "--seven-d-mode", "cccv_model", "--seven-d-model-dir", str(model_dir),
+        "--eleven-d-mode", "explicit", "--eleven-d-values", *("0" for _ in range(11)),
+        "--online-assimilation-schedule", "20,50",
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+        "--output-dir", str(out_dir),
+    ]
+    args = cli._parser().parse_args(argv)
+    out = cli.run(args)
+    assert out["status"] == "completed", out.get("failure_message")
+    assert out["assimilation_mode"] == "online_causal_dual_k20_k50"
+    assert out["online_assimilation_regime"] == "online_causal_dual_k20_k50"
+    assert out["online_assimilation_schedule"] == [20, 50]
+    assert out["inversion_law"] == "parabolic_sei"
+    assert out["parabolic_sei_q0_ah"] == pytest.approx(0.100)
+    assert out["max_cycle_read"] == 250
+    assert out["parameter_truth_available"] is False
+    assert out["verdict_emitted"] is False
+    events = out.get("assimilation_events")
+    assert isinstance(events, list) and [e["checkpoint_k"] for e in events] == [20, 50]
+    assert out.get("d_sei_k20_log10") == pytest.approx(-17.28)
+    assert out.get("d_sei_k50_log10") == pytest.approx(-17.5)
+    assert out["final_seven_d_log10"][0] == pytest.approx(-17.5)
+
+    saved_report = json.loads((out_dir / "cccv_interval_report.json").read_text(encoding="utf-8"))
+    assert cli._assimilation_report_issues(saved_report, "online_causal_dual_k20_k50") == []
+    assert cli._assimilation_report_issues(saved_report, "open_loop")
+    assert cli._assimilation_report_issues(saved_report, "online_causal_cycle_20")

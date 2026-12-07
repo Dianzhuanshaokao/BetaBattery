@@ -75,11 +75,17 @@ def _check_7dd_extended_prior_opt_in(
 def _check_7de_extended_prior_opt_in(
     prediction: Mapping[str, Any], *, allow_extended_7d_prior: bool
 ) -> bool:
-    d0 = float(prediction["d_sei_k0_log10"])
-    d20 = float(prediction["d_sei_k20_log10"])
+    if "d_sei_k0_log10" in prediction and "d_sei_k20_log10" in prediction:
+        d0 = float(prediction["d_sei_k0_log10"])
+        d20 = float(prediction["d_sei_k20_log10"])
+    elif "d_sei_prev_log10" in prediction and "d_sei_k_log10" in prediction:
+        d0 = float(prediction["d_sei_prev_log10"])
+        d20 = float(prediction["d_sei_k_log10"])
+    else:
+        raise ValueError("7D-E extended-prior check requires K0/K20 or prev/K D_sei values")
     schedule = prediction.get("d_sei_ramp_schedule")
     if not math.isfinite(d0) or not math.isfinite(d20) or not isinstance(schedule, list) or not schedule:
-        raise ValueError("7D-E extended-prior check requires finite K0/K20 values and a non-empty ramp")
+        raise ValueError("7D-E extended-prior check requires finite D_sei values and a non-empty ramp")
     ramp_values: list[float] = []
     for row in schedule:
         if not isinstance(row, (list, tuple)) or len(row) != 2 or not _finite_number(row[1]):
@@ -88,31 +94,70 @@ def _check_7de_extended_prior_opt_in(
     outside = bool(max(d0, d20, *ramp_values) > -17.0)
     if outside and not allow_extended_7d_prior:
         raise ValueError(
-            "7D-E K0/K20 prediction or ramp is outside the registered Li2025 prior "
+            "7D-E prediction or ramp is outside the registered Li2025 prior "
             "(any log10(D_sei) > -17.0); pass --allow-extended-7d-prior"
         )
     return outside
 
 
 def _outside_registered_7d_prior(seven_d_info: Mapping[str, Any]) -> bool:
-    d0 = seven_d_info.get("d_sei_k0_log10")
-    d20 = seven_d_info.get("d_sei_k20_log10")
+    d_values: list[float] = []
+    for key in (
+        "d_sei_k0_log10", "d_sei_k20_log10", "d_sei_k50_log10",
+        "d_sei_k_log10", "d_sei_prev_log10", "d_sei_log10",
+    ):
+        value = seven_d_info.get(key)
+        if _finite_number(value):
+            d_values.append(float(value))
     schedule = seven_d_info.get("d_sei_ramp_schedule")
-    if _finite_number(d0) and _finite_number(d20) and isinstance(schedule, list):
-        ramp_values = [float(row[1]) for row in schedule if isinstance(row, (list, tuple)) and len(row) == 2 and _finite_number(row[1])]
-        if ramp_values:
-            return bool(max(float(d0), float(d20), *ramp_values) > -17.0)
-    d_sei = seven_d_info.get("d_sei_log10")
-    if d_sei is None:
-        values = seven_d_info.get("seven_d_log10")
-        if not isinstance(values, (list, tuple)) or len(values) != 7:
-            return False
-        d_sei = values[0]
+    if isinstance(schedule, list):
+        d_values.extend(
+            float(row[1]) for row in schedule
+            if isinstance(row, (list, tuple)) and len(row) == 2 and _finite_number(row[1])
+        )
+    if d_values:
+        return bool(max(d_values) > -17.0)
+    values = seven_d_info.get("seven_d_log10")
+    if not isinstance(values, (list, tuple)) or len(values) != 7:
+        return False
     try:
-        value = float(d_sei)
+        value = float(values[0])
     except (TypeError, ValueError):
         return False
     return bool(math.isfinite(value) and value > -17.0)
+
+
+def _parse_online_assimilation_schedule(
+    *, schedule_text: str | None, assimilate_at_cycle: int | None,
+) -> tuple[int, ...]:
+    """Resolve the mid-interval online assimilation checkpoint schedule.
+
+    Returns one of ``()`` (open-loop K=0), ``(20,)`` (single K=20), or
+    ``(20, 50)`` (dual K=20->50). The ``--assimilate-at-cycle 20`` legacy flag is
+    preserved as ``(20,)``.
+    """
+    if schedule_text is not None:
+        raw_parts = [part.strip() for part in str(schedule_text).split(",")]
+        if any(not part for part in raw_parts):
+            raise ValueError("--online-assimilation-schedule must be a comma-separated list of cycles")
+        try:
+            cycles = tuple(int(part) for part in raw_parts)
+        except ValueError as exc:
+            raise ValueError("--online-assimilation-schedule cycles must be integers") from exc
+        if cycles not in ((0,), (20,), (20, 50)):
+            raise ValueError("--online-assimilation-schedule supports only '0', '20', or '20,50'")
+        return cycles
+    if assimilate_at_cycle == 20:
+        return (20,)
+    return ()
+
+
+def _online_assimilation_regime(schedule: tuple[int, ...]) -> str:
+    if schedule == (20, 50):
+        return "online_causal_dual_k20_k50"
+    if schedule == (20,):
+        return "online_causal_cycle_20"
+    return "open_loop_k0"
 
 
 def _seven_d_info(args: argparse.Namespace) -> dict[str, Any]:
@@ -438,6 +483,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--seven-d-model-dir", type=Path)
     parser.add_argument("--allow-extended-7d-prior", action="store_true", default=False)
     parser.add_argument("--assimilate-at-cycle", type=int, choices=(20,), default=None)
+    parser.add_argument(
+        "--online-assimilation-schedule",
+        type=str,
+        default=None,
+        help="Comma-separated checkpoint cycles: '0' (open-loop), '20' (single K=20), or '20,50' (dual K=20->50).",
+    )
     parser.add_argument("--probe-every", type=int, default=1)
     parser.add_argument("--collect-m2-probes", action="store_true")
     parser.add_argument("--full-two-mode-rpt", action="store_true")
@@ -477,6 +528,9 @@ def _equation_diagnostic_spec(args: argparse.Namespace, seven_d_info: Mapping[st
             track="joule_mj1_frozen_composite_mechanics",
             candidate_id=FROZEN_GR_SIOX_MODE_NAME,
             graphite_volume_stress_mode=FROZEN_GR_SIOX_MODE_NAME,
+            allow_outside_registered_7d_prior=bool(
+                getattr(args, "allow_extended_7d_prior", False)
+            ),
         )
 
     from identification_7d.prior import load_li2025_7d_prior
@@ -547,6 +601,9 @@ def _equation_diagnostic_spec(args: argparse.Namespace, seven_d_info: Mapping[st
         graphite_volume_stress_mode=volume_spec.graphite_volume_stress_mode,
         volume_change_spec=volume_spec.volume_change_spec,
         enable_stress_lam_telemetry=bool(args.enable_stress_lam_telemetry),
+        allow_outside_registered_7d_prior=bool(
+            getattr(args, "allow_extended_7d_prior", False)
+        ),
         submodel_hook=(
             None
             if volume_spec.volume_change_spec is not None
@@ -620,17 +677,29 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
 
             if model_kind not in {MODEL_KIND_7DD, MODEL_KIND_7DE}:
                 raise ValueError("--allow-extended-7d-prior requires a fitted 7D-D or 7D-E model")
-        if getattr(args, "assimilate_at_cycle", None) == 20:
-            from identification_7d.cccv_interval_model import MODEL_KIND_7DE
+        from identification_7d.cccv_interval_model import MODEL_KIND_7DE
 
+        schedule = _parse_online_assimilation_schedule(
+            schedule_text=getattr(args, "online_assimilation_schedule", None),
+            assimilate_at_cycle=getattr(args, "assimilate_at_cycle", None),
+        )
+        if schedule:
             if model_payload.get("model_kind") != MODEL_KIND_7DE:
-                raise ValueError("--assimilate-at-cycle 20 requires a fitted 7D-E model")
+                raise ValueError("online assimilation requires a fitted 7D-E model")
+        if schedule == (20, 50):
+            if args.start_rpt == 100:
+                raise ValueError("online_causal_dual_k20_k50 is not supported for RPT100 intervals")
+            if model_payload.get("schema_version") != 7:
+                raise ValueError("online_causal_dual_k20_k50 requires a schema-v7 7D-E model")
+        args.online_assimilation_schedule = schedule
     elif args.seven_d_model_dir is not None:
         raise ValueError("--seven-d-model-dir requires --seven-d-mode cccv_model")
     elif getattr(args, "allow_extended_7d_prior", False):
         raise ValueError("--allow-extended-7d-prior requires --seven-d-mode cccv_model with a 7D-D or 7D-E model")
     elif getattr(args, "assimilate_at_cycle", None) is not None:
         raise ValueError("--assimilate-at-cycle 20 requires --seven-d-mode cccv_model with a 7D-E model")
+    elif getattr(args, "online_assimilation_schedule", None) is not None:
+        raise ValueError("--online-assimilation-schedule requires --seven-d-mode cccv_model with a 7D-E model")
     surrogate_selections = {"capacity_weighted_medoid", "capacity_anchored"}
     if not math.isfinite(float(args.extra_reservoir_ul)) or args.extra_reservoir_ul < 0:
         raise ValueError("--extra-reservoir-ul must be finite and nonnegative")
@@ -1351,11 +1420,26 @@ def _run_validated(
             },
         )
 
-    online_assimilation = getattr(args, "assimilate_at_cycle", None) == 20
+    assimilation_schedule = tuple(getattr(args, "online_assimilation_schedule", ()) or ())
+    online_assimilation = bool(assimilation_schedule)
+    assimilation_regime = _online_assimilation_regime(assimilation_schedule)
     assimilation_record: dict[str, Any] = {
-        "assimilation_mode": "online_causal_cycle_20" if online_assimilation else "open_loop_k0",
-        "assimilation_cycle_k": 20 if online_assimilation else 0,
-        "max_observed_retention_cycle": None if online_assimilation else args.start_rpt,
+        "assimilation_mode": assimilation_regime,
+        "assimilation_cycle_k": assimilation_schedule[-1] if assimilation_schedule else 0,
+        "online_assimilation_regime": assimilation_regime,
+        "online_assimilation_schedule": list(assimilation_schedule),
+        "max_observed_retention_cycle": (
+            args.start_rpt + assimilation_schedule[-1] if assimilation_schedule else args.start_rpt
+        ),
+        "max_cycle_read": (
+            args.start_rpt + assimilation_schedule[-1] if assimilation_schedule else None
+        ),
+        "inversion_law": (
+            "parabolic_sei" if assimilation_regime == "online_causal_dual_k20_k50" else None
+        ),
+        "parabolic_sei_q0_ah": (
+            0.100 if assimilation_regime == "online_causal_dual_k20_k50" else None
+        ),
         "allow_extended_7d_prior": bool(getattr(args, "allow_extended_7d_prior", False)),
     }
     manifest = {
@@ -1567,31 +1651,36 @@ def _run_validated(
         cycle_parameter_updater = None
         if online_assimilation:
             from identification_7d.cccv_interval_model import (
-                CCCVInterval7DEModel, extract_cccv_7de_online_k20_features,
-                extract_cccv_7de_rpt100_features,
+                CCCVInterval7DEModel, extract_cccv_7de_online_features,
+                extract_cccv_7de_online_k20_features, extract_cccv_7de_rpt100_features,
             )
 
-            schedule_by_cycle: dict[int, float] | None = None
+            schedule_by_cycle: dict[int, float] = {}
+            d_sei_prev_log10: float | None = None
+            assimilation_events: list[dict[str, Any]] = []
+            checkpoint_set = set(assimilation_schedule)
+
+            def _extract_update_target_dsei(update: Mapping[str, Any]) -> float:
+                value = update.get("d_sei_k_log10", update.get("d_sei_k20_log10"))
+                if not _finite_number(value):
+                    raise ValueError("online assimilation update lacks a finite target D_sei")
+                return float(value)
 
             def update_d_sei_after_cycle(
                 live_engine: JouleMj1CCCVEngine, cycle_index: int,
                 current_probe: Mapping[str, Any], all_probes: Sequence[Mapping[str, Any]],
             ) -> Mapping[str, Any] | None:
-                nonlocal schedule_by_cycle
-                if not isinstance(schedule_by_cycle, Mapping):
-                    if cycle_index < 20:
-                        return None
-                    if cycle_index != 20:
-                        raise ValueError("cycle 20 was not accepted before online assimilation")
+                nonlocal schedule_by_cycle, d_sei_prev_log10
+                if cycle_index in checkpoint_set:
                     model = seven_d_runtime.get("model")
                     if not isinstance(model, CCCVInterval7DEModel):
-                        raise TypeError("cycle-20 assimilation requires CCCVInterval7DEModel")
+                        raise TypeError("online assimilation requires CCCVInterval7DEModel")
                     p0_matches = [row for row in all_probes if row.get("cycle_index") == 0]
                     if len(p0_matches) != 1:
                         raise ValueError("online assimilation requires exactly one completed isolated P0 probe")
                     p0_probe = p0_matches[0]
-                    p20_probe = current_probe
-                    for label, probe, expected_cycle in (("P0", p0_probe, 0), ("P20", p20_probe, 20)):
+                    k_probe = current_probe
+                    for label, probe, expected_cycle in (("P0", p0_probe, 0), (f"P{cycle_index}", k_probe, cycle_index)):
                         if (
                             probe.get("cycle_index") != expected_cycle
                             or probe.get("status") != "completed"
@@ -1608,8 +1697,12 @@ def _run_validated(
                         raise ValueError("online assimilation lacks its resolved K0 prediction or Stage-2 features")
                     if not _finite_number(e0) or not _finite_number(q_m1):
                         raise ValueError("online assimilation requires finite M1 capacities")
-                    assimilation_record["max_observed_retention_cycle"] = args.start_rpt + 20
+                    if d_sei_prev_log10 is None:
+                        d_sei_prev_log10 = float(k0_prediction["d_sei_log10"])
+                    assimilation_record.setdefault("d_sei_k0_log10", float(k0_prediction["d_sei_log10"]))
                     if args.start_rpt == 100:
+                        if cycle_index != 20:
+                            raise ValueError("RPT100 online assimilation supports only a single K=20 checkpoint")
                         stage1_k20_features = extract_cccv_7de_rpt100_features(
                             cell_id=args.cell_id, data_dir=data_dir, horizon_k=20,
                         )
@@ -1619,10 +1712,28 @@ def _run_validated(
                             q_rpt100_sim_ah=float(stage2_features["q_rpt100_sim_ah"]),
                             m1_e0_ah=float(e0), q_m1_ah=float(q_m1),
                             p0_ah=float(p0_probe["capacity_ah"]),
-                            p20_ah=float(p20_probe["capacity_ah"]),
+                            p20_ah=float(k_probe["capacity_ah"]),
                             d_sei_k0_log10=float(k0_prediction["d_sei_log10"]),
                         )
+                    elif assimilation_regime == "online_causal_dual_k20_k50":
+                        stage1_k_features = extract_cccv_7de_online_features(
+                            cell_id=args.cell_id, start_rpt_cycle=args.start_rpt,
+                            data_dir=data_dir, horizon_k=cycle_index,
+                        )
+                        update = model.update_at_checkpoint(
+                            stage1_features=stage1_k_features,
+                            stage2_features=stage2_features,
+                            m1_e0_ah=float(e0),
+                            q_probe_0_ah=float(p0_probe["capacity_ah"]),
+                            q_probe_k_ah=float(k_probe["capacity_ah"]),
+                            d_sei_prev_log10=d_sei_prev_log10,
+                            horizon_k=cycle_index,
+                            inversion_law="parabolic_sei",
+                            q0_ah=model.parabolic_sei_q0_ah,
+                        )
                     else:
+                        if cycle_index != 20:
+                            raise ValueError("online_causal_cycle_20 supports only a single K=20 checkpoint")
                         stage1_k20_features = extract_cccv_7de_online_k20_features(
                             cell_id=args.cell_id, start_rpt_cycle=args.start_rpt,
                             data_dir=data_dir, horizon_k=20,
@@ -1632,7 +1743,7 @@ def _run_validated(
                             stage2_features=stage2_features,
                             m1_e0_ah=float(e0), q_m1_ah=float(q_m1),
                             p0_ah=float(p0_probe["capacity_ah"]),
-                            p20_ah=float(p20_probe["capacity_ah"]),
+                            p20_ah=float(k_probe["capacity_ah"]),
                             d_sei_k0_log10=float(k0_prediction["d_sei_log10"]),
                         )
                     outside_registered = _check_7de_extended_prior_opt_in(
@@ -1641,8 +1752,11 @@ def _run_validated(
                     )
                     schedule = update["d_sei_ramp_schedule"]
                     if not isinstance(schedule, list) or not schedule:
-                        raise ValueError("7D-E K20 prediction produced an empty ramp schedule")
+                        raise ValueError(f"7D-E K{cycle_index} prediction produced an empty ramp schedule")
                     schedule_by_cycle = {int(cycle): float(value) for cycle, value in schedule}
+                    d_prev_before_update = float(d_sei_prev_log10)
+                    d_target = _extract_update_target_dsei(update)
+                    d_sei_prev_log10 = d_target
                     update_telemetry = dict(update)
                     for reserved_key in (
                         "outside_registered_li2025_prior",
@@ -1650,13 +1764,39 @@ def _run_validated(
                         "verdict_emitted",
                     ):
                         update_telemetry.pop(reserved_key, None)
-                    assimilation_record.update({
-                        **update_telemetry,
-                        "assimilation_mode": "online_causal_cycle_20",
-                        "assimilation_cycle_k": 20,
-                        "max_observed_retention_cycle": args.start_rpt + 20,
+                    assimilation_events.append({
+                        "checkpoint_k": int(cycle_index),
+                        "horizon_k": int(cycle_index),
+                        "inversion_law": update.get("inversion_law", "linear_7725"),
+                        "predicted_delta_q_obs_k_ah": update.get(
+                            "predicted_delta_q_obs_k_ah",
+                            update.get("predicted_delta_q_obs_k20_ah"),
+                        ),
+                        "dq_0_k_mag_ah": update.get("dq_0_k_mag_ah"),
+                        "target_total_fade_mag_ah": update.get("target_total_fade_mag_ah"),
+                        "req_static_fade_mag_ah": update.get("req_static_fade_mag_ah"),
+                        "target_delta_q_sim_ah": update.get("target_delta_q_sim_ah"),
+                        "d_sei_prev_log10": d_prev_before_update,
+                        "d_sei_k_log10": d_target,
+                        "d_sei_ramp_schedule": schedule,
+                        "saturated": update.get("saturated"),
+                        "saturation_side": update.get("saturation_side"),
+                        "outside_registered_li2025_prior": outside_registered,
                         "allow_extended_7d_prior": bool(getattr(args, "allow_extended_7d_prior", False)),
                     })
+                    assimilation_record.update({
+                        **update_telemetry,
+                        "assimilation_mode": assimilation_regime,
+                        "assimilation_cycle_k": int(cycle_index),
+                        "max_observed_retention_cycle": args.start_rpt + int(cycle_index),
+                        "allow_extended_7d_prior": bool(getattr(args, "allow_extended_7d_prior", False)),
+                        "assimilation_events": [dict(event) for event in assimilation_events],
+                    })
+                    if assimilation_regime == "online_causal_dual_k20_k50":
+                        if cycle_index == 20:
+                            assimilation_record["d_sei_k20_log10"] = d_target
+                        elif cycle_index == 50:
+                            assimilation_record["d_sei_k50_log10"] = d_target
                     seven_d_info.update({
                         key: value for key, value in assimilation_record.items()
                         if not key.startswith("_")
@@ -2150,9 +2290,9 @@ def _report_uses_7de(report: Mapping[str, Any]) -> bool:
     schema_version = report.get("seven_d_model_schema_version", source.get("schema_version"))
     return (
         report.get("model_kind") == "joule_mj1_cccv_7de_online_k20_rpt100_v1"
-        or schema_version in (5, 6)
+        or schema_version in (5, 6, 7)
         or source.get("model_kind") == "joule_mj1_cccv_7de_online_k20_rpt100_v1"
-        or source.get("schema_version") in (5, 6)
+        or source.get("schema_version") in (5, 6, 7)
     )
 
 
@@ -2172,6 +2312,97 @@ def _is_legacy_7d_report(report: Mapping[str, Any]) -> bool:
     return source.get("seven_d_source") in legacy_sources
 
 
+def _valid_7de_ramp_schedule(
+    schedule: Any, *, min_cycle: int, d_sei_prev: float, d_sei_target: float,
+) -> list[str]:
+    """Validate a bounded downward 7D-E ramp schedule against a target D_sei."""
+    if not isinstance(schedule, list) or not schedule:
+        return ["online verify requires a non-empty d_sei_ramp_schedule"]
+    parsed: list[tuple[int, float]] = []
+    for row in schedule:
+        if not isinstance(row, (list, tuple)) or len(row) != 2:
+            return ["online verify found a malformed d_sei_ramp_schedule entry"]
+        cycle, value = row
+        if isinstance(cycle, bool) or not isinstance(cycle, int) or cycle <= min_cycle or not _finite_number(value):
+            return ["online verify found a non-finite or invalid ramp cycle/value"]
+        parsed.append((cycle, float(value)))
+    issues: list[str] = []
+    if any(b[0] != a[0] + 1 for a, b in zip(parsed, parsed[1:])):
+        issues.append("online verify requires consecutive ramp cycle numbers")
+    if any(abs(b[1] - a[1]) > 0.12 + 1e-12 for a, b in zip(parsed, parsed[1:])):
+        issues.append("online verify ramp exceeds 0.12 dex per cycle")
+    if parsed[-1][1] != d_sei_target:
+        issues.append("online verify ramp does not end at the target D_sei")
+    if d_sei_target < d_sei_prev - 0.12:
+        expected_count = math.ceil((d_sei_prev - d_sei_target) / 0.12)
+        expected = [
+            (min_cycle + 1 + index, d_sei_target if index == expected_count - 1
+             else d_sei_prev + (d_sei_target - d_sei_prev) * (index + 1) / expected_count)
+            for index in range(expected_count)
+        ]
+        if len(parsed) != len(expected) or any(
+            actual_cycle != expected_cycle or not math.isclose(actual_value, expected_value, rel_tol=0.0, abs_tol=1e-12)
+            for (actual_cycle, actual_value), (expected_cycle, expected_value) in zip(parsed, expected, strict=False)
+        ):
+            issues.append("online verify downward ramp length, cycle range, or linear schedule is invalid")
+    elif parsed != [(min_cycle + 1, d_sei_target)]:
+        issues.append("online verify non-downward update must be a single next-cycle step")
+    return issues
+
+
+def _dual_checkpoint_report_issues(report: Mapping[str, Any]) -> list[str]:
+    issues: list[str] = []
+    if not _report_uses_7de(report):
+        issues.append("online_causal_dual_k20_k50 verify requires a schema-v7 7D-E report")
+    if report.get("assimilation_mode") != "online_causal_dual_k20_k50":
+        issues.append("online_causal_dual_k20_k50 verify requires assimilation_mode='online_causal_dual_k20_k50'")
+    if report.get("online_assimilation_regime") != "online_causal_dual_k20_k50":
+        issues.append("online_causal_dual_k20_k50 verify requires online_assimilation_regime='online_causal_dual_k20_k50'")
+    if report.get("online_assimilation_schedule") != [20, 50]:
+        issues.append("online_causal_dual_k20_k50 verify requires online_assimilation_schedule=[20, 50]")
+    if report.get("inversion_law") != "parabolic_sei":
+        issues.append("online_causal_dual_k20_k50 verify requires inversion_law='parabolic_sei'")
+    if report.get("parabolic_sei_q0_ah") != 0.100:
+        issues.append("online_causal_dual_k20_k50 verify requires parabolic_sei_q0_ah=0.100")
+    start = report.get("start_rpt_cycle")
+    if isinstance(start, int) and not isinstance(start, bool):
+        if report.get("max_cycle_read") != start + 50:
+            issues.append("online_causal_dual_k20_k50 verify requires max_cycle_read=start_rpt_cycle+50")
+        if report.get("max_observed_retention_cycle") != start + 50:
+            issues.append("online_causal_dual_k20_k50 verify requires max_observed_retention_cycle=start_rpt_cycle+50")
+    for key in ("d_sei_k0_log10", "d_sei_k20_log10", "d_sei_k50_log10"):
+        if not _finite_number(report.get(key)):
+            issues.append(f"online_causal_dual_k20_k50 verify requires finite {key}")
+    events = report.get("assimilation_events")
+    if not isinstance(events, list) or [event.get("checkpoint_k") for event in events if isinstance(event, Mapping)] != [20, 50]:
+        issues.append("online_causal_dual_k20_k50 verify requires assimilation_events at K=20 and K=50")
+    d0 = report.get("d_sei_k0_log10")
+    d20 = report.get("d_sei_k20_log10")
+    d50 = report.get("d_sei_k50_log10")
+    schedule = report.get("d_sei_ramp_schedule")
+    if _finite_number(d20) and _finite_number(d50):
+        # The top-level ramp is the final K=50 ramp; the K=20 ramp lives in assimilation_events.
+        issues.extend(_valid_7de_ramp_schedule(
+            schedule, min_cycle=50, d_sei_prev=float(d20), d_sei_target=float(d50)
+        ))
+        event20 = next((event for event in events if isinstance(event, Mapping) and event.get("checkpoint_k") == 20), {})
+        if event20:
+            issues.extend(_valid_7de_ramp_schedule(
+                event20.get("d_sei_ramp_schedule"), min_cycle=20,
+                d_sei_prev=float(d0) if _finite_number(d0) else float(d20), d_sei_target=float(d20),
+            ))
+    outside = report.get("outside_registered_li2025_prior")
+    all_values = [float(value) for value in (d0, d20, d50) if _finite_number(value)]
+    if schedule and isinstance(schedule, list):
+        all_values.extend(float(row[1]) for row in schedule if isinstance(row, (list, tuple)) and len(row) == 2 and _finite_number(row[1]))
+    expected_outside = bool(all_values and max(all_values) > -17.0)
+    if outside is not expected_outside:
+        issues.append("online_causal_dual_k20_k50 verify outside_registered_li2025_prior disagrees with K0/K20/K50/ramp values")
+    if expected_outside and report.get("allow_extended_7d_prior") is not True:
+        issues.append("online_causal_dual_k20_k50 verify requires --allow-extended-7d-prior when any ramp value exceeds -17.0")
+    return issues
+
+
 def _assimilation_report_issues(report: Mapping[str, Any], requested_mode: str) -> list[str]:
     mode = report.get("assimilation_mode")
     start = report.get("start_rpt_cycle")
@@ -2182,6 +2413,8 @@ def _assimilation_report_issues(report: Mapping[str, Any], requested_mode: str) 
         elif mode != "open_loop_k0":
             return [f"open_loop verify rejects assimilation_mode={mode!r}"]
         return []
+    if requested_mode == "online_causal_dual_k20_k50":
+        return _dual_checkpoint_report_issues(report)
     issues: list[str] = []
     if not _report_uses_7de(report):
         issues.append("online causal cycle-20 verify requires a schema-v5 7D-E report")
@@ -2243,8 +2476,10 @@ def verify_interval_reports(
     *, roster_path: Path, reports_dir: Path, split_path: Path = DEFAULT_SPLIT_PATH,
     assimilation_mode: str = "open_loop",
 ) -> tuple[dict[str, Any], int]:
-    if assimilation_mode not in {"open_loop", "online_causal_cycle_20"}:
-        raise ValueError("assimilation_mode must be open_loop or online_causal_cycle_20")
+    if assimilation_mode not in {"open_loop", "online_causal_cycle_20", "online_causal_dual_k20_k50"}:
+        raise ValueError(
+            "assimilation_mode must be open_loop, online_causal_cycle_20, or online_causal_dual_k20_k50"
+        )
     roster = _json(roster_path)
     rows, test_cells, issues = _roster_rows(roster, split_path)
     reports_dir = reports_dir.expanduser().resolve()
@@ -2824,8 +3059,9 @@ def _detect_pool_family(pool_dir: Path) -> str:
 
 def _fit_7de_stage1_rows(
     data_dir: Path, split_path: Path, stage1_rows: list[dict[str, Any]]
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     from identification_7d.cccv_interval_model import (
+        extract_cccv_7de_online_features,
         extract_cccv_7de_online_k20_features,
         extract_cccv_7de_rpt100_features,
         _read_observed_capacity,
@@ -2838,6 +3074,7 @@ def _fit_7de_stage1_rows(
     if len(stage1_rows) != 170:
         raise ValueError("7D-E requires the fixed 57-cell / 170-interval K0 development dataset")
     k20_rows: list[dict[str, Any]] = []
+    k50_rows: list[dict[str, Any]] = []
     for row in stage1_rows:
         features = extract_cccv_7de_online_k20_features(
             cell_id=int(row["cell_id"]), start_rpt_cycle=int(row["start_rpt_cycle"]),
@@ -2851,6 +3088,20 @@ def _fit_7de_stage1_rows(
         k20_rows.append({
             "cell_id": int(row["cell_id"]), "start_rpt_cycle": int(row["start_rpt_cycle"]),
             "features": features, "target_residual_ah": float(row["target_residual_ah"]),
+            "delta_q_obs_ah": float(row["delta_q_obs_ah"]),
+        })
+        features_k50 = extract_cccv_7de_online_features(
+            cell_id=int(row["cell_id"]), start_rpt_cycle=int(row["start_rpt_cycle"]),
+            data_dir=data_dir, horizon_k=50,
+        )
+        if any(
+            not math.isclose(float(features_k50[name]), float(row["features_23"][name]), rel_tol=0.0, abs_tol=1e-12)
+            for name in row["features_23"]
+        ):
+            raise ValueError("K50 curated23 features differ from the registered K0 extractor")
+        k50_rows.append({
+            "cell_id": int(row["cell_id"]), "start_rpt_cycle": int(row["start_rpt_cycle"]),
+            "features": features_k50, "target_residual_ah": float(row["target_residual_ah"]),
             "delta_q_obs_ah": float(row["delta_q_obs_ah"]),
         })
 
@@ -2879,11 +3130,12 @@ def _fit_7de_stage1_rows(
         raise ValueError(
             "7D-E RPT100 training requires 56 encodable development cells and only cell_75@100 skipped"
         )
-    return k20_rows, rpt100_rows, skipped_rpt100, {
+    return k20_rows, k50_rows, rpt100_rows, skipped_rpt100, {
         "development_cell_ids": development_ids,
         "development_cell_count": len(development_ids),
         "stage1_k0_interval_count": len(stage1_rows),
         "stage1_k20_interval_count": len(k20_rows),
+        "stage1_k50_interval_count": len(k50_rows),
         "rpt100_interval_count": len(rpt100_rows),
         "rpt100_skipped_intervals": skipped_rpt100,
         "validation_cells_read": 0,
@@ -3029,12 +3281,13 @@ def _fit_7de_rpt100_stage2_anchor_pool(
 
 def _evaluate_7de_stage1_loo(
     stage1_rows: list[dict[str, Any]], k20_rows: list[dict[str, Any]],
-    rpt100_rows: list[dict[str, Any]],
+    k50_rows: list[dict[str, Any]], rpt100_rows: list[dict[str, Any]],
 ) -> dict[str, Any]:
     import numpy as np
 
     from identification_7d.cccv_interval_model import (
         STAGE1_7DC_FEATURE_NAMES, STAGE1_7DE_ONLINE_FEATURE_NAMES,
+        STAGE1_7DE_ONLINE_K50_FEATURE_NAMES,
         STAGE1_7DE_RPT100_K0_FEATURE_NAMES, STAGE1_7DE_RPT100_K20_FEATURE_NAMES,
         NOMINAL_CAPACITY_AH, _fit_stage1_7dc_extra_trees, _stage1_7dc_feature_vector,
         _feature_vector_named, _fit_ridge_et_stack_json, _fit_extra_trees_json,
@@ -3043,7 +3296,7 @@ def _evaluate_7de_stage1_loo(
     )
 
     cell_ids = sorted({int(row["cell_id"]) for row in stage1_rows})
-    errors: dict[str, list[float]] = {key: [] for key in ("k0", "k20", "rpt100_k0", "rpt100_k20")}
+    errors: dict[str, list[float]] = {key: [] for key in ("k0", "k20", "k50", "rpt100_k0", "rpt100_k20")}
     error_cells: dict[str, list[int]] = {key: [] for key in errors}
     records: dict[str, list[dict[str, Any]]] = {key: [] for key in errors}
     fold_summaries: dict[str, list[dict[str, Any]]] = {key: [] for key in errors}
@@ -3051,6 +3304,9 @@ def _evaluate_7de_stage1_loo(
     target_k20 = np.asarray([float(row["target_residual_ah"]) for row in k20_rows], dtype=np.float64)
     groups_k20 = np.asarray([int(row["cell_id"]) for row in k20_rows], dtype=np.int64)
     k20_by_key = {(int(row["cell_id"]), int(row["start_rpt_cycle"])): row for row in k20_rows}
+    matrix_k50 = np.vstack([_feature_vector_named(row["features"], STAGE1_7DE_ONLINE_K50_FEATURE_NAMES, "K50") for row in k50_rows])
+    target_k50 = np.asarray([float(row["target_residual_ah"]) for row in k50_rows], dtype=np.float64)
+    groups_k50 = np.asarray([int(row["cell_id"]) for row in k50_rows], dtype=np.int64)
     rpt0_X = np.vstack([_feature_vector_named(row["features_k0"], STAGE1_7DE_RPT100_K0_FEATURE_NAMES, "RPT100 K0") for row in rpt100_rows])
     rpt20_X = np.vstack([_feature_vector_named(row["features_k20"], STAGE1_7DE_RPT100_K20_FEATURE_NAMES, "RPT100 K20") for row in rpt100_rows])
     rpt_y = np.asarray([float(row["delta_q_obs_ah"]) for row in rpt100_rows], dtype=np.float64)
@@ -3092,6 +3348,25 @@ def _evaluate_7de_stage1_loo(
                                       "selected_params": stack_meta["linear_params"]["selected_params"],
                                       "residual_extra_trees": stack_meta["tree_params"]["selected_params"]})
 
+        train_k50 = groups_k50 != heldout
+        valid_k50 = [row for row in k50_rows if int(row["cell_id"]) == heldout]
+        stack50, stack50_meta = _fit_ridge_et_stack_json(
+            matrix_k50[train_k50], target_k50[train_k50], groups_k50[train_k50], STAGE1_7DE_ONLINE_K50_FEATURE_NAMES
+        )
+        for row in valid_k50:
+            x = _feature_vector_named(row["features"], STAGE1_7DE_ONLINE_K50_FEATURE_NAMES, "K50")
+            residual = _predict_ridge_json(stack50["ridge"], x) + _predict_extra_trees_json(stack50["residual_extra_trees"], x)
+            prior_fade = x[STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")] * NOMINAL_CAPACITY_AH
+            prediction = float(residual - prior_fade)
+            error = (prediction - float(row["delta_q_obs_ah"])) * 1000.0
+            errors["k50"].append(error); error_cells["k50"].append(heldout)
+            records["k50"].append({"cell_id": heldout, "start_rpt_cycle": row["start_rpt_cycle"],
+                                   "actual_delta_q_obs_ah": row["delta_q_obs_ah"],
+                                   "predicted_delta_q_obs_ah": prediction, "error_mAh": error})
+        fold_summaries["k50"].append({"heldout_cell_id": heldout, "training_cell_count": int(len(np.unique(groups_k50[train_k50]))),
+                                      "selected_params": stack50_meta["linear_params"]["selected_params"],
+                                      "residual_extra_trees": stack50_meta["tree_params"]["selected_params"]})
+
         train_rpt = rpt_cells != heldout
         valid_rpt = np.flatnonzero(rpt_cells == heldout)
         if not len(valid_rpt):
@@ -3115,6 +3390,8 @@ def _evaluate_7de_stage1_loo(
                "interval_count": len(records["k0"]), "folds": fold_summaries["k0"], "contexts": records["k0"]},
         "k20": {**_error_metrics_mah(errors["k20"], error_cells["k20"]), "cell_count": len(cell_ids),
                 "interval_count": len(records["k20"]), "folds": fold_summaries["k20"], "contexts": records["k20"]},
+        "k50": {**_error_metrics_mah(errors["k50"], error_cells["k50"]), "cell_count": len(cell_ids),
+                "interval_count": len(records["k50"]), "folds": fold_summaries["k50"], "contexts": records["k50"]},
         "rpt100_k0": {**_error_metrics_mah(errors["rpt100_k0"], error_cells["rpt100_k0"]),
                       "cell_count": len(set(error_cells["rpt100_k0"])), "interval_count": len(records["rpt100_k0"]),
                       "folds": fold_summaries["rpt100_k0"], "contexts": records["rpt100_k0"]},
@@ -3145,7 +3422,7 @@ def _fit_7de_model_family(
         raise FileExistsError(f"refusing to overwrite 7D-E LOO model directory: {loo_models_dir}")
     base_data = load_development_experimental_fade_dataset_7dc(data_dir, split_path=split_path)
     stage1_rows = base_data["rows"]
-    k20_rows, rpt100_rows, skipped_rpt100, read_scope = _fit_7de_stage1_rows(data_dir, split_path, stage1_rows)
+    k20_rows, k50_rows, rpt100_rows, skipped_rpt100, read_scope = _fit_7de_stage1_rows(data_dir, split_path, stage1_rows)
     rpt100_k0_fit_rows = [
         {"cell_id": row["cell_id"], "start_rpt_cycle": 100, "features": row["features_k0"],
          "delta_q_obs_ah": row["delta_q_obs_ah"]}
@@ -3163,7 +3440,7 @@ def _fit_7de_model_family(
     if any((int(row["cell_id"]), int(row["start_rpt_cycle"])) not in stage1_keys for row in stage2_contexts):
         raise ValueError("7D-E Stage-2 context is absent from the development Stage-1 dataset")
 
-    stage1_loo = _evaluate_7de_stage1_loo(stage1_rows, k20_rows, rpt100_rows)
+    stage1_loo = _evaluate_7de_stage1_loo(stage1_rows, k20_rows, k50_rows, rpt100_rows)
     rpt100_anchor_rows: list[dict[str, Any]] = []
     rpt100_anchor_pool_sha256: str | None = None
     rpt100_anchor_cells: list[int] = []
@@ -3177,10 +3454,13 @@ def _fit_7de_model_family(
         stage1_rows, k20_rows, rpt100_k0_fit_rows, rpt100_k20_fit_rows, stage2_contexts,
         rpt100_stage2_anchor_rows=rpt100_anchor_rows,
         rpt100_stage2_anchor_pool_sha256=rpt100_anchor_pool_sha256,
+        include_k50=True,
+        stage1_k50_rows=k50_rows,
     )
     stage2_cells = sorted({int(row["cell_id"]) for row in stage2_contexts})
     stage1_by_key = {(int(row["cell_id"]), int(row["start_rpt_cycle"])): row for row in stage1_rows}
     k20_by_key = {(int(row["cell_id"]), int(row["start_rpt_cycle"])): row for row in k20_rows}
+    k50_by_key = {(int(row["cell_id"]), int(row["start_rpt_cycle"])): row for row in k50_rows}
     anchor_us = np.asarray([extended_dsei_log10_to_u(value) for value in EXTENDED_ANCHOR_D_SEI_LOG10], dtype=np.float64)
     stage2_proxy_errors: list[float] = []
     stage2_proxy_cells: list[int] = []
@@ -3207,12 +3487,12 @@ def _fit_7de_model_family(
             rpt100_stage2_anchor_pool_sha256=(
                 rpt100_anchor_pool_sha256 if fold_rpt100_anchors else None
             ),
+            include_k50=True,
+            stage1_k50_rows=[row for row in k50_rows if int(row["cell_id"]) != heldout],
         )
         if heldout in fold_model.stage1_training_cell_ids or heldout in fold_model.stage1_rpt100_training_cell_ids or heldout in fold_model.stage2_training_cell_ids:
             raise RuntimeError(f"7D-E strict double-LOO included held-out cell {heldout}")
-        if loo_models_dir is not None and (
-            not rpt100_anchor_cells or heldout in rpt100_anchor_cells
-        ):
+        if loo_models_dir is not None:
             fold_path = loo_models_dir / f"cell_{heldout}" / model_out.name
             fold_model.save(fold_path)
             loo_model_paths[str(heldout)] = str(fold_path)
@@ -3298,6 +3578,7 @@ def _fit_7de_model_family(
         for heldout in stage2_cells
     ]
     model.save(model_out)
+    model_sha256 = hashlib.sha256(model_out.read_bytes()).hexdigest()
     stage2_proxy_metrics = _error_metrics_mah(stage2_proxy_errors, stage2_proxy_cells)
     strict_summary = {
         mode: {
@@ -3317,6 +3598,7 @@ def _fit_7de_model_family(
     result = {
         "status": "completed", "model_family": "7de", "schema_version": model.to_dict()["schema_version"],
         "model_kind": MODEL_KIND_7DE, "model_path": str(model_out),
+        "model_sha256": model_sha256,
         "loo_model_paths": loo_model_paths, "training_pool": str(pool_dir.resolve()),
         "stage1_source_observations": base_data["source_observations"],
         "stage1_source_retention": base_data["source_retention"],
@@ -3326,6 +3608,7 @@ def _fit_7de_model_family(
         "stage1_skipped_intervals": list(base_data["skipped_intervals"]),
         "stage1_k0_selected_params": dict(model.stage1_k0_selected_params),
         "stage1_k20_selected_params": dict(model.stage1_k20_selected_params),
+        "stage1_k50_selected_params": dict(model.stage1_k50_selected_params or {}),
         "stage1_rpt100_training_cell_ids": list(model.stage1_rpt100_training_cell_ids),
         "stage1_rpt100_training_cell_count": len(model.stage1_rpt100_training_cell_ids),
         "stage1_rpt100_training_interval_count": model.stage1_rpt100_training_interval_count,
@@ -3333,6 +3616,7 @@ def _fit_7de_model_family(
         "stage1_rpt100_k0_selected_params": dict(model.stage1_rpt100_k0_selected_params),
         "stage1_rpt100_k20_selected_params": dict(model.stage1_rpt100_k20_selected_params),
         "stage1_loo_k0": stage1_loo["k0"], "stage1_loo_k20": stage1_loo["k20"],
+        "stage1_loo_k50": stage1_loo["k50"],
         "stage1_rpt100_k0_loo": stage1_loo["rpt100_k0"], "stage1_rpt100_k20_loo": stage1_loo["rpt100_k20"],
         "stage2_training_cell_ids": list(model.stage2_training_cell_ids),
         "stage2_training_cell_count": len(model.stage2_training_cell_ids),
@@ -3342,6 +3626,10 @@ def _fit_7de_model_family(
         "extended_anchor_d_sei_log10": list(EXTENDED_ANCHOR_D_SEI_LOG10),
         "alpha_k20_net": model.alpha_k20_net,
         "max_downward_dex_per_cycle": model.max_downward_dex_per_cycle,
+        "parabolic_sei_q0_ah": model.parabolic_sei_q0_ah,
+        "online_assimilation_regime": "online_causal_dual_k20_k50",
+        "online_assimilation_schedule": [20, 50],
+        "inversion_law": "parabolic_sei",
         "stage2_selected_lambda": model.stage2_regularization,
         "stage2_lambda_cv_scores": [dict(row) for row in model.stage2_lambda_cv_scores],
         "stage2_coefficients_ah": list(model.stage2_coefficients_ah),
@@ -3719,7 +4007,11 @@ def _verify_parser() -> argparse.ArgumentParser:
     parser.add_argument("--roster", type=Path, required=True)
     parser.add_argument("--reports-dir", type=Path, required=True)
     parser.add_argument("--split", type=Path, default=DEFAULT_SPLIT_PATH)
-    parser.add_argument("--assimilation-mode", choices=("open_loop", "online_causal_cycle_20"), default="open_loop")
+    parser.add_argument(
+        "--assimilation-mode",
+        choices=("open_loop", "online_causal_cycle_20", "online_causal_dual_k20_k50"),
+        default="open_loop",
+    )
     return parser
 
 

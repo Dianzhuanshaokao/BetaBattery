@@ -102,6 +102,7 @@ EXTENDED_ANCHOR_D_SEI_LOG10 = (*ANCHOR_D_SEI_LOG10, -16.50, -16.25)
 EXTENDED_D_SEI_BOUNDS_LOG10 = (EXTENDED_ANCHOR_D_SEI_LOG10[0], EXTENDED_ANCHOR_D_SEI_LOG10[-1])
 ALPHA_K20_NET_7DE = 0.7725
 MAX_DOWNWARD_DEX_PER_CYCLE_7DE = 0.12
+PARABOLIC_SEI_Q0_AH_7DE = 0.100
 REGISTERED_LI2025_D_SEI_UPPER_LOG10 = -17.0
 RPT100_ANCHOR_D_SEI_LOG10 = (-18.25, -17.85, -17.45, -17.00)
 RPT100_STAGE2_FEATURE_NAMES = (
@@ -668,12 +669,17 @@ def _online_features_7de(
     return values
 
 
-def extract_cccv_7de_online_k20_features(
-    *, cell_id: int, start_rpt_cycle: int, data_dir: str | Path | None = None, horizon_k: int = 20
+def extract_cccv_7de_online_features(
+    *, cell_id: int, start_rpt_cycle: int, horizon_k: int,
+    data_dir: str | Path | None = None,
 ) -> dict[str, float]:
     """Extract curated23 plus Wave 4 online features using only cycles <= start+K."""
-    if isinstance(horizon_k, bool) or not isinstance(horizon_k, int) or horizon_k < 0:
-        raise ValueError("horizon_k must be a nonnegative integer")
+    if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
+        raise ValueError("cell_id must be a positive integer")
+    if isinstance(start_rpt_cycle, bool) or not isinstance(start_rpt_cycle, int) or start_rpt_cycle not in (200, 300, 400):
+        raise ValueError("7D-E online features require start RPT 200, 300, or 400")
+    if isinstance(horizon_k, bool) or not isinstance(horizon_k, int) or horizon_k <= 0:
+        raise ValueError("horizon_k must be a positive integer")
     curated = extract_cccv_7dc_start_features(
         cell_id=cell_id, start_rpt_cycle=start_rpt_cycle, data_dir=data_dir
     )
@@ -697,6 +703,65 @@ def extract_cccv_7de_online_k20_features(
     result = dict(curated)
     result.update(_online_features_7de(retention, start_rpt_cycle, horizon_k, start_capacity))
     return result
+
+
+def extract_cccv_7de_online_k20_features(
+    *, cell_id: int, start_rpt_cycle: int, data_dir: str | Path | None = None, horizon_k: int = 20
+) -> dict[str, float]:
+    """Backward-compatible K=20 online feature extractor (wrapper over the generalized entry)."""
+    return extract_cccv_7de_online_features(
+        cell_id=cell_id, start_rpt_cycle=start_rpt_cycle, horizon_k=horizon_k, data_dir=data_dir
+    )
+
+
+def parabolic_sei_required_static_fade_ah(
+    *, dq_0_k_mag_ah: float, target_total_fade_mag_ah: float, horizon_k: int,
+    q0_ah: float = PARABOLIC_SEI_Q0_AH_7DE,
+) -> float:
+    """First-principles parabolic SEI inversion: required static |dQ_0_100(D_K)|.
+
+    Given the already-simulated fade magnitude ``dq_0_k_mag_ah`` (in Ah) and the
+    desired total simulated fade magnitude ``target_total_fade_mag_ah``, return the
+    static 0->100-cycle fade magnitude a checkpointed ``D_sei`` must reproduce so the
+    remaining (100-K) cycles land on the target, under diffusion-limited SEI growth
+    ``dL/dt ∝ D_SEI/L`` with start-RPT SEI equivalent capacity ``q0_ah``.
+    """
+    if isinstance(horizon_k, bool) or not isinstance(horizon_k, int) or not 0 < horizon_k < 100:
+        raise ValueError("parabolic SEI inversion requires a horizon 0 < K < 100")
+    for name, value in (("dq_0_k_mag_ah", dq_0_k_mag_ah), ("target_total_fade_mag_ah", target_total_fade_mag_ah), ("q0_ah", q0_ah)):
+        if not math.isfinite(float(value)) or float(value) < 0.0:
+            raise ValueError(f"{name} must be finite and nonnegative")
+    dq = max(0.0, float(dq_0_k_mag_ah))
+    target = max(0.0, float(target_total_fade_mag_ah))
+    q0 = float(q0_ah)
+    if q0 <= 0.0:
+        raise ValueError("q0_ah must be positive")
+    if target <= dq:
+        return 0.0
+    fraction = (100.0 - float(horizon_k)) / 100.0
+    rhs = q0 ** 2 + ((q0 + target) ** 2 - (q0 + dq) ** 2) / fraction
+    return max(0.0, math.sqrt(max(rhs, q0 ** 2)) - q0)
+
+
+def parabolic_sei_forward_remaining_fade_ah(
+    *, dq_0_k_mag_ah: float, static_total_fade_mag_ah: float, horizon_k: int,
+    q0_ah: float = PARABOLIC_SEI_Q0_AH_7DE,
+) -> float:
+    """First-principles parabolic SEI forward: predicted remaining |dQ(K..100)|."""
+    if isinstance(horizon_k, bool) or not isinstance(horizon_k, int) or not 0 < horizon_k < 100:
+        raise ValueError("parabolic SEI forward requires a horizon 0 < K < 100")
+    for name, value in (("dq_0_k_mag_ah", dq_0_k_mag_ah), ("static_total_fade_mag_ah", static_total_fade_mag_ah), ("q0_ah", q0_ah)):
+        if not math.isfinite(float(value)) or float(value) < 0.0:
+            raise ValueError(f"{name} must be finite and nonnegative")
+    dq = max(0.0, float(dq_0_k_mag_ah))
+    static = max(0.0, float(static_total_fade_mag_ah))
+    q0 = float(q0_ah)
+    if q0 <= 0.0:
+        raise ValueError("q0_ah must be positive")
+    fraction = (100.0 - float(horizon_k)) / 100.0
+    value = (q0 + dq) ** 2 + fraction * ((q0 + static) ** 2 - q0 ** 2)
+    total = math.sqrt(max(value, 0.0)) - q0
+    return max(0.0, total - dq)
 
 
 def extract_cccv_7de_rpt100_features(
@@ -3026,6 +3091,7 @@ class CCCVInterval7DDModel:
 
 
 STAGE1_7DE_ONLINE_FEATURE_NAMES = (*STAGE1_7DC_FEATURE_NAMES, *_online_feature_names_7de(20))
+STAGE1_7DE_ONLINE_K50_FEATURE_NAMES = (*STAGE1_7DC_FEATURE_NAMES, *_online_feature_names_7de(50))
 STAGE1_7DE_RPT100_K0_FEATURE_NAMES = RPT100_BASE_FEATURE_NAMES_7DE
 STAGE1_7DE_RPT100_K20_FEATURE_NAMES = (
     *RPT100_BASE_FEATURE_NAMES_7DE, *_online_feature_names_7de(20)
@@ -3476,6 +3542,10 @@ class CCCVInterval7DEModel:
     alpha_k20_net_rpt100: float | None = None
     rpt100_stage2_training_cell_ids: tuple[int, ...] = ()
     rpt100_stage2_anchor_pool_sha256: str | None = None
+    stage1_k50_ridge: Mapping[str, Any] | None = None
+    stage1_k50_extra_trees: Mapping[str, Any] | None = None
+    stage1_k50_selected_params: Mapping[str, Any] | None = None
+    parabolic_sei_q0_ah: float = PARABOLIC_SEI_Q0_AH_7DE
 
     @classmethod
     def fit(
@@ -3488,7 +3558,13 @@ class CCCVInterval7DEModel:
         *, lambdas: Sequence[float] = STAGE2_7DD_LAMBDAS,
         rpt100_stage2_anchor_rows: Sequence[Mapping[str, Any]] = (),
         rpt100_stage2_anchor_pool_sha256: str | None = None,
+        include_k50: bool = True,
+        stage1_k50_rows: Sequence[Mapping[str, Any]] = (),
     ) -> "CCCVInterval7DEModel":
+        if include_k50 and not stage1_k50_rows:
+            raise ValueError("include_k50=True requires stage1_k50_rows")
+        if not include_k50 and stage1_k50_rows:
+            raise ValueError("stage1_k50_rows requires include_k50=True")
         normalized_k0 = _normalize_7dc_stage1_rows(stage1_rows)
         k0_payload, k0_meta = _fit_stage1_7dc_extra_trees(normalized_k0)
         normalized_k20 = _normalize_7de_rows(
@@ -3501,6 +3577,20 @@ class CCCVInterval7DEModel:
         stack_payload, stack_meta = _fit_ridge_et_stack_json(
             x20, y20, cells20, STAGE1_7DE_ONLINE_FEATURE_NAMES
         )
+        normalized_k50: list[dict[str, Any]] | None = None
+        k50_stack_payload: dict[str, Any] | None = None
+        k50_stack_meta: dict[str, Any] | None = None
+        if include_k50:
+            normalized_k50 = _normalize_7de_rows(
+                stage1_k50_rows, feature_names=STAGE1_7DE_ONLINE_K50_FEATURE_NAMES,
+                target_name="target_residual_ah", allowed_starts=(200, 300, 400), label="K50 Stage-1",
+            )
+            x50 = np.vstack([row["features"] for row in normalized_k50])
+            y50 = np.asarray([row["target"] for row in normalized_k50], dtype=np.float64)
+            cells50 = np.asarray([row["cell_id"] for row in normalized_k50], dtype=np.int64)
+            k50_stack_payload, k50_stack_meta = _fit_ridge_et_stack_json(
+                x50, y50, cells50, STAGE1_7DE_ONLINE_K50_FEATURE_NAMES
+            )
         normalized_rpt0 = _normalize_7de_rows(
             rpt100_k0_rows, feature_names=STAGE1_7DE_RPT100_K0_FEATURE_NAMES,
             target_name="delta_q_obs_ah", allowed_starts=(100,), label="RPT100 K0 Stage-1",
@@ -3571,13 +3661,30 @@ class CCCVInterval7DEModel:
             alpha_k20_net_rpt100=rpt100_alpha,
             rpt100_stage2_training_cell_ids=rpt100_cell_ids,
             rpt100_stage2_anchor_pool_sha256=rpt100_stage2_anchor_pool_sha256,
+            stage1_k50_ridge=(
+                None if k50_stack_payload is None
+                else _validate_ridge_json(k50_stack_payload["ridge"], len(STAGE1_7DE_ONLINE_K50_FEATURE_NAMES))
+            ),
+            stage1_k50_extra_trees=(
+                None if k50_stack_payload is None
+                else _validate_extra_trees_json(
+                    k50_stack_payload["residual_extra_trees"], STAGE1_7DE_ONLINE_K50_FEATURE_NAMES, "K50 residual"
+                )
+            ),
+            stage1_k50_selected_params=(
+                None if k50_stack_meta is None
+                else {"ridge": dict(k50_stack_meta["linear_params"]["selected_params"]),
+                      "residual_extra_trees": dict(k50_stack_meta["tree_params"]["selected_params"])}
+            ),
         )
 
     def predict_stage1_delta_q_obs_ah(
         self, features: Mapping[str, float] | Sequence[float], *, horizon_k: int = 0
     ) -> float:
-        if horizon_k not in (0, 20):
-            raise ValueError("7D-E Stage-1 prediction supports only K=0 or K=20")
+        if horizon_k == 0:
+            x = _stage1_7dc_feature_vector(features)
+            residual = _predict_extra_trees_scalar(self.stage1_k0_extra_trees, x)
+            return float(residual - x[STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")] * NOMINAL_CAPACITY_AH)
         if horizon_k == 20:
             x = _feature_vector_named(features, STAGE1_7DE_ONLINE_FEATURE_NAMES, "K20 Stage-1")
             residual = _predict_ridge_json(self.stage1_k20_ridge, x) + _predict_extra_trees_json(
@@ -3585,9 +3692,16 @@ class CCCVInterval7DEModel:
             )
             fade_index = STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")
             return float(residual - x[fade_index] * NOMINAL_CAPACITY_AH)
-        x = _stage1_7dc_feature_vector(features)
-        residual = _predict_extra_trees_scalar(self.stage1_k0_extra_trees, x)
-        return float(residual - x[STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")] * NOMINAL_CAPACITY_AH)
+        if horizon_k == 50:
+            if self.stage1_k50_ridge is None or self.stage1_k50_extra_trees is None:
+                raise ValueError("7D-E K=50 Stage-1 is unavailable for this schema")
+            x = _feature_vector_named(features, STAGE1_7DE_ONLINE_K50_FEATURE_NAMES, "K50 Stage-1")
+            residual = _predict_ridge_json(self.stage1_k50_ridge, x) + _predict_extra_trees_json(
+                self.stage1_k50_extra_trees, x
+            )
+            fade_index = STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")
+            return float(residual - x[fade_index] * NOMINAL_CAPACITY_AH)
+        raise ValueError("7D-E Stage-1 prediction supports only K=0, K=20, or K=50")
 
     def predict_rpt100_stage1_delta_q_obs_ah(
         self, features: Mapping[str, float] | Sequence[float], *, horizon_k: int = 0
@@ -3858,9 +3972,92 @@ class CCCVInterval7DEModel:
             "parameter_truth_available": False, "verdict_emitted": False,
         }
 
+    def update_at_checkpoint(
+        self, *,
+        stage1_features: Mapping[str, float] | Sequence[float],
+        stage2_features: Mapping[str, float] | Sequence[float],
+        m1_e0_ah: float,
+        q_probe_0_ah: float,
+        q_probe_k_ah: float,
+        d_sei_prev_log10: float,
+        horizon_k: int,
+        inversion_law: str = "parabolic_sei",
+        q0_ah: float = PARABOLIC_SEI_Q0_AH_7DE,
+    ) -> dict[str, Any]:
+        """First-principles parabolic SEI inversion at an arbitrary checkpoint K.
+
+        Unlike the legacy ``predict_online_k20_update`` (which uses the signed
+        ``alpha_k20_net=0.7725`` linear law and stays bit-exact for Wave 4/5), this
+        method computes the live simulated fade magnitude ``q_probe_0 - q_probe_k``,
+        inverts the Stage-2 cubic surrogate for the required static fade, and returns
+        the checkpointed ``D_sei`` plus a bounded downward ramp schedule.
+        """
+        if inversion_law != "parabolic_sei":
+            raise ValueError("update_at_checkpoint supports only inversion_law='parabolic_sei'")
+        if isinstance(horizon_k, bool) or not isinstance(horizon_k, int) or not 0 < horizon_k < 100:
+            raise ValueError("update_at_checkpoint requires a horizon 0 < K < 100")
+        predicted_delta = self.predict_stage1_delta_q_obs_ah(stage1_features, horizon_k=horizon_k)
+        e0 = float(m1_e0_ah)
+        q0_probe = float(q_probe_0_ah)
+        qk_probe = float(q_probe_k_ah)
+        d_prev = float(d_sei_prev_log10)
+        if not all(math.isfinite(value) for value in (e0, q0_probe, qk_probe, d_prev)):
+            raise ValueError("update_at_checkpoint requires finite M1 and probe inputs")
+        if not EXTENDED_D_SEI_BOUNDS_LOG10[0] <= d_prev <= EXTENDED_D_SEI_BOUNDS_LOG10[1]:
+            raise ValueError("update_at_checkpoint starting D_sei lies outside the extended anchor interval")
+        dq_0_k_mag = max(0.0, q0_probe - qk_probe)
+        target_total = predicted_delta - e0
+        target_sim_fade_mag = max(0.0, -target_total)
+        req_static_fade = parabolic_sei_required_static_fade_ah(
+            dq_0_k_mag_ah=dq_0_k_mag, target_total_fade_mag_ah=target_sim_fade_mag,
+            horizon_k=horizon_k, q0_ah=q0_ah,
+        )
+        target_delta_q_sim = -req_static_fade
+        raw, clamped, saturated, side, derivative0, derivative1, base, linear, quadratic, cubic = (
+            self._invert_stage2_target(target_delta_q_sim, stage2_features)
+        )
+        d_k = u_ext_to_dsei_log10(clamped)
+        if d_k < d_prev - self.max_downward_dex_per_cycle:
+            n_steps = math.ceil((d_prev - d_k) / self.max_downward_dex_per_cycle)
+            schedule = [
+                [horizon_k + 1 + index, float(d_prev + (d_k - d_prev) * (index + 1) / n_steps)]
+                for index in range(n_steps)
+            ]
+            schedule[-1][1] = d_k
+        else:
+            schedule = [[horizon_k + 1, d_k]]
+        ramp_values = [float(value) for _, value in schedule]
+        outside = bool(max(d_prev, d_k, *ramp_values) > REGISTERED_LI2025_D_SEI_UPPER_LOG10)
+        return {
+            "model_kind": MODEL_KIND_7DE,
+            "horizon_k": int(horizon_k),
+            "inversion_law": inversion_law,
+            "parabolic_sei_q0_ah": float(q0_ah),
+            "predicted_delta_q_obs_k_ah": float(predicted_delta),
+            "m1_e0_ah": e0,
+            "dq_0_k_mag_ah": dq_0_k_mag,
+            "target_total_fade_mag_ah": target_sim_fade_mag,
+            "req_static_fade_mag_ah": req_static_fade,
+            "target_delta_q_sim_ah": target_delta_q_sim,
+            "d_sei_prev_log10": d_prev,
+            "d_sei_k_log10": d_k,
+            "d_sei_ramp_schedule": schedule,
+            "saturated": saturated,
+            "saturation_side": side,
+            "stage2_baseline_u0_ah": base, "stage2_linear_ah": linear,
+            "stage2_quadratic_ah": quadratic, "stage2_cubic_ah": cubic,
+            "stage2_derivative_u0_ah": derivative0, "stage2_derivative_u1_ah": derivative1,
+            "u_raw": raw, "u_ext": clamped,
+            "outside_registered_li2025_prior": outside,
+            "parameter_truth_available": False, "verdict_emitted": False,
+        }
+
     def to_dict(self) -> dict[str, Any]:
         payload = {
-            "schema_version": 6 if self.rpt100_stage2_coefficients_ah is not None else 5,
+            "schema_version": (
+                7 if self.stage1_k50_ridge is not None
+                else 6 if self.rpt100_stage2_coefficients_ah is not None else 5
+            ),
             "model_kind": MODEL_KIND_7DE,
             "seven_d_parameter_order": list(PARAMETER_ORDER),
             "base_seven_d_log10": list(BASE_SEVEN_D_LOG10),
@@ -3871,6 +4068,7 @@ class CCCVInterval7DEModel:
             "registered_li2025_d_sei_upper_log10": REGISTERED_LI2025_D_SEI_UPPER_LOG10,
             "alpha_k20_net": self.alpha_k20_net,
             "max_downward_dex_per_cycle": self.max_downward_dex_per_cycle,
+            "parabolic_sei_q0_ah": self.parabolic_sei_q0_ah,
             "stage1": {
                 "k0": {"feature_order": list(STAGE1_7DC_FEATURE_NAMES), "target": "delta_q_obs_ah + prior_fade_ah",
                        "extra_trees": dict(self.stage1_k0_extra_trees), "selected_params": dict(self.stage1_k0_selected_params),
@@ -3899,6 +4097,19 @@ class CCCVInterval7DEModel:
             "prediction_telemetry": {"outside_registered_li2025_prior": "bool(max(d_sei_k0, d_sei_k20, *ramp_values) > -17.0)"},
             "parameter_truth_available": False, "verdict_emitted": False,
         }
+        if self.stage1_k50_ridge is not None:
+            if self.stage1_k50_extra_trees is None or self.stage1_k50_selected_params is None:
+                raise ValueError("schema-v7 7D-E K50 Stage-1 metadata is incomplete")
+            payload["stage1"]["k50"] = {
+                "feature_order": list(STAGE1_7DE_ONLINE_K50_FEATURE_NAMES),
+                "target": "delta_q_obs_ah + prior_fade_ah",
+                "ridge": dict(self.stage1_k50_ridge),
+                "residual_extra_trees": dict(self.stage1_k50_extra_trees),
+                "selected_params": dict(self.stage1_k50_selected_params),
+                "training_cell_ids": list(self.stage1_training_cell_ids),
+                "training_interval_count": self.stage1_training_interval_count,
+                "stack": "weighted standardized Ridge plus ExtraTrees fit to cell-grouped 5-fold out-of-fold Ridge residuals",
+            }
         if self.rpt100_stage2_coefficients_ah is not None:
             if self.alpha_k20_net_rpt100 is None or self.rpt100_stage2_anchor_pool_sha256 is None:
                 raise ValueError("7D-E RPT100 Stage-2 metadata is incomplete")
@@ -3926,7 +4137,7 @@ class CCCVInterval7DEModel:
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> "CCCVInterval7DEModel":
         schema_version = payload.get("schema_version")
-        if schema_version not in (5, 6) or payload.get("model_kind") != MODEL_KIND_7DE:
+        if schema_version not in (5, 6, 7) or payload.get("model_kind") != MODEL_KIND_7DE:
             raise ValueError("unsupported CCCV 7D-E model schema")
         if tuple(payload.get("seven_d_parameter_order", ())) != PARAMETER_ORDER:
             raise ValueError("7D-E parameter order differs from registered prior")
@@ -3969,37 +4180,57 @@ class CCCVInterval7DEModel:
         rpt100_cells: tuple[int, ...] = ()
         rpt100_anchor_hash: str | None = None
         rpt100_stage2 = payload.get("rpt100_stage2")
-        if schema_version == 6:
-            if not isinstance(rpt100_stage2, Mapping):
+        if schema_version in (6, 7):
+            if isinstance(rpt100_stage2, Mapping):
+                if (
+                    tuple(rpt100_stage2.get("feature_order", ())) != RPT100_STAGE2_FEATURE_NAMES
+                    or tuple(rpt100_stage2.get("coefficient_order", ())) != RPT100_STAGE2_FEATURE_NAMES
+                    or tuple(float(value) for value in rpt100_stage2.get("anchor_d_sei_log10", ()))
+                    != RPT100_ANCHOR_D_SEI_LOG10
+                ):
+                    raise ValueError("7D-E RPT100 Stage-2 feature order or anchor grid is invalid")
+                rpt100_coefficients = tuple(float(value) for value in rpt100_stage2["coefficients_ah"])
+                rpt100_regularization = float(rpt100_stage2["lambda"])
+                rpt100_alpha = float(rpt100_stage2["alpha_k20_net_rpt100"])
+                rpt100_cells = tuple(int(value) for value in rpt100_stage2["training_cell_ids"])
+                rpt100_anchor_hash = rpt100_stage2.get("anchor_pool_sha256")
+                if (
+                    len(rpt100_coefficients) != len(RPT100_STAGE2_FEATURE_NAMES)
+                    or not all(math.isfinite(value) for value in rpt100_coefficients)
+                    or rpt100_regularization != RPT100_STAGE2_LAMBDA
+                    or not math.isfinite(rpt100_alpha) or rpt100_alpha <= 0.0
+                    or not rpt100_cells or len(set(rpt100_cells)) != len(rpt100_cells)
+                    or any(cell_id <= 0 for cell_id in rpt100_cells)
+                    or tuple(sorted(rpt100_cells)) != rpt100_cells
+                    or rpt100_stage2.get("training_anchor_count") != 4 * len(rpt100_cells)
+                    or not isinstance(rpt100_anchor_hash, str)
+                    or len(rpt100_anchor_hash) != 64
+                    or any(char not in "0123456789abcdef" for char in rpt100_anchor_hash)
+                ):
+                    raise ValueError("7D-E RPT100 Stage-2 coefficients or calibration metadata are invalid")
+            elif schema_version == 6:
                 raise ValueError("schema-v6 7D-E requires an explicit rpt100_stage2 section")
-            if (
-                tuple(rpt100_stage2.get("feature_order", ())) != RPT100_STAGE2_FEATURE_NAMES
-                or tuple(rpt100_stage2.get("coefficient_order", ())) != RPT100_STAGE2_FEATURE_NAMES
-                or tuple(float(value) for value in rpt100_stage2.get("anchor_d_sei_log10", ()))
-                != RPT100_ANCHOR_D_SEI_LOG10
-            ):
-                raise ValueError("7D-E RPT100 Stage-2 feature order or anchor grid is invalid")
-            rpt100_coefficients = tuple(float(value) for value in rpt100_stage2["coefficients_ah"])
-            rpt100_regularization = float(rpt100_stage2["lambda"])
-            rpt100_alpha = float(rpt100_stage2["alpha_k20_net_rpt100"])
-            rpt100_cells = tuple(int(value) for value in rpt100_stage2["training_cell_ids"])
-            rpt100_anchor_hash = rpt100_stage2.get("anchor_pool_sha256")
-            if (
-                len(rpt100_coefficients) != len(RPT100_STAGE2_FEATURE_NAMES)
-                or not all(math.isfinite(value) for value in rpt100_coefficients)
-                or rpt100_regularization != RPT100_STAGE2_LAMBDA
-                or not math.isfinite(rpt100_alpha) or rpt100_alpha <= 0.0
-                or not rpt100_cells or len(set(rpt100_cells)) != len(rpt100_cells)
-                or any(cell_id <= 0 for cell_id in rpt100_cells)
-                or tuple(sorted(rpt100_cells)) != rpt100_cells
-                or rpt100_stage2.get("training_anchor_count") != 4 * len(rpt100_cells)
-                or not isinstance(rpt100_anchor_hash, str)
-                or len(rpt100_anchor_hash) != 64
-                or any(char not in "0123456789abcdef" for char in rpt100_anchor_hash)
-            ):
-                raise ValueError("7D-E RPT100 Stage-2 coefficients or calibration metadata are invalid")
         elif rpt100_stage2 is not None:
             raise ValueError("schema-v5 7D-E must not declare a schema-v6 rpt100_stage2 section")
+        k50_stage = stage1.get("k50")
+        k50_ridge: Mapping[str, Any] | None = None
+        k50_extra_trees: Mapping[str, Any] | None = None
+        k50_selected_params: Mapping[str, Any] | None = None
+        if schema_version == 7:
+            if not isinstance(k50_stage, Mapping):
+                raise ValueError("schema-v7 7D-E requires an explicit stage1.k50 section")
+            if tuple(k50_stage.get("feature_order", ())) != STAGE1_7DE_ONLINE_K50_FEATURE_NAMES:
+                raise ValueError("7D-E K50 feature order differs from registered causal features")
+            k50_ridge = _validate_ridge_json(k50_stage["ridge"], len(STAGE1_7DE_ONLINE_K50_FEATURE_NAMES))
+            k50_extra_trees = _validate_extra_trees_json(
+                k50_stage["residual_extra_trees"], STAGE1_7DE_ONLINE_K50_FEATURE_NAMES, "K50 residual"
+            )
+            k50_selected_params = dict(k50_stage["selected_params"])
+        elif k50_stage is not None:
+            raise ValueError("schema-v5/v6 7D-E must not declare a schema-v7 stage1.k50 section")
+        parabolic_q0 = float(payload.get("parabolic_sei_q0_ah", PARABOLIC_SEI_Q0_AH_7DE))
+        if not math.isfinite(parabolic_q0) or parabolic_q0 <= 0.0:
+            raise ValueError("7D-E parabolic SEI Q0 must be finite and positive")
         return cls(
             stage1_k0_extra_trees=_validate_extra_trees_payload(k0["extra_trees"]),
             stage1_k20_ridge=_validate_ridge_json(k20["ridge"], len(STAGE1_7DE_ONLINE_FEATURE_NAMES)),
@@ -4024,6 +4255,10 @@ class CCCVInterval7DEModel:
             alpha_k20_net_rpt100=rpt100_alpha,
             rpt100_stage2_training_cell_ids=rpt100_cells,
             rpt100_stage2_anchor_pool_sha256=rpt100_anchor_hash,
+            stage1_k50_ridge=k50_ridge,
+            stage1_k50_extra_trees=k50_extra_trees,
+            stage1_k50_selected_params=k50_selected_params,
+            parabolic_sei_q0_ah=parabolic_q0,
         )
 
     @classmethod
@@ -4688,6 +4923,8 @@ __all__ = [
     "STAGE2_7DD_LAMBDAS",
     "STAGE1_FEATURE_NAMES",
     "STAGE1_7DC_FEATURE_NAMES",
+    "STAGE1_7DE_ONLINE_K50_FEATURE_NAMES",
+    "PARABOLIC_SEI_Q0_AH_7DE",
     "STAGE1_GBR_PARAMS",
     "cross_cell_constant_baseline",
     "dsei_log10_to_u",
@@ -4697,8 +4934,11 @@ __all__ = [
     "evaluate_7dd_loo_folds",
     "evaluate_loo_folds",
     "extract_cccv_7dc_start_features",
+    "extract_cccv_7de_online_features",
     "extract_cccv_7de_online_k20_features",
     "extract_cccv_7de_rpt100_features",
+    "parabolic_sei_forward_remaining_fade_ah",
+    "parabolic_sei_required_static_fade_ah",
     "extract_cccv_7d_start_features",
     "load_cccv_interval_7d_model",
     "load_development_experimental_fade_dataset_7dc",

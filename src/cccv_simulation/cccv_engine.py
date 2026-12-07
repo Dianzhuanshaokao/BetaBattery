@@ -74,7 +74,6 @@ def _is_registered_frozen_composite_spec(spec: Any | None) -> bool:
         and isinstance(hook, _VolumeChangeSubmodelHook)
         and hook.spec == FROZEN_GR_SIOX_VOLUME_SPEC
         and not spec.enable_stress_lam_telemetry
-        and not spec.allow_outside_registered_7d_prior
     )
 
 
@@ -936,6 +935,16 @@ class JouleMj1CCCVEngine:
         )
         if self.equation_diagnostic is not None:
             kwargs["equation_diagnostic"] = self.equation_diagnostic
+        allow_extended_prior = bool(
+            getattr(self.equation_diagnostic, "allow_outside_registered_7d_prior", False)
+        )
+        if allow_extended_prior:
+            from identification_7d.prior import outside_registered_7d_prior_diagnostic
+
+            with outside_registered_7d_prior_diagnostic():
+                if self.forward_factory is not None:
+                    return self.forward_factory(**kwargs)
+                return JouleMj1WettedDomainForward(**kwargs)
         if self.forward_factory is not None:
             return self.forward_factory(**kwargs)
         return JouleMj1WettedDomainForward(**kwargs)
