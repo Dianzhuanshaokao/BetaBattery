@@ -3946,7 +3946,10 @@ def test_cccv_cycle_parameter_updater_runs_after_probe_and_preserves_native_stat
     assert [probe["cycle_index"] for probe in default_report["capacity_probes"]] == [0, 5, 10, 15, 20, 21]
 
 
-def test_cccv_7de_online_k20_cli_serializes_completed_report_and_manifest(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("start_rpt", "assimilate_at_cycle"), ((100, None), (100, 20), (400, 20)))
+def test_cccv_7de_online_k20_cli_serializes_completed_report_and_manifest(
+    tmp_path, monkeypatch, start_rpt, assimilate_at_cycle,
+):
     import numpy as np
     from scripts import joule_mj1_cccv_interval as cli
     import cccv_simulation.cccv_checkpoint as checkpoint_paths
@@ -3965,22 +3968,31 @@ def test_cccv_7de_online_k20_cli_serializes_completed_report_and_manifest(tmp_pa
     results_dir.mkdir()
     model_dir.mkdir()
     (model_dir / m7d.MODEL_FILENAME).write_text(
-        json.dumps({"model_kind": m7d.MODEL_KIND_7DE}), encoding="utf-8"
+        json.dumps({"model_kind": m7d.MODEL_KIND_7DE, "schema_version": 6, "rpt100_stage2": {}}),
+        encoding="utf-8",
     )
 
-    for rpt_cycle, cap in ((300, 3.08), (400, 3.04), (500, 3.004)):
+    for rpt_cycle, cap in ((100, 3.191), (200, 3.132), (300, 3.08), (400, 3.04), (500, 3.004)):
         obs_path = data_dir / f"LG_MJ1/observations/cell_8/rpt_{rpt_cycle}/report.json"
         obs_path.parent.mkdir(parents=True)
         obs_path.write_text(json.dumps({"endpoint_capacity_ah": cap}), encoding="utf-8")
     checkpoint = results_dir / "checkpoint.json"
-    checkpoint.write_text(json.dumps({"provenance": {"protocol_code": "DMMHD"}}), encoding="utf-8")
+    checkpoint.write_text(json.dumps({"provenance": {
+        "protocol_code": "DMMHD", "scope": "conditioned_rpt100_tail",
+        "sampling_coordinates_11d": [0.0] * 11,
+        "rpt100_capacity_bisection_residual_ah": -0.0005,
+    }}), encoding="utf-8")
 
     class Fake7DEModel(m7d.CCCVInterval7DEModel):
         def __init__(self):
-            pass
+            object.__setattr__(self, "rpt100_stage2_coefficients_ah", (0.0,) * 11)
+            object.__setattr__(self, "alpha_k20_net_rpt100", 0.685867)
 
         def to_dict(self):
-            return {"model_kind": m7d.MODEL_KIND_7DE, "anchor_grid_sha256": "0" * 64}
+            return {
+                "model_kind": m7d.MODEL_KIND_7DE, "schema_version": 6,
+                "anchor_grid_sha256": "0" * 64,
+            }
 
         def predict(self, *_args, **_kwargs):
             return {
@@ -4008,10 +4020,38 @@ def test_cccv_7de_online_k20_cli_serializes_completed_report_and_manifest(tmp_pa
                 "verdict_emitted": False,
             }
 
+        def predict_rpt100_k0(self, **_kwargs):
+            return {
+                "model_kind": m7d.MODEL_KIND_7DE,
+                "seven_d_log10": [-17.16, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0],
+                "d_sei_log10": -17.16,
+                "saturated": False,
+                "boundary_saturated": False,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+
+        def predict_rpt100_online_k20_update(self, **_kwargs):
+            return {
+                "model_kind": m7d.MODEL_KIND_7DE,
+                "d_sei_k0_log10": -17.16,
+                "d_sei_k20_log10": -17.28,
+                "d_sei_ramp_schedule": [[21, -17.28]],
+                "b0_ah": -0.011,
+                "predicted_delta_q_obs_k20_ah": -0.04,
+                "alpha_k20_net_rpt100": 0.685867,
+                "saturated": False,
+                "boundary_saturated": False,
+                "saturation_side": "none",
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+
     monkeypatch.setattr(m7d, "load_cccv_interval_7d_model", lambda *_a, **_k: Fake7DEModel())
     monkeypatch.setattr(m7d, "extract_cccv_7d_start_features", lambda **_k: {"q_start_ah": 3.04})
     monkeypatch.setattr(m7d, "extract_cccv_7dc_start_features", lambda **_k: {"q_start_ah": 3.04})
     monkeypatch.setattr(m7d, "extract_cccv_7de_online_k20_features", lambda **_k: {"q_start_ah": 3.04})
+    monkeypatch.setattr(m7d, "extract_cccv_7de_rpt100_features", lambda **_k: {"q_start_0p1c": 3.191})
     monkeypatch.setattr(prior_mod, "apply_li2025_7d_parameters", lambda pv, vec, **_k: dict(pv, d_sei=vec[0]))
     monkeypatch.setattr(
         fp_mod,
@@ -4022,7 +4062,14 @@ def test_cccv_7de_online_k20_cli_serializes_completed_report_and_manifest(tmp_pa
         ),
     )
     monkeypatch.setattr(checkpoint_paths, "resolve_cccv_checkpoint_path", lambda **_k: checkpoint)
-    monkeypatch.setattr(cccv, "validate_nominal_cccv_checkpoint_provenance", lambda *_a, **_k: {"status": "accepted"})
+    monkeypatch.setattr(
+        cccv, "validate_nominal_cccv_checkpoint_provenance",
+        lambda _metadata, **kwargs: (
+            {"status": "accepted", "scope": "conditioned_rpt100_tail",
+             "rpt100_capacity_bisection_residual_ah": -0.0005}
+            if kwargs["rpt_cycle"] == 100 else {"status": "accepted"}
+        ),
+    )
     monkeypatch.setattr(runner, "load_observation_qv", lambda **_k: np.zeros((100, 2), dtype=np.float32))
     monkeypatch.setattr(runner, "_resolve_rpt_reference", lambda **_k: {"protocol_code": "DMMHD"})
     monkeypatch.setattr(
@@ -4047,44 +4094,69 @@ def test_cccv_7de_online_k20_cli_serializes_completed_report_and_manifest(tmp_pa
     )
     monkeypatch.setattr(rpt, "load_nominal_rpt_method_contract", lambda *_a, **_k: {})
     monkeypatch.setattr(cli, "replace", lambda target, **kw: SimpleNamespace(**{**vars(target), **kw}))
-    fake_candidate = SimpleNamespace(
-        parameter_values={"Initial SEI thickness [m]": 5e-9},
-        sampling_coordinates_11d=np.zeros(11, dtype=np.float64),
-        sei_reference_thickness_m=5e-9,
-    )
-    monkeypatch.setattr(
-        runner,
-        "_build_default_target_assembler",
-        lambda **_k: (
+    def fake_target_assembler(**kwargs):
+        vector = kwargs["seven_d_info"].get("seven_d_log10") or (
+            -17.3, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0
+        )
+        fake_candidate = SimpleNamespace(
+            parameter_values={"Initial SEI thickness [m]": 5e-9},
+            log10_7d_parameters=tuple(vector),
+            seven_d_log10_values=tuple(vector),
+            sampling_coordinates_11d=np.zeros(11, dtype=np.float64),
+            sei_reference_thickness_m=5e-9,
+        )
+        return (
             lambda _ckpt, _ctx: SimpleNamespace(
                 reference={"protocol_code": "DMMHD"},
                 rpt_run_kwargs={},
                 engine_kwargs={"candidate": fake_candidate},
-                request=SimpleNamespace(sampling_parameter_names=(), physical_parameters_by_name={}),
+                request=SimpleNamespace(
+                    sampling_parameter_names=(), physical_parameters_by_name={},
+                    observation_qv=np.asarray([[0.0, 1.0], [3.191 / 3.5, 0.0]], dtype=np.float32),
+                ),
             ),
-            {},
-        ),
-    )
+            {"draw_start_11d": kwargs.get("eleven_d_info")},
+        )
+
+    monkeypatch.setattr(runner, "_build_default_target_assembler", fake_target_assembler)
 
     class FakeEngine:
-        def __init__(self, post_rpt_res):
-            self.log10_7d_parameters = tuple(post_rpt_res["candidate"].log10_7d_parameters)
-            self.parameter_values = {}
+        def __init__(self, post_rpt_res, *, tail=False, start=400):
+            candidate = post_rpt_res["candidate"]
+            self.log10_7d_parameters = tuple(candidate.log10_7d_parameters)
+            self.parameter_values = {"Initial SEI thickness [m]": 5e-9}
+            if tail:
+                gate = {
+                    "m1_pass": True, "q_sim_ah": 3.1905, "q_obs_ah": 3.191,
+                    "e0_ah": -0.0005, "e0_mAh": -0.5, "threshold_mAh": 5.0,
+                    "m1_source": "rpt100_capacity_bisection_residual_ah",
+                    "rpt100_start_mode": "p1_capacity_bisected_tail",
+                }
+                rpt_counts = (20, 74)
+                qstart = 3.1905
+            else:
+                gate = {"m1_pass": True, "q_sim_ah": 3.0395, "q_obs_ah": 3.0400, "e0_mAh": -0.5, "threshold_mAh": 5.0}
+                rpt_counts = (38, 144)
+                qstart = 3.0395
             self.post_rpt_state = SimpleNamespace(
                 status="completed",
                 rpt={
-                    "accepted_batch_count": 38,
-                    "completed_step_count": 144,
+                    "accepted_batch_count": rpt_counts[0],
+                    "completed_step_count": rpt_counts[1],
                     "full_rpt_protocol_complete": True,
-                    "m1_gate": {"m1_pass": True, "q_sim_ah": 3.0395, "q_obs_ah": 3.0400, "e0_mAh": -0.5, "threshold_mAh": 5.0},
+                    "m1_gate": gate,
                 },
-                qv_diagnostic={"model_capacity_ah": 3.0395},
-                observation_qv=np.asarray([[0.0, 1.0], [3.04 / 3.5, 0.0]], dtype=np.float32),
-                zero_anchor_discharge_capacity_ah=3.04,
+                qv_diagnostic=None if tail else {"model_capacity_ah": qstart},
+                observation_qv=np.asarray([[0.0, 1.0], [qstart / 3.5, 0.0]], dtype=np.float32),
+                zero_anchor_discharge_capacity_ah=qstart,
                 candidate_projection_delta={},
                 engine_candidate_handoff_rebind={},
                 equation_diagnostic=None,
+                initialization_semantics=(
+                    {"mode": "p1_capacity_bisected_tail"} if tail else None
+                ),
             )
+            self._start = start
 
         def run_terminal_rpt(self, **_kwargs):
             return (
@@ -4099,20 +4171,27 @@ def test_cccv_7de_online_k20_cli_serializes_completed_report_and_manifest(tmp_pa
             )
 
         def run_cycles(self, *, cycle_parameter_updater=None, **_kwargs):
-            assert cycle_parameter_updater is not None
             p0 = {"cycle_index": 0, "status": "completed", "capacity_ah": 3.029, "main_state_isolated": True, "branch_state_isolated": True}
             p20 = {"cycle_index": 20, "status": "completed", "capacity_ah": 3.020, "main_state_isolated": True, "branch_state_isolated": True}
-            upd = cycle_parameter_updater(self, 20, p20, [p0, p20])
-            assert upd is not None and upd["parameter_update_applies_at_cycle"] == 21
+            probes = [p0, *[
+                {"cycle_index": i, "status": "completed", "capacity_ah": 3.029 - i * 1e-4,
+                 "main_state_isolated": True, "branch_state_isolated": True}
+                for i in range(1, 101)
+            ]]
+            if cycle_parameter_updater is not None:
+                p20 = probes[20]
+                upd = cycle_parameter_updater(self, 20, p20, probes[:21])
+                assert upd is not None and upd["parameter_update_applies_at_cycle"] == 21
+                self.log10_7d_parameters = (float(upd["log10_d_sei"]), *self.log10_7d_parameters[1:])
             return {
                 "status": "completed",
                 "completed_cycles": 100,
-                "cycle_records": [{"cycle_number": 420, "status": "completed", "accepted_for_continuation": True}],
-                "capacity_probes": [p0, p20],
+                "cycle_records": [{"cycle_number": self._start + 1, "status": "completed", "accepted_for_continuation": True}],
+                "capacity_probes": probes,
                 "continuous_conservation_checks_passed": True,
             }
 
-    def fake_from_checkpoint(_path, *, target_builder, **_kwargs):
+    def fake_from_checkpoint(_path, *, target_builder, rpt_cycle, **_kwargs):
         fake_ctx = SimpleNamespace(
             native_solution={"Negative SEI thickness [m]": SimpleNamespace(entries=np.asarray([1e-8]))},
             accessible_domain_fraction=0.96,
@@ -4124,35 +4203,421 @@ def test_cccv_7de_online_k20_cli_serializes_completed_report_and_manifest(tmp_pa
             ),
         )
         target = target_builder(None, fake_ctx)
+        if rpt_cycle == 100:
+            return FakeEngine({"candidate": target.engine_kwargs["candidate"]}, tail=True, start=rpt_cycle)
         post_rpt_res = target.engine_kwargs["_post_m1_candidate_resolver"](
             {"m1_gate": {"m1_pass": True, "q_sim_ah": 3.0395, "q_obs_ah": 3.0400, "e0_mAh": -0.5, "threshold_mAh": 5.0}}
         )
-        return FakeEngine(post_rpt_res)
+        return FakeEngine(post_rpt_res, start=rpt_cycle)
 
     monkeypatch.setattr(cccv.JouleMj1CCCVEngine, "from_nominal_checkpoint", staticmethod(fake_from_checkpoint))
 
-    out_dir = results_dir / "online_k20_ok"
-    args = cli._parser().parse_args([
-        "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "100",
+    out_dir = results_dir / f"rpt{start_rpt}_k{assimilate_at_cycle or 0}"
+    argv = [
+        "--cell-id", "8", "--start-rpt", str(start_rpt), "--end-rpt", str(start_rpt + 100), "--max-cycles", "100",
         "--collect-m2-probes", "--full-two-mode-rpt",
         "--seven-d-mode", "cccv_model", "--seven-d-model-dir", str(model_dir),
-        "--assimilate-at-cycle", "20", "--allow-extended-7d-prior",
         "--eleven-d-mode", "explicit", "--eleven-d-values", *("0" for _ in range(11)),
         "--data-dir", str(data_dir), "--results-dir", str(results_dir),
         "--output-dir", str(out_dir),
-    ])
+    ]
+    if assimilate_at_cycle is not None:
+        argv.extend(["--assimilate-at-cycle", str(assimilate_at_cycle)])
+    if start_rpt == 400:
+        argv.append("--allow-extended-7d-prior")
+    args = cli._parser().parse_args(argv)
     out = cli.run(args)
     assert out["status"] == "completed", out.get("failure_message")
-    assert out["assimilation_mode"] == "online_causal_cycle_20"
-    assert out["assimilation_cycle_k"] == 20
+    expected_mode = "online_causal_cycle_20" if assimilate_at_cycle == 20 else "open_loop_k0"
+    assert out["assimilation_mode"] == expected_mode
+    assert out["assimilation_cycle_k"] == (20 if assimilate_at_cycle == 20 else 0)
     assert out["parameter_truth_available"] is False
     assert out["verdict_emitted"] is False
-    assert out["outside_registered_li2025_prior"] is True
-    assert out["final_seven_d_log10"][0] == pytest.approx(-16.88)
-    assert (out_dir / "m_cycle_420.json").is_file()
+    assert out["outside_registered_li2025_prior"] is (start_rpt == 400)
+    expected_dsei = -16.88 if start_rpt == 400 else (-17.28 if assimilate_at_cycle == 20 else -17.16)
+    assert out["final_seven_d_log10"][0] == pytest.approx(expected_dsei)
+    assert (out_dir / f"m_cycle_{start_rpt + 1}.json").is_file()
     saved_report = json.loads((out_dir / "cccv_interval_report.json").read_text(encoding="utf-8"))
     saved_manifest = json.loads((out_dir / "run_manifest.json").read_text(encoding="utf-8"))
     assert saved_report["status"] == "completed"
     assert saved_manifest["status"] == "completed"
-    assert cli._assimilation_report_issues(saved_report, "online_causal_cycle_20") == []
-    assert cli._assimilation_report_issues(saved_report, "open_loop")
+    verify_mode = "online_causal_cycle_20" if assimilate_at_cycle == 20 else "open_loop"
+    other_verify_mode = "open_loop" if verify_mode == "online_causal_cycle_20" else "online_causal_cycle_20"
+    assert cli._assimilation_report_issues(saved_report, verify_mode) == []
+    assert cli._assimilation_report_issues(saved_report, other_verify_mode)
+    if start_rpt == 100:
+        assert saved_report["rpt100_start_mode"] == "p1_capacity_bisected_tail"
+        assert saved_manifest["rpt100_start_mode"] == "p1_capacity_bisected_tail"
+
+
+def test_cccv_7de_schema_v6_rpt100_stage2_roundtrip_and_v5_fail_closed(tmp_path):
+    from dataclasses import replace
+
+    from identification_7d.cccv_interval_model import (
+        RPT100_ANCHOR_D_SEI_LOG10,
+        RPT100_STAGE2_FEATURE_NAMES,
+        STAGE1_7DE_RPT100_K0_FEATURE_NAMES,
+        CCCVInterval7DEModel,
+        load_cccv_interval_7d_model,
+    )
+
+    model = _make_test_7de_model()
+    k0_tree = dict(model.stage1_rpt100_k0_extra_trees)
+    k0_tree["trees"] = [dict(model.stage1_rpt100_k0_extra_trees["trees"][0], value=[-0.037])]
+    coefficients = (0.0, 0.0, 0.0, 0.0, -0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    model = replace(
+        model,
+        stage1_rpt100_k0_extra_trees=k0_tree,
+        rpt100_stage2_coefficients_ah=coefficients,
+        alpha_k20_net_rpt100=0.685867,
+        rpt100_stage2_training_cell_ids=(8, 21, 33, 47, 60, 77),
+        rpt100_stage2_anchor_pool_sha256="a" * 64,
+    )
+    model_path = model.save(tmp_path / "v6" / "joule_mj1_cccv_interval_model.json")
+    payload = json.loads(model_path.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 6
+    assert payload["rpt100_stage2"]["feature_order"] == list(RPT100_STAGE2_FEATURE_NAMES)
+    assert payload["rpt100_stage2"]["anchor_d_sei_log10"] == list(RPT100_ANCHOR_D_SEI_LOG10)
+    assert payload["rpt100_stage2"]["coefficients_ah"] == list(coefficients)
+    assert payload["rpt100_stage2"]["lambda"] == 1e-8
+    assert payload["rpt100_stage2"]["alpha_k20_net_rpt100"] == pytest.approx(0.685867)
+    assert payload["rpt100_stage2"]["training_cell_ids"] == [8, 21, 33, 47, 60, 77]
+    assert payload["rpt100_stage2"]["anchor_pool_sha256"] == "a" * 64
+    loaded = load_cccv_interval_7d_model(model_path)
+    assert isinstance(loaded, CCCVInterval7DEModel)
+    features = {name: 0.0 for name in STAGE1_7DE_RPT100_K0_FEATURE_NAMES}
+    prediction = loaded.predict_rpt100_k0(
+        rpt100_stage1_features=features,
+        protocol_code="M",
+        q_rpt100_sim_ah=3.19,
+        m1_e0_ah=0.0,
+    )
+    assert prediction["u"] == pytest.approx(0.37, abs=1e-12)
+    assert prediction["d_sei_log10"] == pytest.approx(-17.7875, abs=1e-12)
+    assert prediction["boundary_saturated"] is False
+
+    v5 = dict(payload, schema_version=5)
+    v5.pop("rpt100_stage2")
+    old_model = CCCVInterval7DEModel.from_dict(v5)
+    with pytest.raises(ValueError, match="RPT100 Stage-2 is out_of_training_rpt_range"):
+        old_model.predict_rpt100_k0(
+            rpt100_stage1_features=features,
+            protocol_code="M",
+            q_rpt100_sim_ah=3.19,
+            m1_e0_ah=0.0,
+        )
+    from scripts import joule_mj1_cccv_interval as cli
+
+    old_model_dir = tmp_path / "old_v5"
+    old_model_dir.mkdir()
+    (old_model_dir / "joule_mj1_cccv_interval_model.json").write_text(
+        json.dumps(v5), encoding="utf-8"
+    )
+    data_dir, results_dir = tmp_path / "data", tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    args = cli._parser().parse_args([
+        "--cell-id", "8", "--start-rpt", "100", "--end-rpt", "200", "--max-cycles", "100",
+        "--seven-d-mode", "cccv_model", "--seven-d-model-dir", str(old_model_dir),
+        "--eleven-d-mode", "explicit", "--eleven-d-values", *("0" for _ in range(11)),
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+        "--output-dir", str(tmp_path / "v5_run"),
+    ])
+    with pytest.raises(ValueError, match="schema-v6 7D-E model"):
+        cli._validate_cli_args(args)
+    saturated = loaded.predict_rpt100_k0(
+        rpt100_stage1_features=features,
+        protocol_code="M",
+        q_rpt100_sim_ah=3.19,
+        m1_e0_ah=-1.0,
+    )
+    assert saturated["boundary_saturated"] is True
+    assert saturated["saturation_side"] == "lower"
+
+    invalid = replace(loaded, rpt100_stage2_coefficients_ah=(0, 0, 0, 0, 0.1, 0, 0, 0, 0, 0, 0))
+    with pytest.raises(ValueError, match="strictly decreasing"):
+        invalid.predict_rpt100_k0(
+            rpt100_stage1_features=features,
+            protocol_code="M",
+            q_rpt100_sim_ah=3.19,
+            m1_e0_ah=0.0,
+        )
+
+
+def test_cccv_7de_rpt100_k20_bridge_and_downward_ramp():
+    from dataclasses import replace
+
+    from identification_7d.cccv_interval_model import (
+        RPT100_ANCHOR_D_SEI_LOG10,
+        STAGE1_7DE_RPT100_K20_FEATURE_NAMES,
+    )
+
+    model = _make_test_7de_model()
+    alpha = 0.685867
+    q_m1, p0, p20 = 3.0, 3.02, 3.01
+    u_expected = 0.52
+    target_expected = -0.1 * u_expected
+    predicted_delta = (p20 - q_m1) + alpha * (target_expected - (p0 - q_m1))
+    rpt100_tree = dict(model.stage1_rpt100_k20_extra_trees)
+    rpt100_tree["trees"] = [dict(model.stage1_rpt100_k20_extra_trees["trees"][0], value=[predicted_delta])]
+    model = replace(
+        model,
+        stage1_rpt100_k20_extra_trees=rpt100_tree,
+        rpt100_stage2_coefficients_ah=(0.0, 0.0, 0.0, 0.0, -0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        alpha_k20_net_rpt100=alpha,
+        rpt100_stage2_training_cell_ids=(8, 21, 33, 47, 60, 77),
+        rpt100_stage2_anchor_pool_sha256="b" * 64,
+    )
+    features = {name: 0.0 for name in STAGE1_7DE_RPT100_K20_FEATURE_NAMES}
+    update = model.predict_rpt100_online_k20_update(
+        rpt100_stage1_k20_features=features,
+        protocol_code="M",
+        q_rpt100_sim_ah=q_m1,
+        m1_e0_ah=0.0,
+        q_m1_ah=q_m1,
+        p0_ah=p0,
+        p20_ah=p20,
+        d_sei_k0_log10=-17.0,
+    )
+    assert update["b0_ah"] == pytest.approx(0.02)
+    assert update["target_cubic_rpt_ah"] == pytest.approx(target_expected)
+    assert update["alpha_k20_net_rpt100"] == pytest.approx(alpha)
+    assert update["d_sei_k20_log10"] == pytest.approx(
+        RPT100_ANCHOR_D_SEI_LOG10[0] + u_expected * 1.25, abs=1e-12
+    )
+    schedule = update["d_sei_ramp_schedule"]
+    assert [cycle for cycle, _ in schedule] == list(range(21, 21 + len(schedule)))
+    assert len(schedule) >= __import__("math").ceil(
+        (-17.0 - update["d_sei_k20_log10"]) / 0.12
+    )
+    assert schedule[-1][1] == pytest.approx(update["d_sei_k20_log10"])
+    assert all(
+        abs(right - left) <= 0.12 + 1e-12
+        for left, right in zip([-17.0, *(value for _, value in schedule)],
+                               [value for _, value in schedule])
+    )
+
+
+def test_cccv_7de_rpt100_5b2_anchor_loo_and_same_parameter_inversion():
+    from dataclasses import replace
+    import numpy as np
+
+    from identification_7d.cccv_interval_model import (
+        RPT100_ANCHOR_D_SEI_LOG10,
+        RPT100_STAGE2_FEATURE_NAMES,
+        STAGE1_7DE_RPT100_K0_FEATURE_NAMES,
+        _fit_rpt100_stage2_coefficients,
+        _rpt100_cubic_design_row,
+    )
+    from scripts.joule_mj1_cccv_interval import _fit_7de_rpt100_stage2_anchor_pool
+
+    manifest = Path(
+        "/home/zxsun/BetaBattery/results/CCCV/stage_a_wave5/"
+        "rpt100_stage2_anchor_pool/rpt100_anchor_pool_manifest.json"
+    )
+    rows, pool_sha256, cells = _fit_7de_rpt100_stage2_anchor_pool(
+        manifest,
+        split_path=Path(__file__).resolve().parents[1] / "configs/internal/sbi_0p1c_real_split.json",
+    )
+    errors = []
+    for heldout in cells:
+        coefficients_loo, _alpha_loo, train_cells = _fit_rpt100_stage2_coefficients(
+            [row for row in rows if int(row["cell_id"]) != heldout]
+        )
+        assert heldout not in train_cells
+        for row in rows:
+            if int(row["cell_id"]) != heldout:
+                continue
+            u = (float(row["d_sei_log10"]) - RPT100_ANCHOR_D_SEI_LOG10[0]) / 1.25
+            design = _rpt100_cubic_design_row(
+                u, str(row["protocol_code"]), float(row["q_rpt100_sim_ah"])
+            )
+            errors.append(abs(float(np.dot(coefficients_loo, design)) - float(row["delta_q_sim_ah"])) * 1000)
+    assert len(errors) == 24
+    assert float(np.mean(errors)) == pytest.approx(0.1827, abs=1e-4)
+
+    coefficients, alpha, training_cells = _fit_rpt100_stage2_coefficients(rows)
+    chosen = next(row for row in rows if int(row["cell_id"]) == 8 and float(row["d_sei_log10"]) == -17.85)
+    u_chosen = (float(chosen["d_sei_log10"]) - RPT100_ANCHOR_D_SEI_LOG10[0]) / 1.25
+    target = float(np.dot(coefficients, _rpt100_cubic_design_row(
+        u_chosen, str(chosen["protocol_code"]), float(chosen["q_rpt100_sim_ah"])
+    )))
+    model = _make_test_7de_model()
+    k0_tree = dict(model.stage1_rpt100_k0_extra_trees)
+    k0_tree["trees"] = [dict(model.stage1_rpt100_k0_extra_trees["trees"][0], value=[target])]
+    model = replace(
+        model,
+        stage1_rpt100_k0_extra_trees=k0_tree,
+        rpt100_stage2_coefficients_ah=coefficients,
+        alpha_k20_net_rpt100=alpha,
+        rpt100_stage2_training_cell_ids=training_cells,
+        rpt100_stage2_anchor_pool_sha256=pool_sha256,
+    )
+    prediction = model.predict_rpt100_k0(
+        rpt100_stage1_features={name: 0.0 for name in STAGE1_7DE_RPT100_K0_FEATURE_NAMES},
+        protocol_code=str(chosen["protocol_code"]),
+        q_rpt100_sim_ah=float(chosen["q_rpt100_sim_ah"]),
+        m1_e0_ah=0.0,
+    )
+    assert prediction["d_sei_log10"] == pytest.approx(float(chosen["d_sei_log10"]), abs=1e-9)
+    assert model.to_dict()["rpt100_stage2"]["feature_order"] == list(RPT100_STAGE2_FEATURE_NAMES)
+
+
+def _valid_conditioned_rpt100_tail_checkpoint():
+    from cccv_simulation.cccv_engine import _frozen_composite_mechanics_identity
+
+    history = "DMMHD"
+    return {
+        "cell_id": 8,
+        "rpt_cycle": 100,
+        "batch": {
+            "cell_id": 8, "rpt_cycle": 100, "history_code": history,
+            "batch_index": 19, "mode_c_rate": 0.5, "kind": "full_discharge",
+            "conditioned_prefix_not_simulated": True,
+        },
+        "provenance": {
+            "cell_id": 8, "rpt_cycle": 100, "completed_cycle": 100,
+            "completed_event": "rpt100_two_mode_protocol_complete",
+            "full_rpt_protocol_complete": True,
+            "completed_mode_rates": [0.1, 0.5], "next_m_cycle": 101,
+            "state_kind": "pybamm_solution", "protocol_code": history,
+            "expected_step_count": 74, "completed_step_count": 74,
+            "expected_batch_count": 20, "completed_batch_count": 20,
+            "conditioned_prefix_not_simulated": True,
+            "scope": "conditioned_rpt100_tail",
+            "source": "joule_mj1_rpt.run_nominal_rpt",
+            "mechanical_model_identity": _frozen_composite_mechanics_identity(),
+            "sampling_coordinates_11d": [0.0] * 11,
+            "rpt100_capacity_bisection_residual_ah": 0.001,
+        },
+        "seven_d_log10_values": [-17.54, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0],
+        "mechanical_lam_increment_mol": 1e-8,
+        "model_time_s": 1000.0,
+        "sei_reference_thickness_m": 5e-9,
+    }
+
+
+def test_conditioned_rpt100_tail_provenance_validation_and_rejections():
+    from cccv_simulation.cccv_engine import validate_nominal_cccv_checkpoint_provenance
+
+    checkpoint = _valid_conditioned_rpt100_tail_checkpoint()
+    accepted = validate_nominal_cccv_checkpoint_provenance(
+        checkpoint, cell_id=8, rpt_cycle=100, protocol_history="DMMHD",
+    )
+    assert accepted["status"] == "accepted"
+    assert accepted["scope"] == "conditioned_rpt100_tail"
+    assert accepted["completed_step_count"] == 74
+    assert accepted["completed_batch_count"] == 20
+
+    bad_steps = json.loads(json.dumps(checkpoint))
+    bad_steps["provenance"]["completed_step_count"] = 73
+    with pytest.raises(ValueError, match="completed two-mode contract"):
+        validate_nominal_cccv_checkpoint_provenance(
+            bad_steps, cell_id=8, rpt_cycle=100, protocol_history="DMMHD",
+        )
+    bad_protocol = json.loads(json.dumps(checkpoint))
+    bad_protocol["provenance"]["protocol_code"] = "MMMMM"
+    bad_protocol["batch"]["history_code"] = "MMMMM"
+    with pytest.raises(ValueError, match="cell/protocol identity"):
+        validate_nominal_cccv_checkpoint_provenance(
+            bad_protocol, cell_id=8, rpt_cycle=100, protocol_history="DMMHD",
+        )
+    bad_mechanics = json.loads(json.dumps(checkpoint))
+    bad_mechanics["provenance"]["mechanical_model_identity"]["lam_mode"] = "wrong"
+    with pytest.raises(ValueError, match="unsupported composite mechanics identity"):
+        validate_nominal_cccv_checkpoint_provenance(
+            bad_mechanics, cell_id=8, rpt_cycle=100, protocol_history="DMMHD",
+        )
+
+
+def test_from_nominal_checkpoint_directly_continues_conditioned_rpt100_tail(tmp_path, monkeypatch):
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    import cccv_simulation.endpoint_state as endpoint_state
+    import cccv_simulation.endpoint_initial_state as endpoint_initial
+
+    metadata = _valid_conditioned_rpt100_tail_checkpoint()
+    checkpoint_path = tmp_path / "endpoint_checkpoint.json"
+    checkpoint_path.write_text(json.dumps(metadata), encoding="utf-8")
+    boundary, handoff = _boundary_pair()
+    native_solution = object()
+    fake_checkpoint = SimpleNamespace(
+        native_solution=native_solution,
+        boundary=boundary,
+        pending_handoff=handoff,
+        mechanical_lam_increment_mol=2.5e-8,
+        model_time_s=9876.5,
+        seven_d_log10_values=tuple(metadata["seven_d_log10_values"]),
+        sei_reference_thickness_m=5e-9,
+        provenance=metadata["provenance"],
+    )
+    context = SimpleNamespace(
+        native_solution=native_solution,
+        boundary=boundary,
+        seven_d_log10_values=tuple(metadata["seven_d_log10_values"]),
+        sei_reference_thickness_m=5e-9,
+    )
+    monkeypatch.setattr(endpoint_state, "load_endpoint_checkpoint", lambda _path: fake_checkpoint)
+    monkeypatch.setattr(
+        endpoint_state.NativeEndpointContext,
+        "from_rpt_checkpoint",
+        classmethod(lambda _cls, _checkpoint: context),
+    )
+    monkeypatch.setattr(endpoint_initial, "prepare_post_rpt_state", lambda *_a, **_k: pytest.fail("must not replay RPT"))
+    monkeypatch.setattr(
+        "cccv_simulation.cccv_engine._validate_checkpoint_mechanical_identity",
+        lambda *_a, **_k: None,
+    )
+    candidate = SimpleNamespace(
+        parameter_values={"Initial SEI thickness [m]": 5e-9},
+        seven_d_log10_values=(-17.8, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0),
+        seven_d_role="holdout_frozen_prediction_draw",
+    )
+    target = SimpleNamespace(
+        request=SimpleNamespace(observation_qv=None),
+        forward=object(),
+        accessible_fraction=1.0,
+        reference={"protocol_code": "DMMHD"},
+        rpt_run_kwargs={"m1_reference_capacity_ah": 3.191},
+        engine_kwargs={
+            "candidate": candidate,
+            "solver_factory": lambda: object(),
+            "var_pts": {"x_n": 5},
+            "amount_tolerance_mol": 1e-10,
+            "volume_tolerance_m3": 1e-10,
+            "ec_partial_molar_volume_m3_mol": 6.667e-5,
+        },
+        candidate=candidate,
+    )
+    engine = JouleMj1CCCVEngine.from_nominal_checkpoint(
+        checkpoint_path,
+        cell_id=8,
+        rpt_cycle=100,
+        protocol_history="DMMHD",
+        target_builder=lambda _checkpoint, _context: target,
+    )
+    assert engine.state is native_solution
+    assert engine.boundary is boundary
+    assert engine._pending_handoff is handoff
+    assert engine.mechanical_lam_increment_mol == pytest.approx(2.5e-8)
+    assert engine.model_time_s == pytest.approx(9876.5)
+    assert engine.sei_reference_thickness_m == pytest.approx(5e-9)
+    assert engine.post_rpt_state.rpt["accepted_batch_count"] == 20
+    assert engine.post_rpt_state.rpt["completed_step_count"] == 74
+    assert engine.post_rpt_state.rpt["m1_gate"]["e0_mAh"] == pytest.approx(1.0)
+    assert engine.post_rpt_state.rpt["m1_gate"]["rpt100_capacity_bisection_residual_ah"] == pytest.approx(0.001)
+    assert engine.post_rpt_state.rpt["m1_gate"]["m1_pass"] is True
+    assert engine.post_rpt_state.initialization_semantics["mode"] == "p1_capacity_bisected_tail"
+
+    failed_metadata = _valid_conditioned_rpt100_tail_checkpoint()
+    failed_metadata["provenance"]["rpt100_capacity_bisection_residual_ah"] = 0.005
+    failed_path = tmp_path / "endpoint_checkpoint_at_m1_limit.json"
+    failed_path.write_text(json.dumps(failed_metadata), encoding="utf-8")
+    fake_checkpoint.provenance = failed_metadata["provenance"]
+    failed_engine = JouleMj1CCCVEngine.from_nominal_checkpoint(
+        failed_path,
+        cell_id=8,
+        rpt_cycle=100,
+        protocol_history="DMMHD",
+        target_builder=lambda _checkpoint, _context: target,
+    )
+    assert failed_engine.post_rpt_state.rpt["m1_gate"]["m1_pass"] is False

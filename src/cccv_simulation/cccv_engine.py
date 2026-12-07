@@ -102,6 +102,94 @@ def _validate_checkpoint_mechanical_identity(
         raise ValueError("checkpoint and requested frozen composite mechanics identities differ")
 
 
+def validate_conditioned_rpt100_tail_checkpoint_provenance(
+    checkpoint: Mapping[str, Any], *, cell_id: int, protocol_history: str,
+) -> dict[str, Any]:
+    """Independently validate the completed, conditioned RPT100 continuation tail."""
+    if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
+        raise ValueError("cell_id must be a positive integer")
+    if not isinstance(protocol_history, str) or len(protocol_history) != 5:
+        raise ValueError("conditioned RPT100 tail requires a five-letter protocol history")
+    if any(code not in "MDH" for code in protocol_history):
+        raise ValueError("conditioned RPT100 tail protocol history must contain only M/D/H")
+    cell_stage_list(protocol_history, cell_id, start_cycle=101, end_cycle=500)
+    metadata = dict(checkpoint)
+    provenance = metadata.get("provenance")
+    if not isinstance(provenance, Mapping):
+        raise ValueError("conditioned RPT100 tail has no provenance mapping")
+    if _contains_counterfactual_marker(metadata):
+        raise ValueError("counterfactual conditioned RPT100 tail is not eligible for nominal CCCV")
+    if _contains_mscc_upstream(metadata):
+        raise ValueError("MSCC-upstream conditioned RPT100 tail is not eligible for nominal CCCV")
+    identity = _frozen_composite_mechanics_identity()
+    if (
+        metadata.get("cell_id") != cell_id
+        or metadata.get("rpt_cycle") != 100
+        or provenance.get("cell_id") != cell_id
+        or provenance.get("rpt_cycle") != 100
+        or provenance.get("protocol_code") != protocol_history
+    ):
+        raise ValueError("conditioned RPT100 tail cell/protocol identity differs from the request")
+    if (
+        provenance.get("completed_event") != "rpt100_two_mode_protocol_complete"
+        or provenance.get("full_rpt_protocol_complete") is not True
+        or provenance.get("completed_mode_rates") != [0.1, 0.5]
+        or provenance.get("next_m_cycle") != 101
+        or provenance.get("scope") != "conditioned_rpt100_tail"
+        or provenance.get("conditioned_prefix_not_simulated") is not True
+        or provenance.get("state_kind") != "pybamm_solution"
+        or provenance.get("source") != "joule_mj1_rpt.run_nominal_rpt"
+        or provenance.get("expected_step_count") != 74
+        or provenance.get("completed_step_count") != 74
+        or provenance.get("expected_batch_count") != 20
+        or provenance.get("completed_batch_count") != 20
+        or provenance.get("mechanical_model_identity") != identity
+    ):
+        raise ValueError("conditioned RPT100 tail does not match the registered completed two-mode contract")
+    batch = metadata.get("batch")
+    if (
+        not isinstance(batch, Mapping)
+        or batch.get("cell_id") != cell_id
+        or batch.get("rpt_cycle") != 100
+        or batch.get("history_code") != protocol_history
+        or batch.get("mode_c_rate") != 0.5
+        or batch.get("kind") != "full_discharge"
+        or batch.get("batch_index") != 19
+        or batch.get("conditioned_prefix_not_simulated") is not True
+    ):
+        raise ValueError("conditioned RPT100 tail final batch does not match the registered protocol")
+    try:
+        residual = float(provenance["rpt100_capacity_bisection_residual_ah"])
+        seven_d = tuple(float(value) for value in metadata["seven_d_log10_values"])
+        coordinates = tuple(float(value) for value in provenance["sampling_coordinates_11d"])
+        time_s = float(metadata["model_time_s"])
+        lam = float(metadata["mechanical_lam_increment_mol"])
+        lref = float(metadata["sei_reference_thickness_m"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("conditioned RPT100 tail lacks native state accounting or P1 source coordinates") from exc
+    if (
+        not math.isfinite(residual)
+        or len(seven_d) != 7 or not all(math.isfinite(value) for value in seven_d)
+        or len(coordinates) != 11 or not all(math.isfinite(value) for value in coordinates)
+        or not math.isfinite(time_s) or time_s < 0.0
+        or not math.isfinite(lam) or lam < 0.0
+        or not math.isfinite(lref) or lref <= 0.0
+    ):
+        raise ValueError("conditioned RPT100 tail native state metadata is invalid")
+    return {
+        "status": "accepted",
+        "scope": "conditioned_rpt100_tail",
+        "cell_id": cell_id,
+        "rpt_cycle": 100,
+        "protocol_history": protocol_history,
+        "completed_step_count": 74,
+        "completed_batch_count": 20,
+        "mechanical_model_identity": identity,
+        "rpt100_capacity_bisection_residual_ah": residual,
+        "upstream_source_verified": False,
+    }
+
+
 def _checkpoint_export_diagnostic_allowed(spec: Any | None) -> bool:
     return not _has_non_readonly_equation_overrides(spec)
 
@@ -338,6 +426,12 @@ def validate_nominal_cccv_checkpoint_provenance(
         and declared_mechanics != _frozen_composite_mechanics_identity()
     ):
         raise ValueError("checkpoint declares an unsupported composite mechanics identity")
+    if provenance.get("scope") == "conditioned_rpt100_tail":
+        if rpt_cycle != 100:
+            raise ValueError("conditioned_rpt100_tail checkpoints can start only the RPT100 interval")
+        return validate_conditioned_rpt100_tail_checkpoint_provenance(
+            metadata, cell_id=cell_id, protocol_history=protocol_history
+        )
     expected_event = f"rpt{rpt_cycle}_full_charge_after_soc_pulses"
     for record, label in ((metadata, "checkpoint"), (provenance, "checkpoint provenance")):
         if record.get("cell_id") != cell_id or record.get("rpt_cycle") != rpt_cycle:
@@ -691,6 +785,80 @@ class JouleMj1CCCVEngine:
         missing = [name for name in required if not hasattr(target, name)]
         if missing:
             raise TypeError(f"target_builder result is missing endpoint fields: {missing}")
+        if validation.get("scope") == "conditioned_rpt100_tail":
+            reference_capacity = target.rpt_run_kwargs.get("m1_reference_capacity_ah")
+            if isinstance(reference_capacity, bool) or not isinstance(reference_capacity, Real):
+                raise ValueError("conditioned RPT100 tail requires a finite measured M1 capacity")
+            q_obs = float(reference_capacity)
+            if not math.isfinite(q_obs) or q_obs <= 0.0:
+                raise ValueError("conditioned RPT100 tail requires a finite positive measured M1 capacity")
+            residual = float(validation["rpt100_capacity_bisection_residual_ah"])
+            q_sim = q_obs + residual
+            if not math.isfinite(q_sim):
+                raise ValueError("conditioned RPT100 tail M1 simulated capacity must be finite")
+            m1_gate = {
+                "m1_pass": abs(residual) < 0.005,
+                "q_sim_ah": q_sim,
+                "q_obs_ah": q_obs,
+                "e0_ah": residual,
+                "e0_mAh": residual * 1000.0,
+                "rpt100_capacity_bisection_residual_ah": residual,
+                "threshold_mAh": 5.0,
+                "m1_source": "rpt100_capacity_bisection_residual_ah",
+                "rpt100_start_mode": "p1_capacity_bisected_tail",
+            }
+            _validate_checkpoint_mechanical_identity(
+                metadata,
+                requested_spec=target.engine_kwargs.get("equation_diagnostic"),
+            )
+            prepared = PostRPTPreparedState(
+                status="completed",
+                corrected=None,
+                rpt={
+                    "status": "completed",
+                    "accepted_batch_count": 20,
+                    "completed_step_count": 74,
+                    "full_rpt_protocol_complete": True,
+                    "m1_gate": m1_gate,
+                    "capacity_observation_record": {
+                        "source": "rpt100_capacity_bisection_residual_ah",
+                        "residual_ah": residual,
+                    },
+                    "continuation_state_provenance": dict(checkpoint.provenance),
+                },
+                native_state=checkpoint.native_solution,
+                boundary=checkpoint.boundary,
+                pending_handoff=checkpoint.pending_handoff,
+                mechanical_lam_increment_mol=float(checkpoint.mechanical_lam_increment_mol),
+                zero_anchor_discharge_capacity_ah=q_sim,
+                baseline_0p1c_discharge_capacity_ah=q_sim,
+                model_time_s=float(checkpoint.model_time_s),
+                state_provenance=dict(checkpoint.provenance),
+                observation_qv=getattr(target.request, "observation_qv", None),
+                candidate=getattr(target, "candidate", None) or target.engine_kwargs.get("candidate"),
+                engine_kwargs=dict(target.engine_kwargs),
+                equation_diagnostic=target.engine_kwargs.get("equation_diagnostic"),
+                engine_diagnostic_kwargs=(
+                    {"equation_diagnostic": target.engine_kwargs["equation_diagnostic"]}
+                    if target.engine_kwargs.get("equation_diagnostic") is not None else {}
+                ),
+                initialization_semantics={
+                    "mode": "p1_capacity_bisected_tail",
+                    "conditioned_prefix_not_simulated": True,
+                    "rpt_replayed": False,
+                    "eleven_d_reprojected": False,
+                },
+            )
+            engine = cls.from_post_rpt_state(
+                prepared,
+                protocol_history=protocol_history,
+                progress_callback=target.rpt_run_kwargs.get("publish_progress"),
+                seven_d_source=seven_d_source,
+                counterfactual_protocol_code=counterfactual_protocol_code,
+            )
+            engine.provenance_validation = validation
+            engine.checkpoint_path = path
+            return engine
         prepared = prepare_post_rpt_state(
             target.request,
             forward=target.forward,

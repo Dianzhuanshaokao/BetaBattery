@@ -103,6 +103,12 @@ EXTENDED_D_SEI_BOUNDS_LOG10 = (EXTENDED_ANCHOR_D_SEI_LOG10[0], EXTENDED_ANCHOR_D
 ALPHA_K20_NET_7DE = 0.7725
 MAX_DOWNWARD_DEX_PER_CYCLE_7DE = 0.12
 REGISTERED_LI2025_D_SEI_UPPER_LOG10 = -17.0
+RPT100_ANCHOR_D_SEI_LOG10 = (-18.25, -17.85, -17.45, -17.00)
+RPT100_STAGE2_FEATURE_NAMES = (
+    "1", "is_D", "is_H", "q_rpt100_sim_ah", "u", "u*is_D", "u*is_H",
+    "u^2", "u^2*is_D", "u^2*is_H", "u^3",
+)
+RPT100_STAGE2_LAMBDA = 1e-8
 SQRT_D_SEI_EXTENDED_MIN = 10.0 ** (0.5 * EXTENDED_D_SEI_BOUNDS_LOG10[0])
 SQRT_D_SEI_EXTENDED_MAX = 10.0 ** (0.5 * EXTENDED_D_SEI_BOUNDS_LOG10[1])
 STAGE2_7DD_LAMBDAS = (1e-4, 1e-3, 1e-2, 1e-1, 1.0)
@@ -3284,9 +3290,164 @@ def _normalize_7de_rows(
     return normalized
 
 
+def _rpt100_cubic_design_row(u: float, protocol_code: str, q_rpt100_sim_ah: float) -> np.ndarray:
+    if protocol_code not in ("M", "D", "H"):
+        raise ValueError("RPT100 Stage-2 protocol_code must be M, D, or H")
+    if not math.isfinite(float(u)) or not 0.0 <= float(u) <= 1.0:
+        raise ValueError("RPT100 Stage-2 u must lie in [0, 1]")
+    if not math.isfinite(float(q_rpt100_sim_ah)) or float(q_rpt100_sim_ah) <= 0.0:
+        raise ValueError("q_rpt100_sim_ah must be finite and positive")
+    is_d = float(protocol_code == "D")
+    is_h = float(protocol_code == "H")
+    coordinate = float(u)
+    return np.asarray(
+        [1.0, is_d, is_h, float(q_rpt100_sim_ah), coordinate,
+         coordinate * is_d, coordinate * is_h, coordinate**2,
+         coordinate**2 * is_d, coordinate**2 * is_h, coordinate**3],
+        dtype=np.float64,
+    )
+
+
+def _normalize_rpt100_stage2_anchor_rows(
+    rows: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    if not rows:
+        raise ValueError("7D-E RPT100 Stage-2 fitting requires anchor rows")
+    normalized: list[dict[str, Any]] = []
+    seen: set[tuple[int, float]] = set()
+    anchors = set(RPT100_ANCHOR_D_SEI_LOG10)
+    per_cell: dict[int, list[dict[str, Any]]] = {}
+    for row in rows:
+        cell_id = row.get("cell_id")
+        if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
+            raise ValueError("RPT100 Stage-2 cell_id must be positive")
+        try:
+            d_sei = float(row["d_sei_log10"])
+            q_start = float(row["q_rpt100_sim_ah"])
+            target = float(row["delta_q_sim_ah"])
+            alpha = float(row["alpha_k20_net"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"RPT100 Stage-2 anchor row is incomplete for cell {cell_id}") from exc
+        protocol_code = row.get("protocol_code")
+        if d_sei not in anchors:
+            raise ValueError(f"RPT100 Stage-2 anchor {d_sei!r} is outside the registered four-anchor grid")
+        if (cell_id, d_sei) in seen:
+            raise ValueError(f"duplicate RPT100 Stage-2 anchor {(cell_id, d_sei)}")
+        if protocol_code not in ("M", "D", "H"):
+            raise ValueError(f"RPT100 Stage-2 protocol_code is invalid for cell {cell_id}")
+        if not all(math.isfinite(value) for value in (q_start, target, alpha)) or q_start <= 0.0 or alpha <= 0.0:
+            raise ValueError(f"RPT100 Stage-2 anchor values must be finite for cell {cell_id}")
+        u = (d_sei - RPT100_ANCHOR_D_SEI_LOG10[0]) / (
+            RPT100_ANCHOR_D_SEI_LOG10[-1] - RPT100_ANCHOR_D_SEI_LOG10[0]
+        )
+        record = {
+            "cell_id": cell_id,
+            "d_sei_log10": d_sei,
+            "protocol_code": str(protocol_code),
+            "q_rpt100_sim_ah": q_start,
+            "alpha_k20_net": alpha,
+            "features": _rpt100_cubic_design_row(u, str(protocol_code), q_start),
+            "target": target,
+        }
+        seen.add((cell_id, d_sei))
+        normalized.append(record)
+        per_cell.setdefault(cell_id, []).append(record)
+    for cell_id, cell_rows in per_cell.items():
+        if {row["d_sei_log10"] for row in cell_rows} != anchors or len(cell_rows) != len(anchors):
+            raise ValueError(f"RPT100 Stage-2 cell {cell_id} must provide each registered anchor exactly once")
+        if len({row["protocol_code"] for row in cell_rows}) != 1:
+            raise ValueError(f"RPT100 Stage-2 protocol_code changes across anchors for cell {cell_id}")
+        q_values = [float(row["q_rpt100_sim_ah"]) for row in cell_rows]
+        if max(q_values) - min(q_values) > 1e-10:
+            raise ValueError(f"RPT100 Stage-2 q_rpt100_sim_ah changes across anchors for cell {cell_id}")
+    return normalized
+
+
+def _fit_rpt100_stage2_coefficients(
+    rows: Sequence[Mapping[str, Any]],
+) -> tuple[tuple[float, ...], float, tuple[int, ...]]:
+    normalized = _normalize_rpt100_stage2_anchor_rows(rows)
+    matrix = np.vstack([row["features"] for row in normalized])
+    target = np.asarray([row["target"] for row in normalized], dtype=np.float64)
+    regularizer = np.eye(len(RPT100_STAGE2_FEATURE_NAMES), dtype=np.float64) * RPT100_STAGE2_LAMBDA
+    regularizer[0, 0] = 0.0
+    coefficients = np.linalg.solve(matrix.T @ matrix + regularizer, matrix.T @ target)
+    if not np.isfinite(coefficients).all():
+        raise ValueError("RPT100 Stage-2 cubic_u coefficients are non-finite")
+    alpha = float(np.mean([row["alpha_k20_net"] for row in normalized]))
+    return (
+        tuple(float(value) for value in coefficients),
+        alpha,
+        tuple(sorted({int(row["cell_id"]) for row in normalized})),
+    )
+
+
+def _rpt100_stage2_polynomial(
+    coefficients: Sequence[float], *, protocol_code: str, q_rpt100_sim_ah: float,
+) -> tuple[float, float, float, float]:
+    if len(coefficients) != len(RPT100_STAGE2_FEATURE_NAMES):
+        raise ValueError("RPT100 Stage-2 requires eleven cubic_u coefficients")
+    w = np.asarray(coefficients, dtype=np.float64)
+    if not np.isfinite(w).all():
+        raise ValueError("RPT100 Stage-2 coefficients must be finite")
+    is_d = float(protocol_code == "D")
+    is_h = float(protocol_code == "H")
+    q_start = float(q_rpt100_sim_ah)
+    if protocol_code not in ("M", "D", "H") or not math.isfinite(q_start) or q_start <= 0.0:
+        raise ValueError("RPT100 Stage-2 context requires M/D/H protocol and finite positive q_rpt100_sim_ah")
+    return (
+        float(w[0] + w[1] * is_d + w[2] * is_h + w[3] * q_start),
+        float(w[4] + w[5] * is_d + w[6] * is_h),
+        float(w[7] + w[8] * is_d + w[9] * is_h),
+        float(w[10]),
+    )
+
+
+def _invert_rpt100_stage2_cubic(
+    target: float, *, coefficients: Sequence[float], protocol_code: str,
+    q_rpt100_sim_ah: float,
+) -> tuple[float, float, bool, str, float, float]:
+    base, linear, quadratic, cubic = _rpt100_stage2_polynomial(
+        coefficients, protocol_code=protocol_code, q_rpt100_sim_ah=q_rpt100_sim_ah
+    )
+
+    def derivative(u: float) -> float:
+        return linear + 2.0 * quadratic * u + 3.0 * cubic * u * u
+
+    derivative_points = [0.0, 1.0]
+    if cubic != 0.0:
+        vertex = -quadratic / (3.0 * cubic)
+        if 0.0 < vertex < 1.0:
+            derivative_points.append(vertex)
+    derivative_max = max(derivative(u) for u in derivative_points)
+    if not math.isfinite(derivative_max) or derivative_max >= 0.0:
+        raise ValueError("RPT100 cubic_u must be strictly decreasing over the full u in [0, 1] interval")
+    target_value = float(target)
+    if not math.isfinite(target_value):
+        raise ValueError("RPT100 Stage-2 inversion target must be finite")
+
+    def evaluate(u: float) -> float:
+        return base + linear * u + quadratic * u * u + cubic * u * u * u
+
+    y0, y1 = evaluate(0.0), evaluate(1.0)
+    if target_value >= y0:
+        return 0.0, y0, True, "lower", derivative(0.0), derivative(1.0)
+    if target_value <= y1:
+        return 1.0, y1, True, "upper", derivative(0.0), derivative(1.0)
+    lo, hi = 0.0, 1.0
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        if evaluate(mid) > target_value:
+            lo = mid
+        else:
+            hi = mid
+    u = 0.5 * (lo + hi)
+    return u, evaluate(u), False, "none", derivative(0.0), derivative(1.0)
+
+
 @dataclass(frozen=True)
 class CCCVInterval7DEModel:
-    """Pure-JSON CCCV model with causal online K=20 and dedicated RPT100 Stage-1."""
+    """Pure-JSON CCCV model with causal online K=20 and dedicated RPT100 stages."""
 
     stage1_k0_extra_trees: Mapping[str, Any]
     stage1_k20_ridge: Mapping[str, Any]
@@ -3310,6 +3471,11 @@ class CCCVInterval7DEModel:
     stage2_training_context_count: int
     alpha_k20_net: float = ALPHA_K20_NET_7DE
     max_downward_dex_per_cycle: float = MAX_DOWNWARD_DEX_PER_CYCLE_7DE
+    rpt100_stage2_coefficients_ah: tuple[float, ...] | None = None
+    rpt100_stage2_regularization: float = RPT100_STAGE2_LAMBDA
+    alpha_k20_net_rpt100: float | None = None
+    rpt100_stage2_training_cell_ids: tuple[int, ...] = ()
+    rpt100_stage2_anchor_pool_sha256: str | None = None
 
     @classmethod
     def fit(
@@ -3320,6 +3486,8 @@ class CCCVInterval7DEModel:
         rpt100_k20_rows: Sequence[Mapping[str, Any]],
         stage2_contexts: Sequence[Mapping[str, Any]],
         *, lambdas: Sequence[float] = STAGE2_7DD_LAMBDAS,
+        rpt100_stage2_anchor_rows: Sequence[Mapping[str, Any]] = (),
+        rpt100_stage2_anchor_pool_sha256: str | None = None,
     ) -> "CCCVInterval7DEModel":
         normalized_k0 = _normalize_7dc_stage1_rows(stage1_rows)
         k0_payload, k0_meta = _fit_stage1_7dc_extra_trees(normalized_k0)
@@ -3355,6 +3523,21 @@ class CCCVInterval7DEModel:
         center, scale, coefficients = _fit_stage2_cubic_coefficients(
             normalized_stage2, regularization=selected_lambda
         )
+        rpt100_coefficients: tuple[float, ...] | None = None
+        rpt100_alpha: float | None = None
+        rpt100_cell_ids: tuple[int, ...] = ()
+        if rpt100_stage2_anchor_rows:
+            rpt100_coefficients, rpt100_alpha, rpt100_cell_ids = _fit_rpt100_stage2_coefficients(
+                rpt100_stage2_anchor_rows
+            )
+            if (
+                not isinstance(rpt100_stage2_anchor_pool_sha256, str)
+                or len(rpt100_stage2_anchor_pool_sha256) != 64
+                or any(char not in "0123456789abcdef" for char in rpt100_stage2_anchor_pool_sha256)
+            ):
+                raise ValueError("7D-E RPT100 Stage-2 requires a lowercase anchor-pool SHA-256")
+        elif rpt100_stage2_anchor_pool_sha256 is not None:
+            raise ValueError("RPT100 Stage-2 anchor-pool SHA-256 requires anchor rows")
         return cls(
             stage1_k0_extra_trees=_validate_extra_trees_payload(k0_payload),
             stage1_k20_ridge=_validate_ridge_json(stack_payload["ridge"], len(STAGE1_7DE_ONLINE_FEATURE_NAMES)),
@@ -3383,6 +3566,11 @@ class CCCVInterval7DEModel:
             stage2_lambda_cv_scores=tuple(dict(row) for row in cv_scores),
             stage2_training_cell_ids=tuple(sorted({int(row["cell_id"]) for row in normalized_stage2})),
             stage2_training_context_count=len(normalized_stage2),
+            rpt100_stage2_coefficients_ah=rpt100_coefficients,
+            rpt100_stage2_regularization=RPT100_STAGE2_LAMBDA,
+            alpha_k20_net_rpt100=rpt100_alpha,
+            rpt100_stage2_training_cell_ids=rpt100_cell_ids,
+            rpt100_stage2_anchor_pool_sha256=rpt100_stage2_anchor_pool_sha256,
         )
 
     def predict_stage1_delta_q_obs_ah(
@@ -3429,6 +3617,125 @@ class CCCVInterval7DEModel:
             "start_rpt_cycle": int(start_rpt_cycle),
             "horizon_k": int(horizon_k),
         }
+
+    def _require_rpt100_stage2(self) -> tuple[tuple[float, ...], float]:
+        if self.rpt100_stage2_coefficients_ah is None or self.alpha_k20_net_rpt100 is None:
+            raise ValueError("RPT100 Stage-2 is out_of_training_rpt_range until RPT100 domain anchors are calibrated")
+        return self.rpt100_stage2_coefficients_ah, float(self.alpha_k20_net_rpt100)
+
+    def _predict_rpt100_stage2_target(
+        self, target_delta_q_sim_ah: float, *, protocol_code: str,
+        q_rpt100_sim_ah: float,
+    ) -> dict[str, Any]:
+        coefficients, _alpha = self._require_rpt100_stage2()
+        u, predicted, saturated, saturation_side, derivative0, derivative1 = (
+            _invert_rpt100_stage2_cubic(
+                target_delta_q_sim_ah,
+                coefficients=coefficients,
+                protocol_code=protocol_code,
+                q_rpt100_sim_ah=q_rpt100_sim_ah,
+            )
+        )
+        d_sei = RPT100_ANCHOR_D_SEI_LOG10[0] + u * (
+            RPT100_ANCHOR_D_SEI_LOG10[-1] - RPT100_ANCHOR_D_SEI_LOG10[0]
+        )
+        return {
+            "model_kind": MODEL_KIND_7DE,
+            "rpt100_stage2_feature_order": list(RPT100_STAGE2_FEATURE_NAMES),
+            "seven_d_log10": [float(d_sei), *BASE_SEVEN_D_LOG10[1:]],
+            "d_sei_log10": float(d_sei),
+            "u": float(u),
+            "target_delta_q_sim_ah": float(target_delta_q_sim_ah),
+            "predicted_delta_q_sim_ah": float(predicted),
+            "stage2_derivative_u0_ah": derivative0,
+            "stage2_derivative_u1_ah": derivative1,
+            "saturated": bool(saturated),
+            "boundary_saturated": bool(saturated),
+            "saturation_side": saturation_side,
+            "rpt100_anchor_d_sei_log10": list(RPT100_ANCHOR_D_SEI_LOG10),
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+
+    def predict_rpt100_k0(
+        self, *, rpt100_stage1_features: Mapping[str, float] | Sequence[float],
+        protocol_code: str, q_rpt100_sim_ah: float, m1_e0_ah: float,
+    ) -> dict[str, Any]:
+        """Resolve the RPT100 K=0 cubic_u estimate from start-only observations."""
+        self._require_rpt100_stage2()
+        e0 = float(m1_e0_ah)
+        q_start = float(q_rpt100_sim_ah)
+        if not math.isfinite(e0) or not math.isfinite(q_start):
+            raise ValueError("RPT100 K0 inversion requires finite M1 residual and simulated start capacity")
+        predicted_delta = self.predict_rpt100_stage1_delta_q_obs_ah(
+            rpt100_stage1_features, horizon_k=0
+        )
+        target = predicted_delta - e0
+        result = self._predict_rpt100_stage2_target(
+            target, protocol_code=protocol_code, q_rpt100_sim_ah=q_start
+        )
+        result.update({
+            "start_rpt_cycle": 100,
+            "horizon_k": 0,
+            "protocol_code": protocol_code,
+            "q_rpt100_sim_ah": q_start,
+            "m1_e0_ah": e0,
+            "predicted_delta_q_obs_ah": float(predicted_delta),
+        })
+        return result
+
+    def predict_rpt100_online_k20_update(
+        self, *, rpt100_stage1_k20_features: Mapping[str, float] | Sequence[float],
+        protocol_code: str, q_rpt100_sim_ah: float, m1_e0_ah: float,
+        q_m1_ah: float, p0_ah: float, p20_ah: float, d_sei_k0_log10: float,
+    ) -> dict[str, Any]:
+        """Assimilate only RPT100-through-cycle-120 features and schedule the K=20 update."""
+        _coefficients, alpha = self._require_rpt100_stage2()
+        predicted_delta = self.predict_rpt100_stage1_delta_q_obs_ah(
+            rpt100_stage1_k20_features, horizon_k=20
+        )
+        e0, q_start, q_m1, p0, p20, d0 = map(
+            float, (m1_e0_ah, q_rpt100_sim_ah, q_m1_ah, p0_ah, p20_ah, d_sei_k0_log10)
+        )
+        if not all(math.isfinite(value) for value in (e0, q_start, q_m1, p0, p20, d0)):
+            raise ValueError("RPT100 K20 inversion inputs must be finite")
+        if not RPT100_ANCHOR_D_SEI_LOG10[0] <= d0 <= RPT100_ANCHOR_D_SEI_LOG10[-1]:
+            raise ValueError("RPT100 K20 starting D_sei lies outside the calibrated anchor interval")
+        b0 = p0 - q_m1
+        target_cubic = b0 + ((predicted_delta - e0) - (p20 - q_m1)) / alpha
+        result = self._predict_rpt100_stage2_target(
+            target_cubic, protocol_code=protocol_code, q_rpt100_sim_ah=q_start
+        )
+        d20 = float(result["d_sei_log10"])
+        if d20 < d0 - MAX_DOWNWARD_DEX_PER_CYCLE_7DE:
+            n_steps = math.ceil((d0 - d20) / MAX_DOWNWARD_DEX_PER_CYCLE_7DE)
+            schedule = [
+                [21 + index, float(d0 + (d20 - d0) * (index + 1) / n_steps)]
+                for index in range(n_steps)
+            ]
+            schedule[-1][1] = d20
+        else:
+            schedule = [[21, d20]]
+        result.update({
+            "start_rpt_cycle": 100,
+            "assimilation_cycle_k": 20,
+            "predicted_delta_q_obs_k20_ah": float(predicted_delta),
+            "q_rpt100_sim_ah": q_start,
+            "m1_e0_ah": e0,
+            "q_m1_ah": q_m1,
+            "p0_ah": p0,
+            "p20_ah": p20,
+            "b0_ah": b0,
+            "target_cubic_rpt_ah": float(target_cubic),
+            "alpha_k20_net_rpt100": alpha,
+            "d_sei_k0_log10": d0,
+            "d_sei_k20_log10": d20,
+            "d_sei_ramp_schedule": schedule,
+            "saturation_side": result["saturation_side"],
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        })
+        return result
 
     def _stage2_curve_parameters(
         self, features: Mapping[str, float] | Sequence[float]
@@ -3552,8 +3859,9 @@ class CCCVInterval7DEModel:
         }
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "schema_version": 5, "model_kind": MODEL_KIND_7DE,
+        payload = {
+            "schema_version": 6 if self.rpt100_stage2_coefficients_ah is not None else 5,
+            "model_kind": MODEL_KIND_7DE,
             "seven_d_parameter_order": list(PARAMETER_ORDER),
             "base_seven_d_log10": list(BASE_SEVEN_D_LOG10),
             "anchor_d_sei_log10": list(EXTENDED_ANCHOR_D_SEI_LOG10),
@@ -3591,6 +3899,23 @@ class CCCVInterval7DEModel:
             "prediction_telemetry": {"outside_registered_li2025_prior": "bool(max(d_sei_k0, d_sei_k20, *ramp_values) > -17.0)"},
             "parameter_truth_available": False, "verdict_emitted": False,
         }
+        if self.rpt100_stage2_coefficients_ah is not None:
+            if self.alpha_k20_net_rpt100 is None or self.rpt100_stage2_anchor_pool_sha256 is None:
+                raise ValueError("7D-E RPT100 Stage-2 metadata is incomplete")
+            payload["rpt100_stage2"] = {
+                "feature_order": list(RPT100_STAGE2_FEATURE_NAMES),
+                "anchor_d_sei_log10": list(RPT100_ANCHOR_D_SEI_LOG10),
+                "coefficient_order": list(RPT100_STAGE2_FEATURE_NAMES),
+                "coefficients_ah": list(self.rpt100_stage2_coefficients_ah),
+                "lambda": float(self.rpt100_stage2_regularization),
+                "alpha_k20_net_rpt100": float(self.alpha_k20_net_rpt100),
+                "training_cell_ids": list(self.rpt100_stage2_training_cell_ids),
+                "training_anchor_count": 4 * len(self.rpt100_stage2_training_cell_ids),
+                "anchor_pool_sha256": self.rpt100_stage2_anchor_pool_sha256,
+                "coordinate": "u=(log10(D_sei)-(-18.25))/1.25",
+                "target": "delta_q_sim_ah",
+            }
+        return payload
 
     def save(self, path: str | Path) -> Path:
         destination = Path(path)
@@ -3600,7 +3925,8 @@ class CCCVInterval7DEModel:
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> "CCCVInterval7DEModel":
-        if payload.get("schema_version") != 5 or payload.get("model_kind") != MODEL_KIND_7DE:
+        schema_version = payload.get("schema_version")
+        if schema_version not in (5, 6) or payload.get("model_kind") != MODEL_KIND_7DE:
             raise ValueError("unsupported CCCV 7D-E model schema")
         if tuple(payload.get("seven_d_parameter_order", ())) != PARAMETER_ORDER:
             raise ValueError("7D-E parameter order differs from registered prior")
@@ -3637,6 +3963,43 @@ class CCCVInterval7DEModel:
         regularization = float(stage2["lambda"])
         if len(center) != FEATURE_COUNT or len(scale) != FEATURE_COUNT or len(coefficients) != 17 or any(not math.isfinite(value) for value in (*center, *scale, *coefficients, regularization)) or any(value <= 0 for value in scale) or regularization <= 0:
             raise ValueError("7D-E Stage-2 coefficients or standardization are invalid")
+        rpt100_coefficients: tuple[float, ...] | None = None
+        rpt100_regularization = RPT100_STAGE2_LAMBDA
+        rpt100_alpha: float | None = None
+        rpt100_cells: tuple[int, ...] = ()
+        rpt100_anchor_hash: str | None = None
+        rpt100_stage2 = payload.get("rpt100_stage2")
+        if schema_version == 6:
+            if not isinstance(rpt100_stage2, Mapping):
+                raise ValueError("schema-v6 7D-E requires an explicit rpt100_stage2 section")
+            if (
+                tuple(rpt100_stage2.get("feature_order", ())) != RPT100_STAGE2_FEATURE_NAMES
+                or tuple(rpt100_stage2.get("coefficient_order", ())) != RPT100_STAGE2_FEATURE_NAMES
+                or tuple(float(value) for value in rpt100_stage2.get("anchor_d_sei_log10", ()))
+                != RPT100_ANCHOR_D_SEI_LOG10
+            ):
+                raise ValueError("7D-E RPT100 Stage-2 feature order or anchor grid is invalid")
+            rpt100_coefficients = tuple(float(value) for value in rpt100_stage2["coefficients_ah"])
+            rpt100_regularization = float(rpt100_stage2["lambda"])
+            rpt100_alpha = float(rpt100_stage2["alpha_k20_net_rpt100"])
+            rpt100_cells = tuple(int(value) for value in rpt100_stage2["training_cell_ids"])
+            rpt100_anchor_hash = rpt100_stage2.get("anchor_pool_sha256")
+            if (
+                len(rpt100_coefficients) != len(RPT100_STAGE2_FEATURE_NAMES)
+                or not all(math.isfinite(value) for value in rpt100_coefficients)
+                or rpt100_regularization != RPT100_STAGE2_LAMBDA
+                or not math.isfinite(rpt100_alpha) or rpt100_alpha <= 0.0
+                or not rpt100_cells or len(set(rpt100_cells)) != len(rpt100_cells)
+                or any(cell_id <= 0 for cell_id in rpt100_cells)
+                or tuple(sorted(rpt100_cells)) != rpt100_cells
+                or rpt100_stage2.get("training_anchor_count") != 4 * len(rpt100_cells)
+                or not isinstance(rpt100_anchor_hash, str)
+                or len(rpt100_anchor_hash) != 64
+                or any(char not in "0123456789abcdef" for char in rpt100_anchor_hash)
+            ):
+                raise ValueError("7D-E RPT100 Stage-2 coefficients or calibration metadata are invalid")
+        elif rpt100_stage2 is not None:
+            raise ValueError("schema-v5 7D-E must not declare a schema-v6 rpt100_stage2 section")
         return cls(
             stage1_k0_extra_trees=_validate_extra_trees_payload(k0["extra_trees"]),
             stage1_k20_ridge=_validate_ridge_json(k20["ridge"], len(STAGE1_7DE_ONLINE_FEATURE_NAMES)),
@@ -3656,6 +4019,11 @@ class CCCVInterval7DEModel:
             stage2_lambda_cv_scores=tuple(dict(row) for row in stage2["lambda_cv_scores"]),
             stage2_training_cell_ids=tuple(int(value) for value in stage2["training_cell_ids"]),
             stage2_training_context_count=int(stage2["training_context_count"]),
+            rpt100_stage2_coefficients_ah=rpt100_coefficients,
+            rpt100_stage2_regularization=rpt100_regularization,
+            alpha_k20_net_rpt100=rpt100_alpha,
+            rpt100_stage2_training_cell_ids=rpt100_cells,
+            rpt100_stage2_anchor_pool_sha256=rpt100_anchor_hash,
         )
 
     @classmethod
@@ -4311,6 +4679,9 @@ __all__ = [
     "MODEL_KIND_7DC",
     "MODEL_KIND_7DD",
     "MODEL_KIND_7DE",
+    "RPT100_ANCHOR_D_SEI_LOG10",
+    "RPT100_STAGE2_FEATURE_NAMES",
+    "RPT100_STAGE2_LAMBDA",
     "EXTENDED_ANCHOR_D_SEI_LOG10",
     "EXTENDED_D_SEI_BOUNDS_LOG10",
     "REGISTERED_LI2025_D_SEI_UPPER_LOG10",

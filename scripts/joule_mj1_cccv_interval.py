@@ -8,6 +8,7 @@ import csv
 from contextlib import contextmanager
 from dataclasses import replace
 from decimal import Decimal
+import hashlib
 import json
 import math
 import os
@@ -577,7 +578,7 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
         if args.seven_d_model_dir is None:
             args.seven_d_model_dir = PHASE3_7D_MODEL_DIR
         if args.eleven_d_mode is None:
-            args.eleven_d_mode = "conditional_sbi"
+            args.eleven_d_mode = "snapshot_0p1c" if args.start_rpt == 100 else "conditional_sbi"
         if args.eleven_d_mode == "conditional_sbi" and args.model_dir is None:
             args.model_dir = PHASE3_11D_MODEL_DIR
         if args.eleven_d_mode == "conditional_sbi" and (
@@ -599,8 +600,6 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
     if args.seven_d_mode == "cccv_model":
         from identification_7d.cccv_interval_model import MODEL_FILENAME
 
-        if args.start_rpt == 100:
-            raise ValueError("cccv_model start features require RPT200, RPT300, or RPT400")
         if args.max_cycles != 100 or args.m1_only:
             raise ValueError("cccv_model requires a full 100-cycle interval and cannot use --m1-only")
         if args.counterfactual_protocol_code is not None:
@@ -608,8 +607,15 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
         model_path = Path(args.seven_d_model_dir).expanduser().resolve() / MODEL_FILENAME
         if not model_path.is_file():
             raise FileNotFoundError(f"CCCV interval 7D model not found: {model_path}")
+        model_payload = _json(model_path)
+        if args.start_rpt == 100 and (
+            model_payload.get("model_kind") != "joule_mj1_cccv_7de_online_k20_rpt100_v1"
+            or model_payload.get("schema_version") != 6
+            or not isinstance(model_payload.get("rpt100_stage2"), Mapping)
+        ):
+            raise ValueError("RPT100 cccv_model requires a schema-v6 7D-E model with calibrated rpt100_stage2")
         if getattr(args, "allow_extended_7d_prior", False):
-            model_kind = _json(model_path).get("model_kind")
+            model_kind = model_payload.get("model_kind")
             from identification_7d.cccv_interval_model import MODEL_KIND_7DD, MODEL_KIND_7DE
 
             if model_kind not in {MODEL_KIND_7DD, MODEL_KIND_7DE}:
@@ -617,7 +623,7 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
         if getattr(args, "assimilate_at_cycle", None) == 20:
             from identification_7d.cccv_interval_model import MODEL_KIND_7DE
 
-            if _json(model_path).get("model_kind") != MODEL_KIND_7DE:
+            if model_payload.get("model_kind") != MODEL_KIND_7DE:
                 raise ValueError("--assimilate-at-cycle 20 requires a fitted 7D-E model")
     elif args.seven_d_model_dir is not None:
         raise ValueError("--seven-d-model-dir requires --seven-d-mode cccv_model")
@@ -906,6 +912,9 @@ def _run_validated(
         checkpoint_path=checkpoint_path,
         source_evidence=source_evidence,
     )
+    conditioned_rpt100_tail = provenance_validation.get("scope") == "conditioned_rpt100_tail"
+    if args.start_rpt == 100 and args.seven_d_mode == "cccv_model" and not conditioned_rpt100_tail:
+        raise ValueError("RPT100 cccv_model requires a validated conditioned_rpt100_tail checkpoint")
     if args.seven_d_mode == "checkpoint":
         from identification_7d.prior import decode_li2025_7d
 
@@ -932,6 +941,24 @@ def _run_validated(
     capacity_surrogate = (
         None if args.capacity_surrogate is None else Path(args.capacity_surrogate).expanduser().resolve()
     )
+    rpt100_start_mode = None
+    if conditioned_rpt100_tail:
+        rpt100_start_mode = "p1_capacity_bisected_tail"
+        coords = provenance.get("sampling_coordinates_11d")
+        if not isinstance(coords, (list, tuple)) or len(coords) != 11:
+            raise ValueError("conditioned RPT100 tail lacks its P1 capacity-bisected 11D coordinates")
+        eleven_d_info = {
+            "sampling_coordinates_11d": [float(value) for value in coords],
+            "eleven_d_source": "p1_capacity_bisected_tail",
+            "cell_id": args.cell_id,
+            "rpt_cycle": 100,
+            "checkpoint_path": str(checkpoint_path),
+            "conditioned_prefix_not_simulated": True,
+            "conditional_11d_replay": False,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+        mode, draw_count, capacity_surrogate = "draw", 1, None
     eleven_d_capture: dict[str, Any] = {}
     reference = _resolve_rpt_reference(
         cell_id=args.cell_id,
@@ -948,6 +975,54 @@ def _run_validated(
     solver_cfg = dict(sim_cfg["solver"])
 
     seven_d_runtime: dict[str, Any] = {}
+    if conditioned_rpt100_tail and args.start_rpt == 100 and args.seven_d_mode == "cccv_model":
+        from identification_7d.cccv_interval_model import (
+            CCCVInterval7DEModel, MODEL_FILENAME, load_cccv_interval_7d_model,
+            extract_cccv_7de_rpt100_features,
+        )
+
+        model_path = Path(args.seven_d_model_dir).expanduser().resolve() / MODEL_FILENAME
+        model = load_cccv_interval_7d_model(model_path)
+        if not isinstance(model, CCCVInterval7DEModel) or model.rpt100_stage2_coefficients_ah is None:
+            raise ValueError("RPT100 cccv_model requires a schema-v6 7D-E model with calibrated rpt100_stage2")
+        residual = float(provenance_validation["rpt100_capacity_bisection_residual_ah"])
+        q_rpt100_sim_ah = float(m1_reference_ah) + residual
+        protocol_code_rpt100_200 = history[1]
+        rpt100_stage1_k0 = extract_cccv_7de_rpt100_features(
+            cell_id=args.cell_id, data_dir=data_dir, horizon_k=0
+        )
+        stage2_features_rpt100 = {
+            "protocol_code": protocol_code_rpt100_200,
+            "q_rpt100_sim_ah": q_rpt100_sim_ah,
+        }
+        k0_prediction = model.predict_rpt100_k0(
+            rpt100_stage1_features=rpt100_stage1_k0,
+            protocol_code=protocol_code_rpt100_200,
+            q_rpt100_sim_ah=q_rpt100_sim_ah,
+            m1_e0_ah=residual,
+        )
+        model_payload = model.to_dict()
+        seven_d_info.update({
+            "seven_d_log10": list(k0_prediction["seven_d_log10"]),
+            "seven_d_role": "holdout_frozen_prediction_draw",
+            "seven_d_source": "cccv_interval_7de_model",
+            "model_path": str(model_path),
+            "model_kind": model_payload["model_kind"],
+            "schema_version": model_payload["schema_version"],
+            "rpt100_start_mode": rpt100_start_mode,
+            "rpt100_k0_prediction": dict(k0_prediction),
+            "outside_registered_li2025_prior": False,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        })
+        seven_d_runtime.update({
+            "model": model,
+            "m1_e0_ah": residual,
+            "q_m1_ah": float(m1_reference_ah),
+            "rpt100_stage1_k0_features": rpt100_stage1_k0,
+            "stage2_features": stage2_features_rpt100,
+            "k0_prediction": k0_prediction,
+        })
 
     def solver_factory():
         return build_registered_idaklu_solver(
@@ -1010,7 +1085,10 @@ def _run_validated(
             )
             model = load_cccv_interval_7d_model(model_path)
             seven_d_runtime["model"] = model
-            if isinstance(model, CCCVInterval7DBModel):
+            if args.start_rpt == 100:
+                if not isinstance(model, CCCVInterval7DEModel) or model.rpt100_stage2_coefficients_ah is None:
+                    raise ValueError("RPT100 cccv_model requires a schema-v6 calibrated 7D-E model")
+            elif isinstance(model, CCCVInterval7DBModel):
                 from identification_7d.prior import decode_li2025_7d
 
                 post_m1_cccv_model = model
@@ -1023,6 +1101,7 @@ def _run_validated(
                     seven_d_source="cccv_interval_7db_model",
                     model_path=str(model_path),
                     model_kind=model.to_dict()["model_kind"],
+                    schema_version=model.to_dict()["schema_version"],
                     anchor_grid_sha256=model.to_dict()["anchor_grid_sha256"],
                     post_m1_selection_deferred=True,
                     parameter_truth_available=False,
@@ -1055,6 +1134,7 @@ def _run_validated(
                     ),
                     model_path=str(model_path),
                     model_kind=model.to_dict()["model_kind"],
+                    schema_version=model.to_dict()["schema_version"],
                     anchor_grid_sha256=model.to_dict()["anchor_grid_sha256"],
                     start_features_7dc=stage1_7dc_features,
                     post_m1_selection_deferred=True,
@@ -1297,6 +1377,7 @@ def _run_validated(
         "seven_d_source": seven_d_info,
         "allow_extended_7d_prior": bool(getattr(args, "allow_extended_7d_prior", False)),
         "outside_registered_li2025_prior": _outside_registered_7d_prior(seven_d_info),
+        "rpt100_start_mode": rpt100_start_mode,
         **assimilation_record,
         "protocol_mode": (
             "counterfactual_cccv"
@@ -1410,9 +1491,11 @@ def _run_validated(
             "draw_start_11d": dict(eleven_d_capture) if eleven_d_capture else None,
             "seven_d_source": seven_d_info,
             "seven_d_log10": seven_d_info.get("seven_d_log10"),
+            "rpt100_start_mode": rpt100_start_mode,
             "start_features": seven_d_info.get("start_features"),
             "candidate_projection_delta": prepared.candidate_projection_delta,
             "engine_candidate_handoff_rebind": prepared.engine_candidate_handoff_rebind,
+            "initialization_semantics": getattr(prepared, "initialization_semantics", None),
             "exact_waveform_match": False,
             "parameter_truth_available": False,
             "verdict_emitted": False,
@@ -1423,6 +1506,36 @@ def _run_validated(
                 output_dir / "m1_gate.json",
                 m1_gate_record,
             )
+        if rpt100_start_mode is not None and (
+            not isinstance(m1_gate_record, Mapping)
+            or m1_gate_record.get("m1_pass") is not True
+        ):
+            report = {
+                "status": "m1_gate_failed",
+                "cell_id": args.cell_id,
+                "start_rpt_cycle": args.start_rpt,
+                "end_rpt_cycle": args.end_rpt,
+                "rpt100_start_mode": rpt100_start_mode,
+                "m1_gate": m1_gate_record,
+                "checkpoint_source_validation": provenance_validation,
+                "seven_d_source": seven_d_info,
+                "seven_d_log10": seven_d_info.get("seven_d_log10"),
+                "assimilation_mode": assimilation_record["assimilation_mode"],
+                "assimilation_cycle_k": assimilation_record["assimilation_cycle_k"],
+                "max_observed_retention_cycle": assimilation_record["max_observed_retention_cycle"],
+                "completed_cycles": 0,
+                "aging_cycles": 0,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+            _write_json(output_dir / "cccv_interval_report.json", report)
+            manifest.update({
+                "status": report["status"],
+                "report_path": str(output_dir / "cccv_interval_report.json"),
+                "m1_gate": m1_gate_record,
+            })
+            _write_json(output_dir / "run_manifest.json", manifest)
+            return report
         print(
             json.dumps(
                 {
@@ -1455,6 +1568,7 @@ def _run_validated(
         if online_assimilation:
             from identification_7d.cccv_interval_model import (
                 CCCVInterval7DEModel, extract_cccv_7de_online_k20_features,
+                extract_cccv_7de_rpt100_features,
             )
 
             schedule_by_cycle: dict[int, float] | None = None
@@ -1494,19 +1608,33 @@ def _run_validated(
                         raise ValueError("online assimilation lacks its resolved K0 prediction or Stage-2 features")
                     if not _finite_number(e0) or not _finite_number(q_m1):
                         raise ValueError("online assimilation requires finite M1 capacities")
-                    stage1_k20_features = extract_cccv_7de_online_k20_features(
-                        cell_id=args.cell_id, start_rpt_cycle=args.start_rpt,
-                        data_dir=data_dir, horizon_k=20,
-                    )
                     assimilation_record["max_observed_retention_cycle"] = args.start_rpt + 20
-                    update = model.predict_online_k20_update(
-                        stage1_k20_features=stage1_k20_features,
-                        stage2_features=stage2_features,
-                        m1_e0_ah=float(e0), q_m1_ah=float(q_m1),
-                        p0_ah=float(p0_probe["capacity_ah"]),
-                        p20_ah=float(p20_probe["capacity_ah"]),
-                        d_sei_k0_log10=float(k0_prediction["d_sei_log10"]),
-                    )
+                    if args.start_rpt == 100:
+                        stage1_k20_features = extract_cccv_7de_rpt100_features(
+                            cell_id=args.cell_id, data_dir=data_dir, horizon_k=20,
+                        )
+                        update = model.predict_rpt100_online_k20_update(
+                            rpt100_stage1_k20_features=stage1_k20_features,
+                            protocol_code=str(stage2_features["protocol_code"]),
+                            q_rpt100_sim_ah=float(stage2_features["q_rpt100_sim_ah"]),
+                            m1_e0_ah=float(e0), q_m1_ah=float(q_m1),
+                            p0_ah=float(p0_probe["capacity_ah"]),
+                            p20_ah=float(p20_probe["capacity_ah"]),
+                            d_sei_k0_log10=float(k0_prediction["d_sei_log10"]),
+                        )
+                    else:
+                        stage1_k20_features = extract_cccv_7de_online_k20_features(
+                            cell_id=args.cell_id, start_rpt_cycle=args.start_rpt,
+                            data_dir=data_dir, horizon_k=20,
+                        )
+                        update = model.predict_online_k20_update(
+                            stage1_k20_features=stage1_k20_features,
+                            stage2_features=stage2_features,
+                            m1_e0_ah=float(e0), q_m1_ah=float(q_m1),
+                            p0_ah=float(p0_probe["capacity_ah"]),
+                            p20_ah=float(p20_probe["capacity_ah"]),
+                            d_sei_k0_log10=float(k0_prediction["d_sei_log10"]),
+                        )
                     outside_registered = _check_7de_extended_prior_opt_in(
                         update,
                         allow_extended_7d_prior=bool(getattr(args, "allow_extended_7d_prior", False)),
@@ -1649,9 +1777,14 @@ def _run_validated(
                     if engine.post_rpt_state.equation_diagnostic is None
                     else engine.post_rpt_state.equation_diagnostic.as_record()
                 ),
+                "initialization_semantics": getattr(
+                    engine.post_rpt_state, "initialization_semantics", None
+                ),
             },
             "seven_d_source": seven_d_info,
             "seven_d_log10": seven_d_info.get("seven_d_log10"),
+            "rpt100_start_mode": rpt100_start_mode,
+            "seven_d_model_schema_version": seven_d_info.get("schema_version"),
             "seven_d_mode": args.seven_d_mode,
             "outside_registered_li2025_prior": _outside_registered_7d_prior(seven_d_info),
             "start_features": seven_d_info.get("start_features"),
@@ -2014,11 +2147,12 @@ def _report_seven_d_source(report: Mapping[str, Any]) -> Mapping[str, Any]:
 
 def _report_uses_7de(report: Mapping[str, Any]) -> bool:
     source = _report_seven_d_source(report)
+    schema_version = report.get("seven_d_model_schema_version", source.get("schema_version"))
     return (
         report.get("model_kind") == "joule_mj1_cccv_7de_online_k20_rpt100_v1"
-        or report.get("seven_d_model_schema_version") == 5
+        or schema_version in (5, 6)
         or source.get("model_kind") == "joule_mj1_cccv_7de_online_k20_rpt100_v1"
-        or source.get("schema_version") == 5
+        or source.get("schema_version") in (5, 6)
     )
 
 
@@ -2809,6 +2943,90 @@ def _fit_7de_stage2_contexts_from_pool(pool_dir: Path, *, split_path: Path) -> l
     return contexts
 
 
+def _fit_7de_rpt100_stage2_anchor_pool(
+    manifest_path: Path, *, split_path: Path,
+) -> tuple[list[dict[str, Any]], str, list[int]]:
+    """Read the sealed 5B RPT100 anchor pool, checking its pure-development roster."""
+    from identification_7d.cccv_interval_model import RPT100_ANCHOR_D_SEI_LOG10
+
+    manifest_path = manifest_path.expanduser().resolve()
+    manifest = _json(manifest_path)
+    expected_cells = [8, 21, 33, 47, 60, 77]
+    split = _json(split_path)
+    cell_ids = split.get("cell_ids")
+    development_cells = cell_ids.get("development") if isinstance(cell_ids, Mapping) else None
+    validation_cells = cell_ids.get("validation") if isinstance(cell_ids, Mapping) else None
+    test_cells = cell_ids.get("test") if isinstance(cell_ids, Mapping) else None
+    development = {int(value) for value in development_cells or ()}
+    validation = {int(value) for value in validation_cells or ()}
+    test = {int(value) for value in test_cells or ()}
+    if (
+        manifest.get("purpose") != "Wave 5 Scheme 5B pure-dev 6x4 RPT100->200 Stage-2 domain-anchor calibration pool (registered Li2025 prior [-18.25, -17.00])"
+        or manifest.get("anchor_d_sei_log10") != list(RPT100_ANCHOR_D_SEI_LOG10)
+        or manifest.get("development_cells") != expected_cells
+        or manifest.get("dev_cells_only") is not True
+        or manifest.get("validation_cells_read") != 0
+        or manifest.get("test_cells_read") != 0
+        or not set(expected_cells).issubset(development)
+        or set(expected_cells) & (validation | test)
+    ):
+        raise ValueError("RPT100 Stage-2 anchor-pool manifest is not the registered pure-development 5B pool")
+    tasks = manifest.get("tasks")
+    if not isinstance(tasks, list) or len(tasks) != len(expected_cells) * len(RPT100_ANCHOR_D_SEI_LOG10):
+        raise ValueError("RPT100 Stage-2 anchor-pool manifest must contain exactly 24 tasks")
+    task_keys: set[tuple[int, int]] = set()
+    rows: list[dict[str, Any]] = []
+    for task in tasks:
+        if not isinstance(task, Mapping):
+            raise ValueError("RPT100 Stage-2 anchor-pool task must be an object")
+        cell_id = task.get("cell_id")
+        anchor_index = task.get("anchor_index")
+        if (
+            isinstance(cell_id, bool) or not isinstance(cell_id, int)
+            or isinstance(anchor_index, bool) or not isinstance(anchor_index, int)
+            or not 0 <= anchor_index < len(RPT100_ANCHOR_D_SEI_LOG10)
+            or cell_id not in expected_cells
+            or (cell_id, anchor_index) in task_keys
+            or task.get("start_rpt") != 100 or task.get("end_rpt") != 200
+            or float(task.get("d_sei_log10")) != RPT100_ANCHOR_D_SEI_LOG10[anchor_index]
+        ):
+            raise ValueError("RPT100 Stage-2 anchor-pool task identity is invalid")
+        task_keys.add((cell_id, anchor_index))
+        summary_path = Path(str(task.get("output_dir", ""))).expanduser().resolve() / "rpt100_anchor_summary.json"
+        summary = _json(summary_path)
+        if (
+            summary.get("status") != "completed"
+            or summary.get("cell_id") != cell_id
+            or summary.get("start_rpt_cycle") != 100
+            or summary.get("end_rpt_cycle") != 200
+            or summary.get("anchor_index") != anchor_index
+            or float(summary.get("d_sei_log10")) != RPT100_ANCHOR_D_SEI_LOG10[anchor_index]
+            or summary.get("dev_cells_only") is not True
+            or summary.get("validation_cells_read") != 0
+            or summary.get("test_cells_read") != 0
+            or summary.get("continuous_conservation_checks_passed") is not True
+            or not isinstance(summary.get("m2"), Mapping)
+            or summary["m2"].get("pass") is not True
+        ):
+            raise ValueError(f"RPT100 Stage-2 anchor summary is not a completed pure-dev run: {summary_path}")
+        rows.append({
+            "cell_id": int(cell_id),
+            "d_sei_log10": float(summary["d_sei_log10"]),
+            "protocol_code": str(summary["protocol_code"]),
+            "q_rpt100_sim_ah": float(summary["q_rpt100_sim_ah"]),
+            "delta_q_sim_ah": float(summary["delta_q_sim_ah"]),
+            "alpha_k20_net": float(summary["alpha_20_net"]),
+        })
+    expected_keys = {
+        (cell_id, anchor_index)
+        for cell_id in expected_cells
+        for anchor_index in range(len(RPT100_ANCHOR_D_SEI_LOG10))
+    }
+    if task_keys != expected_keys:
+        raise ValueError("RPT100 Stage-2 anchor-pool task grid is incomplete")
+    return rows, hashlib.sha256(manifest_path.read_bytes()).hexdigest(), expected_cells
+
+
 def _evaluate_7de_stage1_loo(
     stage1_rows: list[dict[str, Any]], k20_rows: list[dict[str, Any]],
     rpt100_rows: list[dict[str, Any]],
@@ -2908,13 +3126,15 @@ def _evaluate_7de_stage1_loo(
 
 def _fit_7de_model_family(
     *, pool_dir: Path, model_out: Path, report_out: Path, loo_models_dir: Path | None,
-    data_dir: Path, split_path: Path,
+    data_dir: Path, split_path: Path, rpt100_anchor_pool_manifest: Path | None = None,
 ) -> dict[str, Any]:
     import numpy as np
 
     from identification_7d.cccv_interval_model import (
         ANCHOR_GRID_7DD_SHA256, EXTENDED_ANCHOR_D_SEI_LOG10,
+        RPT100_ANCHOR_D_SEI_LOG10, RPT100_STAGE2_LAMBDA,
         CCCVInterval7DEModel, MODEL_KIND_7DE, _error_metrics_mah,
+        _normalize_rpt100_stage2_anchor_rows, _rpt100_cubic_design_row,
         extended_dsei_log10_to_u,
         load_development_experimental_fade_dataset_7dc,
     )
@@ -2944,8 +3164,19 @@ def _fit_7de_model_family(
         raise ValueError("7D-E Stage-2 context is absent from the development Stage-1 dataset")
 
     stage1_loo = _evaluate_7de_stage1_loo(stage1_rows, k20_rows, rpt100_rows)
+    rpt100_anchor_rows: list[dict[str, Any]] = []
+    rpt100_anchor_pool_sha256: str | None = None
+    rpt100_anchor_cells: list[int] = []
+    if rpt100_anchor_pool_manifest is not None:
+        rpt100_anchor_rows, rpt100_anchor_pool_sha256, rpt100_anchor_cells = (
+            _fit_7de_rpt100_stage2_anchor_pool(
+                rpt100_anchor_pool_manifest, split_path=split_path
+            )
+        )
     model = CCCVInterval7DEModel.fit(
-        stage1_rows, k20_rows, rpt100_k0_fit_rows, rpt100_k20_fit_rows, stage2_contexts
+        stage1_rows, k20_rows, rpt100_k0_fit_rows, rpt100_k20_fit_rows, stage2_contexts,
+        rpt100_stage2_anchor_rows=rpt100_anchor_rows,
+        rpt100_stage2_anchor_pool_sha256=rpt100_anchor_pool_sha256,
     )
     stage2_cells = sorted({int(row["cell_id"]) for row in stage2_contexts})
     stage1_by_key = {(int(row["cell_id"]), int(row["start_rpt_cycle"])): row for row in stage1_rows}
@@ -2959,20 +3190,56 @@ def _fit_7de_model_family(
     strict_error_cells: dict[str, list[int]] = {"k0": [], "k20": []}
     strict_folds: dict[str, list[dict[str, Any]]] = {"k0": [], "k20": []}
     loo_model_paths: dict[str, str] = {}
+    rpt100_stage2_loo_errors: list[float] = []
+    rpt100_stage2_loo_cells: list[int] = []
+    rpt100_stage2_loo_folds: list[dict[str, Any]] = []
     for heldout in stage2_cells:
+        fold_rpt100_anchors = [
+            row for row in rpt100_anchor_rows if int(row["cell_id"]) != heldout
+        ] if heldout in rpt100_anchor_cells else []
         fold_model = CCCVInterval7DEModel.fit(
             [row for row in stage1_rows if int(row["cell_id"]) != heldout],
             [row for row in k20_rows if int(row["cell_id"]) != heldout],
             [row for row in rpt100_k0_fit_rows if int(row["cell_id"]) != heldout],
             [row for row in rpt100_k20_fit_rows if int(row["cell_id"]) != heldout],
             [row for row in stage2_contexts if int(row["cell_id"]) != heldout],
+            rpt100_stage2_anchor_rows=fold_rpt100_anchors,
+            rpt100_stage2_anchor_pool_sha256=(
+                rpt100_anchor_pool_sha256 if fold_rpt100_anchors else None
+            ),
         )
         if heldout in fold_model.stage1_training_cell_ids or heldout in fold_model.stage1_rpt100_training_cell_ids or heldout in fold_model.stage2_training_cell_ids:
             raise RuntimeError(f"7D-E strict double-LOO included held-out cell {heldout}")
-        if loo_models_dir is not None:
+        if loo_models_dir is not None and (
+            not rpt100_anchor_cells or heldout in rpt100_anchor_cells
+        ):
             fold_path = loo_models_dir / f"cell_{heldout}" / model_out.name
             fold_model.save(fold_path)
             loo_model_paths[str(heldout)] = str(fold_path)
+        if heldout in rpt100_anchor_cells:
+            holdout_rows = [row for row in rpt100_anchor_rows if int(row["cell_id"]) == heldout]
+            normalized_holdout_rows = _normalize_rpt100_stage2_anchor_rows(holdout_rows)
+            errors = []
+            for row in normalized_holdout_rows:
+                u = (float(row["d_sei_log10"]) - RPT100_ANCHOR_D_SEI_LOG10[0]) / (
+                    RPT100_ANCHOR_D_SEI_LOG10[-1] - RPT100_ANCHOR_D_SEI_LOG10[0]
+                )
+                design = _rpt100_cubic_design_row(
+                    u, str(row["protocol_code"]), float(row["q_rpt100_sim_ah"])
+                )
+                predicted = float(np.dot(fold_model.rpt100_stage2_coefficients_ah, design))
+                error_mah = 1000.0 * (predicted - float(row["target"]))
+                errors.append(error_mah)
+                rpt100_stage2_loo_errors.append(error_mah)
+                rpt100_stage2_loo_cells.append(heldout)
+            rpt100_stage2_loo_folds.append({
+                "heldout_cell_id": heldout,
+                "training_cell_ids": list(fold_model.rpt100_stage2_training_cell_ids),
+                "training_anchor_count": 4 * len(fold_model.rpt100_stage2_training_cell_ids),
+                "heldout_anchor_count": len(errors),
+                "mean_absolute_error_mah": float(np.mean(np.abs(errors))),
+                "errors_mah": errors,
+            })
         context_rows = [row for row in stage2_contexts if int(row["cell_id"]) == heldout]
         fold_records: dict[str, list[dict[str, Any]]] = {"k0": [], "k20": []}
         for context in context_rows:
@@ -3048,7 +3315,7 @@ def _fit_7de_model_family(
         } for mode in ("k0", "k20")
     }
     result = {
-        "status": "completed", "model_family": "7de", "schema_version": 5,
+        "status": "completed", "model_family": "7de", "schema_version": model.to_dict()["schema_version"],
         "model_kind": MODEL_KIND_7DE, "model_path": str(model_out),
         "loo_model_paths": loo_model_paths, "training_pool": str(pool_dir.resolve()),
         "stage1_source_observations": base_data["source_observations"],
@@ -3088,6 +3355,35 @@ def _fit_7de_model_family(
         "roster_json_read": False, "cleaned_data_read": False,
         "parameter_truth_available": False, "verdict_emitted": False,
     }
+    if rpt100_anchor_rows:
+        result["rpt100_stage2"] = {
+            "status": "completed",
+            "feature_order": list(model.to_dict()["rpt100_stage2"]["feature_order"]),
+            "anchor_d_sei_log10": list(RPT100_ANCHOR_D_SEI_LOG10),
+            "lambda": RPT100_STAGE2_LAMBDA,
+            "coefficients_ah": list(model.rpt100_stage2_coefficients_ah or ()),
+            "alpha_k20_net_rpt100": model.alpha_k20_net_rpt100,
+            "training_cell_ids": list(model.rpt100_stage2_training_cell_ids),
+            "training_anchor_count": 4 * len(model.rpt100_stage2_training_cell_ids),
+            "anchor_pool_manifest": str(Path(rpt100_anchor_pool_manifest).expanduser().resolve()),
+            "anchor_pool_sha256": rpt100_anchor_pool_sha256,
+            "strict_cell_loo_cubic_u": {
+                **_error_metrics_mah(rpt100_stage2_loo_errors, rpt100_stage2_loo_cells),
+                "cell_count": len(rpt100_stage2_loo_folds),
+                "anchor_count_per_cell": 4,
+                "fold_count": len(rpt100_stage2_loo_folds),
+                "stage2_heldout_excluded": all(
+                    int(fold["heldout_cell_id"]) not in fold["training_cell_ids"]
+                    for fold in rpt100_stage2_loo_folds
+                ),
+                "folds": rpt100_stage2_loo_folds,
+            },
+            "dev_cells_only": True,
+            "validation_cells_read": 0,
+            "test_cells_read": 0,
+            "roster_json_read": False,
+            "cleaned_data_read": False,
+        }
     _write_json(report_out, result)
     return result
 
@@ -3101,6 +3397,7 @@ def fit_7d_model(
     model_family: str = "auto",
     data_dir: Path | None = None,
     split_path: Path = DEFAULT_SPLIT_PATH,
+    rpt100_anchor_pool_manifest: Path | None = None,
 ) -> dict[str, Any]:
     from identification_7d.cccv_interval_model import (
         ANCHOR_GRID_7DB_SHA256,
@@ -3147,7 +3444,13 @@ def fit_7d_model(
             pool_dir=resolved_pool, model_out=model_out, report_out=report_out,
             loo_models_dir=loo_dir, data_dir=resolved_data,
             split_path=split_path.expanduser().resolve(),
+            rpt100_anchor_pool_manifest=(
+                None if rpt100_anchor_pool_manifest is None
+                else rpt100_anchor_pool_manifest.expanduser().resolve()
+            ),
         )
+    if rpt100_anchor_pool_manifest is not None:
+        raise ValueError("--rpt100-anchor-pool-manifest is supported only for model-family 7de")
     if family == "7dd":
         stage2_contexts = _fit_7dd_stage2_contexts_from_pool(
             resolved_pool, split_path=split_path
@@ -3440,6 +3743,7 @@ def _fit_7d_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model-family", choices=("auto", "7de", "7dd", "7dc", "7db", "v1"), default="auto")
     parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data")))
     parser.add_argument("--split", type=Path, default=DEFAULT_SPLIT_PATH)
+    parser.add_argument("--rpt100-anchor-pool-manifest", type=Path)
     return parser
 
 
@@ -3475,6 +3779,7 @@ def main(argv: list[str] | None = None) -> int:
             model_family=args.model_family,
             data_dir=args.data_dir,
             split_path=args.split,
+            rpt100_anchor_pool_manifest=args.rpt100_anchor_pool_manifest,
         )
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
