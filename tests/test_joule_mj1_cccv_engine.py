@@ -1984,6 +1984,7 @@ def test_nominal_provenance_rejects_same_code_counterfactual_markers():
 
 def test_cccv_verify_recomputes_strict_gates_roster_and_test_leakage(tmp_path, capsys):
     from decimal import Decimal
+    from identification_7d.cccv_interval_model import MODEL_KIND_7DD
     from scripts import joule_mj1_cccv_interval as cli
 
     roster_path = tmp_path / "roster.json"
@@ -2073,6 +2074,7 @@ def test_cccv_verify_recomputes_strict_gates_roster_and_test_leakage(tmp_path, c
             "start_rpt_cycle": start,
             "end_rpt_cycle": end,
             "roster_groups": row["roster_groups"],
+            "seven_d_source": {"model_kind": MODEL_KIND_7DD},
             "status": "completed",
             "protocol_mode": "nominal_cccv",
             "is_counterfactual": False,
@@ -3608,4 +3610,338 @@ def test_cccv_7dc_extra_trees_serialization_matches_sklearn():
         dtype=np.float64,
     )
     assert np.allclose(json_preds, sklearn_preds, rtol=0.0, atol=1e-12)
+
+
+def test_cccv_7de_causal_k20_and_rpt100_features_do_not_read_future_or_rpt0(tmp_path):
+    import json
+
+    import numpy as np
+
+    from identification_7d.cccv_interval_model import (
+        STAGE1_7DC_FEATURE_NAMES,
+        STAGE1_7DE_ONLINE_FEATURE_NAMES,
+        STAGE1_7DE_RPT100_K0_FEATURE_NAMES,
+        STAGE1_7DE_RPT100_K20_FEATURE_NAMES,
+        extract_cccv_7de_online_k20_features,
+        extract_cccv_7de_rpt100_features,
+    )
+
+    data_dir = tmp_path / "data"
+    observations = data_dir / "LG_MJ1" / "observations"
+    retention_dir = data_dir / "LG_MJ1" / "raw" / "retention"
+    retention_dir.mkdir(parents=True)
+    header = [""] + [str(cell) for cell in range(1, 82)]
+    histories = ["CYC"] + ["MDMDM" if cell == 1 else "MMMMM" for cell in range(1, 82)]
+    lines = [",".join(header), ",".join(histories)]
+    for cycle in range(1, 222):
+        row = [str(cycle)]
+        for cell in range(1, 82):
+            value = "FUTURE_SENTINEL" if cell == 1 and cycle > 220 else f"{3.35 - 0.00025 * cycle - 2e-7 * cycle**2:.10f}"
+            row.append(value)
+        lines.append(",".join(row))
+    (retention_dir / "Retention.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    for rpt_cycle, capacity in ((100, 3.24), (200, 3.18)):
+        rpt = observations / "cell_1" / f"rpt_{rpt_cycle}"
+        rpt.mkdir(parents=True)
+        q = np.linspace(0.0, capacity, 100, dtype=np.float32)
+        v = np.linspace(4.2, 2.6, 100, dtype=np.float32)
+        np.save(rpt / "observation_qv.npy", np.column_stack((q / 3.5, (v - 2.5) / 1.7)).astype(np.float32))
+        (rpt / "report.json").write_text(json.dumps({
+            "cell_id": 1, "nominal_checkpoint_cycles": rpt_cycle,
+            "status": "encoded_not_inferred", "endpoint_capacity_ah": capacity,
+        }), encoding="utf-8")
+
+    online = extract_cccv_7de_online_k20_features(
+        cell_id=1, start_rpt_cycle=200, data_dir=data_dir, horizon_k=20,
+    )
+    assert tuple(online) == STAGE1_7DE_ONLINE_FEATURE_NAMES
+    assert tuple(name for name in online if name in STAGE1_7DC_FEATURE_NAMES) == STAGE1_7DC_FEATURE_NAMES
+    assert len(online) == 35 and np.isfinite(list(online.values())).all()
+    assert online["q1c_r_plus_K"] == pytest.approx(3.35 - 0.00025 * 220 - 2e-7 * 220**2)
+
+    rpt100_k0 = extract_cccv_7de_rpt100_features(cell_id=1, data_dir=data_dir, horizon_k=0)
+    rpt100_k20 = extract_cccv_7de_rpt100_features(cell_id=1, data_dir=data_dir, horizon_k=20)
+    assert tuple(rpt100_k0) == STAGE1_7DE_RPT100_K0_FEATURE_NAMES
+    assert tuple(rpt100_k20) == STAGE1_7DE_RPT100_K20_FEATURE_NAMES
+    assert len(rpt100_k0) == 23 and len(rpt100_k20) == 35
+    assert rpt100_k0["q_start_0p1c"] == pytest.approx(3.24)
+    assert not (observations / "cell_1" / "rpt_0").exists()
+
+
+def _make_test_7de_model(*, predicted_delta_k20_ah=0.0):
+    import numpy as np
+
+    from identification_7d.cccv_interval_model import (
+        CCCVInterval7DEModel,
+        FEATURE_NAMES,
+        STAGE1_7DC_FEATURE_NAMES,
+        STAGE1_7DE_ONLINE_FEATURE_NAMES,
+        STAGE1_7DE_RPT100_K0_FEATURE_NAMES,
+        STAGE1_7DE_RPT100_K20_FEATURE_NAMES,
+    )
+
+    def leaf_payload(names, value):
+        params = {
+            "criterion": "absolute_error", "n_estimators": 1, "max_depth": 4,
+            "min_samples_leaf": 2, "max_features": 1.0, "random_state": 0, "n_jobs": 1,
+        }
+        return {
+            "estimator_kind": "ExtraTreesRegressor", "params": params,
+            "feature_order": list(names), "trees": [{
+                "children_left": [-1], "children_right": [-1], "feature": [-2],
+                "threshold": [-2.0], "value": [float(value)],
+            }],
+        }
+
+    ridge = {
+        "estimator_kind": "StandardizedRidge", "feature_count": len(STAGE1_7DE_ONLINE_FEATURE_NAMES),
+        "center": [0.0] * len(STAGE1_7DE_ONLINE_FEATURE_NAMES),
+        "scale": [1.0] * len(STAGE1_7DE_ONLINE_FEATURE_NAMES),
+        "coef": [0.0] * len(STAGE1_7DE_ONLINE_FEATURE_NAMES),
+        "intercept": float(predicted_delta_k20_ah), "alpha": 1.0,
+    }
+    coefficients = np.zeros(17, dtype=np.float64)
+    coefficients[8] = -0.1
+    params = leaf_payload(STAGE1_7DC_FEATURE_NAMES, 0.0)["params"]
+    return CCCVInterval7DEModel(
+        stage1_k0_extra_trees=leaf_payload(STAGE1_7DC_FEATURE_NAMES, 0.0),
+        stage1_k20_ridge=ridge,
+        stage1_k20_extra_trees=leaf_payload(STAGE1_7DE_ONLINE_FEATURE_NAMES, 0.0),
+        stage1_rpt100_k0_extra_trees=leaf_payload(STAGE1_7DE_RPT100_K0_FEATURE_NAMES, 0.0),
+        stage1_rpt100_k20_extra_trees=leaf_payload(STAGE1_7DE_RPT100_K20_FEATURE_NAMES, 0.0),
+        stage1_training_cell_ids=(1, 2, 3, 4, 5, 6), stage1_training_interval_count=18,
+        stage1_k0_selected_params=params, stage1_k20_selected_params={"ridge": {"alpha": 1.0}},
+        stage1_rpt100_training_cell_ids=(1, 2, 3, 4, 5, 6), stage1_rpt100_training_interval_count=6,
+        stage1_rpt100_k0_selected_params=params, stage1_rpt100_k20_selected_params=params,
+        stage2_center=(0.0,) * len(FEATURE_NAMES), stage2_scale=(1.0,) * len(FEATURE_NAMES),
+        stage2_coefficients_ah=tuple(coefficients), stage2_regularization=0.1,
+        stage2_lambda_cv_scores=({"lambda": 0.1, "cell_weighted_sim_mae_ah": 0.0},),
+        stage2_training_cell_ids=(1, 2, 3, 4, 5, 6), stage2_training_context_count=6,
+    )
+
+
+def test_cccv_7de_json_roundtrip_rpt100_fail_closed_and_b0_ramp(tmp_path):
+    import json
+
+    from identification_7d.cccv_interval_model import (
+        MODEL_KIND_7DE, STAGE1_7DC_FEATURE_NAMES, STAGE1_7DE_ONLINE_FEATURE_NAMES,
+        load_cccv_interval_7d_model, extended_dsei_log10_to_u,
+    )
+    from scripts.joule_mj1_cccv_interval import _check_7de_extended_prior_opt_in
+
+    model = _make_test_7de_model()
+    path = model.save(tmp_path / "7de" / "joule_mj1_cccv_interval_model.json")
+    encoded = path.read_text(encoding="utf-8")
+    payload = json.loads(encoded)
+    assert payload["schema_version"] == 5
+    assert payload["model_kind"] == MODEL_KIND_7DE
+    assert "pickle" not in encoded.lower()
+    loaded = load_cccv_interval_7d_model(path)
+    k0_features = {name: 0.0 for name in STAGE1_7DC_FEATURE_NAMES}
+    k0_features.update(start_rpt_cycle=200.0, prior_fade_rate=0.0)
+    stage2_features = {
+        "is_protocol_D": 0.0, "is_protocol_H": 0.0, "start_rpt_cycle": 200.0,
+        "q_start_norm": 0.9, "prior_fade_rate": 0.0,
+        "mean_log10_l_sei_m": -8.5, "accessible_wetted_fraction": 0.85,
+    }
+    prediction = loaded.predict(k0_features, stage2_features=stage2_features, m1_e0_ah=0.0)
+    assert prediction["model_kind"] == MODEL_KIND_7DE
+    assert prediction["d_sei_log10"] == pytest.approx(-17.75, abs=1e-12)
+    rpt100_names = loaded.to_dict()["stage1"]["rpt100_k0"]["feature_order"]
+    rpt100_features = {name: 0.0 for name in rpt100_names}
+    with pytest.raises(ValueError, match="RPT100 Stage-2 is out_of_training_rpt_range"):
+        loaded.predict(rpt100_features, stage2_features=stage2_features, m1_e0_ah=0.0)
+    stage1_only = loaded.predict_stage1_only(rpt100_features, start_rpt_cycle=100, horizon_k=0)
+    assert stage1_only == {
+        "status": "stage1_only_out_of_training_rpt_range", "predicted_delta_q_obs_ah": 0.0,
+        "start_rpt_cycle": 100, "horizon_k": 0,
+    }
+
+    desired_dsei = -17.55
+    desired_u = extended_dsei_log10_to_u(desired_dsei)
+    target_cubic = -0.1 * desired_u
+    q_m1, p0, p20, alpha = 3.0, 3.02, 3.01, 0.7725
+    target_delta = (target_cubic - (p0 - q_m1)) * alpha + (p20 - q_m1)
+    update_model = _make_test_7de_model(predicted_delta_k20_ah=target_delta)
+    online_features = {name: 0.0 for name in STAGE1_7DE_ONLINE_FEATURE_NAMES}
+    online_features["start_rpt_cycle"] = 200.0
+    result = update_model.predict_online_k20_update(
+        stage1_k20_features=online_features, stage2_features=stage2_features,
+        m1_e0_ah=0.0, q_m1_ah=q_m1, p0_ah=p0, p20_ah=p20,
+        d_sei_k0_log10=-17.0,
+    )
+    assert result["b0_ah"] == pytest.approx(0.02)
+    assert result["dq_sim_0_20_ah"] == pytest.approx(-0.01)
+    assert result["target_cubic_rpt_ah"] == pytest.approx(target_cubic)
+    assert result["d_sei_k20_log10"] == pytest.approx(desired_dsei, abs=1e-10)
+    schedule = result["d_sei_ramp_schedule"]
+    assert [cycle for cycle, _ in schedule] == list(range(21, 26))
+    assert schedule[-1][1] == pytest.approx(desired_dsei)
+    ramp_values = [-17.0, *(value for _, value in schedule)]
+    assert all(abs(b - a) <= 0.12 for a, b in zip(ramp_values, ramp_values[1:]))
+    assert result["alpha_k20_net"] == alpha
+    assert _check_7de_extended_prior_opt_in(result, allow_extended_7d_prior=False) is False
+
+    crossed = dict(result, d_sei_k0_log10=-17.0, d_sei_k20_log10=-16.9,
+                   d_sei_ramp_schedule=[[21, -16.9]])
+    with pytest.raises(ValueError, match=r"any log10\(D_sei\) > -17.0"):
+        _check_7de_extended_prior_opt_in(crossed, allow_extended_7d_prior=False)
+
+
+def test_cccv_7de_verify_rejects_assimilation_conflation():
+    from identification_7d.cccv_interval_model import MODEL_KIND_7DD, MODEL_KIND_7DE
+    from scripts.joule_mj1_cccv_interval import _assimilation_report_issues, _verify_parser
+
+    online = {
+        "assimilation_mode": "online_causal_cycle_20", "assimilation_cycle_k": 20,
+        "start_rpt_cycle": 200, "max_observed_retention_cycle": 220,
+        "d_sei_k0_log10": -17.1, "d_sei_k20_log10": -17.4,
+        "d_sei_ramp_schedule": [[21, -17.2], [22, -17.3], [23, -17.4]],
+        "outside_registered_li2025_prior": False, "allow_extended_7d_prior": False,
+        "seven_d_source": {"model_kind": MODEL_KIND_7DE},
+    }
+    assert _assimilation_report_issues(online, "open_loop")
+    assert _assimilation_report_issues(online, "online_causal_cycle_20") == []
+    assert _assimilation_report_issues({"seven_d_source": {"model_kind": MODEL_KIND_7DD}}, "open_loop") == []
+    assert _assimilation_report_issues({"seven_d_source": {"model_kind": MODEL_KIND_7DE}}, "open_loop")
+    assert _verify_parser().parse_args(["--roster", "r.json", "--reports-dir", "reports"]).assimilation_mode == "open_loop"
+    assert _verify_parser().parse_args([
+        "--roster", "r.json", "--reports-dir", "reports",
+        "--assimilation-mode", "online_causal_cycle_20",
+    ]).assimilation_mode == "online_causal_cycle_20"
+
+
+def test_cccv_7de_ridge_extra_trees_json_stack_matches_sklearn():
+    import importlib.util
+    import numpy as np
+    import sys
+    from pathlib import Path
+
+    from identification_7d.cccv_interval_model import (
+        STAGE1_7DE_ONLINE_FEATURE_NAMES,
+        _fit_ridge_et_stack_json,
+        _predict_extra_trees_json,
+        _predict_ridge_json,
+    )
+
+    rng = np.random.default_rng(20261207)
+    groups = np.repeat(np.arange(1, 11, dtype=np.int64), 2)
+    X = rng.normal(size=(len(groups), len(STAGE1_7DE_ONLINE_FEATURE_NAMES)))
+    y = 0.012 * X[:, 0] - 0.009 * X[:, 5] + 0.004 * X[:, 17] + rng.normal(0.0, 0.001, len(groups))
+
+    study_path = Path(
+        "/home/zxsun/BetaBattery/results/CCCV/stage_a_wave4/"
+        "online_assimilation_and_rpt100_study/run_study.py"
+    )
+    spec = importlib.util.spec_from_file_location("wave4_online_study_for_7de_test", study_path)
+    assert spec is not None and spec.loader is not None
+    study = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = study
+    spec.loader.exec_module(study)
+    reference_stack, _ = study._fit_stack(X, y, groups, "ridge", "et")
+
+    payload, _ = _fit_ridge_et_stack_json(X, y, groups, STAGE1_7DE_ONLINE_FEATURE_NAMES)
+    expected = reference_stack(X)
+    actual = np.asarray([
+        _predict_ridge_json(payload["ridge"], row)
+        + _predict_extra_trees_json(payload["residual_extra_trees"], row)
+        for row in X
+    ])
+    assert np.allclose(actual, expected, rtol=0.0, atol=1e-12)
+
+
+def test_cccv_cycle_parameter_updater_runs_after_probe_and_preserves_native_state():
+    from types import MethodType
+
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    from identification_7d.fixed_parameters import _DRAW_TO_PARAMETER
+
+    def fake_engine():
+        engine = object.__new__(JouleMj1CCCVEngine)
+        engine._starting_rpt_cycle = 100
+        engine._state_provenance = {"completed_cycle": 100, "marker": "native"}
+        engine._state = object()
+        engine.boundary = object()
+        engine._pending_handoff = object()
+        engine._model_time_s = 12.0
+        engine.mechanical_lam_increment_mol = 0.25
+        engine.candidate = object()
+        engine.parameter_values = {
+            name: float(index + 1)
+            for index, name in enumerate(name for names in _DRAW_TO_PARAMETER.values() for name in names)
+        }
+        engine.parameter_values["Initial SEI thickness [m]"] = 5e-9
+        engine.parameter_values["SEI lithium interstitial diffusivity [m2.s-1]"] = 10.0 ** -17.3
+        engine.sei_reference_thickness_m = 5e-9
+        engine.log10_7d_parameters = (-17.3, -4.5, -7.0, -10.0, -17.5, -8.4, -25.0)
+        engine.protocol_history = "MDMDM"
+        engine.cell_id = 1
+        engine.counterfactual_protocol_code = None
+        engine.equation_diagnostic = None
+        engine.post_rpt_state = None
+        engine._terminal = False
+        engine.amount_tolerance_mol = 1e-10
+        engine.volume_tolerance_m3 = 1e-10
+        engine._trajectory = []
+        engine._validate_terminal_export_options = MethodType(lambda self, **kwargs: None, engine)
+        engine._aggregate_metrics = MethodType(lambda self, rows: {"fake_metrics": True}, engine)
+        engine.observed_parameters = []
+
+        def run_cycle(self, cycle_number):
+            self.observed_parameters.append((cycle_number, self.log10_7d_parameters))
+            self._state = object()
+            self._state_provenance = {"completed_cycle": cycle_number, "marker": "native"}
+            self._model_time_s += 1.0
+            return {
+                "cycle_number": cycle_number, "protocol_code": "M", "status": "completed",
+                "accepted_for_continuation": True,
+            }
+
+        def probe_capacity(self, *, cycle_index, probe_rate_c=0.1):
+            return {
+                "cycle_index": cycle_index, "status": "completed", "capacity_ah": 3.0 - cycle_index * 1e-4,
+                "main_state_isolated": True, "branch_state_isolated": True,
+            }
+
+        engine.run_cycle = MethodType(run_cycle, engine)
+        engine.probe_capacity = MethodType(probe_capacity, engine)
+        return engine
+
+    engine = fake_engine()
+    initial_native = (engine.boundary, engine._pending_handoff, engine.candidate,
+                      engine.sei_reference_thickness_m, engine.mechanical_lam_increment_mol)
+    eleven_d_before = {name: engine.parameter_values[name]
+                       for names in _DRAW_TO_PARAMETER.values() for name in names}
+    callback_seen = []
+
+    def updater(live_engine, cycle_index, probe, probes):
+        callback_seen.append((cycle_index, probe["cycle_index"], [item["cycle_index"] for item in probes]))
+        if cycle_index == 20:
+            assert probes[0]["cycle_index"] == 0
+            new_pv = dict(live_engine.parameter_values)
+            new_pv["SEI lithium interstitial diffusivity [m2.s-1]"] = 10.0 ** -17.4
+            live_engine.parameter_values = new_pv
+            live_engine.log10_7d_parameters = (-17.4, *live_engine.log10_7d_parameters[1:])
+        return {"cycle_index": cycle_index}
+
+    report = engine.run_cycles(
+        max_cycles=21, end_rpt_cycle=200, probe_every=5,
+        probe_at_start=True, cycle_parameter_updater=updater,
+    )
+    assert callback_seen[19][0:2] == (20, 20)
+    assert callback_seen[19][2][0] == 0 and callback_seen[19][2][-1] == 20
+    assert engine.observed_parameters[20][1][0] == pytest.approx(-17.4)
+    assert (engine.boundary, engine._pending_handoff, engine.candidate,
+            engine.sei_reference_thickness_m, engine.mechanical_lam_increment_mol) == initial_native
+    assert all(engine.parameter_values[name] == value for name, value in eleven_d_before.items())
+    assert engine.parameter_values["Initial SEI thickness [m]"] == 5e-9
+    assert engine.parameter_values["SEI lithium interstitial diffusivity [m2.s-1]"] == pytest.approx(10.0 ** -17.4)
+    assert report["status"] == "completed"
+
+    no_hook = fake_engine()
+    default_report = no_hook.run_cycles(
+        max_cycles=21, end_rpt_cycle=200, probe_every=5, probe_at_start=True,
+    )
+    assert [probe["cycle_index"] for probe in default_report["capacity_probes"]] == [0, 5, 10, 15, 20, 21]
 

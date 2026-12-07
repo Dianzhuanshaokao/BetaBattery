@@ -1071,6 +1071,9 @@ class JouleMj1CCCVEngine:
         rpt_method_contract: Mapping[str, Any] | None = None,
         end_observation_qv: Any | None = None,
         checkpoint_dir: str | Path | None = None,
+        cycle_parameter_updater: Callable[
+            ["JouleMj1CCCVEngine", int, Mapping[str, Any], Sequence[Mapping[str, Any]]], Any
+        ] | None = None,
     ) -> dict[str, Any]:
         self._validate_terminal_export_options(
             run_terminal_rpt=run_terminal_rpt,
@@ -1081,6 +1084,8 @@ class JouleMj1CCCVEngine:
             raise ValueError("max_cycles must be a positive integer")
         if isinstance(probe_every, bool) or not isinstance(probe_every, int) or probe_every <= 0:
             raise ValueError("probe_every must be a positive integer")
+        if cycle_parameter_updater is not None and not callable(cycle_parameter_updater):
+            raise TypeError("cycle_parameter_updater must be callable or None")
         available = end_rpt_cycle - self._starting_rpt_cycle
         if end_rpt_cycle not in (200, 300, 400, 500) or available != 100:
             raise ValueError(
@@ -1099,6 +1104,7 @@ class JouleMj1CCCVEngine:
             probes.append(self.probe_capacity(cycle_index=0))
             probes[-1]["absolute_cycle"] = self._starting_rpt_cycle
         cycle_records = []
+        cycle_parameter_updater_failure: dict[str, Any] | None = None
         next_cycle = self._starting_rpt_cycle + 1
         for offset in range(1, cycles_to_run + 1):
             cycle = next_cycle + offset - 1
@@ -1107,10 +1113,115 @@ class JouleMj1CCCVEngine:
             cycle_records.append(record)
             if record.get("status") != "completed" or record.get("accepted_for_continuation") is not True:
                 break
-            if offset % probe_every == 0 or offset == cycles_to_run:
+            probe = None
+            if cycle_parameter_updater is not None or offset % probe_every == 0 or offset == cycles_to_run:
                 probe = self.probe_capacity(cycle_index=offset)
                 probe["absolute_cycle"] = cycle
                 probes.append(probe)
+            if cycle_parameter_updater is not None:
+                if not isinstance(probe, Mapping):
+                    raise RuntimeError("cycle parameter updater requires a recorded isolated M2 probe")
+                before = self._snapshot()
+                seven_d_before = tuple(self.log10_7d_parameters)
+                candidate_before = self.candidate
+                parameter_values_before = self.parameter_values
+                sei_reference_before = self.sei_reference_thickness_m
+                try:
+                    update_record = cycle_parameter_updater(self, offset, probe, tuple(probes))
+                except Exception as exc:
+                    self._state = before.state
+                    self._state_provenance = dict(before.provenance)
+                    self.boundary = before.boundary
+                    self._pending_handoff = before.handoff
+                    self._model_time_s = before.model_time_s
+                    self.mechanical_lam_increment_mol = before.mechanical_lam_increment_mol
+                    self.candidate = candidate_before
+                    self.parameter_values = parameter_values_before
+                    self.sei_reference_thickness_m = sei_reference_before
+                    self.log10_7d_parameters = seven_d_before
+                    cycle_parameter_updater_failure = {
+                        "cycle_index": offset,
+                        "absolute_cycle": cycle,
+                        "failure_message": f"{type(exc).__name__}: {exc}",
+                        "failure_traceback": traceback.format_exc(),
+                    }
+                    record["cycle_parameter_update"] = {
+                        "status": "failed",
+                        **cycle_parameter_updater_failure,
+                    }
+                    break
+                seven_d_after = tuple(float(value) for value in self.log10_7d_parameters)
+                parameter_values_preserved = self.parameter_values is parameter_values_before
+                if not parameter_values_preserved:
+                    try:
+                        from identification_7d.fixed_parameters import (
+                            _DRAW_TO_PARAMETER,
+                            _same_parameter_value,
+                        )
+
+                        before_keys = set(parameter_values_before.keys())
+                        after_keys = set(self.parameter_values.keys())
+                        eleven_d_keys = {
+                            name for names in _DRAW_TO_PARAMETER.values() for name in names
+                        }
+                        parameter_values_preserved = eleven_d_keys.issubset(before_keys & after_keys) and all(
+                            _same_parameter_value(parameter_values_before[name], self.parameter_values[name])
+                            for name in eleven_d_keys
+                        )
+                        sei_key = "Initial SEI thickness [m]"
+                        d_sei_key = "SEI lithium interstitial diffusivity [m2.s-1]"
+                        parameter_values_preserved = parameter_values_preserved and (
+                            sei_key in before_keys and sei_key in after_keys
+                            and float(parameter_values_before[sei_key]) == float(self.parameter_values[sei_key])
+                            and d_sei_key in after_keys
+                            and math.isclose(
+                                float(self.parameter_values[d_sei_key]),
+                                10.0 ** seven_d_after[0],
+                                rel_tol=1e-12,
+                                abs_tol=0.0,
+                            )
+                        )
+                    except Exception:
+                        parameter_values_preserved = False
+                preserved = (
+                    self._state is before.state
+                    and self.boundary is before.boundary
+                    and self._pending_handoff is before.handoff
+                    and self._model_time_s == before.model_time_s
+                    and self.mechanical_lam_increment_mol == before.mechanical_lam_increment_mol
+                    and dict(self._state_provenance) == dict(before.provenance)
+                    and self.candidate is candidate_before
+                    and parameter_values_preserved
+                    and self.sei_reference_thickness_m == sei_reference_before
+                    and len(seven_d_after) == 7
+                    and seven_d_after[1:] == seven_d_before[1:]
+                    and all(math.isfinite(value) for value in seven_d_after)
+                )
+                if not preserved:
+                    self._state = before.state
+                    self._state_provenance = dict(before.provenance)
+                    self.boundary = before.boundary
+                    self._pending_handoff = before.handoff
+                    self._model_time_s = before.model_time_s
+                    self.mechanical_lam_increment_mol = before.mechanical_lam_increment_mol
+                    self.candidate = candidate_before
+                    self.parameter_values = parameter_values_before
+                    self.sei_reference_thickness_m = sei_reference_before
+                    self.log10_7d_parameters = seven_d_before
+                    cycle_parameter_updater_failure = {
+                        "cycle_index": offset,
+                        "absolute_cycle": cycle,
+                        "failure_message": (
+                            "cycle parameter updater must preserve native state, reservoir, handoff, "
+                            "L_SEI,ref, time, 11D parameters, and the other six 7D coordinates"
+                        ),
+                    }
+                    record["cycle_parameter_update"] = {
+                        "status": "failed",
+                        **cycle_parameter_updater_failure,
+                    }
+                    break
+                record["cycle_parameter_update"] = _jsonable(update_record)
         probes.sort(key=lambda entry: int(entry["cycle_index"]))
         baseline = next((p.get("capacity_ah") for p in probes if p.get("cycle_index") == 0), None)
         for probe in probes:
@@ -1195,6 +1306,10 @@ class JouleMj1CCCVEngine:
             "model_time_s": self._model_time_s,
             "wall_time_s": time.perf_counter() - started,
             "cycle_records": cycle_records,
+            **(
+                {"cycle_parameter_updater_failure": cycle_parameter_updater_failure}
+                if cycle_parameter_updater_failure is not None else {}
+            ),
             "capacity_probes": probes,
             "q_reload_ah": start_q,
             "q_obs_start_ah": start_obs,

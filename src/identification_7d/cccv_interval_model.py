@@ -49,6 +49,7 @@ MODEL_KIND = "joule_mj1_cccv_shared_slope_ridge_v1"
 MODEL_KIND_7DB = "joule_mj1_cccv_7db_continuous_dsei_v1"
 MODEL_KIND_7DC = "joule_mj1_cccv_7dc_curated23_quad_u_v1"
 MODEL_KIND_7DD = "joule_mj1_cccv_7dd_curated23_ext6_cubic_u_v1"
+MODEL_KIND_7DE = "joule_mj1_cccv_7de_online_k20_rpt100_v1"
 STAGE1_FEATURE_NAMES = FEATURE_NAMES[:5]
 STAGE1_FEATURE_COUNT = len(STAGE1_FEATURE_NAMES)
 STAGE1_7DC_FEATURE_NAMES = (
@@ -99,6 +100,8 @@ SQRT_D_SEI_MIN = 10.0 ** (0.5 * ANCHOR_D_SEI_LOG10[0])
 SQRT_D_SEI_MAX = 10.0 ** (0.5 * ANCHOR_D_SEI_LOG10[-1])
 EXTENDED_ANCHOR_D_SEI_LOG10 = (*ANCHOR_D_SEI_LOG10, -16.50, -16.25)
 EXTENDED_D_SEI_BOUNDS_LOG10 = (EXTENDED_ANCHOR_D_SEI_LOG10[0], EXTENDED_ANCHOR_D_SEI_LOG10[-1])
+ALPHA_K20_NET_7DE = 0.7725
+MAX_DOWNWARD_DEX_PER_CYCLE_7DE = 0.12
 REGISTERED_LI2025_D_SEI_UPPER_LOG10 = -17.0
 SQRT_D_SEI_EXTENDED_MIN = 10.0 ** (0.5 * EXTENDED_D_SEI_BOUNDS_LOG10[0])
 SQRT_D_SEI_EXTENDED_MAX = 10.0 ** (0.5 * EXTENDED_D_SEI_BOUNDS_LOG10[1])
@@ -551,6 +554,217 @@ def extract_cccv_7dc_start_features(
         raise RuntimeError("7D-C curated feature order changed")
     if not all(math.isfinite(value) for value in features.values()):
         raise ValueError(f"7D-C start features contain non-finite values for cell {cell_id} @ RPT{start_rpt_cycle}")
+    return features
+
+
+def _load_retention_through_cycle(
+    retention_path: Path, *, cell_id: int, max_cycle: int
+) -> tuple[str, dict[int, float], int]:
+    """Read exactly the registered Retention.csv prefix through ``max_cycle``."""
+    if isinstance(max_cycle, bool) or not isinstance(max_cycle, int) or max_cycle < 1:
+        raise ValueError("max_cycle must be a positive integer")
+    with retention_path.open("r", encoding="utf-8-sig", newline="") as handle:
+        first = handle.readline()
+        second = handle.readline()
+        if not first or not second:
+            raise ValueError(f"Retention.csv is missing registered headers: {retention_path}")
+        if _csv_field(first, cell_id) != str(cell_id):
+            raise ValueError(f"Retention.csv cell column {cell_id} is not registered in column order")
+        history = _csv_field(second, cell_id)
+        if len(history) < max_cycle // 100 + 1 or any(code not in "MDH" for code in history[: max_cycle // 100 + 1]):
+            raise ValueError(f"Retention.csv has an invalid protocol-history prefix for cell {cell_id}")
+        values: dict[int, float] = {}
+        for expected_cycle in range(1, max_cycle + 1):
+            line = handle.readline()
+            if not line:
+                raise ValueError(
+                    f"Retention.csv ends before cell {cell_id} reaches cycle {expected_cycle}"
+                )
+            cycle = int(_csv_field(line, 0))
+            if cycle != expected_cycle:
+                raise ValueError(
+                    f"Retention.csv cycle sequence breaks at {expected_cycle}: found {cycle}"
+                )
+            value = float(_csv_field(line, cell_id))
+            if not math.isfinite(value) or value <= 0.0:
+                raise ValueError(f"invalid 1C retention capacity at cell {cell_id}, cycle {cycle}")
+            values[cycle] = value
+    max_cycle_read = max(values)
+    if max_cycle_read > max_cycle:
+        raise AssertionError("Retention.csv reader crossed its requested causal horizon")
+    return history, values, max_cycle_read
+
+
+def _online_feature_names_7de(horizon_k: int) -> tuple[str, ...]:
+    names = [
+        "q1c_r_plus_1", "q1c_r_plus_K", "jump_J", "early_fade_1_to_K",
+        "early_fade_r_to_K", "online_slope5", "online_extrap_lin_drop",
+        "online_extrap_quad_drop", "online_slope_ratio", "q1c_r_plus_K_over_qstart",
+    ]
+    if horizon_k >= 10:
+        names.append("online_curv")
+    if horizon_k >= 15:
+        names.append("online_slope10")
+    return tuple(names)
+
+
+def _online_features_7de(
+    retention: Mapping[int, float], start_rpt_cycle: int, horizon_k: int, q_start_0p1c: float
+) -> dict[str, float]:
+    if horizon_k <= 0:
+        return {}
+    r = start_rpt_cycle
+
+    def q(cycle: int) -> float:
+        return float(retention[cycle])
+
+    q_r, q_1, q_k = q(r), q(r + 1), q(r + horizon_k)
+    a5 = min(5, horizon_k // 2)
+    xs5 = np.arange(r + a5, r + horizon_k + 1, dtype=np.float64)
+    ys5 = np.asarray([q(int(x)) for x in xs5], dtype=np.float64)
+    slope5 = float(np.polyfit(xs5, ys5, 1)[0])
+    extrap_linear = -slope5 * float(100 - a5)
+    quadratic = np.polyfit(xs5, ys5, 2)
+    f_quadratic = np.poly1d(quadratic)
+    extrap_quadratic = float(f_quadratic(r + a5) - f_quadratic(r + 100))
+    xs_previous = np.arange(r - 80, r + 1, dtype=np.float64)
+    ys_previous = np.asarray([q(int(x)) for x in xs_previous], dtype=np.float64)
+    previous_slope = float(np.polyfit(xs_previous, ys_previous, 1)[0])
+    slope_ratio = slope5 / previous_slope if abs(previous_slope) > 1e-12 else 0.0
+    values = {
+        "q1c_r_plus_1": q_1,
+        "q1c_r_plus_K": q_k,
+        "jump_J": q_1 - q_r,
+        "early_fade_1_to_K": q_1 - q_k,
+        "early_fade_r_to_K": q_r - q_k,
+        "online_slope5": slope5,
+        "online_extrap_lin_drop": extrap_linear,
+        "online_extrap_quad_drop": extrap_quadratic,
+        "online_slope_ratio": slope_ratio,
+        "q1c_r_plus_K_over_qstart": q_k / q_start_0p1c,
+    }
+    if horizon_k >= 10:
+        half = horizon_k // 2
+        xs_late = np.arange(r + half, r + horizon_k + 1, dtype=np.float64)
+        ys_late = np.asarray([q(int(x)) for x in xs_late], dtype=np.float64)
+        xs_early = np.arange(r + 1, r + half + 1, dtype=np.float64)
+        ys_early = np.asarray([q(int(x)) for x in xs_early], dtype=np.float64)
+        values["online_curv"] = float(
+            np.polyfit(xs_late, ys_late, 1)[0] - np.polyfit(xs_early, ys_early, 1)[0]
+        )
+    if horizon_k >= 15:
+        a10 = min(10, horizon_k // 2)
+        xs10 = np.arange(r + a10, r + horizon_k + 1, dtype=np.float64)
+        ys10 = np.asarray([q(int(x)) for x in xs10], dtype=np.float64)
+        values["online_slope10"] = float(np.polyfit(xs10, ys10, 1)[0])
+    if tuple(values) != _online_feature_names_7de(horizon_k):
+        raise RuntimeError("7D-E online feature order differs from the Wave 4 study")
+    return values
+
+
+def extract_cccv_7de_online_k20_features(
+    *, cell_id: int, start_rpt_cycle: int, data_dir: str | Path | None = None, horizon_k: int = 20
+) -> dict[str, float]:
+    """Extract curated23 plus Wave 4 online features using only cycles <= start+K."""
+    if isinstance(horizon_k, bool) or not isinstance(horizon_k, int) or horizon_k < 0:
+        raise ValueError("horizon_k must be a nonnegative integer")
+    curated = extract_cccv_7dc_start_features(
+        cell_id=cell_id, start_rpt_cycle=start_rpt_cycle, data_dir=data_dir
+    )
+    root = Path(__file__).resolve().parents[2]
+    resolved_data_dir = Path(
+        data_dir or os.environ.get("BETABATTERY_DATA_DIR", root / "data")
+    ).expanduser().resolve()
+    retention_path = resolved_data_dir / "LG_MJ1" / "raw" / "retention" / "Retention.csv"
+    max_cycle = start_rpt_cycle + horizon_k
+    history, retention, max_cycle_read = _load_retention_through_cycle(
+        retention_path, cell_id=cell_id, max_cycle=max_cycle
+    )
+    del history
+    if max_cycle_read > start_rpt_cycle + horizon_k:
+        raise AssertionError("7D-E online features read beyond their declared causal horizon")
+    start_capacity = _read_observed_capacity(
+        resolved_data_dir / "LG_MJ1" / "observations", cell_id=cell_id, rpt_cycle=start_rpt_cycle
+    )
+    if start_capacity is None:
+        raise ValueError(f"RPT{start_rpt_cycle} has no encodable 0.1C capacity for cell {cell_id}")
+    result = dict(curated)
+    result.update(_online_features_7de(retention, start_rpt_cycle, horizon_k, start_capacity))
+    return result
+
+
+def extract_cccv_7de_rpt100_features(
+    *, cell_id: int, data_dir: str | Path | None = None, horizon_k: int = 0
+) -> dict[str, float]:
+    """Extract causal RPT100 features without fabricating an RPT0 observation."""
+    if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
+        raise ValueError("cell_id must be a positive integer")
+    if isinstance(horizon_k, bool) or not isinstance(horizon_k, int) or horizon_k < 0:
+        raise ValueError("horizon_k must be a nonnegative integer")
+    root = Path(__file__).resolve().parents[2]
+    resolved_data_dir = Path(
+        data_dir or os.environ.get("BETABATTERY_DATA_DIR", root / "data")
+    ).expanduser().resolve()
+    observations_dir = resolved_data_dir / "LG_MJ1" / "observations"
+    q100, v100, cap100 = _load_observation_qv(observations_dir, cell_id=cell_id, rpt_cycle=100)
+    retention_path = resolved_data_dir / "LG_MJ1" / "raw" / "retention" / "Retention.csv"
+    max_cycle = 100 + horizon_k
+    history, retention, max_cycle_read = _load_retention_through_cycle(
+        retention_path, cell_id=cell_id, max_cycle=max_cycle
+    )
+    if max_cycle_read > 100 + horizon_k:
+        raise AssertionError("RPT100 features read beyond their declared causal horizon")
+    features = _compute_rpt100_base_features_7de(q100, v100, cap100, history, retention)
+    features.update(_online_features_7de(retention, 100, horizon_k, cap100))
+    return features
+
+
+RPT100_BASE_FEATURE_NAMES_7DE = (
+    "q_start_0p1c", "v_q10", "v_q50", "v_q80", "v_q95", "band_high", "band_mid",
+    "band_low", "ic_max", "ic_v", "q1c_1", "q1c_10", "q1c_50", "q1c_100",
+    "fade_1c_1_to_100", "slope_1c_20_100", "curv_1c_late_early",
+    "pol_gap_0p1c_minus_1c", "is_D", "is_H", "prev_is_D", "prev_is_H", "sev_delta",
+)
+
+
+def _compute_rpt100_base_features_7de(
+    q100: np.ndarray, v100: np.ndarray, cap100: float, history: str,
+    retention: Mapping[int, float],
+) -> dict[str, float]:
+    if len(history) < 2 or any(code not in "MDH" for code in history[:2]):
+        raise ValueError("RPT100 feature extraction requires nominal 0->100 and 100->200 protocol codes")
+    stats = _single_qv_stats(q100, v100)
+    xs_20_100 = np.arange(20, 101, dtype=np.float64)
+    ys_20_100 = np.asarray([float(retention[int(x)]) for x in xs_20_100], dtype=np.float64)
+    slope_20_100 = float(np.polyfit(xs_20_100, ys_20_100, 1)[0])
+    xs_20_60 = np.arange(20, 61, dtype=np.float64)
+    xs_60_100 = np.arange(60, 101, dtype=np.float64)
+    slope_20_60 = float(np.polyfit(xs_20_60, [retention[int(x)] for x in xs_20_60], 1)[0])
+    slope_60_100 = float(np.polyfit(xs_60_100, [retention[int(x)] for x in xs_60_100], 1)[0])
+    previous, current = history[0], history[1]
+    severity = {"M": 0.0, "D": 1.0, "H": 2.0}
+    features = {
+        "q_start_0p1c": float(cap100),
+        "v_q10": float(stats["v_q10"]), "v_q50": float(stats["v_q50"]),
+        "v_q80": float(stats["v_q80"]), "v_q95": float(stats["v_q95"]),
+        "band_high": _band_capacity(q100, v100, 3.85, 4.20),
+        "band_mid": _band_capacity(q100, v100, 3.55, 3.85),
+        "band_low": _band_capacity(q100, v100, 2.50, 3.55),
+        "ic_max": float(stats["ic_max"]), "ic_v": float(stats["ic_v"]),
+        "q1c_1": float(retention[1]), "q1c_10": float(retention[10]),
+        "q1c_50": float(retention[50]), "q1c_100": float(retention[100]),
+        "fade_1c_1_to_100": float(retention[1] - retention[100]),
+        "slope_1c_20_100": slope_20_100,
+        "curv_1c_late_early": float(slope_60_100 - slope_20_60),
+        "pol_gap_0p1c_minus_1c": float(cap100 - retention[100]),
+        "is_D": float(current == "D"), "is_H": float(current == "H"),
+        "prev_is_D": float(previous == "D"), "prev_is_H": float(previous == "H"),
+        "sev_delta": float(severity[current] - severity[previous]),
+    }
+    if tuple(features) != RPT100_BASE_FEATURE_NAMES_7DE:
+        raise RuntimeError("7D-E RPT100 feature order differs from the Wave 4 study")
+    if not all(math.isfinite(value) for value in features.values()):
+        raise ValueError("RPT100 features contain non-finite values")
     return features
 
 
@@ -2805,6 +3019,653 @@ class CCCVInterval7DDModel:
         return cls.from_dict(payload)
 
 
+STAGE1_7DE_ONLINE_FEATURE_NAMES = (*STAGE1_7DC_FEATURE_NAMES, *_online_feature_names_7de(20))
+STAGE1_7DE_RPT100_K0_FEATURE_NAMES = RPT100_BASE_FEATURE_NAMES_7DE
+STAGE1_7DE_RPT100_K20_FEATURE_NAMES = (
+    *RPT100_BASE_FEATURE_NAMES_7DE, *_online_feature_names_7de(20)
+)
+
+
+def _feature_vector_named(
+    features: Mapping[str, float] | Sequence[float], names: Sequence[str], label: str
+) -> np.ndarray:
+    if isinstance(features, Mapping):
+        if set(features) != set(names):
+            missing = sorted(set(names) - set(features))
+            extra = sorted(set(features) - set(names))
+            raise ValueError(f"{label} features differ from registered order; missing={missing}, extra={extra}")
+        values = [features[name] for name in names]
+    else:
+        values = features
+    result = np.asarray(values, dtype=np.float64)
+    if result.shape != (len(names),) or not np.isfinite(result).all():
+        raise ValueError(f"expected {len(names)} finite {label} features")
+    return result
+
+
+def _fit_extra_trees_json(
+    X: np.ndarray, y: np.ndarray, cell_ids: np.ndarray, feature_names: Sequence[str]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    from sklearn.ensemble import ExtraTreesRegressor
+    from sklearn.model_selection import GroupKFold
+
+    if len(np.unique(cell_ids)) < 5:
+        raise ValueError("7D-E ExtraTrees tuning requires at least five training cells")
+    folds = list(GroupKFold(n_splits=5).split(X, y, groups=cell_ids))
+    scores: list[dict[str, Any]] = []
+    for params in STAGE1_7DC_EXTRA_TREES_GRID:
+        oof = np.full(y.shape, np.nan, dtype=np.float64)
+        for train_indices, validation_indices in folds:
+            train_cells = cell_ids[train_indices]
+            counts = {int(cid): int(np.sum(train_cells == cid)) for cid in np.unique(train_cells)}
+            weights = np.asarray(
+                [1.0 / (len(counts) * counts[int(cid)]) for cid in train_cells], dtype=np.float64
+            )
+            estimator = ExtraTreesRegressor(**params)
+            estimator.fit(X[train_indices], y[train_indices], sample_weight=weights)
+            oof[validation_indices] = estimator.predict(X[validation_indices])
+        scores.append({
+            "params": dict(params),
+            "cell_weighted_mae_ah": _cell_weighted_mae_by_cell(y, oof, cell_ids),
+        })
+    selected = min(scores, key=lambda row: row["cell_weighted_mae_ah"])
+    final_params = {**selected["params"], "n_estimators": 200}
+    counts = {int(cid): int(np.sum(cell_ids == cid)) for cid in np.unique(cell_ids)}
+    weights = np.asarray(
+        [1.0 / (len(counts) * counts[int(cid)]) for cid in cell_ids], dtype=np.float64
+    )
+    final = ExtraTreesRegressor(**final_params)
+    final.fit(X, y, sample_weight=weights)
+    payload = _serialize_extra_trees(final, final_params)
+    payload["feature_order"] = list(feature_names)
+    return payload, {"selected_params": final_params, "inner_5fold_scores": scores}
+
+
+def _validate_extra_trees_json(
+    payload: Mapping[str, Any], feature_names: Sequence[str], label: str
+) -> dict[str, Any]:
+    if payload.get("estimator_kind") != "ExtraTreesRegressor":
+        raise ValueError(f"{label} estimator must be ExtraTreesRegressor")
+    if tuple(payload.get("feature_order", ())) != tuple(feature_names):
+        raise ValueError(f"{label} ExtraTrees feature order differs from the registered order")
+    params = dict(payload.get("params", {}))
+    trees = payload.get("trees")
+    if not isinstance(trees, list) or not trees or len(trees) != int(params.get("n_estimators", 0)):
+        raise ValueError(f"{label} ExtraTrees tree count is invalid")
+    clean_trees: list[dict[str, Any]] = []
+    for tree in trees:
+        arrays = {
+            "children_left": [int(value) for value in tree["children_left"]],
+            "children_right": [int(value) for value in tree["children_right"]],
+            "feature": [int(value) for value in tree["feature"]],
+            "threshold": [float(value) for value in tree["threshold"]],
+            "value": [float(value) for value in tree["value"]],
+        }
+        count = len(arrays["children_left"])
+        if count == 0 or any(len(values) != count for values in arrays.values()):
+            raise ValueError(f"{label} ExtraTrees tree arrays have inconsistent lengths")
+        if any(not math.isfinite(value) for key in ("threshold", "value") for value in arrays[key]):
+            raise ValueError(f"{label} ExtraTrees tree contains non-finite values")
+        if any(value < -2 or value >= len(feature_names) for value in arrays["feature"]):
+            raise ValueError(f"{label} ExtraTrees feature index is out of range")
+        if any(child < -1 or child >= count for key in ("children_left", "children_right") for child in arrays[key]):
+            raise ValueError(f"{label} ExtraTrees child index is out of range")
+        clean_trees.append(arrays)
+    if params.get("criterion") != "absolute_error":
+        raise ValueError(f"{label} ExtraTrees criterion must be absolute_error")
+    return {
+        "estimator_kind": "ExtraTreesRegressor",
+        "params": {
+            "criterion": str(params["criterion"]),
+            "n_estimators": int(params["n_estimators"]),
+            "max_depth": None if params.get("max_depth") is None else int(params["max_depth"]),
+            "min_samples_leaf": int(params["min_samples_leaf"]),
+            "max_features": float(params["max_features"]),
+            "random_state": int(params["random_state"]),
+            "n_jobs": int(params["n_jobs"]),
+        },
+        "feature_order": list(feature_names),
+        "trees": clean_trees,
+    }
+
+
+def _fit_ridge_json(
+    X: np.ndarray, y: np.ndarray, cell_ids: np.ndarray
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Match Wave 4 _fit_ridge: weighted standardization, GroupKFold alpha selection."""
+    from sklearn.linear_model import Ridge
+    from sklearn.model_selection import GroupKFold
+
+    folds = list(GroupKFold(n_splits=5).split(X, np.zeros(len(X)), groups=cell_ids))
+    scores: list[dict[str, float]] = []
+    for alpha in DEFAULT_LAMBDAS:
+        oof = np.full(y.shape, np.nan, dtype=np.float64)
+        for train_indices, validation_indices in folds:
+            center, scale, standardized = _weighted_standardize_matrix(X[train_indices], cell_ids[train_indices])
+            train_cells = cell_ids[train_indices]
+            counts = {int(cid): int(np.sum(train_cells == cid)) for cid in np.unique(train_cells)}
+            weights = np.asarray(
+                [1.0 / (len(counts) * counts[int(cid)]) for cid in train_cells], dtype=np.float64
+            )
+            estimator = Ridge(alpha=float(alpha))
+            estimator.fit(standardized, y[train_indices], sample_weight=weights)
+            oof[validation_indices] = estimator.predict((X[validation_indices] - center) / scale)
+        scores.append({
+            "alpha": float(alpha),
+            "cell_weighted_mae_ah": _cell_weighted_mae_by_cell(y, oof, cell_ids),
+        })
+    selected = min(scores, key=lambda row: (row["cell_weighted_mae_ah"], -row["alpha"]))
+    center, scale, standardized = _weighted_standardize_matrix(X, cell_ids)
+    counts = {int(cid): int(np.sum(cell_ids == cid)) for cid in np.unique(cell_ids)}
+    weights = np.asarray(
+        [1.0 / (len(counts) * counts[int(cid)]) for cid in cell_ids], dtype=np.float64
+    )
+    final = Ridge(alpha=float(selected["alpha"]))
+    final.fit(standardized, y, sample_weight=weights)
+    payload = {
+        "estimator_kind": "StandardizedRidge",
+        "feature_count": int(X.shape[1]),
+        "center": center.tolist(),
+        "scale": scale.tolist(),
+        "coef": np.asarray(final.coef_, dtype=np.float64).reshape(-1).tolist(),
+        "intercept": float(final.intercept_),
+        "alpha": float(selected["alpha"]),
+    }
+    return payload, {"selected_params": {"alpha": float(selected["alpha"])}, "inner_5fold_scores": scores}
+
+
+def _weighted_standardize_matrix(
+    X: np.ndarray, cell_ids: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    counts = {int(cid): int(np.sum(cell_ids == cid)) for cid in np.unique(cell_ids)}
+    weights = np.asarray(
+        [1.0 / (len(counts) * counts[int(cid)]) for cid in cell_ids], dtype=np.float64
+    )
+    center = np.sum(X * weights[:, None], axis=0)
+    variance = np.sum(((X - center) ** 2) * weights[:, None], axis=0)
+    scale = np.sqrt(variance)
+    zero_variance = variance == 0.0
+    scale[zero_variance] = 1.0
+    standardized = (X - center) / scale
+    standardized[:, zero_variance] = 0.0
+    return center, scale, standardized
+
+
+def _validate_ridge_json(payload: Mapping[str, Any], feature_count: int) -> dict[str, Any]:
+    if payload.get("estimator_kind") != "StandardizedRidge" or int(payload.get("feature_count", -1)) != feature_count:
+        raise ValueError("7D-E Ridge payload has an unsupported estimator or feature count")
+    center = [float(value) for value in payload["center"]]
+    scale = [float(value) for value in payload["scale"]]
+    coef = [float(value) for value in payload["coef"]]
+    intercept, alpha = float(payload["intercept"]), float(payload["alpha"])
+    if (
+        len(center) != feature_count or len(scale) != feature_count or len(coef) != feature_count
+        or any(not math.isfinite(value) for value in (*center, *scale, *coef, intercept, alpha))
+        or any(value <= 0.0 for value in scale) or alpha <= 0.0
+    ):
+        raise ValueError("7D-E Ridge payload contains invalid weights or standardization")
+    return {
+        "estimator_kind": "StandardizedRidge", "feature_count": feature_count,
+        "center": center, "scale": scale, "coef": coef,
+        "intercept": intercept, "alpha": alpha,
+    }
+
+
+def _predict_ridge_json(payload: Mapping[str, Any], features: np.ndarray) -> float:
+    row = np.asarray(features, dtype=np.float64).reshape(1, -1)
+    return float(_predict_ridge_matrix_json(payload, row)[0])
+
+
+def _predict_ridge_matrix_json(payload: Mapping[str, Any], features: np.ndarray) -> np.ndarray:
+    standardized = (features - np.asarray(payload["center"], dtype=np.float64)) / np.asarray(payload["scale"], dtype=np.float64)
+    return standardized @ np.asarray(payload["coef"], dtype=np.float64) + float(payload["intercept"])
+
+
+def _predict_extra_trees_json(payload: Mapping[str, Any], features: np.ndarray) -> float:
+    x = np.asarray(features, dtype=np.float32)
+    total = 0.0
+    for tree in payload["trees"]:
+        node = 0
+        while tree["children_left"][node] != tree["children_right"][node]:
+            index = tree["feature"][node]
+            node = (
+                tree["children_left"][node]
+                if float(x[index]) <= tree["threshold"][node]
+                else tree["children_right"][node]
+            )
+        total += tree["value"][node]
+    return float(total / len(payload["trees"]))
+
+
+def _fit_ridge_et_stack_json(
+    X: np.ndarray, y: np.ndarray, cell_ids: np.ndarray, feature_names: Sequence[str]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    from sklearn.model_selection import GroupKFold
+
+    ridge, ridge_meta = _fit_ridge_json(X, y, cell_ids)
+    folds = list(GroupKFold(n_splits=5).split(X, np.zeros(len(X)), groups=cell_ids))
+    oof = np.full(y.shape, np.nan, dtype=np.float64)
+    for train_indices, validation_indices in folds:
+        fold_ridge, _ = _fit_ridge_json(X[train_indices], y[train_indices], cell_ids[train_indices])
+        oof[validation_indices] = _predict_ridge_matrix_json(fold_ridge, X[validation_indices])
+    residual = y - oof
+    residual_trees, tree_meta = _fit_extra_trees_json(X, residual, cell_ids, feature_names)
+    return {"ridge": ridge, "residual_extra_trees": residual_trees}, {
+        "linear_params": ridge_meta, "tree_params": tree_meta,
+        "residual_target": "target minus out-of-fold Ridge prediction",
+        "inner_cv": "GroupKFold(5), groups=whole cell; Ridge alpha tuned within each OOF training fold",
+    }
+
+
+def _normalize_7de_rows(
+    rows: Sequence[Mapping[str, Any]], *, feature_names: Sequence[str], target_name: str,
+    allowed_starts: Sequence[int], label: str,
+) -> list[dict[str, Any]]:
+    if not rows:
+        raise ValueError(f"7D-E {label} fitting requires rows")
+    normalized: list[dict[str, Any]] = []
+    seen: set[tuple[int, int]] = set()
+    for row in rows:
+        cell_id = row.get("cell_id")
+        start = row.get("start_rpt_cycle", row.get("start_rpt"))
+        if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
+            raise ValueError(f"7D-E {label} cell_id must be positive")
+        if isinstance(start, bool) or not isinstance(start, int) or start not in allowed_starts:
+            raise ValueError(f"7D-E {label} start_rpt_cycle is invalid")
+        if (cell_id, start) in seen:
+            raise ValueError(f"duplicate 7D-E {label} row {(cell_id, start)}")
+        seen.add((cell_id, start))
+        raw_features = row.get("features", row.get("features_23", row.get("features_35")))
+        features = _feature_vector_named(raw_features, feature_names, label)
+        target = float(row.get(target_name))
+        if not math.isfinite(target):
+            raise ValueError(f"7D-E {label} target is non-finite for cell {cell_id}")
+        normalized.append({"cell_id": cell_id, "start_rpt_cycle": start, "features": features, "target": target})
+    return normalized
+
+
+@dataclass(frozen=True)
+class CCCVInterval7DEModel:
+    """Pure-JSON CCCV model with causal online K=20 and dedicated RPT100 Stage-1."""
+
+    stage1_k0_extra_trees: Mapping[str, Any]
+    stage1_k20_ridge: Mapping[str, Any]
+    stage1_k20_extra_trees: Mapping[str, Any]
+    stage1_rpt100_k0_extra_trees: Mapping[str, Any]
+    stage1_rpt100_k20_extra_trees: Mapping[str, Any]
+    stage1_training_cell_ids: tuple[int, ...]
+    stage1_training_interval_count: int
+    stage1_k0_selected_params: Mapping[str, Any]
+    stage1_k20_selected_params: Mapping[str, Any]
+    stage1_rpt100_training_cell_ids: tuple[int, ...]
+    stage1_rpt100_training_interval_count: int
+    stage1_rpt100_k0_selected_params: Mapping[str, Any]
+    stage1_rpt100_k20_selected_params: Mapping[str, Any]
+    stage2_center: tuple[float, ...]
+    stage2_scale: tuple[float, ...]
+    stage2_coefficients_ah: tuple[float, ...]
+    stage2_regularization: float
+    stage2_lambda_cv_scores: tuple[Mapping[str, float], ...]
+    stage2_training_cell_ids: tuple[int, ...]
+    stage2_training_context_count: int
+    alpha_k20_net: float = ALPHA_K20_NET_7DE
+    max_downward_dex_per_cycle: float = MAX_DOWNWARD_DEX_PER_CYCLE_7DE
+
+    @classmethod
+    def fit(
+        cls,
+        stage1_rows: Sequence[Mapping[str, Any]],
+        stage1_k20_rows: Sequence[Mapping[str, Any]],
+        rpt100_k0_rows: Sequence[Mapping[str, Any]],
+        rpt100_k20_rows: Sequence[Mapping[str, Any]],
+        stage2_contexts: Sequence[Mapping[str, Any]],
+        *, lambdas: Sequence[float] = STAGE2_7DD_LAMBDAS,
+    ) -> "CCCVInterval7DEModel":
+        normalized_k0 = _normalize_7dc_stage1_rows(stage1_rows)
+        k0_payload, k0_meta = _fit_stage1_7dc_extra_trees(normalized_k0)
+        normalized_k20 = _normalize_7de_rows(
+            stage1_k20_rows, feature_names=STAGE1_7DE_ONLINE_FEATURE_NAMES,
+            target_name="target_residual_ah", allowed_starts=(200, 300, 400), label="K20 Stage-1",
+        )
+        x20 = np.vstack([row["features"] for row in normalized_k20])
+        y20 = np.asarray([row["target"] for row in normalized_k20], dtype=np.float64)
+        cells20 = np.asarray([row["cell_id"] for row in normalized_k20], dtype=np.int64)
+        stack_payload, stack_meta = _fit_ridge_et_stack_json(
+            x20, y20, cells20, STAGE1_7DE_ONLINE_FEATURE_NAMES
+        )
+        normalized_rpt0 = _normalize_7de_rows(
+            rpt100_k0_rows, feature_names=STAGE1_7DE_RPT100_K0_FEATURE_NAMES,
+            target_name="delta_q_obs_ah", allowed_starts=(100,), label="RPT100 K0 Stage-1",
+        )
+        normalized_rpt20 = _normalize_7de_rows(
+            rpt100_k20_rows, feature_names=STAGE1_7DE_RPT100_K20_FEATURE_NAMES,
+            target_name="delta_q_obs_ah", allowed_starts=(100,), label="RPT100 K20 Stage-1",
+        )
+
+        def fit_rpt(rows: Sequence[Mapping[str, Any]], names: Sequence[str]) -> tuple[dict[str, Any], dict[str, Any]]:
+            matrix = np.vstack([row["features"] for row in rows])
+            target = np.asarray([row["target"] for row in rows], dtype=np.float64)
+            groups = np.asarray([row["cell_id"] for row in rows], dtype=np.int64)
+            return _fit_extra_trees_json(matrix, target, groups, names)
+
+        rpt0_payload, rpt0_meta = fit_rpt(normalized_rpt0, STAGE1_7DE_RPT100_K0_FEATURE_NAMES)
+        rpt20_payload, rpt20_meta = fit_rpt(normalized_rpt20, STAGE1_7DE_RPT100_K20_FEATURE_NAMES)
+        normalized_stage2 = _normalize_stage2_contexts_7dd(stage2_contexts)
+        selected_lambda, cv_scores = _select_stage2_cubic_regularization(normalized_stage2, lambdas)
+        center, scale, coefficients = _fit_stage2_cubic_coefficients(
+            normalized_stage2, regularization=selected_lambda
+        )
+        return cls(
+            stage1_k0_extra_trees=_validate_extra_trees_payload(k0_payload),
+            stage1_k20_ridge=_validate_ridge_json(stack_payload["ridge"], len(STAGE1_7DE_ONLINE_FEATURE_NAMES)),
+            stage1_k20_extra_trees=_validate_extra_trees_json(
+                stack_payload["residual_extra_trees"], STAGE1_7DE_ONLINE_FEATURE_NAMES, "K20 residual"
+            ),
+            stage1_rpt100_k0_extra_trees=_validate_extra_trees_json(
+                rpt0_payload, STAGE1_7DE_RPT100_K0_FEATURE_NAMES, "RPT100 K0"
+            ),
+            stage1_rpt100_k20_extra_trees=_validate_extra_trees_json(
+                rpt20_payload, STAGE1_7DE_RPT100_K20_FEATURE_NAMES, "RPT100 K20"
+            ),
+            stage1_training_cell_ids=tuple(sorted({row["cell_id"] for row in normalized_k0})),
+            stage1_training_interval_count=len(normalized_k0),
+            stage1_k0_selected_params=dict(k0_meta["selected_params"]),
+            stage1_k20_selected_params={"ridge": dict(stack_meta["linear_params"]["selected_params"]),
+                                        "residual_extra_trees": dict(stack_meta["tree_params"]["selected_params"])},
+            stage1_rpt100_training_cell_ids=tuple(sorted({row["cell_id"] for row in normalized_rpt0})),
+            stage1_rpt100_training_interval_count=len(normalized_rpt0),
+            stage1_rpt100_k0_selected_params=dict(rpt0_meta["selected_params"]),
+            stage1_rpt100_k20_selected_params=dict(rpt20_meta["selected_params"]),
+            stage2_center=tuple(float(value) for value in center),
+            stage2_scale=tuple(float(value) for value in scale),
+            stage2_coefficients_ah=tuple(float(value) for value in coefficients),
+            stage2_regularization=float(selected_lambda),
+            stage2_lambda_cv_scores=tuple(dict(row) for row in cv_scores),
+            stage2_training_cell_ids=tuple(sorted({int(row["cell_id"]) for row in normalized_stage2})),
+            stage2_training_context_count=len(normalized_stage2),
+        )
+
+    def predict_stage1_delta_q_obs_ah(
+        self, features: Mapping[str, float] | Sequence[float], *, horizon_k: int = 0
+    ) -> float:
+        if horizon_k not in (0, 20):
+            raise ValueError("7D-E Stage-1 prediction supports only K=0 or K=20")
+        if horizon_k == 20:
+            x = _feature_vector_named(features, STAGE1_7DE_ONLINE_FEATURE_NAMES, "K20 Stage-1")
+            residual = _predict_ridge_json(self.stage1_k20_ridge, x) + _predict_extra_trees_json(
+                self.stage1_k20_extra_trees, x
+            )
+            fade_index = STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")
+            return float(residual - x[fade_index] * NOMINAL_CAPACITY_AH)
+        x = _stage1_7dc_feature_vector(features)
+        residual = _predict_extra_trees_scalar(self.stage1_k0_extra_trees, x)
+        return float(residual - x[STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")] * NOMINAL_CAPACITY_AH)
+
+    def predict_rpt100_stage1_delta_q_obs_ah(
+        self, features: Mapping[str, float] | Sequence[float], *, horizon_k: int = 0
+    ) -> float:
+        if horizon_k == 0:
+            x = _feature_vector_named(features, STAGE1_7DE_RPT100_K0_FEATURE_NAMES, "RPT100 K0")
+            model = self.stage1_rpt100_k0_extra_trees
+        elif horizon_k == 20:
+            x = _feature_vector_named(features, STAGE1_7DE_RPT100_K20_FEATURE_NAMES, "RPT100 K20")
+            model = self.stage1_rpt100_k20_extra_trees
+        else:
+            raise ValueError("RPT100 Stage-1 prediction supports only K=0 or K=20")
+        return _predict_extra_trees_json(model, x)
+
+    def predict_stage1_only(
+        self, features: Mapping[str, float] | Sequence[float], *, start_rpt_cycle: int, horizon_k: int = 0
+    ) -> dict[str, Any]:
+        if start_rpt_cycle == 100:
+            delta = self.predict_rpt100_stage1_delta_q_obs_ah(features, horizon_k=horizon_k)
+        elif start_rpt_cycle in (200, 300, 400):
+            delta = self.predict_stage1_delta_q_obs_ah(features, horizon_k=horizon_k)
+        else:
+            raise ValueError("7D-E Stage-1 start RPT must be 100, 200, 300, or 400")
+        return {
+            "status": "stage1_only_out_of_training_rpt_range" if start_rpt_cycle == 100 else "stage1_only",
+            "predicted_delta_q_obs_ah": float(delta),
+            "start_rpt_cycle": int(start_rpt_cycle),
+            "horizon_k": int(horizon_k),
+        }
+
+    def _stage2_curve_parameters(
+        self, features: Mapping[str, float] | Sequence[float]
+    ) -> tuple[float, float, float, float]:
+        x = _feature_vector(features)
+        center = np.asarray(self.stage2_center, dtype=np.float64)
+        scale = np.asarray(self.stage2_scale, dtype=np.float64)
+        coef = np.asarray(self.stage2_coefficients_ah, dtype=np.float64)
+        z = (x - center) / scale
+        base = float(coef[0] + coef[1:8] @ z)
+        linear = float(coef[8] + coef[9] * x[0] + coef[10] * x[1] + coef[11] * z[5])
+        quadratic = float(coef[12] + coef[13] * x[0] + coef[14] * x[1] + coef[15] * z[5])
+        return base, linear, quadratic, float(coef[16])
+
+    def predict_stage2_delta_q_sim_ah(
+        self, features: Mapping[str, float] | Sequence[float], *, u: float | np.ndarray
+    ) -> float | np.ndarray:
+        return _predict_stage2_cubic_delta_q_sim(
+            features, u=u, center=np.asarray(self.stage2_center, dtype=np.float64),
+            scale=np.asarray(self.stage2_scale, dtype=np.float64),
+            coefficients=np.asarray(self.stage2_coefficients_ah, dtype=np.float64),
+        )
+
+    def _invert_stage2_target(
+        self, target: float, stage2_features: Mapping[str, float] | Sequence[float]
+    ) -> tuple[float | None, float, bool, str, float, float, float, float, float, float]:
+        base, linear, quadratic, cubic = self._stage2_curve_parameters(stage2_features)
+        inversion = CCCVInterval7DDModel._invert_strictly_decreasing_cubic(
+            target, base=base, linear=linear, quadratic=quadratic, cubic=cubic
+        )
+        return (*inversion, base, linear, quadratic, cubic)
+
+    def predict(
+        self, stage1_features: Mapping[str, float] | Sequence[float], *,
+        stage2_features: Mapping[str, float] | Sequence[float], m1_e0_ah: float,
+    ) -> dict[str, Any]:
+        start_rpt = 100 if isinstance(stage1_features, Mapping) and "q_start_0p1c" in stage1_features else (
+            int(stage1_features.get("start_rpt_cycle", 200))
+            if isinstance(stage1_features, Mapping) else 200
+        )
+        stage1 = self.predict_stage1_only(stage1_features, start_rpt_cycle=int(
+            start_rpt
+        ), horizon_k=0)
+        if stage1["start_rpt_cycle"] == 100:
+            raise ValueError("RPT100 Stage-2 is out_of_training_rpt_range until RPT100 domain anchors are calibrated")
+        e0 = float(m1_e0_ah)
+        if not math.isfinite(e0):
+            raise ValueError("m1_e0_ah must be finite")
+        target = float(stage1["predicted_delta_q_obs_ah"] - e0)
+        raw, clamped, saturated, side, derivative0, derivative1, base, linear, quadratic, cubic = (
+            self._invert_stage2_target(target, stage2_features)
+        )
+        d_sei = u_ext_to_dsei_log10(clamped)
+        return {
+            "model_kind": MODEL_KIND_7DE, "seven_d_log10": [d_sei, *BASE_SEVEN_D_LOG10[1:]],
+            "d_sei_log10": d_sei, "anchor_grid_sha256": ANCHOR_GRID_7DD_SHA256,
+            "stage1_predicted_residual_ah": float(
+                self.predict_stage1_delta_q_obs_ah(stage1_features) +
+                _stage1_7dc_feature_vector(stage1_features)[STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")] * NOMINAL_CAPACITY_AH
+            ),
+            "predicted_delta_q_obs_ah": float(stage1["predicted_delta_q_obs_ah"]),
+            "m1_e0_ah": e0, "target_delta_q_sim_ah": target,
+            "predicted_delta_q_sim_ah": float(self.predict_stage2_delta_q_sim_ah(stage2_features, u=clamped)),
+            "stage2_baseline_u0_ah": base, "stage2_linear_ah": linear,
+            "stage2_quadratic_ah": quadratic, "stage2_cubic_ah": cubic,
+            "stage2_derivative_u0_ah": derivative0, "stage2_derivative_u1_ah": derivative1,
+            "u_raw": raw, "u_ext": clamped, "u_clamped": clamped,
+            "saturated": saturated, "saturation_side": side,
+            "outside_registered_li2025_prior": bool(d_sei > REGISTERED_LI2025_D_SEI_UPPER_LOG10),
+            "extended_d_sei_bounds_log10": list(EXTENDED_D_SEI_BOUNDS_LOG10),
+            "registered_li2025_d_sei_upper_log10": REGISTERED_LI2025_D_SEI_UPPER_LOG10,
+            "parameter_truth_available": False, "verdict_emitted": False,
+        }
+
+    def predict_online_k20_update(
+        self, *, stage1_k20_features: Mapping[str, float] | Sequence[float],
+        stage2_features: Mapping[str, float] | Sequence[float], m1_e0_ah: float,
+        q_m1_ah: float, p0_ah: float, p20_ah: float, d_sei_k0_log10: float,
+    ) -> dict[str, Any]:
+        x = _feature_vector_named(stage1_k20_features, STAGE1_7DE_ONLINE_FEATURE_NAMES, "K20 Stage-1")
+        predicted_delta = self.predict_stage1_delta_q_obs_ah(x, horizon_k=20)
+        e0, q_m1, p0, p20, d0 = map(float, (m1_e0_ah, q_m1_ah, p0_ah, p20_ah, d_sei_k0_log10))
+        if not all(math.isfinite(value) for value in (e0, q_m1, p0, p20, d0)):
+            raise ValueError("K20 inversion inputs must be finite")
+        b0 = p0 - q_m1
+        dq_sim = p20 - p0
+        target_total = predicted_delta - e0
+        target_rem = target_total - (p20 - q_m1)
+        target_cubic = b0 + target_rem / self.alpha_k20_net
+        raw, clamped, saturated, side, derivative0, derivative1, base, linear, quadratic, cubic = (
+            self._invert_stage2_target(target_cubic, stage2_features)
+        )
+        d20 = u_ext_to_dsei_log10(clamped)
+        if d20 < d0 - self.max_downward_dex_per_cycle:
+            n_steps = math.ceil((d0 - d20) / self.max_downward_dex_per_cycle)
+            schedule = [
+                [21 + index, float(d0 + (d20 - d0) * (index + 1) / n_steps)]
+                for index in range(n_steps)
+            ]
+            schedule[-1][1] = d20
+        else:
+            schedule = [[21, d20]]
+        ramp_values = [float(value) for _, value in schedule]
+        outside = bool(max(d0, d20, *ramp_values) > REGISTERED_LI2025_D_SEI_UPPER_LOG10)
+        return {
+            "model_kind": MODEL_KIND_7DE, "predicted_delta_q_obs_k20_ah": predicted_delta,
+            "b0_ah": b0, "dq_sim_0_20_ah": dq_sim,
+            "target_total_k20_ah": target_total,
+            "target_rem_20_to_term_ah": target_rem,
+            "target_cubic_rpt_ah": target_cubic,
+            "alpha_k20_net": self.alpha_k20_net,
+            "d_sei_k0_log10": d0, "d_sei_k20_log10": d20,
+            "d_sei_ramp_schedule": schedule, "saturated": saturated,
+            "saturation_side": side,
+            "stage2_baseline_u0_ah": base, "stage2_linear_ah": linear,
+            "stage2_quadratic_ah": quadratic, "stage2_cubic_ah": cubic,
+            "stage2_derivative_u0_ah": derivative0, "stage2_derivative_u1_ah": derivative1,
+            "u_raw": raw, "u_ext": clamped,
+            "outside_registered_li2025_prior": outside,
+            "parameter_truth_available": False, "verdict_emitted": False,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": 5, "model_kind": MODEL_KIND_7DE,
+            "seven_d_parameter_order": list(PARAMETER_ORDER),
+            "base_seven_d_log10": list(BASE_SEVEN_D_LOG10),
+            "anchor_d_sei_log10": list(EXTENDED_ANCHOR_D_SEI_LOG10),
+            "extended_d_sei_bounds_log10": list(EXTENDED_D_SEI_BOUNDS_LOG10),
+            "anchor_grid": [list(row) for row in ANCHOR_GRID_7DD],
+            "anchor_grid_sha256": ANCHOR_GRID_7DD_SHA256,
+            "registered_li2025_d_sei_upper_log10": REGISTERED_LI2025_D_SEI_UPPER_LOG10,
+            "alpha_k20_net": self.alpha_k20_net,
+            "max_downward_dex_per_cycle": self.max_downward_dex_per_cycle,
+            "stage1": {
+                "k0": {"feature_order": list(STAGE1_7DC_FEATURE_NAMES), "target": "delta_q_obs_ah + prior_fade_ah",
+                       "extra_trees": dict(self.stage1_k0_extra_trees), "selected_params": dict(self.stage1_k0_selected_params),
+                       "training_cell_ids": list(self.stage1_training_cell_ids), "training_interval_count": self.stage1_training_interval_count},
+                "k20": {"feature_order": list(STAGE1_7DE_ONLINE_FEATURE_NAMES), "target": "delta_q_obs_ah + prior_fade_ah",
+                        "ridge": dict(self.stage1_k20_ridge), "residual_extra_trees": dict(self.stage1_k20_extra_trees),
+                        "selected_params": dict(self.stage1_k20_selected_params),
+                        "training_cell_ids": list(self.stage1_training_cell_ids), "training_interval_count": self.stage1_training_interval_count,
+                        "stack": "weighted standardized Ridge plus ExtraTrees fit to cell-grouped 5-fold out-of-fold Ridge residuals"},
+                "rpt100_k0": {"feature_order": list(STAGE1_7DE_RPT100_K0_FEATURE_NAMES), "target": "Q200 - Q100",
+                              "extra_trees": dict(self.stage1_rpt100_k0_extra_trees), "selected_params": dict(self.stage1_rpt100_k0_selected_params),
+                              "training_cell_ids": list(self.stage1_rpt100_training_cell_ids), "training_interval_count": self.stage1_rpt100_training_interval_count},
+                "rpt100_k20": {"feature_order": list(STAGE1_7DE_RPT100_K20_FEATURE_NAMES), "target": "Q200 - Q100",
+                               "extra_trees": dict(self.stage1_rpt100_k20_extra_trees), "selected_params": dict(self.stage1_rpt100_k20_selected_params),
+                               "training_cell_ids": list(self.stage1_rpt100_training_cell_ids), "training_interval_count": self.stage1_rpt100_training_interval_count},
+            },
+            "stage2": {"feature_order": list(FEATURE_NAMES),
+                       "coefficient_order": ["intercept_a", *(f"w_{name}" for name in FEATURE_NAMES), "b0", "b_D", "b_H", "b_sei", "c0", "c_D", "c_H", "c_sei", "d"],
+                       "standardization": {"center": list(self.stage2_center), "scale": list(self.stage2_scale)},
+                       "coefficients_ah": list(self.stage2_coefficients_ah), "lambda": self.stage2_regularization,
+                       "lambda_cv_scores": [dict(row) for row in self.stage2_lambda_cv_scores],
+                       "training_cell_ids": list(self.stage2_training_cell_ids), "training_context_count": self.stage2_training_context_count,
+                       "anchor_count_per_context": 6},
+            "training_cell_ids": list(self.stage2_training_cell_ids),
+            "training_context_count": self.stage2_training_context_count,
+            "prediction_telemetry": {"outside_registered_li2025_prior": "bool(max(d_sei_k0, d_sei_k20, *ramp_values) > -17.0)"},
+            "parameter_truth_available": False, "verdict_emitted": False,
+        }
+
+    def save(self, path: str | Path) -> Path:
+        destination = Path(path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        return destination
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "CCCVInterval7DEModel":
+        if payload.get("schema_version") != 5 or payload.get("model_kind") != MODEL_KIND_7DE:
+            raise ValueError("unsupported CCCV 7D-E model schema")
+        if tuple(payload.get("seven_d_parameter_order", ())) != PARAMETER_ORDER:
+            raise ValueError("7D-E parameter order differs from registered prior")
+        if tuple(float(value) for value in payload.get("anchor_d_sei_log10", ())) != EXTENDED_ANCHOR_D_SEI_LOG10:
+            raise ValueError("7D-E anchor grid differs from extended six-anchor grid")
+        if tuple(float(value) for value in payload.get("extended_d_sei_bounds_log10", ())) != EXTENDED_D_SEI_BOUNDS_LOG10:
+            raise ValueError("7D-E extended D_sei bounds are invalid")
+        if tuple(float(value) for value in payload.get("base_seven_d_log10", ())) != BASE_SEVEN_D_LOG10:
+            raise ValueError("7D-E base 7D vector differs from the registered model definition")
+        if tuple(tuple(float(value) for value in row) for row in payload.get("anchor_grid", ())) != ANCHOR_GRID_7DD:
+            raise ValueError("7D-E anchor vectors differ from extended six-anchor grid")
+        if payload.get("anchor_grid_sha256") != ANCHOR_GRID_7DD_SHA256:
+            raise ValueError("7D-E anchor hash differs from registered extended grid")
+        if float(payload.get("registered_li2025_d_sei_upper_log10")) != REGISTERED_LI2025_D_SEI_UPPER_LOG10:
+            raise ValueError("7D-E registered Li2025 D_sei upper bound differs")
+        if float(payload.get("alpha_k20_net")) != ALPHA_K20_NET_7DE or float(payload.get("max_downward_dex_per_cycle")) != MAX_DOWNWARD_DEX_PER_CYCLE_7DE:
+            raise ValueError("7D-E online constants differ from signed Wave 4 calibration")
+        stage1 = payload["stage1"]
+        k0, k20, rpt0, rpt20 = (stage1[name] for name in ("k0", "k20", "rpt100_k0", "rpt100_k20"))
+        if (
+            tuple(k0.get("feature_order", ())) != STAGE1_7DC_FEATURE_NAMES
+            or tuple(k20.get("feature_order", ())) != STAGE1_7DE_ONLINE_FEATURE_NAMES
+            or tuple(rpt0.get("feature_order", ())) != STAGE1_7DE_RPT100_K0_FEATURE_NAMES
+            or tuple(rpt20.get("feature_order", ())) != STAGE1_7DE_RPT100_K20_FEATURE_NAMES
+        ):
+            raise ValueError("7D-E Stage-1 feature order differs from registered causal features")
+        stage2 = payload["stage2"]
+        expected_order = ("intercept_a", *(f"w_{name}" for name in FEATURE_NAMES), "b0", "b_D", "b_H", "b_sei", "c0", "c_D", "c_H", "c_sei", "d")
+        if tuple(stage2.get("feature_order", ())) != FEATURE_NAMES or tuple(stage2.get("coefficient_order", ())) != expected_order:
+            raise ValueError("7D-E Stage-2 feature or coefficient order is invalid")
+        center = tuple(float(value) for value in stage2["standardization"]["center"])
+        scale = tuple(float(value) for value in stage2["standardization"]["scale"])
+        coefficients = tuple(float(value) for value in stage2["coefficients_ah"])
+        regularization = float(stage2["lambda"])
+        if len(center) != FEATURE_COUNT or len(scale) != FEATURE_COUNT or len(coefficients) != 17 or any(not math.isfinite(value) for value in (*center, *scale, *coefficients, regularization)) or any(value <= 0 for value in scale) or regularization <= 0:
+            raise ValueError("7D-E Stage-2 coefficients or standardization are invalid")
+        return cls(
+            stage1_k0_extra_trees=_validate_extra_trees_payload(k0["extra_trees"]),
+            stage1_k20_ridge=_validate_ridge_json(k20["ridge"], len(STAGE1_7DE_ONLINE_FEATURE_NAMES)),
+            stage1_k20_extra_trees=_validate_extra_trees_json(k20["residual_extra_trees"], STAGE1_7DE_ONLINE_FEATURE_NAMES, "K20 residual"),
+            stage1_rpt100_k0_extra_trees=_validate_extra_trees_json(rpt0["extra_trees"], STAGE1_7DE_RPT100_K0_FEATURE_NAMES, "RPT100 K0"),
+            stage1_rpt100_k20_extra_trees=_validate_extra_trees_json(rpt20["extra_trees"], STAGE1_7DE_RPT100_K20_FEATURE_NAMES, "RPT100 K20"),
+            stage1_training_cell_ids=tuple(int(value) for value in k0["training_cell_ids"]),
+            stage1_training_interval_count=int(k0["training_interval_count"]),
+            stage1_k0_selected_params=dict(k0["selected_params"]),
+            stage1_k20_selected_params=dict(k20["selected_params"]),
+            stage1_rpt100_training_cell_ids=tuple(int(value) for value in rpt0["training_cell_ids"]),
+            stage1_rpt100_training_interval_count=int(rpt0["training_interval_count"]),
+            stage1_rpt100_k0_selected_params=dict(rpt0["selected_params"]),
+            stage1_rpt100_k20_selected_params=dict(rpt20["selected_params"]),
+            stage2_center=center, stage2_scale=scale, stage2_coefficients_ah=coefficients,
+            stage2_regularization=regularization,
+            stage2_lambda_cv_scores=tuple(dict(row) for row in stage2["lambda_cv_scores"]),
+            stage2_training_cell_ids=tuple(int(value) for value in stage2["training_cell_ids"]),
+            stage2_training_context_count=int(stage2["training_context_count"]),
+        )
+
+    @classmethod
+    def load(cls, path: str | Path) -> "CCCVInterval7DEModel":
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(payload, Mapping):
+            raise ValueError("CCCV 7D-E model JSON must be an object")
+        return cls.from_dict(payload)
+
+
 def _error_metrics_mah(errors_mah: Sequence[float], cell_ids: Sequence[int]) -> dict[str, Any]:
     errors = np.asarray(errors_mah, dtype=np.float64)
     if errors.size == 0:
@@ -3318,8 +4179,8 @@ def evaluate_7dd_loo_folds(
 
 def load_cccv_interval_7d_model(
     path: str | Path,
-) -> CCCVInterval7DModel | CCCVInterval7DBModel | CCCVInterval7DCModel | CCCVInterval7DDModel:
-    """Load legacy v1, 7D-B, 7D-C, or extended cubic 7D-D models."""
+) -> CCCVInterval7DModel | CCCVInterval7DBModel | CCCVInterval7DCModel | CCCVInterval7DDModel | CCCVInterval7DEModel:
+    """Load legacy v1, 7D-B/C/D, or causal online 7D-E models."""
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(payload, Mapping):
         raise ValueError("CCCV interval 7D model JSON must be an object")
@@ -3328,6 +4189,8 @@ def load_cccv_interval_7d_model(
         return CCCVInterval7DCModel.from_dict(payload)
     if kind == MODEL_KIND_7DD:
         return CCCVInterval7DDModel.from_dict(payload)
+    if kind == MODEL_KIND_7DE:
+        return CCCVInterval7DEModel.from_dict(payload)
     if kind == MODEL_KIND_7DB:
         return CCCVInterval7DBModel.from_dict(payload)
     if kind == MODEL_KIND:
@@ -3438,6 +4301,7 @@ __all__ = [
     "CCCVInterval7DBModel",
     "CCCVInterval7DCModel",
     "CCCVInterval7DDModel",
+    "CCCVInterval7DEModel",
     "CCCVInterval7DModel",
     "DEFAULT_LAMBDAS",
     "FEATURE_NAMES",
@@ -3446,6 +4310,7 @@ __all__ = [
     "MODEL_KIND_7DB",
     "MODEL_KIND_7DC",
     "MODEL_KIND_7DD",
+    "MODEL_KIND_7DE",
     "EXTENDED_ANCHOR_D_SEI_LOG10",
     "EXTENDED_D_SEI_BOUNDS_LOG10",
     "REGISTERED_LI2025_D_SEI_UPPER_LOG10",
@@ -3461,6 +4326,8 @@ __all__ = [
     "evaluate_7dd_loo_folds",
     "evaluate_loo_folds",
     "extract_cccv_7dc_start_features",
+    "extract_cccv_7de_online_k20_features",
+    "extract_cccv_7de_rpt100_features",
     "extract_cccv_7d_start_features",
     "load_cccv_interval_7d_model",
     "load_development_experimental_fade_dataset_7dc",

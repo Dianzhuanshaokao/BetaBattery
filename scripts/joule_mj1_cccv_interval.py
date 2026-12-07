@@ -71,7 +71,36 @@ def _check_7dd_extended_prior_opt_in(
     return outside
 
 
+def _check_7de_extended_prior_opt_in(
+    prediction: Mapping[str, Any], *, allow_extended_7d_prior: bool
+) -> bool:
+    d0 = float(prediction["d_sei_k0_log10"])
+    d20 = float(prediction["d_sei_k20_log10"])
+    schedule = prediction.get("d_sei_ramp_schedule")
+    if not math.isfinite(d0) or not math.isfinite(d20) or not isinstance(schedule, list) or not schedule:
+        raise ValueError("7D-E extended-prior check requires finite K0/K20 values and a non-empty ramp")
+    ramp_values: list[float] = []
+    for row in schedule:
+        if not isinstance(row, (list, tuple)) or len(row) != 2 or not _finite_number(row[1]):
+            raise ValueError("7D-E extended-prior check found a malformed ramp entry")
+        ramp_values.append(float(row[1]))
+    outside = bool(max(d0, d20, *ramp_values) > -17.0)
+    if outside and not allow_extended_7d_prior:
+        raise ValueError(
+            "7D-E K0/K20 prediction or ramp is outside the registered Li2025 prior "
+            "(any log10(D_sei) > -17.0); pass --allow-extended-7d-prior"
+        )
+    return outside
+
+
 def _outside_registered_7d_prior(seven_d_info: Mapping[str, Any]) -> bool:
+    d0 = seven_d_info.get("d_sei_k0_log10")
+    d20 = seven_d_info.get("d_sei_k20_log10")
+    schedule = seven_d_info.get("d_sei_ramp_schedule")
+    if _finite_number(d0) and _finite_number(d20) and isinstance(schedule, list):
+        ramp_values = [float(row[1]) for row in schedule if isinstance(row, (list, tuple)) and len(row) == 2 and _finite_number(row[1])]
+        if ramp_values:
+            return bool(max(float(d0), float(d20), *ramp_values) > -17.0)
     d_sei = seven_d_info.get("d_sei_log10")
     if d_sei is None:
         values = seven_d_info.get("seven_d_log10")
@@ -407,6 +436,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--seven-d-values", "--seven-d-log10", dest="seven_d_values", type=float, nargs=7)
     parser.add_argument("--seven-d-model-dir", type=Path)
     parser.add_argument("--allow-extended-7d-prior", action="store_true", default=False)
+    parser.add_argument("--assimilate-at-cycle", type=int, choices=(20,), default=None)
     parser.add_argument("--probe-every", type=int, default=1)
     parser.add_argument("--collect-m2-probes", action="store_true")
     parser.add_argument("--full-two-mode-rpt", action="store_true")
@@ -580,14 +610,21 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
             raise FileNotFoundError(f"CCCV interval 7D model not found: {model_path}")
         if getattr(args, "allow_extended_7d_prior", False):
             model_kind = _json(model_path).get("model_kind")
-            from identification_7d.cccv_interval_model import MODEL_KIND_7DD
+            from identification_7d.cccv_interval_model import MODEL_KIND_7DD, MODEL_KIND_7DE
 
-            if model_kind != MODEL_KIND_7DD:
-                raise ValueError("--allow-extended-7d-prior requires a fitted 7D-D model")
+            if model_kind not in {MODEL_KIND_7DD, MODEL_KIND_7DE}:
+                raise ValueError("--allow-extended-7d-prior requires a fitted 7D-D or 7D-E model")
+        if getattr(args, "assimilate_at_cycle", None) == 20:
+            from identification_7d.cccv_interval_model import MODEL_KIND_7DE
+
+            if _json(model_path).get("model_kind") != MODEL_KIND_7DE:
+                raise ValueError("--assimilate-at-cycle 20 requires a fitted 7D-E model")
     elif args.seven_d_model_dir is not None:
         raise ValueError("--seven-d-model-dir requires --seven-d-mode cccv_model")
     elif getattr(args, "allow_extended_7d_prior", False):
-        raise ValueError("--allow-extended-7d-prior requires --seven-d-mode cccv_model with a 7D-D model")
+        raise ValueError("--allow-extended-7d-prior requires --seven-d-mode cccv_model with a 7D-D or 7D-E model")
+    elif getattr(args, "assimilate_at_cycle", None) is not None:
+        raise ValueError("--assimilate-at-cycle 20 requires --seven-d-mode cccv_model with a 7D-E model")
     surrogate_selections = {"capacity_weighted_medoid", "capacity_anchored"}
     if not math.isfinite(float(args.extra_reservoir_ul)) or args.extra_reservoir_ul < 0:
         raise ValueError("--extra-reservoir-ul must be finite and nonnegative")
@@ -910,6 +947,8 @@ def _run_validated(
     )
     solver_cfg = dict(sim_cfg["solver"])
 
+    seven_d_runtime: dict[str, Any] = {}
+
     def solver_factory():
         return build_registered_idaklu_solver(
             rtol=float(solver_cfg["rtol"]),
@@ -950,6 +989,7 @@ def _run_validated(
                 start_features=start_features,
                 prior_capacity_source=str(prior_capacity_path),
             )
+            seven_d_runtime["stage2_features"] = start_features
 
         post_m1_cccv_model = None
         post_m1_cccv_model_path: Path | None = None
@@ -958,6 +998,7 @@ def _run_validated(
                 CCCVInterval7DBModel,
                 CCCVInterval7DCModel,
                 CCCVInterval7DDModel,
+                CCCVInterval7DEModel,
                 MODEL_FILENAME,
                 load_cccv_interval_7d_model,
             )
@@ -968,6 +1009,7 @@ def _run_validated(
                 / MODEL_FILENAME
             )
             model = load_cccv_interval_7d_model(model_path)
+            seven_d_runtime["model"] = model
             if isinstance(model, CCCVInterval7DBModel):
                 from identification_7d.prior import decode_li2025_7d
 
@@ -986,7 +1028,7 @@ def _run_validated(
                     parameter_truth_available=False,
                     verdict_emitted=False,
                 )
-            elif isinstance(model, (CCCVInterval7DCModel, CCCVInterval7DDModel)):
+            elif isinstance(model, (CCCVInterval7DCModel, CCCVInterval7DDModel, CCCVInterval7DEModel)):
                 from identification_7d.prior import decode_li2025_7d
                 from identification_7d.cccv_interval_model import extract_cccv_7dc_start_features
 
@@ -998,6 +1040,7 @@ def _run_validated(
                     data_dir=data_dir,
                     protocol_code=protocol_code,
                 )
+                seven_d_runtime["stage1_k0_features"] = stage1_7dc_features
                 ckpt_seven_d = [float(v) for v in context.seven_d_log10_values]
                 decode_li2025_7d(ckpt_seven_d)
                 seven_d_info.update(
@@ -1006,6 +1049,8 @@ def _run_validated(
                     seven_d_source=(
                         "cccv_interval_7dd_model"
                         if isinstance(model, CCCVInterval7DDModel)
+                        else "cccv_interval_7de_model"
+                        if isinstance(model, CCCVInterval7DEModel)
                         else "cccv_interval_7dc_model"
                     ),
                     model_path=str(model_path),
@@ -1100,7 +1145,8 @@ def _run_validated(
                 if not _finite_number(q_sim_m1) or not _finite_number(q_obs_m1):
                     raise ValueError("CCCV model post-M1 selection requires finite M1 capacities")
                 m1_e0_ah = float(q_sim_m1) - float(q_obs_m1)
-                if isinstance(post_m1_cccv_model, (CCCVInterval7DCModel, CCCVInterval7DDModel)):
+                seven_d_runtime.update(m1_e0_ah=m1_e0_ah, q_m1_ah=float(q_obs_m1))
+                if isinstance(post_m1_cccv_model, (CCCVInterval7DCModel, CCCVInterval7DDModel, CCCVInterval7DEModel)):
                     if stage1_7dc_features is None or start_features is None:
                         raise ValueError("7D-C/7D-D post-M1 selection requires both causal Stage-1 and state features")
                     prediction = post_m1_cccv_model.predict(
@@ -1108,7 +1154,8 @@ def _run_validated(
                         stage2_features=start_features,
                         m1_e0_ah=m1_e0_ah,
                     )
-                    if isinstance(post_m1_cccv_model, CCCVInterval7DDModel):
+                    seven_d_runtime["k0_prediction"] = dict(prediction)
+                    if isinstance(post_m1_cccv_model, (CCCVInterval7DDModel, CCCVInterval7DEModel)):
                         predicted_d_sei = float(prediction["d_sei_log10"])
                         outside_registered = bool(predicted_d_sei > -17.0)
                         seven_d_info.update(
@@ -1116,13 +1163,19 @@ def _run_validated(
                             d_sei_log10=predicted_d_sei,
                             outside_registered_li2025_prior=outside_registered,
                         )
-                        outside_registered = _check_7dd_extended_prior_opt_in(
-                            prediction,
-                            allow_extended_7d_prior=bool(
-                                getattr(args, "allow_extended_7d_prior", False)
-                            ),
-                        )
-                        seven_d_source = "cccv_interval_7dd_model"
+                        if isinstance(post_m1_cccv_model, CCCVInterval7DEModel):
+                            outside_registered = bool(predicted_d_sei > -17.0)
+                            if outside_registered and not bool(getattr(args, "allow_extended_7d_prior", False)):
+                                raise ValueError("7D-E K0 prediction is outside the registered Li2025 prior; pass --allow-extended-7d-prior")
+                            seven_d_source = "cccv_interval_7de_model"
+                        else:
+                            outside_registered = _check_7dd_extended_prior_opt_in(
+                                prediction,
+                                allow_extended_7d_prior=bool(
+                                    getattr(args, "allow_extended_7d_prior", False)
+                                ),
+                            )
+                            seven_d_source = "cccv_interval_7dd_model"
                     else:
                         outside_registered = False
                         seven_d_source = "cccv_interval_7dc_model"
@@ -1218,6 +1271,13 @@ def _run_validated(
             },
         )
 
+    online_assimilation = getattr(args, "assimilate_at_cycle", None) == 20
+    assimilation_record: dict[str, Any] = {
+        "assimilation_mode": "online_causal_cycle_20" if online_assimilation else "open_loop_k0",
+        "assimilation_cycle_k": 20 if online_assimilation else 0,
+        "max_observed_retention_cycle": None if online_assimilation else args.start_rpt,
+        "allow_extended_7d_prior": bool(getattr(args, "allow_extended_7d_prior", False)),
+    }
     manifest = {
         "status": "running",
         "purpose": "joule_mj1_cccv_interval",
@@ -1237,6 +1297,7 @@ def _run_validated(
         "seven_d_source": seven_d_info,
         "allow_extended_7d_prior": bool(getattr(args, "allow_extended_7d_prior", False)),
         "outside_registered_li2025_prior": _outside_registered_7d_prior(seven_d_info),
+        **assimilation_record,
         "protocol_mode": (
             "counterfactual_cccv"
             if args.counterfactual_protocol_code is not None
@@ -1390,6 +1451,106 @@ def _run_validated(
         )
         collect_m2_probes = args.collect_m2_probes or cccv_model_chain
         probe_every = 1 if collect_m2_probes else args.probe_every
+        cycle_parameter_updater = None
+        if online_assimilation:
+            from identification_7d.cccv_interval_model import (
+                CCCVInterval7DEModel, extract_cccv_7de_online_k20_features,
+            )
+
+            schedule_by_cycle: dict[int, float] | None = None
+
+            def update_d_sei_after_cycle(
+                live_engine: JouleMj1CCCVEngine, cycle_index: int,
+                current_probe: Mapping[str, Any], all_probes: Sequence[Mapping[str, Any]],
+            ) -> Mapping[str, Any] | None:
+                nonlocal schedule_by_cycle
+                if not isinstance(schedule_by_cycle, Mapping):
+                    if cycle_index < 20:
+                        return None
+                    if cycle_index != 20:
+                        raise ValueError("cycle 20 was not accepted before online assimilation")
+                    model = seven_d_runtime.get("model")
+                    if not isinstance(model, CCCVInterval7DEModel):
+                        raise TypeError("cycle-20 assimilation requires CCCVInterval7DEModel")
+                    p0_matches = [row for row in all_probes if row.get("cycle_index") == 0]
+                    if len(p0_matches) != 1:
+                        raise ValueError("online assimilation requires exactly one completed isolated P0 probe")
+                    p0_probe = p0_matches[0]
+                    p20_probe = current_probe
+                    for label, probe, expected_cycle in (("P0", p0_probe, 0), ("P20", p20_probe, 20)):
+                        if (
+                            probe.get("cycle_index") != expected_cycle
+                            or probe.get("status") != "completed"
+                            or probe.get("main_state_isolated") is not True
+                            or probe.get("branch_state_isolated") is not True
+                            or not _finite_number(probe.get("capacity_ah"))
+                        ):
+                            raise ValueError(f"online assimilation requires a valid completed finite isolated {label} probe")
+                    stage2_features = seven_d_runtime.get("stage2_features")
+                    k0_prediction = seven_d_runtime.get("k0_prediction")
+                    e0 = seven_d_runtime.get("m1_e0_ah")
+                    q_m1 = seven_d_runtime.get("q_m1_ah")
+                    if not isinstance(stage2_features, Mapping) or not isinstance(k0_prediction, Mapping):
+                        raise ValueError("online assimilation lacks its resolved K0 prediction or Stage-2 features")
+                    if not _finite_number(e0) or not _finite_number(q_m1):
+                        raise ValueError("online assimilation requires finite M1 capacities")
+                    stage1_k20_features = extract_cccv_7de_online_k20_features(
+                        cell_id=args.cell_id, start_rpt_cycle=args.start_rpt,
+                        data_dir=data_dir, horizon_k=20,
+                    )
+                    assimilation_record["max_observed_retention_cycle"] = args.start_rpt + 20
+                    update = model.predict_online_k20_update(
+                        stage1_k20_features=stage1_k20_features,
+                        stage2_features=stage2_features,
+                        m1_e0_ah=float(e0), q_m1_ah=float(q_m1),
+                        p0_ah=float(p0_probe["capacity_ah"]),
+                        p20_ah=float(p20_probe["capacity_ah"]),
+                        d_sei_k0_log10=float(k0_prediction["d_sei_log10"]),
+                    )
+                    outside_registered = _check_7de_extended_prior_opt_in(
+                        update,
+                        allow_extended_7d_prior=bool(getattr(args, "allow_extended_7d_prior", False)),
+                    )
+                    schedule = update["d_sei_ramp_schedule"]
+                    if not isinstance(schedule, list) or not schedule:
+                        raise ValueError("7D-E K20 prediction produced an empty ramp schedule")
+                    schedule_by_cycle = {int(cycle): float(value) for cycle, value in schedule}
+                    update_telemetry = dict(update)
+                    update_telemetry.pop("outside_registered_li2025_prior", None)
+                    assimilation_record.update({
+                        **update_telemetry,
+                        "assimilation_mode": "online_causal_cycle_20",
+                        "assimilation_cycle_k": 20,
+                        "max_observed_retention_cycle": args.start_rpt + 20,
+                        "allow_extended_7d_prior": bool(getattr(args, "allow_extended_7d_prior", False)),
+                    })
+                    seven_d_info.update({
+                        key: value for key, value in assimilation_record.items()
+                        if not key.startswith("_")
+                    })
+                    seven_d_info["outside_registered_li2025_prior"] = outside_registered
+                next_cycle = cycle_index + 1
+                scheduled_d = schedule_by_cycle.get(next_cycle)
+                if scheduled_d is None:
+                    return None
+                from identification_7d.prior import apply_li2025_7d_parameters
+
+                updated_seven_d = (scheduled_d, *live_engine.log10_7d_parameters[1:])
+                updated_parameter_values = apply_li2025_7d_parameters(
+                    live_engine.parameter_values,
+                    updated_seven_d,
+                    allow_outside_registered_prior=bool(getattr(args, "allow_extended_7d_prior", False)),
+                )
+                live_engine.log10_7d_parameters = updated_seven_d
+                live_engine.parameter_values = updated_parameter_values
+                return {
+                    "status": "updated_for_next_cycle",
+                    "cycle_index": cycle_index,
+                    "parameter_update_applies_at_cycle": next_cycle,
+                    "log10_d_sei": scheduled_d,
+                }
+
+            cycle_parameter_updater = update_d_sei_after_cycle
         report = engine.run_cycles(
             max_cycles=args.max_cycles,
             end_rpt_cycle=args.end_rpt,
@@ -1400,6 +1561,7 @@ def _run_validated(
             rpt_method_contract=method_contract,
             end_observation_qv=None,
             checkpoint_dir=None,
+            cycle_parameter_updater=cycle_parameter_updater,
         )
         if defer_terminal_rpt:
             if report.get("status") == "completed" and report.get("completed_cycles") == 100:
@@ -1454,6 +1616,8 @@ def _run_validated(
             )
         elif args.collect_m2_probes:
             report["m2_probes"] = _m2_probe_summary(report.get("capacity_probes"))
+        if hasattr(engine, "log10_7d_parameters"):
+            assimilation_record["final_seven_d_log10"] = [float(value) for value in engine.log10_7d_parameters]
         report.update(
             cell_id=args.cell_id,
             start_rpt_cycle=args.start_rpt,
@@ -1483,7 +1647,6 @@ def _run_validated(
             seven_d_source=seven_d_info,
             seven_d_log10=seven_d_info.get("seven_d_log10"),
             seven_d_mode=args.seven_d_mode,
-            allow_extended_7d_prior=bool(getattr(args, "allow_extended_7d_prior", False)),
             outside_registered_li2025_prior=_outside_registered_7d_prior(seven_d_info),
             start_features=seven_d_info.get("start_features"),
             roster_groups=_registered_interval_groups(args.cell_id, args.start_rpt, args.end_rpt),
@@ -1496,6 +1659,7 @@ def _run_validated(
             parameter_truth_available=False,
             verdict_emitted=False,
             diagnostic_reservoir_added=manifest["diagnostic_reservoir_added"],
+            **assimilation_record,
         )
         for cycle_record in report.get("cycle_records", []):
             cycle_path = output_dir / f"m_cycle_{int(cycle_record['cycle_number'])}.json"
@@ -1504,8 +1668,9 @@ def _run_validated(
         manifest.update(
             status=report["status"],
             report_path=str(output_dir / "cccv_interval_report.json"),
-            allow_extended_7d_prior=bool(getattr(args, "allow_extended_7d_prior", False)),
             outside_registered_li2025_prior=_outside_registered_7d_prior(seven_d_info),
+            seven_d_source=seven_d_info,
+            **assimilation_record,
         )
     except Exception as exc:
         previous_report = locals().get("report")
@@ -1524,6 +1689,7 @@ def _run_validated(
             "seven_d_mode": args.seven_d_mode,
             "allow_extended_7d_prior": bool(getattr(args, "allow_extended_7d_prior", False)),
             "outside_registered_li2025_prior": _outside_registered_7d_prior(seven_d_info),
+            **assimilation_record,
             "start_features": seven_d_info.get("start_features"),
             "roster_groups": _registered_interval_groups(args.cell_id, args.start_rpt, args.end_rpt),
             "model_training": any(
@@ -1582,8 +1748,9 @@ def _run_validated(
             draw_start_11d=dict(eleven_d_capture) if eleven_d_capture else None,
             status=report["status"],
             report_path=str(output_dir / "cccv_interval_report.json"),
-            allow_extended_7d_prior=bool(getattr(args, "allow_extended_7d_prior", False)),
             outside_registered_li2025_prior=_outside_registered_7d_prior(seven_d_info),
+            seven_d_source=seven_d_info,
+            **assimilation_record,
         )
     _write_json(output_dir / "run_manifest.json", manifest)
     print(
@@ -1835,16 +2002,122 @@ def _raw_m3(report: Mapping[str, Any], roster_row: Mapping[str, Any], end_rpt: i
     }
 
 
-def verify_interval_reports(*, roster_path: Path, reports_dir: Path, split_path: Path = DEFAULT_SPLIT_PATH) -> tuple[dict[str, Any], int]:
+def _report_seven_d_source(report: Mapping[str, Any]) -> Mapping[str, Any]:
+    source = report.get("seven_d_source")
+    return source if isinstance(source, Mapping) else {}
+
+
+def _report_uses_7de(report: Mapping[str, Any]) -> bool:
+    source = _report_seven_d_source(report)
+    return (
+        report.get("model_kind") == "joule_mj1_cccv_7de_online_k20_rpt100_v1"
+        or report.get("seven_d_model_schema_version") == 5
+        or source.get("model_kind") == "joule_mj1_cccv_7de_online_k20_rpt100_v1"
+        or source.get("schema_version") == 5
+    )
+
+
+def _is_legacy_7d_report(report: Mapping[str, Any]) -> bool:
+    source = _report_seven_d_source(report)
+    kind = source.get("model_kind", report.get("model_kind"))
+    if kind in {
+        "joule_mj1_cccv_7db_continuous_dsei_v1",
+        "joule_mj1_cccv_7dc_curated23_quad_u_v1",
+        "joule_mj1_cccv_7dd_curated23_ext6_cubic_u_v1",
+    }:
+        return True
+    legacy_sources = {
+        "cccv_interval_model", "cccv_interval_7db_model",
+        "cccv_interval_7dc_model", "cccv_interval_7dd_model",
+    }
+    return source.get("seven_d_source") in legacy_sources
+
+
+def _assimilation_report_issues(report: Mapping[str, Any], requested_mode: str) -> list[str]:
+    mode = report.get("assimilation_mode")
+    start = report.get("start_rpt_cycle")
+    if requested_mode == "open_loop":
+        if mode is None:
+            if not _is_legacy_7d_report(report) or _report_uses_7de(report):
+                return ["missing assimilation_mode is allowed only for legacy v1/7D-B/C/D reports"]
+        elif mode != "open_loop_k0":
+            return [f"open_loop verify rejects assimilation_mode={mode!r}"]
+        return []
+    issues: list[str] = []
+    if not _report_uses_7de(report):
+        issues.append("online causal cycle-20 verify requires a schema-v5 7D-E report")
+    if mode != "online_causal_cycle_20":
+        issues.append("online verify requires assimilation_mode='online_causal_cycle_20'")
+    if report.get("assimilation_cycle_k") != 20:
+        issues.append("online verify requires assimilation_cycle_k=20")
+    expected_max = start + 20 if isinstance(start, int) and not isinstance(start, bool) else None
+    if report.get("max_observed_retention_cycle") != expected_max:
+        issues.append("online verify requires max_observed_retention_cycle=start_rpt_cycle+20")
+    schedule = report.get("d_sei_ramp_schedule")
+    if not isinstance(schedule, list) or not schedule:
+        issues.append("online verify requires a non-empty d_sei_ramp_schedule")
+        return issues
+    parsed: list[tuple[int, float]] = []
+    for row in schedule:
+        if not isinstance(row, (list, tuple)) or len(row) != 2:
+            issues.append("online verify found a malformed d_sei_ramp_schedule entry")
+            return issues
+        cycle, value = row
+        if isinstance(cycle, bool) or not isinstance(cycle, int) or cycle <= 20 or not _finite_number(value):
+            issues.append("online verify found a non-finite or invalid ramp cycle/value")
+            return issues
+        parsed.append((cycle, float(value)))
+    if any(b[0] != a[0] + 1 for a, b in zip(parsed, parsed[1:])):
+        issues.append("online verify requires consecutive ramp cycle numbers")
+    if any(abs(b[1] - a[1]) > 0.12 + 1e-12 for a, b in zip(parsed, parsed[1:])):
+        issues.append("online verify ramp exceeds 0.12 dex per cycle")
+    d0, d20 = report.get("d_sei_k0_log10"), report.get("d_sei_k20_log10")
+    if not _finite_number(d0) or not _finite_number(d20):
+        issues.append("online verify requires finite d_sei_k0_log10 and d_sei_k20_log10")
+    else:
+        d0_value, d20_value = float(d0), float(d20)
+        if parsed[-1][1] != d20_value:
+            issues.append("online verify ramp does not end at d_sei_k20_log10")
+        if d20_value < d0_value - 0.12:
+            expected_count = math.ceil((d0_value - d20_value) / 0.12)
+            expected = [
+                (21 + index, d20_value if index == expected_count - 1
+                 else d0_value + (d20_value - d0_value) * (index + 1) / expected_count)
+                for index in range(expected_count)
+            ]
+            if len(parsed) != len(expected) or any(
+                actual_cycle != expected_cycle or not math.isclose(actual_value, expected_value, rel_tol=0.0, abs_tol=1e-12)
+                for (actual_cycle, actual_value), (expected_cycle, expected_value) in zip(parsed, expected, strict=False)
+            ):
+                issues.append("online verify downward ramp length, cycle range, or linear schedule is invalid")
+        elif parsed != [(21, d20_value)]:
+            issues.append("online verify non-downward update must be a single cycle-21 step")
+        outside = bool(max(d0_value, d20_value, *(value for _, value in parsed)) > -17.0)
+        if report.get("outside_registered_li2025_prior") is not outside:
+            issues.append("online verify outside_registered_li2025_prior disagrees with K0/K20/ramp values")
+        if outside and report.get("allow_extended_7d_prior") is not True:
+            issues.append("online verify requires --allow-extended-7d-prior when any ramp value exceeds -17.0")
+    return issues
+
+
+def verify_interval_reports(
+    *, roster_path: Path, reports_dir: Path, split_path: Path = DEFAULT_SPLIT_PATH,
+    assimilation_mode: str = "open_loop",
+) -> tuple[dict[str, Any], int]:
+    if assimilation_mode not in {"open_loop", "online_causal_cycle_20"}:
+        raise ValueError("assimilation_mode must be open_loop or online_causal_cycle_20")
     roster = _json(roster_path)
     rows, test_cells, issues = _roster_rows(roster, split_path)
     reports_dir = reports_dir.expanduser().resolve()
     paths = sorted(reports_dir.rglob("cccv_interval_report.json")) if reports_dir.is_dir() else []
     report_by_interval: dict[tuple[int, int, int], list[tuple[Path, dict[str, Any]]]] = {}
     test_forward_reports = []
+    assimilation_issues: list[str] = []
     for path in paths:
         try:
             report = _json(path)
+            for message in _assimilation_report_issues(report, assimilation_mode):
+                assimilation_issues.append(f"{message}: {path}")
             cell_id = report.get("cell_id")
             start = report.get("start_rpt_cycle")
             end = report.get("end_rpt_cycle")
@@ -1857,6 +2130,7 @@ def verify_interval_reports(*, roster_path: Path, reports_dir: Path, split_path:
             report_by_interval.setdefault(key, []).append((path, report))
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             issues.append(f"cannot read forward report {path}: {exc}")
+    issues.extend(assimilation_issues)
 
     ledger_distribution: dict[str, int] = {}
     start_observation_distribution: dict[str, int] = {}
@@ -1981,6 +2255,7 @@ def verify_interval_reports(*, roster_path: Path, reports_dir: Path, split_path:
             "zero_forward_reports": test_zero_leak,
         },
         "issues": issues,
+        "assimilation_mode_verified": assimilation_mode,
         "release_ready": False,
         "parameter_truth_available": False,
         "verdict_emitted": False,
@@ -2408,6 +2683,410 @@ def _detect_pool_family(pool_dir: Path) -> str:
     return "7db" if has_7db else "v1"
 
 
+def _fit_7de_stage1_rows(
+    data_dir: Path, split_path: Path, stage1_rows: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    from identification_7d.cccv_interval_model import (
+        extract_cccv_7de_online_k20_features,
+        extract_cccv_7de_rpt100_features,
+        _read_observed_capacity,
+    )
+
+    split = _json(split_path)["cell_ids"]
+    development_ids = sorted({int(value) for value in split["development"]})
+    if len(development_ids) != 57:
+        raise ValueError(f"7D-E requires 57 development cells, got {len(development_ids)}")
+    if len(stage1_rows) != 170:
+        raise ValueError("7D-E requires the fixed 57-cell / 170-interval K0 development dataset")
+    k20_rows: list[dict[str, Any]] = []
+    for row in stage1_rows:
+        features = extract_cccv_7de_online_k20_features(
+            cell_id=int(row["cell_id"]), start_rpt_cycle=int(row["start_rpt_cycle"]),
+            data_dir=data_dir, horizon_k=20,
+        )
+        if any(
+            not math.isclose(float(features[name]), float(row["features_23"][name]), rel_tol=0.0, abs_tol=1e-12)
+            for name in row["features_23"]
+        ):
+            raise ValueError("K20 curated23 features differ from the registered K0 extractor")
+        k20_rows.append({
+            "cell_id": int(row["cell_id"]), "start_rpt_cycle": int(row["start_rpt_cycle"]),
+            "features": features, "target_residual_ah": float(row["target_residual_ah"]),
+            "delta_q_obs_ah": float(row["delta_q_obs_ah"]),
+        })
+
+    observations_dir = data_dir / "LG_MJ1" / "observations"
+    rpt100_rows: list[dict[str, Any]] = []
+    skipped_rpt100: list[dict[str, Any]] = []
+    for cell_id in development_ids:
+        q100 = _read_observed_capacity(observations_dir, cell_id=cell_id, rpt_cycle=100)
+        q200 = _read_observed_capacity(observations_dir, cell_id=cell_id, rpt_cycle=200)
+        if q100 is None or q200 is None:
+            skipped_rpt100.append({"cell_id": cell_id, "start_rpt_cycle": 100,
+                                   "end_rpt_cycle": 200, "reason": "missing_or_unencodable_observation_capacity"})
+            continue
+        features_k0 = extract_cccv_7de_rpt100_features(
+            cell_id=cell_id, data_dir=data_dir, horizon_k=0
+        )
+        features_k20 = extract_cccv_7de_rpt100_features(
+            cell_id=cell_id, data_dir=data_dir, horizon_k=20
+        )
+        rpt100_rows.append({
+            "cell_id": cell_id, "start_rpt_cycle": 100, "end_rpt_cycle": 200,
+            "features_k0": features_k0, "features_k20": features_k20,
+            "delta_q_obs_ah": float(q200 - q100),
+        })
+    if len(rpt100_rows) != 56 or [row["cell_id"] for row in skipped_rpt100] != [75]:
+        raise ValueError(
+            "7D-E RPT100 training requires 56 encodable development cells and only cell_75@100 skipped"
+        )
+    return k20_rows, rpt100_rows, skipped_rpt100, {
+        "development_cell_ids": development_ids,
+        "development_cell_count": len(development_ids),
+        "stage1_k0_interval_count": len(stage1_rows),
+        "stage1_k20_interval_count": len(k20_rows),
+        "rpt100_interval_count": len(rpt100_rows),
+        "rpt100_skipped_intervals": skipped_rpt100,
+        "validation_cells_read": 0,
+        "test_cells_read": 0,
+        "roster_json_read": False,
+    }
+
+
+def _fit_7de_stage2_contexts_from_pool(pool_dir: Path, *, split_path: Path) -> list[dict[str, Any]]:
+    """Load only registered p1_6/dev12 dev reports; never opens roster.json."""
+    import numpy as np
+
+    from identification_7d.cccv_interval_model import (
+        EXTENDED_ANCHOR_D_SEI_LOG10,
+    )
+
+    contexts = _fit_7dd_stage2_contexts_from_pool(pool_dir, split_path=split_path)
+    for context in contexts:
+        cell_id = int(context["cell_id"])
+        start = int(context["start_rpt_cycle"])
+        groups = context.get("roster_groups")
+        if not isinstance(groups, list) or len(groups) != 1 or groups[0] not in {"p1_6", "dev12"}:
+            raise ValueError(f"7D-E pool has an invalid pure-development group for {(cell_id, start)}")
+        p0_values: list[float] = []
+        p20_values: list[float] = []
+        q_m1_values: list[float] = []
+        for anchor_index, _anchor in enumerate(EXTENDED_ANCHOR_D_SEI_LOG10):
+            run_dir = pool_dir / f"{groups[0]}_cell_{cell_id}_rpt_{start}_anc_{anchor_index}"
+            report = _json(run_dir / "cccv_interval_report.json")
+            probes = report.get("capacity_probes")
+            m1 = report.get("m1_gate")
+            if not isinstance(probes, list) or not isinstance(m1, Mapping):
+                raise ValueError(f"7D-E pure-dev anchor lacks M2 probes or M1 gate: {run_dir}")
+            p0_rows = [item for item in probes if isinstance(item, Mapping) and item.get("cycle_index") == 0]
+            p20_rows = [item for item in probes if isinstance(item, Mapping) and item.get("cycle_index") == 20]
+            p0 = p0_rows[0] if len(p0_rows) == 1 else None
+            p20 = p20_rows[0] if len(p20_rows) == 1 else None
+            if any(
+                not isinstance(probe, Mapping)
+                or probe.get("status") != "completed"
+                or probe.get("main_state_isolated") is not True
+                or probe.get("branch_state_isolated") is not True
+                or not _finite_number(probe.get("capacity_ah"))
+                for probe in (p0, p20)
+            ):
+                raise ValueError(f"7D-E pure-dev anchor requires completed isolated P0/P20 probes: {run_dir}")
+            if not _finite_number(m1.get("q_obs_ah")):
+                raise ValueError(f"7D-E pure-dev anchor lacks a finite M1 observed capacity: {run_dir}")
+            p0_values.append(float(p0["capacity_ah"]))
+            p20_values.append(float(p20["capacity_ah"]))
+            q_m1_values.append(float(m1["q_obs_ah"]))
+        if not np.allclose(q_m1_values, q_m1_values[0], rtol=0.0, atol=1e-9):
+            raise ValueError(f"7D-E M1 observed capacity differs across anchors for {(cell_id, start)}")
+        context["p0_ah_by_anchor"] = p0_values
+        context["p20_ah_by_anchor"] = p20_values
+        context["q_m1_ah"] = q_m1_values[0]
+    return contexts
+
+
+def _evaluate_7de_stage1_loo(
+    stage1_rows: list[dict[str, Any]], k20_rows: list[dict[str, Any]],
+    rpt100_rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    import numpy as np
+
+    from identification_7d.cccv_interval_model import (
+        STAGE1_7DC_FEATURE_NAMES, STAGE1_7DE_ONLINE_FEATURE_NAMES,
+        STAGE1_7DE_RPT100_K0_FEATURE_NAMES, STAGE1_7DE_RPT100_K20_FEATURE_NAMES,
+        NOMINAL_CAPACITY_AH, _fit_stage1_7dc_extra_trees, _stage1_7dc_feature_vector,
+        _feature_vector_named, _fit_ridge_et_stack_json, _fit_extra_trees_json,
+        _predict_extra_trees_scalar, _predict_ridge_json, _predict_extra_trees_json,
+        _error_metrics_mah,
+    )
+
+    cell_ids = sorted({int(row["cell_id"]) for row in stage1_rows})
+    errors: dict[str, list[float]] = {key: [] for key in ("k0", "k20", "rpt100_k0", "rpt100_k20")}
+    error_cells: dict[str, list[int]] = {key: [] for key in errors}
+    records: dict[str, list[dict[str, Any]]] = {key: [] for key in errors}
+    fold_summaries: dict[str, list[dict[str, Any]]] = {key: [] for key in errors}
+    matrix_k20 = np.vstack([_feature_vector_named(row["features"], STAGE1_7DE_ONLINE_FEATURE_NAMES, "K20") for row in k20_rows])
+    target_k20 = np.asarray([float(row["target_residual_ah"]) for row in k20_rows], dtype=np.float64)
+    groups_k20 = np.asarray([int(row["cell_id"]) for row in k20_rows], dtype=np.int64)
+    k20_by_key = {(int(row["cell_id"]), int(row["start_rpt_cycle"])): row for row in k20_rows}
+    rpt0_X = np.vstack([_feature_vector_named(row["features_k0"], STAGE1_7DE_RPT100_K0_FEATURE_NAMES, "RPT100 K0") for row in rpt100_rows])
+    rpt20_X = np.vstack([_feature_vector_named(row["features_k20"], STAGE1_7DE_RPT100_K20_FEATURE_NAMES, "RPT100 K20") for row in rpt100_rows])
+    rpt_y = np.asarray([float(row["delta_q_obs_ah"]) for row in rpt100_rows], dtype=np.float64)
+    rpt_cells = np.asarray([int(row["cell_id"]) for row in rpt100_rows], dtype=np.int64)
+
+    for heldout in cell_ids:
+        train0 = [row for row in stage1_rows if int(row["cell_id"]) != heldout]
+        valid0 = [row for row in stage1_rows if int(row["cell_id"]) == heldout]
+        payload0, select0 = _fit_stage1_7dc_extra_trees(train0)
+        for row in valid0:
+            x = _stage1_7dc_feature_vector(row["features_23"])
+            residual = _predict_extra_trees_scalar(payload0, x)
+            prior_fade = x[STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")] * NOMINAL_CAPACITY_AH
+            prediction = float(residual - prior_fade)
+            error = (prediction - float(row["delta_q_obs_ah"])) * 1000.0
+            errors["k0"].append(error); error_cells["k0"].append(heldout)
+            records["k0"].append({"cell_id": heldout, "start_rpt_cycle": row["start_rpt_cycle"],
+                                  "actual_delta_q_obs_ah": row["delta_q_obs_ah"],
+                                  "predicted_delta_q_obs_ah": prediction, "error_mAh": error})
+        fold_summaries["k0"].append({"heldout_cell_id": heldout, "training_cell_count": len(set(r["cell_id"] for r in train0)),
+                                     "selected_params": dict(select0["selected_params"])})
+
+        train_idx = groups_k20 != heldout
+        valid_rows = [row for row in k20_rows if int(row["cell_id"]) == heldout]
+        stack, stack_meta = _fit_ridge_et_stack_json(
+            matrix_k20[train_idx], target_k20[train_idx], groups_k20[train_idx], STAGE1_7DE_ONLINE_FEATURE_NAMES
+        )
+        for row in valid_rows:
+            x = _feature_vector_named(row["features"], STAGE1_7DE_ONLINE_FEATURE_NAMES, "K20")
+            residual = _predict_ridge_json(stack["ridge"], x) + _predict_extra_trees_json(stack["residual_extra_trees"], x)
+            prior_fade = x[STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")] * NOMINAL_CAPACITY_AH
+            prediction = float(residual - prior_fade)
+            error = (prediction - float(row["delta_q_obs_ah"])) * 1000.0
+            errors["k20"].append(error); error_cells["k20"].append(heldout)
+            records["k20"].append({"cell_id": heldout, "start_rpt_cycle": row["start_rpt_cycle"],
+                                   "actual_delta_q_obs_ah": row["delta_q_obs_ah"],
+                                   "predicted_delta_q_obs_ah": prediction, "error_mAh": error})
+        fold_summaries["k20"].append({"heldout_cell_id": heldout, "training_cell_count": int(len(np.unique(groups_k20[train_idx]))),
+                                      "selected_params": stack_meta["linear_params"]["selected_params"],
+                                      "residual_extra_trees": stack_meta["tree_params"]["selected_params"]})
+
+        train_rpt = rpt_cells != heldout
+        valid_rpt = np.flatnonzero(rpt_cells == heldout)
+        if not len(valid_rpt):
+            continue
+        for key, matrix, names in (("rpt100_k0", rpt0_X, STAGE1_7DE_RPT100_K0_FEATURE_NAMES),
+                                   ("rpt100_k20", rpt20_X, STAGE1_7DE_RPT100_K20_FEATURE_NAMES)):
+            payload, meta = _fit_extra_trees_json(matrix[train_rpt], rpt_y[train_rpt], rpt_cells[train_rpt], names)
+            for index in valid_rpt:
+                prediction = _predict_extra_trees_json(payload, matrix[index])
+                error = (prediction - float(rpt_y[index])) * 1000.0
+                errors[key].append(error); error_cells[key].append(heldout)
+                row = rpt100_rows[int(index)]
+                records[key].append({"cell_id": heldout, "start_rpt_cycle": 100,
+                                     "actual_delta_q_obs_ah": float(rpt_y[index]),
+                                     "predicted_delta_q_obs_ah": prediction, "error_mAh": error})
+            fold_summaries[key].append({"heldout_cell_id": heldout,
+                                        "training_cell_count": int(len(np.unique(rpt_cells[train_rpt]))),
+                                        "selected_params": dict(meta["selected_params"])})
+    return {
+        "k0": {**_error_metrics_mah(errors["k0"], error_cells["k0"]), "cell_count": len(cell_ids),
+               "interval_count": len(records["k0"]), "folds": fold_summaries["k0"], "contexts": records["k0"]},
+        "k20": {**_error_metrics_mah(errors["k20"], error_cells["k20"]), "cell_count": len(cell_ids),
+                "interval_count": len(records["k20"]), "folds": fold_summaries["k20"], "contexts": records["k20"]},
+        "rpt100_k0": {**_error_metrics_mah(errors["rpt100_k0"], error_cells["rpt100_k0"]),
+                      "cell_count": len(set(error_cells["rpt100_k0"])), "interval_count": len(records["rpt100_k0"]),
+                      "folds": fold_summaries["rpt100_k0"], "contexts": records["rpt100_k0"]},
+        "rpt100_k20": {**_error_metrics_mah(errors["rpt100_k20"], error_cells["rpt100_k20"]),
+                       "cell_count": len(set(error_cells["rpt100_k20"])), "interval_count": len(records["rpt100_k20"]),
+                       "folds": fold_summaries["rpt100_k20"], "contexts": records["rpt100_k20"]},
+    }
+
+
+def _fit_7de_model_family(
+    *, pool_dir: Path, model_out: Path, report_out: Path, loo_models_dir: Path | None,
+    data_dir: Path, split_path: Path,
+) -> dict[str, Any]:
+    import numpy as np
+
+    from identification_7d.cccv_interval_model import (
+        ANCHOR_GRID_7DD_SHA256, EXTENDED_ANCHOR_D_SEI_LOG10,
+        CCCVInterval7DEModel, MODEL_KIND_7DE, _error_metrics_mah,
+        extended_dsei_log10_to_u,
+        load_development_experimental_fade_dataset_7dc,
+    )
+
+    if model_out.exists() or report_out.exists():
+        raise FileExistsError("refusing to overwrite 7D-E model or fit report")
+    if loo_models_dir is not None and loo_models_dir.exists():
+        raise FileExistsError(f"refusing to overwrite 7D-E LOO model directory: {loo_models_dir}")
+    base_data = load_development_experimental_fade_dataset_7dc(data_dir, split_path=split_path)
+    stage1_rows = base_data["rows"]
+    k20_rows, rpt100_rows, skipped_rpt100, read_scope = _fit_7de_stage1_rows(data_dir, split_path, stage1_rows)
+    rpt100_k0_fit_rows = [
+        {"cell_id": row["cell_id"], "start_rpt_cycle": 100, "features": row["features_k0"],
+         "delta_q_obs_ah": row["delta_q_obs_ah"]}
+        for row in rpt100_rows
+    ]
+    rpt100_k20_fit_rows = [
+        {"cell_id": row["cell_id"], "start_rpt_cycle": 100, "features": row["features_k20"],
+         "delta_q_obs_ah": row["delta_q_obs_ah"]}
+        for row in rpt100_rows
+    ]
+    stage2_contexts = _fit_7de_stage2_contexts_from_pool(pool_dir, split_path=split_path)
+    if len(stage2_contexts) != 30 or len({int(row["cell_id"]) for row in stage2_contexts}) != 18:
+        raise ValueError("7D-E Stage-2 pool must contain 30 contexts across 18 pure-development cells")
+    stage1_keys = {(int(row["cell_id"]), int(row["start_rpt_cycle"])) for row in stage1_rows}
+    if any((int(row["cell_id"]), int(row["start_rpt_cycle"])) not in stage1_keys for row in stage2_contexts):
+        raise ValueError("7D-E Stage-2 context is absent from the development Stage-1 dataset")
+
+    stage1_loo = _evaluate_7de_stage1_loo(stage1_rows, k20_rows, rpt100_rows)
+    model = CCCVInterval7DEModel.fit(
+        stage1_rows, k20_rows, rpt100_k0_fit_rows, rpt100_k20_fit_rows, stage2_contexts
+    )
+    stage2_cells = sorted({int(row["cell_id"]) for row in stage2_contexts})
+    stage1_by_key = {(int(row["cell_id"]), int(row["start_rpt_cycle"])): row for row in stage1_rows}
+    k20_by_key = {(int(row["cell_id"]), int(row["start_rpt_cycle"])): row for row in k20_rows}
+    anchor_us = np.asarray([extended_dsei_log10_to_u(value) for value in EXTENDED_ANCHOR_D_SEI_LOG10], dtype=np.float64)
+    stage2_proxy_errors: list[float] = []
+    stage2_proxy_cells: list[int] = []
+    stage2_proxy_contexts: list[dict[str, Any]] = []
+    strict_records: dict[str, list[dict[str, Any]]] = {"k0": [], "k20": []}
+    strict_errors: dict[str, list[float]] = {"k0": [], "k20": []}
+    strict_error_cells: dict[str, list[int]] = {"k0": [], "k20": []}
+    strict_folds: dict[str, list[dict[str, Any]]] = {"k0": [], "k20": []}
+    loo_model_paths: dict[str, str] = {}
+    for heldout in stage2_cells:
+        fold_model = CCCVInterval7DEModel.fit(
+            [row for row in stage1_rows if int(row["cell_id"]) != heldout],
+            [row for row in k20_rows if int(row["cell_id"]) != heldout],
+            [row for row in rpt100_k0_fit_rows if int(row["cell_id"]) != heldout],
+            [row for row in rpt100_k20_fit_rows if int(row["cell_id"]) != heldout],
+            [row for row in stage2_contexts if int(row["cell_id"]) != heldout],
+        )
+        if heldout in fold_model.stage1_training_cell_ids or heldout in fold_model.stage1_rpt100_training_cell_ids or heldout in fold_model.stage2_training_cell_ids:
+            raise RuntimeError(f"7D-E strict double-LOO included held-out cell {heldout}")
+        if loo_models_dir is not None:
+            fold_path = loo_models_dir / f"cell_{heldout}" / model_out.name
+            fold_model.save(fold_path)
+            loo_model_paths[str(heldout)] = str(fold_path)
+        context_rows = [row for row in stage2_contexts if int(row["cell_id"]) == heldout]
+        fold_records: dict[str, list[dict[str, Any]]] = {"k0": [], "k20": []}
+        for context in context_rows:
+            key = (heldout, int(context["start_rpt_cycle"]))
+            s1 = stage1_by_key[key]
+            online = k20_by_key[key]
+            features = s1["features_23"]
+            x2 = context["features"]
+            actual = np.asarray(context["delta_q_sim_ah"], dtype=np.float64)
+            predicted_anchors = np.asarray(fold_model.predict_stage2_delta_q_sim_ah(x2, u=anchor_us), dtype=np.float64)
+            proxy_mae = float(np.mean(np.abs(predicted_anchors - actual)) * 1000.0)
+            stage2_proxy_errors.append(proxy_mae); stage2_proxy_cells.append(heldout)
+            proxy_record = {"cell_id": heldout, "start_rpt_cycle": key[1],
+                            "stage2_proxy_6_anchor_mae_mAh": proxy_mae,
+                            "actual_delta_q_sim_ah": actual.tolist(),
+                            "predicted_delta_q_sim_ah": predicted_anchors.tolist()}
+            stage2_proxy_contexts.append(proxy_record)
+            pred0 = fold_model.predict(features, stage2_features=x2, m1_e0_ah=float(context["m1_e0_ah"]))
+            actual_delta = float(np.interp(float(pred0["u_ext"]), anchor_us, actual))
+            error = (float(context["m1_e0_ah"]) + actual_delta - float(context["delta_q_obs_ah"])) * 1000.0
+            record = {"cell_id": heldout, "start_rpt_cycle": key[1], "stage2_proxy_6_anchor_mae_mAh": proxy_mae,
+                      "prediction": pred0, "interpolated_actual_delta_q_sim_ah": actual_delta, "actual_e100_mAh": error}
+            strict_records["k0"].append(record); strict_errors["k0"].append(error); strict_error_cells["k0"].append(heldout); fold_records["k0"].append(record)
+            p0 = float(np.interp(float(pred0["u_ext"]), anchor_us, context["p0_ah_by_anchor"]))
+            p20 = float(np.interp(float(pred0["u_ext"]), anchor_us, context["p20_ah_by_anchor"]))
+            update = fold_model.predict_online_k20_update(
+                stage1_k20_features=online["features"], stage2_features=x2,
+                m1_e0_ah=float(context["m1_e0_ah"]), q_m1_ah=float(context["q_m1_ah"]),
+                p0_ah=p0, p20_ah=p20, d_sei_k0_log10=float(pred0["d_sei_log10"]),
+            )
+            dsei20_u = extended_dsei_log10_to_u(float(update["d_sei_k20_log10"]))
+            actual_delta20 = float(np.interp(dsei20_u, anchor_us, actual))
+            error20 = (float(context["m1_e0_ah"]) + actual_delta20 - float(context["delta_q_obs_ah"])) * 1000.0
+            record20 = {"cell_id": heldout, "start_rpt_cycle": key[1], "stage2_proxy_6_anchor_mae_mAh": proxy_mae,
+                        "prediction": update, "interpolated_actual_delta_q_sim_ah": actual_delta20, "actual_e100_mAh": error20}
+            strict_records["k20"].append(record20); strict_errors["k20"].append(error20); strict_error_cells["k20"].append(heldout); fold_records["k20"].append(record20)
+        for mode in ("k0", "k20"):
+            strict_folds[mode].append({
+                "heldout_cell_id": heldout, "stage1_k0_heldout_excluded": heldout not in fold_model.stage1_training_cell_ids,
+                "stage1_k20_heldout_excluded": heldout not in fold_model.stage1_training_cell_ids,
+                "stage1_rpt100_heldout_excluded": heldout not in fold_model.stage1_rpt100_training_cell_ids,
+                "stage2_heldout_excluded": heldout not in fold_model.stage2_training_cell_ids,
+                "context_count": len(fold_records[mode]), "contexts": fold_records[mode],
+            })
+    stage2_proxy_folds = [
+        {
+            "heldout_cell_id": heldout,
+            "context_count": len([row for row in stage2_proxy_contexts if int(row["cell_id"]) == heldout]),
+            "stage2_heldout_excluded": True,
+            "cell_weighted_sim_mae_mAh": float(np.mean([
+                row["stage2_proxy_6_anchor_mae_mAh"] for row in stage2_proxy_contexts
+                if int(row["cell_id"]) == heldout
+            ])),
+            "contexts": [row for row in stage2_proxy_contexts if int(row["cell_id"]) == heldout],
+        }
+        for heldout in stage2_cells
+    ]
+    model.save(model_out)
+    stage2_proxy_metrics = _error_metrics_mah(stage2_proxy_errors, stage2_proxy_cells)
+    strict_summary = {
+        mode: {
+            **_error_metrics_mah(strict_errors[mode], strict_error_cells[mode]),
+            "n_contexts": len(strict_records[mode]), "n_cells": len(stage2_cells),
+            "fold_count": len(strict_folds[mode]),
+            "stage1_and_stage2_all_exclude_heldout": all(
+                fold["stage1_k0_heldout_excluded"] and fold["stage1_k20_heldout_excluded"]
+                and fold["stage1_rpt100_heldout_excluded"] and fold["stage2_heldout_excluded"]
+                for fold in strict_folds[mode]
+            ),
+            "saturated_count": sum(bool(row["prediction"].get("saturated")) for row in strict_records[mode]),
+            "outside_registered_li2025_prior_count": sum(bool(row["prediction"].get("outside_registered_li2025_prior")) for row in strict_records[mode]),
+            "folds": strict_folds[mode], "contexts": strict_records[mode],
+        } for mode in ("k0", "k20")
+    }
+    result = {
+        "status": "completed", "model_family": "7de", "schema_version": 5,
+        "model_kind": MODEL_KIND_7DE, "model_path": str(model_out),
+        "loo_model_paths": loo_model_paths, "training_pool": str(pool_dir.resolve()),
+        "stage1_source_observations": base_data["source_observations"],
+        "stage1_source_retention": base_data["source_retention"],
+        "stage1_training_cell_ids": list(model.stage1_training_cell_ids),
+        "stage1_training_cell_count": len(model.stage1_training_cell_ids),
+        "stage1_training_interval_count": model.stage1_training_interval_count,
+        "stage1_skipped_intervals": list(base_data["skipped_intervals"]),
+        "stage1_k0_selected_params": dict(model.stage1_k0_selected_params),
+        "stage1_k20_selected_params": dict(model.stage1_k20_selected_params),
+        "stage1_rpt100_training_cell_ids": list(model.stage1_rpt100_training_cell_ids),
+        "stage1_rpt100_training_cell_count": len(model.stage1_rpt100_training_cell_ids),
+        "stage1_rpt100_training_interval_count": model.stage1_rpt100_training_interval_count,
+        "stage1_rpt100_skipped_intervals": skipped_rpt100,
+        "stage1_rpt100_k0_selected_params": dict(model.stage1_rpt100_k0_selected_params),
+        "stage1_rpt100_k20_selected_params": dict(model.stage1_rpt100_k20_selected_params),
+        "stage1_loo_k0": stage1_loo["k0"], "stage1_loo_k20": stage1_loo["k20"],
+        "stage1_rpt100_k0_loo": stage1_loo["rpt100_k0"], "stage1_rpt100_k20_loo": stage1_loo["rpt100_k20"],
+        "stage2_training_cell_ids": list(model.stage2_training_cell_ids),
+        "stage2_training_cell_count": len(model.stage2_training_cell_ids),
+        "stage2_training_context_count": model.stage2_training_context_count,
+        "stage2_anchor_run_count": model.stage2_training_context_count * 6,
+        "anchor_grid_sha256": ANCHOR_GRID_7DD_SHA256,
+        "extended_anchor_d_sei_log10": list(EXTENDED_ANCHOR_D_SEI_LOG10),
+        "alpha_k20_net": model.alpha_k20_net,
+        "max_downward_dex_per_cycle": model.max_downward_dex_per_cycle,
+        "stage2_selected_lambda": model.stage2_regularization,
+        "stage2_lambda_cv_scores": [dict(row) for row in model.stage2_lambda_cv_scores],
+        "stage2_coefficients_ah": list(model.stage2_coefficients_ah),
+        "stage2_loo_6_anchor": {**stage2_proxy_metrics, "cell_count": len(stage2_cells),
+                                 "anchor_count_per_context": 6, "fold_count": len(stage2_cells),
+                                 "folds": stage2_proxy_folds, "contexts": stage2_proxy_contexts},
+        "strict_double_loo_k0": strict_summary["k0"],
+        "strict_double_loo_k20": strict_summary["k20"],
+        "read_scope": read_scope,
+        "dev_cells_only": True, "validation_cells_read": 0, "test_cells_read": 0,
+        "roster_json_read": False, "cleaned_data_read": False,
+        "parameter_truth_available": False, "verdict_emitted": False,
+    }
+    _write_json(report_out, result)
+    return result
+
+
 def fit_7d_model(
     *,
     pool_dir: Path,
@@ -2454,6 +3133,16 @@ def fit_7d_model(
         raise FileExistsError(f"refusing to overwrite LOO fold models directory: {loo_dir}")
 
     family = _detect_pool_family(resolved_pool) if model_family == "auto" else model_family
+    if family == "7de":
+        resolved_data = (
+            Path(os.environ.get("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
+            if data_dir is None else data_dir
+        ).expanduser().resolve()
+        return _fit_7de_model_family(
+            pool_dir=resolved_pool, model_out=model_out, report_out=report_out,
+            loo_models_dir=loo_dir, data_dir=resolved_data,
+            split_path=split_path.expanduser().resolve(),
+        )
     if family == "7dd":
         stage2_contexts = _fit_7dd_stage2_contexts_from_pool(
             resolved_pool, split_path=split_path
@@ -2722,6 +3411,7 @@ def _verify_parser() -> argparse.ArgumentParser:
     parser.add_argument("--roster", type=Path, required=True)
     parser.add_argument("--reports-dir", type=Path, required=True)
     parser.add_argument("--split", type=Path, default=DEFAULT_SPLIT_PATH)
+    parser.add_argument("--assimilation-mode", choices=("open_loop", "online_causal_cycle_20"), default="open_loop")
     return parser
 
 
@@ -2742,7 +3432,7 @@ def _fit_7d_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model-out", type=Path, default=PROJECT_ROOT / "model" / "7D" / MODEL_FILENAME)
     parser.add_argument("--report-out", type=Path, required=True)
     parser.add_argument("--loo-models-dir", type=Path, help="Optional output directory for strict leave-one-cell-out fold models")
-    parser.add_argument("--model-family", choices=("auto", "7dd", "7dc", "7db", "v1"), default="auto")
+    parser.add_argument("--model-family", choices=("auto", "7de", "7dd", "7dc", "7db", "v1"), default="auto")
     parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data")))
     parser.add_argument("--split", type=Path, default=DEFAULT_SPLIT_PATH)
     return parser
@@ -2753,7 +3443,8 @@ def main(argv: list[str] | None = None) -> int:
     if arguments and arguments[0] == "verify":
         args = _verify_parser().parse_args(arguments[1:])
         summary, status = verify_interval_reports(
-            roster_path=args.roster, reports_dir=args.reports_dir, split_path=args.split
+            roster_path=args.roster, reports_dir=args.reports_dir, split_path=args.split,
+            assimilation_mode=args.assimilation_mode,
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False))
         if status == 0:
