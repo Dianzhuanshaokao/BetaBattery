@@ -1516,7 +1516,12 @@ def _run_validated(
                         raise ValueError("7D-E K20 prediction produced an empty ramp schedule")
                     schedule_by_cycle = {int(cycle): float(value) for cycle, value in schedule}
                     update_telemetry = dict(update)
-                    update_telemetry.pop("outside_registered_li2025_prior", None)
+                    for reserved_key in (
+                        "outside_registered_li2025_prior",
+                        "parameter_truth_available",
+                        "verdict_emitted",
+                    ):
+                        update_telemetry.pop(reserved_key, None)
                     assimilation_record.update({
                         **update_telemetry,
                         "assimilation_mode": "online_causal_cycle_20",
@@ -1618,15 +1623,16 @@ def _run_validated(
             report["m2_probes"] = _m2_probe_summary(report.get("capacity_probes"))
         if hasattr(engine, "log10_7d_parameters"):
             assimilation_record["final_seven_d_log10"] = [float(value) for value in engine.log10_7d_parameters]
-        report.update(
-            cell_id=args.cell_id,
-            start_rpt_cycle=args.start_rpt,
-            end_rpt_cycle=args.end_rpt,
-            m1_only=bool(args.m1_only),
-            m1_gate=m1_gate_record,
-            draw_start_11d=dict(eleven_d_capture) if eleven_d_capture else None,
-            checkpoint_source_validation=provenance_validation,
-            initial_post_rpt= {
+        report.update({
+            **assimilation_record,
+            "cell_id": args.cell_id,
+            "start_rpt_cycle": args.start_rpt,
+            "end_rpt_cycle": args.end_rpt,
+            "m1_only": bool(args.m1_only),
+            "m1_gate": m1_gate_record,
+            "draw_start_11d": dict(eleven_d_capture) if eleven_d_capture else None,
+            "checkpoint_source_validation": provenance_validation,
+            "initial_post_rpt": {
                 "status": engine.post_rpt_state.status,
                 "rpt_batches": engine.post_rpt_state.rpt.get("accepted_batch_count"),
                 "rpt_steps": engine.post_rpt_state.rpt.get("completed_step_count"),
@@ -1644,34 +1650,33 @@ def _run_validated(
                     else engine.post_rpt_state.equation_diagnostic.as_record()
                 ),
             },
-            seven_d_source=seven_d_info,
-            seven_d_log10=seven_d_info.get("seven_d_log10"),
-            seven_d_mode=args.seven_d_mode,
-            outside_registered_li2025_prior=_outside_registered_7d_prior(seven_d_info),
-            start_features=seven_d_info.get("start_features"),
-            roster_groups=_registered_interval_groups(args.cell_id, args.start_rpt, args.end_rpt),
-            model_training=bool(
+            "seven_d_source": seven_d_info,
+            "seven_d_log10": seven_d_info.get("seven_d_log10"),
+            "seven_d_mode": args.seven_d_mode,
+            "outside_registered_li2025_prior": _outside_registered_7d_prior(seven_d_info),
+            "start_features": seven_d_info.get("start_features"),
+            "roster_groups": _registered_interval_groups(args.cell_id, args.start_rpt, args.end_rpt),
+            "model_training": bool(
                 any(tag in {"p1_6", "dev12"} for tag in _registered_interval_groups(args.cell_id, args.start_rpt, args.end_rpt))
             ),
-            aging_cycles=report.get("completed_cycles", 0),
-            wall_time_s=time.perf_counter() - started,
-            exact_waveform_match=False,
-            parameter_truth_available=False,
-            verdict_emitted=False,
-            diagnostic_reservoir_added=manifest["diagnostic_reservoir_added"],
-            **assimilation_record,
-        )
+            "aging_cycles": report.get("completed_cycles", 0),
+            "wall_time_s": time.perf_counter() - started,
+            "exact_waveform_match": False,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+            "diagnostic_reservoir_added": manifest["diagnostic_reservoir_added"],
+        })
         for cycle_record in report.get("cycle_records", []):
             cycle_path = output_dir / f"m_cycle_{int(cycle_record['cycle_number'])}.json"
             _write_json(cycle_path, cycle_record)
         _write_json(output_dir / "cccv_interval_report.json", report)
-        manifest.update(
-            status=report["status"],
-            report_path=str(output_dir / "cccv_interval_report.json"),
-            outside_registered_li2025_prior=_outside_registered_7d_prior(seven_d_info),
-            seven_d_source=seven_d_info,
+        manifest.update({
             **assimilation_record,
-        )
+            "status": report["status"],
+            "report_path": str(output_dir / "cccv_interval_report.json"),
+            "outside_registered_li2025_prior": _outside_registered_7d_prior(seven_d_info),
+            "seven_d_source": seven_d_info,
+        })
     except Exception as exc:
         previous_report = locals().get("report")
         report = dict(previous_report) if isinstance(previous_report, Mapping) else {}
@@ -1744,14 +1749,14 @@ def _run_validated(
             report.setdefault("m3_terminal", _m3_terminal_summary(report.get("terminal_rpt")))
             report.setdefault("joint_m1_m2_m3_pass", False)
         _write_json(output_dir / "cccv_interval_report.json", report)
-        manifest.update(
-            draw_start_11d=dict(eleven_d_capture) if eleven_d_capture else None,
-            status=report["status"],
-            report_path=str(output_dir / "cccv_interval_report.json"),
-            outside_registered_li2025_prior=_outside_registered_7d_prior(seven_d_info),
-            seven_d_source=seven_d_info,
+        manifest.update({
             **assimilation_record,
-        )
+            "draw_start_11d": dict(eleven_d_capture) if eleven_d_capture else None,
+            "status": report["status"],
+            "report_path": str(output_dir / "cccv_interval_report.json"),
+            "outside_registered_li2025_prior": _outside_registered_7d_prior(seven_d_info),
+            "seven_d_source": seven_d_info,
+        })
     _write_json(output_dir / "run_manifest.json", manifest)
     print(
         json.dumps(

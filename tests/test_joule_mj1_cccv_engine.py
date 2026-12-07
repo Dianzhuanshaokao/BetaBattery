@@ -3945,3 +3945,216 @@ def test_cccv_cycle_parameter_updater_runs_after_probe_and_preserves_native_stat
     )
     assert [probe["cycle_index"] for probe in default_report["capacity_probes"]] == [0, 5, 10, 15, 20, 21]
 
+
+def test_cccv_7de_online_k20_cli_serializes_completed_report_and_manifest(tmp_path, monkeypatch):
+    import numpy as np
+    from scripts import joule_mj1_cccv_interval as cli
+    import cccv_simulation.cccv_checkpoint as checkpoint_paths
+    import cccv_simulation.cccv_engine as cccv
+    import cccv_simulation.config as config
+    import cccv_simulation.endpoint_target as runner
+    import cccv_simulation.rpt_protocol as rpt
+    import identification_7d.cccv_interval_model as m7d
+    import identification_7d.fixed_parameters as fp_mod
+    import identification_7d.prior as prior_mod
+
+    data_dir = tmp_path / "data"
+    results_dir = tmp_path / "results"
+    model_dir = tmp_path / "model_7de"
+    data_dir.mkdir()
+    results_dir.mkdir()
+    model_dir.mkdir()
+    (model_dir / m7d.MODEL_FILENAME).write_text(
+        json.dumps({"model_kind": m7d.MODEL_KIND_7DE}), encoding="utf-8"
+    )
+
+    for rpt_cycle, cap in ((300, 3.08), (400, 3.04), (500, 3.004)):
+        obs_path = data_dir / f"LG_MJ1/observations/cell_8/rpt_{rpt_cycle}/report.json"
+        obs_path.parent.mkdir(parents=True)
+        obs_path.write_text(json.dumps({"endpoint_capacity_ah": cap}), encoding="utf-8")
+    checkpoint = results_dir / "checkpoint.json"
+    checkpoint.write_text(json.dumps({"provenance": {"protocol_code": "DMMHD"}}), encoding="utf-8")
+
+    class Fake7DEModel(m7d.CCCVInterval7DEModel):
+        def __init__(self):
+            pass
+
+        def to_dict(self):
+            return {"model_kind": m7d.MODEL_KIND_7DE, "anchor_grid_sha256": "0" * 64}
+
+        def predict(self, *_args, **_kwargs):
+            return {
+                "model_kind": m7d.MODEL_KIND_7DE,
+                "seven_d_log10": [-17.16, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0],
+                "d_sei_log10": -17.16,
+                "outside_registered_li2025_prior": False,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+
+        def predict_online_k20_update(self, **_kwargs):
+            return {
+                "model_kind": m7d.MODEL_KIND_7DE,
+                "d_sei_k0_log10": -17.16,
+                "d_sei_k20_log10": -16.88,
+                "d_sei_ramp_schedule": [[21, -16.88]],
+                "b0_ah": -0.011,
+                "dq_sim_0_20_ah": -0.008,
+                "predicted_delta_q_obs_k20_ah": -0.04,
+                "saturated": False,
+                "saturation_side": "none",
+                "outside_registered_li2025_prior": True,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+
+    monkeypatch.setattr(m7d, "load_cccv_interval_7d_model", lambda *_a, **_k: Fake7DEModel())
+    monkeypatch.setattr(m7d, "extract_cccv_7d_start_features", lambda **_k: {"q_start_ah": 3.04})
+    monkeypatch.setattr(m7d, "extract_cccv_7dc_start_features", lambda **_k: {"q_start_ah": 3.04})
+    monkeypatch.setattr(m7d, "extract_cccv_7de_online_k20_features", lambda **_k: {"q_start_ah": 3.04})
+    monkeypatch.setattr(prior_mod, "apply_li2025_7d_parameters", lambda pv, vec, **_k: dict(pv, d_sei=vec[0]))
+    monkeypatch.setattr(
+        fp_mod,
+        "build_endpoint_fixed_parameter_candidate",
+        lambda *_a, seven_d_log10_values=None, **_k: SimpleNamespace(
+            parameter_values={"Initial SEI thickness [m]": 5e-9},
+            log10_7d_parameters=tuple(seven_d_log10_values or (-17.16, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0)),
+        ),
+    )
+    monkeypatch.setattr(checkpoint_paths, "resolve_cccv_checkpoint_path", lambda **_k: checkpoint)
+    monkeypatch.setattr(cccv, "validate_nominal_cccv_checkpoint_provenance", lambda *_a, **_k: {"status": "accepted"})
+    monkeypatch.setattr(runner, "load_observation_qv", lambda **_k: np.zeros((100, 2), dtype=np.float32))
+    monkeypatch.setattr(runner, "_resolve_rpt_reference", lambda **_k: {"protocol_code": "DMMHD"})
+    monkeypatch.setattr(
+        config,
+        "load_p2d_runtime_config",
+        lambda *_a, **_k: (
+            {
+                "source_contracts": {"method_contract": "method.json"},
+                "solver": {
+                    "rtol": 1e-6, "atol": 1e-6,
+                    "registered_algebraic_root_tol": 1e-9,
+                    "registered_algebraic_root_step_tol": 1e-9,
+                },
+            },
+            None,
+            {
+                "amount_tolerance_mol": 1e-10,
+                "volume_tolerance_m3": 1e-10,
+            },
+            tmp_path / "simulation.json",
+        ),
+    )
+    monkeypatch.setattr(rpt, "load_nominal_rpt_method_contract", lambda *_a, **_k: {})
+    monkeypatch.setattr(cli, "replace", lambda target, **kw: SimpleNamespace(**{**vars(target), **kw}))
+    fake_candidate = SimpleNamespace(
+        parameter_values={"Initial SEI thickness [m]": 5e-9},
+        sampling_coordinates_11d=np.zeros(11, dtype=np.float64),
+        sei_reference_thickness_m=5e-9,
+    )
+    monkeypatch.setattr(
+        runner,
+        "_build_default_target_assembler",
+        lambda **_k: (
+            lambda _ckpt, _ctx: SimpleNamespace(
+                reference={"protocol_code": "DMMHD"},
+                rpt_run_kwargs={},
+                engine_kwargs={"candidate": fake_candidate},
+                request=SimpleNamespace(sampling_parameter_names=(), physical_parameters_by_name={}),
+            ),
+            {},
+        ),
+    )
+
+    class FakeEngine:
+        def __init__(self, post_rpt_res):
+            self.log10_7d_parameters = tuple(post_rpt_res["candidate"].log10_7d_parameters)
+            self.parameter_values = {}
+            self.post_rpt_state = SimpleNamespace(
+                status="completed",
+                rpt={
+                    "accepted_batch_count": 38,
+                    "completed_step_count": 144,
+                    "full_rpt_protocol_complete": True,
+                    "m1_gate": {"m1_pass": True, "q_sim_ah": 3.0395, "q_obs_ah": 3.0400, "e0_mAh": -0.5, "threshold_mAh": 5.0},
+                },
+                qv_diagnostic={"model_capacity_ah": 3.0395},
+                observation_qv=np.asarray([[0.0, 1.0], [3.04 / 3.5, 0.0]], dtype=np.float32),
+                zero_anchor_discharge_capacity_ah=3.04,
+                candidate_projection_delta={},
+                engine_candidate_handoff_rebind={},
+                equation_diagnostic=None,
+            )
+
+        def run_terminal_rpt(self, **_kwargs):
+            return (
+                {
+                    "status": "completed",
+                    "full_rpt_protocol_complete": True,
+                    "q_pred_end_ah": 3.005,
+                    "q_obs_end_ah": 3.004,
+                    "end_error_mah": 1.0,
+                },
+                None,
+            )
+
+        def run_cycles(self, *, cycle_parameter_updater=None, **_kwargs):
+            assert cycle_parameter_updater is not None
+            p0 = {"cycle_index": 0, "status": "completed", "capacity_ah": 3.029, "main_state_isolated": True, "branch_state_isolated": True}
+            p20 = {"cycle_index": 20, "status": "completed", "capacity_ah": 3.020, "main_state_isolated": True, "branch_state_isolated": True}
+            upd = cycle_parameter_updater(self, 20, p20, [p0, p20])
+            assert upd is not None and upd["parameter_update_applies_at_cycle"] == 21
+            return {
+                "status": "completed",
+                "completed_cycles": 100,
+                "cycle_records": [{"cycle_number": 420, "status": "completed", "accepted_for_continuation": True}],
+                "capacity_probes": [p0, p20],
+                "continuous_conservation_checks_passed": True,
+            }
+
+    def fake_from_checkpoint(_path, *, target_builder, **_kwargs):
+        fake_ctx = SimpleNamespace(
+            native_solution={"Negative SEI thickness [m]": SimpleNamespace(entries=np.asarray([1e-8]))},
+            accessible_domain_fraction=0.96,
+            seven_d_log10_values=(-17.3, -4.522879, -7.0, -10.0, -17.525828, -8.4, -25.0),
+            effective_wetted_fraction=1.0,
+            boundary=SimpleNamespace(
+                accessible_fraction=0.96,
+                local=SimpleNamespace(effective_wetted_fraction=1.0),
+            ),
+        )
+        target = target_builder(None, fake_ctx)
+        post_rpt_res = target.engine_kwargs["_post_m1_candidate_resolver"](
+            {"m1_gate": {"m1_pass": True, "q_sim_ah": 3.0395, "q_obs_ah": 3.0400, "e0_mAh": -0.5, "threshold_mAh": 5.0}}
+        )
+        return FakeEngine(post_rpt_res)
+
+    monkeypatch.setattr(cccv.JouleMj1CCCVEngine, "from_nominal_checkpoint", staticmethod(fake_from_checkpoint))
+
+    out_dir = results_dir / "online_k20_ok"
+    args = cli._parser().parse_args([
+        "--cell-id", "8", "--start-rpt", "400", "--end-rpt", "500", "--max-cycles", "100",
+        "--collect-m2-probes", "--full-two-mode-rpt",
+        "--seven-d-mode", "cccv_model", "--seven-d-model-dir", str(model_dir),
+        "--assimilate-at-cycle", "20", "--allow-extended-7d-prior",
+        "--eleven-d-mode", "explicit", "--eleven-d-values", *("0" for _ in range(11)),
+        "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+        "--output-dir", str(out_dir),
+    ])
+    out = cli.run(args)
+    assert out["status"] == "completed", out.get("failure_message")
+    assert out["assimilation_mode"] == "online_causal_cycle_20"
+    assert out["assimilation_cycle_k"] == 20
+    assert out["parameter_truth_available"] is False
+    assert out["verdict_emitted"] is False
+    assert out["outside_registered_li2025_prior"] is True
+    assert out["final_seven_d_log10"][0] == pytest.approx(-16.88)
+    assert (out_dir / "m_cycle_420.json").is_file()
+    saved_report = json.loads((out_dir / "cccv_interval_report.json").read_text(encoding="utf-8"))
+    saved_manifest = json.loads((out_dir / "run_manifest.json").read_text(encoding="utf-8"))
+    assert saved_report["status"] == "completed"
+    assert saved_manifest["status"] == "completed"
+    assert cli._assimilation_report_issues(saved_report, "online_causal_cycle_20") == []
+    assert cli._assimilation_report_issues(saved_report, "open_loop")
+
+
