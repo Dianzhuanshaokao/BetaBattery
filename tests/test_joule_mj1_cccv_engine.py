@@ -4760,7 +4760,8 @@ def test_cccv_7de_update_at_checkpoint_parabolic_and_ramp(tmp_path):
         u_ext_to_dsei_log10,
     )
 
-    model = _make_test_7de_v7_model(predicted_delta_k50_ah=-0.02)
+    predicted_delta = -0.0405
+    model = _make_test_7de_v7_model(predicted_delta_k50_ah=predicted_delta)
     k50_features = {name: 0.0 for name in STAGE1_7DE_ONLINE_K50_FEATURE_NAMES}
     stage2_features = {
         "is_protocol_D": 0.0, "is_protocol_H": 0.0, "start_rpt_cycle": 200.0,
@@ -4768,6 +4769,7 @@ def test_cccv_7de_update_at_checkpoint_parabolic_and_ramp(tmp_path):
         "mean_log10_l_sei_m": -8.5, "accessible_wetted_fraction": 0.85,
     }
     e0 = -0.0005
+    q_m1 = 3.012
     q_probe_0 = 3.0
     q_probe_k = 2.99
     d_prev = -17.0
@@ -4775,6 +4777,7 @@ def test_cccv_7de_update_at_checkpoint_parabolic_and_ramp(tmp_path):
         stage1_features=k50_features,
         stage2_features=stage2_features,
         m1_e0_ah=e0,
+        q_m1_ah=q_m1,
         q_probe_0_ah=q_probe_0,
         q_probe_k_ah=q_probe_k,
         d_sei_prev_log10=d_prev,
@@ -4784,17 +4787,21 @@ def test_cccv_7de_update_at_checkpoint_parabolic_and_ramp(tmp_path):
     )
     assert update["horizon_k"] == 50
     assert update["inversion_law"] == "parabolic_sei"
+    b0 = q_probe_0 - q_m1
+    assert update["b0_ah"] == pytest.approx(b0)
     assert update["dq_0_k_mag_ah"] == pytest.approx(0.01)
-    target_mag = max(0.0, -(-0.02 - e0))
-    assert update["target_total_fade_mag_ah"] == pytest.approx(target_mag)
+    target_total = predicted_delta - e0
+    assert update["target_total_ah"] == pytest.approx(target_total)
+    target_probe_fade_mag = max(0.0, b0 - target_total)
+    assert update["target_probe_fade_mag_ah"] == pytest.approx(target_probe_fade_mag)
     expected_req = parabolic_sei_required_static_fade_ah(
-        dq_0_k_mag_ah=0.01, target_total_fade_mag_ah=target_mag, horizon_k=50, q0_ah=0.100
+        dq_0_k_mag_ah=0.01, target_total_fade_mag_ah=target_probe_fade_mag, horizon_k=50, q0_ah=0.100
     )
-    assert update["req_static_fade_mag_ah"] == pytest.approx(expected_req)
-    assert update["target_delta_q_sim_ah"] == pytest.approx(-expected_req)
-    # stage2 cubic is delta_q_sim = -0.1*u, so u = 10 * req_static.
-    assert update["u_ext"] == pytest.approx(10.0 * expected_req, abs=1e-12)
-    assert update["d_sei_k_log10"] == pytest.approx(u_ext_to_dsei_log10(10.0 * expected_req))
+    assert update["req_static_probe_fade_mag_ah"] == pytest.approx(expected_req)
+    assert update["target_delta_q_sim_ah"] == pytest.approx(b0 - expected_req)
+    # stage2 cubic is delta_q_sim = -0.1*u, so u = -10 * target_delta_q_sim.
+    assert update["u_ext"] == pytest.approx(-10.0 * (b0 - expected_req), abs=1e-12)
+    assert update["d_sei_k_log10"] == pytest.approx(u_ext_to_dsei_log10(-10.0 * (b0 - expected_req)))
     assert update["parameter_truth_available"] is False
     assert update["verdict_emitted"] is False
 
@@ -4805,11 +4812,11 @@ def test_cccv_7de_update_at_checkpoint_parabolic_and_ramp(tmp_path):
     assert schedule[0][0] == 51
 
     # A deep downward update must produce a multi-step ramp bounded by 0.12 dex/cycle.
-    deep_target = -0.06
     deep_update = model.update_at_checkpoint(
         stage1_features=k50_features,
         stage2_features=stage2_features,
         m1_e0_ah=e0,
+        q_m1_ah=q_m1,
         q_probe_0_ah=q_probe_0,
         q_probe_k_ah=q_probe_0 - 0.001,
         d_sei_prev_log10=-16.9,
@@ -4817,17 +4824,63 @@ def test_cccv_7de_update_at_checkpoint_parabolic_and_ramp(tmp_path):
         inversion_law="parabolic_sei",
         q0_ah=0.100,
     )
-    # Force an explicit deep downward request via a surrogate prediction is unnecessary;
-    # verify the upward/single-step path stays a single next-cycle step.
+    # Verify the upward/single-step path stays a single next-cycle step.
     up_schedule = deep_update["d_sei_ramp_schedule"]
     assert up_schedule[0][0] == 51
 
     with pytest.raises(ValueError):
         model.update_at_checkpoint(
             stage1_features=k50_features, stage2_features=stage2_features,
-            m1_e0_ah=e0, q_probe_0_ah=q_probe_0, q_probe_k_ah=q_probe_k,
+            m1_e0_ah=e0, q_m1_ah=q_m1, q_probe_0_ah=q_probe_0, q_probe_k_ah=q_probe_k,
             d_sei_prev_log10=d_prev, horizon_k=50, inversion_law="linear_7725",
         )
+
+
+def test_cccv_7de_update_at_checkpoint_b0_zero_shift_fixed_point():
+    import math
+
+    from identification_7d.cccv_interval_model import (
+        STAGE1_7DE_ONLINE_K50_FEATURE_NAMES,
+        extended_dsei_log10_to_u,
+    )
+
+    model = _make_test_7de_v7_model(predicted_delta_k50_ah=0.0)
+    stage2_features = {
+        "is_protocol_D": 0.0, "is_protocol_H": 0.0, "start_rpt_cycle": 200.0,
+        "q_start_norm": 0.9, "prior_fade_rate": 0.0,
+        "mean_log10_l_sei_m": -8.5, "accessible_wetted_fraction": 0.85,
+    }
+    b0 = -0.012
+    d_0 = -16.8
+    q0_ah = 0.100
+    u0 = extended_dsei_log10_to_u(d_0)
+    # stage2 cubic is delta_q_sim = -0.1*u, so cubic(u0) = b0 - dq_stat yields the
+    # static 0..100 fade that D_0 must reproduce: dq_stat = b0 + 0.1*u0.
+    dq_stat = b0 + 0.1 * u0
+    assert dq_stat > 0.0
+    e0 = dq_stat - b0  # predicted_delta == 0, so target_total == b0 - dq_stat
+    q_probe_0 = 3.0
+    q_m1 = q_probe_0 - b0
+    for horizon_k in (20, 50):
+        # Exact parabolic forward fade over [0..K] from the static D_0 fade.
+        fraction = horizon_k / 100.0
+        dq_0_k = math.sqrt(
+            max(q0_ah ** 2 + fraction * ((q0_ah + dq_stat) ** 2 - q0_ah ** 2), 0.0)
+        ) - q0_ah
+        features = {name: 0.0 for name in STAGE1_7DE_ONLINE_K50_FEATURE_NAMES}
+        update = model.update_at_checkpoint(
+            stage1_features=features,
+            stage2_features=stage2_features,
+            m1_e0_ah=e0,
+            q_m1_ah=q_m1,
+            q_probe_0_ah=q_probe_0,
+            q_probe_k_ah=q_probe_0 - dq_0_k,
+            d_sei_prev_log10=d_0,
+            horizon_k=horizon_k,
+            inversion_law="parabolic_sei",
+            q0_ah=q0_ah,
+        )
+        assert update["d_sei_k_log10"] == pytest.approx(d_0, abs=1e-9)
 
 
 def test_cccv_7de_dual_verify_three_way_mutual_exclusion():
@@ -4945,8 +4998,9 @@ def test_cccv_7de_dual_cli_serializes_reserved_keys_and_regime(tmp_path, monkeyp
                 "horizon_k": horizon_k, "inversion_law": "parabolic_sei",
                 "parabolic_sei_q0_ah": 0.100,
                 "predicted_delta_q_obs_k_ah": -0.04,
-                "dq_0_k_mag_ah": 0.01, "target_total_fade_mag_ah": 0.03,
-                "req_static_fade_mag_ah": 0.02, "target_delta_q_sim_ah": -0.02,
+                "dq_0_k_mag_ah": 0.01, "b0_ah": -0.011,
+                "target_total_ah": -0.04, "target_probe_fade_mag_ah": 0.029,
+                "req_static_probe_fade_mag_ah": 0.018, "target_delta_q_sim_ah": -0.029,
                 "d_sei_prev_log10": d_sei_prev_log10, "d_sei_k_log10": d_k,
                 "d_sei_ramp_schedule": schedule,
                 "saturated": False, "saturation_side": "none",

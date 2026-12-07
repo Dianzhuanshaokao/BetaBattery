@@ -3977,6 +3977,7 @@ class CCCVInterval7DEModel:
         stage1_features: Mapping[str, float] | Sequence[float],
         stage2_features: Mapping[str, float] | Sequence[float],
         m1_e0_ah: float,
+        q_m1_ah: float,
         q_probe_0_ah: float,
         q_probe_k_ah: float,
         d_sei_prev_log10: float,
@@ -3998,21 +3999,25 @@ class CCCVInterval7DEModel:
             raise ValueError("update_at_checkpoint requires a horizon 0 < K < 100")
         predicted_delta = self.predict_stage1_delta_q_obs_ah(stage1_features, horizon_k=horizon_k)
         e0 = float(m1_e0_ah)
+        q_m1 = float(q_m1_ah)
         q0_probe = float(q_probe_0_ah)
         qk_probe = float(q_probe_k_ah)
         d_prev = float(d_sei_prev_log10)
-        if not all(math.isfinite(value) for value in (e0, q0_probe, qk_probe, d_prev)):
+        if not all(math.isfinite(value) for value in (e0, q_m1, q0_probe, qk_probe, d_prev)):
             raise ValueError("update_at_checkpoint requires finite M1 and probe inputs")
         if not EXTENDED_D_SEI_BOUNDS_LOG10[0] <= d_prev <= EXTENDED_D_SEI_BOUNDS_LOG10[1]:
             raise ValueError("update_at_checkpoint starting D_sei lies outside the extended anchor interval")
+        b0 = q0_probe - q_m1
         dq_0_k_mag = max(0.0, q0_probe - qk_probe)
         target_total = predicted_delta - e0
-        target_sim_fade_mag = max(0.0, -target_total)
-        req_static_fade = parabolic_sei_required_static_fade_ah(
-            dq_0_k_mag_ah=dq_0_k_mag, target_total_fade_mag_ah=target_sim_fade_mag,
-            horizon_k=horizon_k, q0_ah=q0_ah,
+        target_probe_fade_mag = max(0.0, b0 - target_total)
+        req_static_probe_fade = parabolic_sei_required_static_fade_ah(
+            dq_0_k_mag_ah=dq_0_k_mag,
+            target_total_fade_mag_ah=target_probe_fade_mag,
+            horizon_k=horizon_k,
+            q0_ah=q0_ah,
         )
-        target_delta_q_sim = -req_static_fade
+        target_delta_q_sim = b0 - req_static_probe_fade
         raw, clamped, saturated, side, derivative0, derivative1, base, linear, quadratic, cubic = (
             self._invert_stage2_target(target_delta_q_sim, stage2_features)
         )
@@ -4035,9 +4040,11 @@ class CCCVInterval7DEModel:
             "parabolic_sei_q0_ah": float(q0_ah),
             "predicted_delta_q_obs_k_ah": float(predicted_delta),
             "m1_e0_ah": e0,
+            "b0_ah": b0,
             "dq_0_k_mag_ah": dq_0_k_mag,
-            "target_total_fade_mag_ah": target_sim_fade_mag,
-            "req_static_fade_mag_ah": req_static_fade,
+            "target_total_ah": target_total,
+            "target_probe_fade_mag_ah": target_probe_fade_mag,
+            "req_static_probe_fade_mag_ah": req_static_probe_fade,
             "target_delta_q_sim_ah": target_delta_q_sim,
             "d_sei_prev_log10": d_prev,
             "d_sei_k_log10": d_k,
