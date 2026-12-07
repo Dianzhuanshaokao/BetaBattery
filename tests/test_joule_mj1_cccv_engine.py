@@ -4156,5 +4156,3 @@ def test_cccv_7de_online_k20_cli_serializes_completed_report_and_manifest(tmp_pa
     assert saved_manifest["status"] == "completed"
     assert cli._assimilation_report_issues(saved_report, "online_causal_cycle_20") == []
     assert cli._assimilation_report_issues(saved_report, "open_loop")
-
-
