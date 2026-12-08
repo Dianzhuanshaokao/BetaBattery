@@ -368,6 +368,12 @@ def test_simulated_rpt_checkpoint_can_reload_and_failed_rpt_does_not_mutate(tmp_
     assert incomplete["status"] == "rpt_incomplete" and saved is None
     assert (engine.state, engine.model_time_s, engine.mechanical_lam_increment_mol,
             engine.state_provenance, list(engine._trajectory)) == snapshot
+    partial, saved = engine.run_simulated_rpt(
+        rpt_cycle=200, reference={"cell_id": 8, "protocol_code": "DMMMM"}, full_two_mode=False,
+    )
+    assert partial["status"] == "rpt_incomplete" and saved is None
+    assert (engine.state, engine.model_time_s, engine.mechanical_lam_increment_mol,
+            engine.state_provenance, list(engine._trajectory)) == snapshot
 
 
 def test_multi_interval_rollout_runs_only_explicit_actions_and_preserves_parent(monkeypatch):
@@ -514,6 +520,11 @@ def test_m_cycle_start_provenance_counterfactual_transition_guards():
     forked = engine.fork_counterfactual(protocol_code="M")
     with pytest.raises(ValueError, match="counterfactual branch requires an explicit protocol_code"):
         forked.run_cycle(101)
+    with pytest.raises(ValueError, match="action-sequence counterfactual forks"):
+        forked.run_cycles(max_cycles=1, end_rpt_cycle=200)
+    engine.counterfactual_protocol_code = "M"
+    with pytest.raises(ValueError, match="conflicts with counterfactual_protocol_code"):
+        engine.run_cycle(101, explicit_protocol_code="H")
 
     # P0-Q2: Counterfactual RPT batch 0 allows H on a nominal DMMHD cell, and RPT600 works when allow_beyond_rpt500=True.
     from cccv_simulation.ageing_forward import _rpt_batch_contract, _rpt_batch_start_provenance
@@ -652,6 +663,8 @@ def test_native_belief_transitions_keep_real_anchor_and_isolate_assimilation(tmp
         with pytest.raises(ValueError, match="counterfactual"):
             assimilate_observation(simulation, actual, executed_history=actual)
     from dataclasses import replace
+    with pytest.raises(ValueError, match="requires a counterfactual belief"):
+        replace(m, counterfactual=False, observation_history=None)
     real = replace(parent, physical_state_ref=None, model_time_s=None, current_cycle=300)
     observed = assimilate_observation(real, actual, executed_history=actual)
     assert observed.observation_history.as_of_cycle == 300 and observed.ledger == ledger
