@@ -8,6 +8,7 @@ import pytest
 
 from cccv_simulation.early_rul_control import (
     CENSORED_BEYOND_500_STATUS,
+    DEFAULT_INTERVAL_STD_AH_BY_K,
     EOLLabelRecord,
     IntervalStepInput,
     IntervalStepPrediction,
@@ -217,10 +218,20 @@ def test_multi_interval_propagation_regimes_and_500_cycle_domain():
             regime_adjusted=False,
         )
 
+    # Nominal-replay identity binding for the bare RPT capacity dict: the observed
+    # capacities must match a same-cell/trajectory history whose executed action in
+    # each interval equals the propagated candidate.
+    real_obs = _synthetic_control_history(
+        ("D", "D", "D", "H"), 400,
+        cell_id=7, trajectory_id="joule:7",
+        qv_capacity_overrides={300: 3.12, 400: 3.05},
+    )
+
     open_res = propagate_multi_interval_soh(
         initial_q_ah=3.18,
         start_cycle=200,
         action_sequence=("D", "H", "M", "M"),  # crosses 500 -> 600 at step 4
+        initial_action_history=("D", "D"),
         transition_fn=stub_transition,
         regime=PropagationRegime.FULLY_OPEN_LOOP_K0,
     )
@@ -228,21 +239,28 @@ def test_multi_interval_propagation_regimes_and_500_cycle_domain():
         initial_q_ah=3.18,
         start_cycle=200,
         action_sequence=("D", "H", "M", "M"),
+        initial_action_history=("D", "D"),
         transition_fn=stub_transition,
         regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
         observed_rpt_capacities_ah={300: 3.12, 400: 3.05},
+        real_observation_history=real_obs,
+        execution_history=real_obs,
     )
     online_res = propagate_multi_interval_soh(
         initial_q_ah=3.18,
         start_cycle=200,
         action_sequence=("D", "H", "M", "M"),
+        initial_action_history=("D", "D"),
         transition_fn=stub_transition,
         regime=PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50,
     )
 
-    # Check uncertainty ordering at cycle 500 (index 3)
+    # A genuine real-RPT reset narrows the interval; a regime-only ONLINE enum with
+    # no validated real observation must NOT shrink (it matches the open-loop path).
     assert rpt_res.forecasts[3].cumulative_uncertainty_ah < open_res.forecasts[3].cumulative_uncertainty_ah
-    assert online_res.forecasts[3].cumulative_uncertainty_ah < open_res.forecasts[3].cumulative_uncertainty_ah
+    assert online_res.forecasts[3].cumulative_uncertainty_ah == pytest.approx(
+        open_res.forecasts[3].cumulative_uncertainty_ah
+    )
     assert len(rpt_res.reset_ledger) == 2
     assert rpt_res.forecasts[1].real_observation_reset is True
     assert rpt_res.forecasts[1].q_mean_ah == pytest.approx(3.12)
@@ -254,6 +272,7 @@ def test_multi_interval_propagation_regimes_and_500_cycle_domain():
         initial_q_ah=3.18,
         start_cycle=200,
         action_sequence=("D", "H", "M"),
+        initial_action_history=("D", "D"),
         transition_fn=stub_transition,
         regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
         observed_rpt_capacities_ah=None,
@@ -295,7 +314,7 @@ def test_control_env_safety_constraints_and_unforgeable_disclaimers():
         safety_constraints=constraints,
         reward_spec=TwinRewardSpec(),
     )
-    state, reset_info = env.reset(initial_q_ah=3.12, start_cycle=200, horizon_intervals=3)
+    state, reset_info = env.reset(initial_q_ah=3.12, start_cycle=200, horizon_intervals=3, initial_action_history=("D", "D"))
     assert reset_info["isothermal_25c_model_only"] is True
     assert reset_info["thermal_safety_verified"] is False
     assert reset_info["simulated_model_prediction_only"] is True
@@ -309,7 +328,7 @@ def test_control_env_safety_constraints_and_unforgeable_disclaimers():
     # Safe step with M, then aggressive H triggers safety constraint violation
     s1, r1, done1, trunc1, info1 = env.step("M")
     assert not done1 and not trunc1
-    assert s1.executed_action_history == ("M",)
+    assert s1.executed_action_history == ("D", "D", "M")
     assert info1["isothermal_25c_model_only"] is True
     assert info1["thermal_safety_verified"] is False
 
@@ -337,7 +356,13 @@ def test_enumerate_mdh_policies_reproducibility_and_pareto_front():
             safety_constraints=safety,
             reward_spec=reward_spec,
         )
-        st, _ = env.reset(initial_q_ah=3.12, start_cycle=200, horizon_intervals=2, initial_prior_fade_ah=0.06)
+        st, _ = env.reset(
+            initial_q_ah=3.12,
+            start_cycle=200,
+            horizon_intervals=2,
+            initial_action_history=("D", "D"),
+            initial_prior_fade_ah=0.06,
+        )
         return env, st
 
     res_a = enumerate_mdh_policies(make_env, horizon_intervals=2, reward_spec=reward_spec, safety_constraints=safety)
@@ -362,23 +387,36 @@ def test_enumerate_mdh_policies_reproducibility_and_pareto_front():
         assert p.thermal_safety_verified is False
 
 
-def _synthetic_control_history(prefix, end_cycle):
+def _synthetic_control_history(prefix, end_cycle, *, cell_id=None, trajectory_id=None, qv_capacity_overrides=None, retention_overrides=None):
     from cccv_simulation.twin_observation import QVObsRecord, TwinObservationHistory
 
+    overrides = dict(qv_capacity_overrides or {})
     qv = {}
     for cycle in range(100, end_cycle + 1, 100):
-        capacity = 3.5 - 0.0004 * cycle
+        capacity = overrides.get(cycle, 3.5 - 0.0004 * cycle)
         q = np.linspace(0.0, capacity / 3.5, 100)
         v = np.linspace((4.2 - 2.5) / 1.7, 0.0, 100)
         qv[cycle] = QVObsRecord(np.column_stack((q, v)), capacity, cycle)
-    retention = {cycle: 3.5 - 0.0003 * cycle for cycle in range(1, end_cycle + 1)}
+    retention_overrides = dict(retention_overrides or {})
+    retention = {
+        cycle: retention_overrides.get(cycle, 3.5 - 0.0003 * cycle)
+        for cycle in range(1, end_cycle + 1)
+    }
+    actions = {
+        cycle: prefix[(cycle - 1) // 100]
+        for cycle in range(1, end_cycle + 1)
+        if (cycle - 1) // 100 < len(prefix)
+    }
     return TwinObservationHistory(
-        tuple(prefix),
+        prefix[: end_cycle // 100],
         qv,
         retention,
         {cycle: "real_observation" for cycle in retention},
         frozenset(),
         end_cycle,
+        executed_action_by_cycle=actions,
+        cell_id=cell_id,
+        trajectory_id=trajectory_id,
     )
 
 
@@ -389,6 +427,11 @@ def _patch_frozen_transition_features(monkeypatch):
 
     def features(history, *, start_rpt_cycle, proposed_protocol_code):
         values = {name: 0.0 for name in names}
+        consecutive = 0
+        for code in reversed(history.executed_protocol_history[: start_rpt_cycle // 100]):
+            if code != proposed_protocol_code:
+                break
+            consecutive += 1
         values.update(
             {
                 "start_rpt_cycle": float(start_rpt_cycle),
@@ -396,6 +439,7 @@ def _patch_frozen_transition_features(monkeypatch):
                 "is_protocol_H": float(proposed_protocol_code == "H"),
                 "prev_is_D": float(history.executed_protocol_history[-1] == "D"),
                 "prev_is_H": float(history.executed_protocol_history[-1] == "H"),
+                "consec_same_curr_proto": float(consecutive),
                 "prior_fade_rate": 0.02,
             }
         )
@@ -436,7 +480,8 @@ def test_frozen_transition_uses_absolute_prefix_and_matches_env_and_propagate(mo
     env_infos = []
     for _ in range(3):
         _, _, done, truncated, info = env.step("D")
-        assert not done and not truncated
+        # No safety violation; the final step may legitimately end the planning horizon.
+        assert not done
         env_infos.append(info)
 
     propagate_model = _FrozenTransitionModel()
@@ -621,8 +666,263 @@ def test_unsupported_open_prediction_is_diagnostic_only_and_not_rankable(monkeyp
 
     env = TwinChargingControlEnv(transition_fn=transition)
     env.reset(initial_q_ah=3.2, start_cycle=200, horizon_intervals=1, initial_action_history=("D", "D"))
-    with pytest.raises(ValueError, match="diagnostic-only|ranking"):
-        enumerate_mdh_policies(
-            lambda: (env, env._state),  # type: ignore[arg-type]
-            horizon_intervals=1,
+    result = enumerate_mdh_policies(
+        lambda: (env, env._state),  # type: ignore[arg-type]
+        horizon_intervals=1,
+    )
+    # A diagnostic-only open prediction is never ranked; every candidate lands in
+    # the rejection ledger (kept in the denominator), not in the enumerated list.
+    assert len(result.enumerated_policies) == 0
+    assert len(result.rule_baselines) == 0
+    assert result.best_reward_policy is None
+    rejected_ids = {r.policy_id for r in result.rejected_policies}
+    assert {"seq_M", "seq_D", "seq_H"} <= rejected_ids
+
+
+def _patch_frozen_online_features(monkeypatch):
+    from identification_7d import cccv_interval_model
+
+    def online_features(history, *, start_rpt_cycle, proposed_protocol_code, horizon_k, require_real_observation=True):
+        # Echo the retention at the K checkpoint so the model stub can produce a
+        # horizon-dependent prediction; this exercises the control wiring only.
+        return {
+            "online_probe": float(history.retention_1c_ah[start_rpt_cycle + horizon_k]),
+            "horizon_k": float(horizon_k),
+        }
+
+    monkeypatch.setattr(cccv_interval_model, "compute_cccv_7de_online_features_from_history", online_features)
+
+
+class _OnlineFrozenModel:
+    def __init__(self):
+        self.calls = []
+
+    def predict_stage1_only(self, features, *, start_rpt_cycle, horizon_k):
+        self.calls.append((dict(features), start_rpt_cycle, horizon_k))
+        probe = float(features.get("online_probe", 0.0))
+        return {"predicted_delta_q_obs_ah": -(probe - 3.0)}
+
+
+def test_online_regime_without_real_observation_does_not_shrink(monkeypatch):
+    from cccv_simulation.early_rul_control import make_frozen_7de_transition
+    from identification_7d.action_conditioned_degradation import ActionSupportDomain
+
+    _patch_frozen_transition_features(monkeypatch)
+    history = _synthetic_control_history(("D", "D"), 200)
+    support = ActionSupportDomain.from_histories([("D", "D", "D", "D", "D")])
+    model = _FrozenTransitionModel()
+    transition = make_frozen_7de_transition(
+        model=model, base_history=history, base_start_cycle=200, support_domain=support,
+    )
+    result = propagate_multi_interval_soh(
+        initial_q_ah=3.2,
+        start_cycle=200,
+        action_sequence=("D",),
+        initial_action_history=("D", "D"),
+        transition_fn=transition,
+        regime=PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50,
+    )
+    metadata = result.forecasts[-1].transition_metadata
+    assert metadata["assimilation"]["real_observation_assimilated"] is False
+    assert metadata["stage1_source"] == "7de_v7_k0"
+    assert metadata["uncertainty_estimate"]["std_ah"] == pytest.approx(DEFAULT_INTERVAL_STD_AH_BY_K[0])
+    # No real observation -> open-loop K0 standard deviation, no online shrinkage.
+    assert result.forecasts[-1].uncertainty_std_ah == pytest.approx(DEFAULT_INTERVAL_STD_AH_BY_K[0])
+    assert all(call[2] == 0 for call in model.calls)
+
+
+def test_online_real_assimilation_rejects_cross_cell_observation(monkeypatch):
+    from cccv_simulation.early_rul_control import make_frozen_7de_transition
+    from identification_7d.action_conditioned_degradation import ActionSupportDomain
+
+    _patch_frozen_transition_features(monkeypatch)
+    base = _synthetic_control_history(("D", "D"), 200, cell_id=1, trajectory_id="joule:1")
+    obs = _synthetic_control_history(("D", "D", "D"), 250, cell_id=2, trajectory_id="joule:2")
+    support = ActionSupportDomain.from_histories([("D", "D", "D", "D", "D")])
+    model = _FrozenTransitionModel()
+    transition = make_frozen_7de_transition(
+        model=model, base_history=base, base_start_cycle=200, support_domain=support,
+        observation_history=obs, execution_history=obs,
+    )
+    result = propagate_multi_interval_soh(
+        initial_q_ah=3.2, start_cycle=200, action_sequence=("D",),
+        initial_action_history=("D", "D"), transition_fn=transition,
+        regime=PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50,
+    )
+    metadata = result.forecasts[-1].transition_metadata
+    assert metadata["assimilation"]["real_observation_assimilated"] is False
+    assert metadata["stage1_source"] == "7de_v7_k0"
+    assert all(call[2] == 0 for call in model.calls)
+
+
+def test_online_real_assimilation_rejects_cross_action_observation(monkeypatch):
+    from cccv_simulation.early_rul_control import make_frozen_7de_transition
+    from identification_7d.action_conditioned_degradation import ActionSupportDomain
+
+    _patch_frozen_transition_features(monkeypatch)
+    base = _synthetic_control_history(("D", "D"), 200, cell_id=1, trajectory_id="joule:1")
+    # Same cell, but the actually-executed K-window action is M while the branch proposes D.
+    obs = _synthetic_control_history(("D", "D", "M"), 250, cell_id=1, trajectory_id="joule:1")
+    support = ActionSupportDomain.from_histories([("D", "D", "D", "D", "D")])
+    model = _FrozenTransitionModel()
+    transition = make_frozen_7de_transition(
+        model=model, base_history=base, base_start_cycle=200, support_domain=support,
+        observation_history=obs, execution_history=obs,
+    )
+    result = propagate_multi_interval_soh(
+        initial_q_ah=3.2, start_cycle=200, action_sequence=("D",),
+        initial_action_history=("D", "D"), transition_fn=transition,
+        regime=PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50,
+    )
+    metadata = result.forecasts[-1].transition_metadata
+    assert metadata["assimilation"]["real_observation_assimilated"] is False
+    assert metadata["stage1_source"] == "7de_v7_k0"
+    assert all(call[2] == 0 for call in model.calls)
+
+
+def test_online_real_assimilation_uses_validated_k_window_and_is_causal(monkeypatch):
+    from cccv_simulation.early_rul_control import make_frozen_7de_transition
+    from identification_7d.action_conditioned_degradation import ActionSupportDomain
+
+    _patch_frozen_transition_features(monkeypatch)
+    _patch_frozen_online_features(monkeypatch)
+    base = _synthetic_control_history(("D", "D"), 200, cell_id=1, trajectory_id="joule:1")
+    support = ActionSupportDomain.from_histories([("D", "D", "D", "D", "D")])
+
+    def run(obs, exec_h):
+        model = _OnlineFrozenModel()
+        transition = make_frozen_7de_transition(
+            model=model, base_history=base, base_start_cycle=200, support_domain=support,
+            observation_history=obs, execution_history=exec_h, online_horizon_k=50,
         )
+        result = propagate_multi_interval_soh(
+            initial_q_ah=3.2, start_cycle=200, action_sequence=("D",),
+            initial_action_history=("D", "D"), transition_fn=transition,
+            regime=PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50,
+        )
+        return result, model
+
+    obs_a = _synthetic_control_history(("D", "D", "D"), 260, cell_id=1, trajectory_id="joule:1",
+                                       retention_overrides={250: 3.40})
+    exec_a = _synthetic_control_history(("D", "D", "D"), 260, cell_id=1, trajectory_id="joule:1")
+    res_a, model_a = run(obs_a, exec_a)
+    meta_a = res_a.forecasts[-1].transition_metadata
+    assert meta_a["assimilation"]["real_observation_assimilated"] is True
+    assert meta_a["assimilation"]["horizon_k"] == 50
+    assert meta_a["stage1_source"] == "7de_v7_k50_real_assimilation"
+    assert all(call[2] == 50 for call in model_a.calls)
+
+    # A different real K-checkpoint retention value moves the propagated mean.
+    obs_b = _synthetic_control_history(("D", "D", "D"), 260, cell_id=1, trajectory_id="joule:1",
+                                       retention_overrides={250: 3.30})
+    exec_b = _synthetic_control_history(("D", "D", "D"), 260, cell_id=1, trajectory_id="joule:1")
+    res_b, _ = run(obs_b, exec_b)
+    assert res_b.forecasts[-1].q_mean_ah != pytest.approx(res_a.forecasts[-1].q_mean_ah)
+
+    # Changing a real value AFTER the K checkpoint (cycle 260 > 250) must not change
+    # the prediction (only the causal prefix through the K window is used).
+    obs_c = _synthetic_control_history(("D", "D", "D"), 260, cell_id=1, trajectory_id="joule:1",
+                                       retention_overrides={250: 3.40, 260: 2.00})
+    exec_c = _synthetic_control_history(("D", "D", "D"), 260, cell_id=1, trajectory_id="joule:1")
+    res_c, _ = run(obs_c, exec_c)
+    assert res_c.forecasts[-1].q_mean_ah == pytest.approx(res_a.forecasts[-1].q_mean_ah)
+
+
+def test_bare_rpt_capacity_dict_requires_identity_and_executed_history_match():
+    def stub_transition(step: IntervalStepInput) -> IntervalStepPrediction:
+        return IntervalStepPrediction(predicted_fade_ah=0.05, interval_uncertainty_std_ah=0.010)
+
+    # Without a binding real-observation/executed-history the bare dict is refused.
+    with pytest.raises(ValueError, match="real_observation_history"):
+        propagate_multi_interval_soh(
+            initial_q_ah=3.18, start_cycle=200, action_sequence=("D",),
+            initial_action_history=("D", "D"), transition_fn=stub_transition,
+            regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
+            observed_rpt_capacities_ah={300: 3.12},
+        )
+
+    # A counterfactual branch (M) injecting a nominal D observation is refused.
+    obs_d = _synthetic_control_history(("D", "D", "D"), 300, cell_id=1, trajectory_id="joule:1",
+                                       qv_capacity_overrides={300: 3.12})
+    with pytest.raises(ValueError, match="action"):
+        propagate_multi_interval_soh(
+            initial_q_ah=3.18, start_cycle=200, action_sequence=("M",),
+            initial_action_history=("D", "D"), transition_fn=stub_transition,
+            regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
+            observed_rpt_capacities_ah={300: 3.12},
+            real_observation_history=obs_d, execution_history=obs_d,
+        )
+
+    # An execution log from another cell is refused.
+    obs_cell1 = _synthetic_control_history(("D", "D", "D"), 300, cell_id=1, trajectory_id="joule:1",
+                                           qv_capacity_overrides={300: 3.12})
+    exec_cell2 = _synthetic_control_history(("D", "D", "D"), 300, cell_id=2, trajectory_id="joule:2")
+    with pytest.raises(ValueError, match="cell identity"):
+        propagate_multi_interval_soh(
+            initial_q_ah=3.18, start_cycle=200, action_sequence=("D",),
+            initial_action_history=("D", "D"), transition_fn=stub_transition,
+            regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
+            observed_rpt_capacities_ah={300: 3.12},
+            real_observation_history=obs_cell1, execution_history=exec_cell2,
+        )
+
+
+def test_proxy_step_drops_stale_native_reference(monkeypatch):
+    from cccv_simulation.early_rul_control import make_frozen_7de_transition
+    from cccv_simulation.twin_observation import TwinBeliefState
+    from identification_7d.action_conditioned_degradation import ActionSupportDomain
+
+    _patch_frozen_transition_features(monkeypatch)
+    history = _synthetic_control_history(("D", "D"), 200, cell_id=1, trajectory_id="joule:1")
+    support = ActionSupportDomain.from_histories([("D", "D", "D", "D", "D")])
+    env = TwinChargingControlEnv(
+        transition_fn=make_frozen_7de_transition(
+            model=_FrozenTransitionModel(), base_history=history, base_start_cycle=200, support_domain=support,
+        ),
+        safety_constraints=TwinSafetyConstraints(min_soh_lower_bound=0.70, max_cycle_horizon=500),
+    )
+    native = TwinBeliefState(
+        physical_state_ref=SimpleNamespace(last_accepted_cycle=200, model_time_s=1234.5),
+        checkpoint_ref=None,
+        current_cycle=200,
+        model_time_s=1234.5,
+        cell_id=1,
+        trajectory_id="joule:1",
+        observation_history=history,
+    )
+    state, _ = env.reset(
+        initial_q_ah=3.2, start_cycle=200, horizon_intervals=1,
+        initial_action_history=("D", "D"), belief_state=native,
+    )
+    assert state.belief_state.state_kind == "native_physical"
+
+    next_state, _, _, _, _ = env.step("D")
+    # A proxy step only produces a prediction summary: it must drop the stale native
+    # physical/checkpoint references and their cumulative native model time.
+    assert next_state.belief_state.state_kind == "predictive_belief"
+    assert next_state.belief_state.physical_state_ref is None
+    assert next_state.belief_state.checkpoint_ref is None
+    assert next_state.belief_state.model_time_s is None
+    # The known real observation anchor is preserved (the proxy never fabricates one).
+    assert next_state.belief_state.observation_history is history
+
+
+def test_policy_enumeration_rejects_real_observation_bound_env(monkeypatch):
+    from cccv_simulation.early_rul_control import make_frozen_7de_transition
+    from identification_7d.action_conditioned_degradation import ActionSupportDomain
+
+    _patch_frozen_transition_features(monkeypatch)
+    history = _synthetic_control_history(("D", "D"), 200, cell_id=1, trajectory_id="joule:1")
+    obs = _synthetic_control_history(("D", "D", "D"), 250, cell_id=1, trajectory_id="joule:1")
+    support = ActionSupportDomain.from_histories([("D", "D", "D", "D", "D")])
+    transition = make_frozen_7de_transition(
+        model=_FrozenTransitionModel(), base_history=history, base_start_cycle=200, support_domain=support,
+        observation_history=obs, execution_history=obs,
+    )
+    env = TwinChargingControlEnv(
+        transition_fn=transition,
+        regime=PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50,
+    )
+    env.reset(initial_q_ah=3.2, start_cycle=200, horizon_intervals=1, initial_action_history=("D", "D"))
+    with pytest.raises(ValueError, match="open-loop"):
+        enumerate_mdh_policies(lambda: (env, env._state), horizon_intervals=1)
