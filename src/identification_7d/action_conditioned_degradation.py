@@ -63,8 +63,8 @@ def _finite(value: Any, name: str) -> float:
 
 def _as_vector(values: Mapping[str, float] | Sequence[float], names: Sequence[str] | None) -> np.ndarray:
     if isinstance(values, Mapping):
-        if names is None:
-            names = tuple(values.keys())
+        if not names:
+            raise ValueError("named features require the fitted feature names")
         if set(values) != set(names):
             missing = sorted(set(names) - set(values))
             extra = sorted(set(values) - set(names))
@@ -75,6 +75,19 @@ def _as_vector(values: Mapping[str, float] | Sequence[float], names: Sequence[st
     if vector.ndim != 1 or not np.isfinite(vector).all():
         raise ValueError("feature vector must be a finite 1-D array")
     return vector
+
+
+def split_conformal_order_statistic(scores: Sequence[float], coverage: float) -> float:
+    """Return the finite split-conformal order statistic for these calibration scores."""
+    values = np.asarray(scores, dtype=np.float64)
+    if values.ndim != 1 or values.size == 0 or not np.isfinite(values).all():
+        raise ValueError("calibration scores must be a nonempty finite vector")
+    if not 0.0 < coverage < 1.0:
+        raise ValueError("nominal coverage must lie strictly in (0, 1)")
+    rank = math.ceil((values.size + 1) * coverage)
+    if rank > values.size:
+        raise ValueError("insufficient calibration scores for a finite interval at this coverage")
+    return float(np.partition(values, rank - 1)[rank - 1])
 
 
 class MahalanobisOODDetector:
@@ -111,10 +124,12 @@ class MahalanobisOODDetector:
         """Fit center/scale/inv-covariance and the ``threshold_quantile`` distance threshold."""
         if not 0.0 < threshold_quantile < 1.0:
             raise ValueError("threshold_quantile must lie strictly in (0, 1)")
-        names = tuple(feature_names)
-        matrix = np.vstack([_as_vector(v, names) for v in feature_vectors])
-        if matrix.shape[0] < 2:
+        if len(feature_vectors) < 2:
             raise ValueError("at least two feature vectors are required to fit the OOD detector")
+        names = tuple(feature_names)
+        if not names and isinstance(feature_vectors[0], Mapping):
+            names = tuple(feature_vectors[0])
+        matrix = np.vstack([_as_vector(v, names) for v in feature_vectors])
         center = matrix.mean(axis=0)
         scale = matrix.std(axis=0)
         scale[scale == 0.0] = 1.0
@@ -276,6 +291,7 @@ class ActionSupportDomain:
             "transition_count": None,
             "mahalanobis_distance": None,
             "mahalanobis_threshold": None,
+            "feature_support_checked": False,
         }
 
         # 1) Unknown action code: hard reject, never call the nominal assimilation model.
@@ -334,7 +350,17 @@ class ActionSupportDomain:
             "prefix_observed": None if prefix_count is None else prefix_count > 0,
             "mahalanobis_distance": mahalanobis,
             "mahalanobis_threshold": threshold,
+            "feature_support_checked": mahalanobis is not None,
         })
+
+        if self.ood_detector is not None and features is None:
+            return {
+                **base,
+                "in_action_support": action_supported,
+                "is_ood": True,
+                "policy": POLICY_REJECT,
+                "reason": "fitted feature support requires a feature vector",
+            }
 
         if feature_ood and mahalanobis is not None and threshold is not None:
             if mahalanobis > self.reject_multiplier * threshold:
@@ -399,18 +425,21 @@ class ActionSupportDomain:
             "in_action_support": True,
             "is_ood": False,
             "policy": POLICY_OK,
-            "reason": "action and features are within the registered dev support",
+            "reason": ("action and features are within the registered dev support"
+                       if mahalanobis is not None else "action is supported; feature support is uncalibrated"),
         }
 
 
 @dataclass
 class TreeScaledConformalCalibration:
-    """Split-conformal uncertainty scaled by the dispersion of a tree ensemble.
+    """Interval-level split-conformal calibration with a separately fitted scale.
 
     The nonconformity score is ``|residual| / local_scale`` where ``local_scale`` is
     the per-sample standard deviation of the individual tree predictions (a cheap
     heteroscedasticity proxy). Calibration quantiles ``q_80``/``q_90`` are frozen at
-    fit time; prediction returns ``point ± q * local_scale``.
+    fit time; prediction returns ``point ± q * local_scale``. Callers must also
+    hold evaluation cells out of both fitted stages. Repeated intervals within
+    each cell do not give an independent score per cell.
     """
 
     center: np.ndarray = field(compare=False, repr=False)
@@ -419,6 +448,7 @@ class TreeScaledConformalCalibration:
     quantiles: Mapping[float, float]
     scale_floor: float
     ood_inflation_factor: float = 2.0
+    feature_names: tuple[str, ...] = ()
 
     @classmethod
     def fit(
@@ -426,48 +456,60 @@ class TreeScaledConformalCalibration:
         calibration_features: Sequence[Mapping[str, float] | Sequence[float]],
         calibration_residuals_ah: Sequence[float],
         *,
+        scale_features: Sequence[Mapping[str, float] | Sequence[float]],
+        scale_residuals_ah: Sequence[float],
+        scale_cell_ids: Sequence[int],
+        calibration_cell_ids: Sequence[int],
         feature_names: Sequence[str] = (),
         nominal_coverages: Sequence[float] = (0.80, 0.90),
         n_estimators: int = 64,
         random_state: int = 0,
         ood_inflation_factor: float = 2.0,
     ) -> "TreeScaledConformalCalibration":
-        """Fit the tree ensemble and freeze conformal quantiles from LOO/split residuals."""
+        """Fit the scale on training cells and score held-out calibration cells."""
         from sklearn.ensemble import RandomForestRegressor
 
+        if len(scale_cell_ids) != len(scale_features) or len(calibration_cell_ids) != len(calibration_features):
+            raise ValueError("cell identifiers must align with the scale and calibration samples")
+        if set(scale_cell_ids) & set(calibration_cell_ids):
+            raise ValueError("scale training and calibration require disjoint cells")
+        if len(scale_features) < 2 or not len(calibration_features):
+            raise ValueError("tree scale needs at least two training samples and nonempty calibration data")
         names = tuple(feature_names)
-        matrix = np.vstack([_as_vector(v, names) for v in calibration_features])
-        residuals = np.asarray(calibration_residuals_ah, dtype=np.float64)
-        if matrix.shape[0] < 4:
-            raise ValueError("tree-scaled conformal calibration requires at least four samples")
-        if residuals.shape != (matrix.shape[0],) or not np.isfinite(residuals).all():
-            raise ValueError("calibration residuals must be finite and align with features")
-        center = matrix.mean(axis=0)
-        scale = matrix.std(axis=0)
+        if not names and isinstance(scale_features[0], Mapping):
+            names = tuple(scale_features[0])
+        training = np.vstack([_as_vector(v, names) for v in scale_features])
+        calibration = np.vstack([_as_vector(v, names) for v in calibration_features])
+        train_residuals = np.asarray(scale_residuals_ah, dtype=np.float64)
+        cal_residuals = np.asarray(calibration_residuals_ah, dtype=np.float64)
+        if (
+            calibration.shape[1] != training.shape[1]
+            or train_residuals.shape != (training.shape[0],)
+            or cal_residuals.shape != (calibration.shape[0],)
+            or not np.isfinite(train_residuals).all()
+            or not np.isfinite(cal_residuals).all()
+        ):
+            raise ValueError("scale and calibration residuals must be finite and align with features")
+        center = training.mean(axis=0)
+        scale = training.std(axis=0)
         scale[scale == 0.0] = 1.0
-        standardized = (matrix - center) / scale
+        standardized = (training - center) / scale
         forest = RandomForestRegressor(
             n_estimators=int(n_estimators), random_state=int(random_state), n_jobs=1
-        ).fit(standardized, residuals)
+        ).fit(standardized, train_residuals)
         per_tree = np.column_stack([tree.predict(standardized) for tree in forest.estimators_])
-        local_scale = per_tree.std(axis=1)
-        floor = float(np.quantile(local_scale, 0.25)) if local_scale.size else 1.0
-        if not math.isfinite(floor) or floor <= 0.0:
-            floor = 1.0
-        local_scale = np.maximum(local_scale, floor)
-        nonconformity = np.abs(residuals / local_scale)
-        quantiles: dict[float, float] = {}
-        n = residuals.shape[0]
-        for coverage in nominal_coverages:
-            coverage = float(coverage)
-            if not 0.0 < coverage < 1.0:
-                raise ValueError("nominal coverages must lie strictly in (0, 1)")
-            level = min(1.0, (n + 1.0) * coverage / n)
-            quantiles[coverage] = float(np.quantile(nonconformity, level))
-        return cls(center, scale, list(forest.estimators_), quantiles, floor, ood_inflation_factor)
+        floor = max(float(np.quantile(per_tree.std(axis=1), 0.25)), np.finfo(float).eps)
+        standardized_cal = (calibration - center) / scale
+        cal_trees = np.column_stack([tree.predict(standardized_cal) for tree in forest.estimators_])
+        scores = np.abs(cal_residuals) / np.maximum(cal_trees.std(axis=1), floor)
+        quantiles = {
+            float(coverage): split_conformal_order_statistic(scores, float(coverage))
+            for coverage in nominal_coverages
+        }
+        return cls(center, scale, list(forest.estimators_), quantiles, floor, ood_inflation_factor, names)
 
     def local_scale(self, features: Mapping[str, float] | Sequence[float]) -> float:
-        vector = _as_vector(features, None)
+        vector = _as_vector(features, self.feature_names)
         if vector.shape != self.center.shape:
             raise ValueError(f"expected {self.center.shape[0]} features, got {vector.shape[0]}")
         standardized = (vector - self.center) / self.scale
@@ -487,7 +529,7 @@ class TreeScaledConformalCalibration:
             scale = scale * float(self.ood_inflation_factor)
         result: dict[str, float] = {"uncertainty_scale_ah": scale}
         for coverage, quantile in self.quantiles.items():
-            key = "80" if abs(coverage - 0.80) < 1e-9 else "90"
+            key = f"{100 * coverage:g}"
             half = float(quantile) * scale
             result[f"lower_{key}_ah"] = point - half
             result[f"upper_{key}_ah"] = point + half
@@ -585,6 +627,8 @@ class ActionConditionedDegradationPredictor:
                 "ood_report": ood_report,
                 "assimilation_regime": "rejected" if ood_report["policy"] == POLICY_REJECT else "rejected_unobserved_action",
                 "fallback_applied": True,
+                "prediction_domain": "rejected",
+                "decision_eligible": False,
                 "metadata": self.metadata(),
             }
 
@@ -621,6 +665,8 @@ class ActionConditionedDegradationPredictor:
                 "ood_report": ood_report,
                 "assimilation_regime": "rejected_no_fallback_calibrator",
                 "fallback_applied": True,
+                "prediction_domain": "rejected",
+                "decision_eligible": False,
                 "metadata": self.metadata(),
             }
 
@@ -650,6 +696,8 @@ class ActionConditionedDegradationPredictor:
             "ood_report": ood_report,
             "assimilation_regime": regime,
             "fallback_applied": fallback,
+            "prediction_domain": "out_of_domain_proxy" if fallback else "in_action_support",
+            "decision_eligible": not fallback,
             "metadata": self.metadata(),
         }
 

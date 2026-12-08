@@ -1485,7 +1485,23 @@ def test_tree_scaled_conformal_calibration_and_coverage_parsing():
     features = [[float(i), float(i % 3)] for i in range(40)]
     # Heteroscedastic residuals: larger spread for larger first feature.
     residuals = [rng.normal(0.0, 0.2 + 0.05 * (i % 10)) for i in range(40)]
-    conformal = TreeScaledConformalCalibration.fit(features, residuals, nominal_coverages=(0.80, 0.90))
+    named = [dict(zip(("cycle", "protocol"), row)) for row in features]
+    conformal = TreeScaledConformalCalibration.fit(
+        named[20:], residuals[20:],
+        scale_features=named[:20], scale_residuals_ah=residuals[:20],
+        scale_cell_ids=[i // 2 for i in range(20)], calibration_cell_ids=[10 + i // 2 for i in range(20)],
+        feature_names=("cycle", "protocol"), nominal_coverages=(0.80, 0.90),
+    )
+    assert conformal.local_scale({"protocol": 2.0, "cycle": 20.0}) == conformal.local_scale([20.0, 2.0])
+    scores = np.array([abs(r) / conformal.local_scale(f) for r, f in zip(residuals[20:], named[20:])])
+    assert conformal.quantiles[0.90] == np.sort(scores)[18]  # ceil(21 * .90) = 19th order statistic
+    with pytest.raises(ValueError, match="disjoint"):
+        TreeScaledConformalCalibration.fit(
+            named[20:], residuals[20:],
+            scale_features=named[:20], scale_residuals_ah=residuals[:20],
+            scale_cell_ids=[i // 2 for i in range(20)], calibration_cell_ids=[i // 2 for i in range(20)],
+            feature_names=("cycle", "protocol"),
+        )
 
     point = -0.5
     intervals = conformal.intervals(point, [20.0, 2.0], ood=False)
@@ -1511,7 +1527,11 @@ def test_ood_triggered_fallback_amplifies_uncertainty():
     rng = np.random.default_rng(1)
     features = [[float(i), float(i % 3)] for i in range(40)]
     residuals = [rng.normal(0.0, 0.2) for _ in range(40)]
-    conformal = TreeScaledConformalCalibration.fit(features, residuals)
+    conformal = TreeScaledConformalCalibration.fit(
+        features[20:], residuals[20:],
+        scale_features=features[:20], scale_residuals_ah=residuals[:20],
+        scale_cell_ids=list(range(20)), calibration_cell_ids=list(range(20, 40)),
+    )
     detector = MahalanobisOODDetector.fit(features, threshold_quantile=0.9)
 
     calls = []
@@ -1537,7 +1557,9 @@ def test_ood_triggered_fallback_amplifies_uncertainty():
     assert result["ood_report"]["is_ood"] is True
     assert result["ood_report"]["policy"] == "conservative_fallback_with_inflated_uncertainty"
     assert result["fallback_applied"] is True
-    assert result["point_prediction_ah"] == -0.4  # conservative fallback still predicts
+    assert result["point_prediction_ah"] == -0.4
+    assert result["prediction_domain"] == "out_of_domain_proxy"
+    assert result["decision_eligible"] is False
     assert calls == [calls[0]] and len(calls) == 1
     # Uncertainty width is larger under OOD than a matching in-distribution query.
     id_result = predictor.predict(
@@ -1550,6 +1572,7 @@ def test_ood_triggered_fallback_amplifies_uncertainty():
         feature_support_vector=[1.0, 1.0],
     )
     assert id_result["ood_report"]["is_ood"] is False
+    assert id_result["decision_eligible"] is True
     assert (
         result["upper_80_ah"] - result["lower_80_ah"]
         > id_result["upper_80_ah"] - id_result["lower_80_ah"]
