@@ -429,3 +429,52 @@ def test_multi_interval_rollout_runs_only_explicit_actions_and_preserves_parent(
     cf_branch = engine.fork_counterfactual(protocol_code="H")
     with pytest.raises(ValueError, match="counterfactual CCCV does not support terminal RPT"):
         cf_branch.run_terminal_rpt(rpt_cycle=200, reference={}, method_contract={})
+
+
+def test_m_cycle_start_provenance_counterfactual_transition_guards():
+    from cccv_simulation.ageing_forward import (
+        M_CYCLE_COMPLETE_EVENT,
+        PYBAMM_SOLUTION_STATE_KIND,
+        _m_cycle_start_provenance,
+    )
+
+    prev_m = {
+        "cell_id": 8,
+        "state_kind": PYBAMM_SOLUTION_STATE_KIND,
+        "completed_cycle": 102,
+        "completed_event": M_CYCLE_COMPLETE_EVENT,
+        "protocol_code": "M",
+        "source": "joule_mj1_7d_forward.run_m_cycle",
+    }
+    # Nominal mode must reject switching M -> H mid-interval.
+    with pytest.raises(ValueError, match="preceding completed cycle"):
+        _m_cycle_start_provenance(prev_m, 103, cell_id=8, protocol_code="H", history_code="DMMHD")
+    # Explicit counterfactual transition allows M -> H switching.
+    accepted = _m_cycle_start_provenance(
+        prev_m, 103, cell_id=8, protocol_code="H", history_code="DMMHD",
+        allow_counterfactual_transition=True,
+    )
+    assert accepted["protocol_code"] == "M"
+
+    # Counterfactual simulated RPT provenance requires allow_counterfactual_transition=True.
+    cf_rpt = {
+        "cell_id": 8,
+        "state_kind": PYBAMM_SOLUTION_STATE_KIND,
+        "completed_cycle": 200,
+        "completed_event": "rpt200_two_mode_protocol_complete",
+        "protocol_code": "DMMHD",
+        "protocol_mode": "counterfactual_cccv",
+        "is_counterfactual": True,
+        "full_rpt_protocol_complete": True,
+        "completed_mode_rates": [0.1, 0.5],
+        "next_m_cycle": 201,
+        "scope": "counterfactual_simulated",
+        "source": "joule_mj1_rpt.run_nominal_rpt",
+    }
+    with pytest.raises(ValueError, match="completed two-mode RPT"):
+        _m_cycle_start_provenance(cf_rpt, 201, cell_id=8, protocol_code="H", history_code="DMMHD")
+    accepted_cf = _m_cycle_start_provenance(
+        cf_rpt, 201, cell_id=8, protocol_code="H", history_code="DMMHD",
+        allow_counterfactual_transition=True,
+    )
+    assert accepted_cf["scope"] == "counterfactual_simulated"

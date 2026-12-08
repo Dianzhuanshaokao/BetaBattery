@@ -1114,7 +1114,7 @@ class JouleMj1CCCVEngine:
         }
         try:
             runner = self._make_forward()
-            coupled = runner.run_coupled_m_cycle(
+            coupled_kwargs = dict(
                 cycle_number=cycle_number,
                 starting_solution=self._state,
                 starting_state_provenance=dict(self._state_provenance),
@@ -1123,11 +1123,11 @@ class JouleMj1CCCVEngine:
                 ec_partial_molar_volume_m3_mol=self.ec_partial_molar_volume_m3_mol,
                 protocol_code=code,
                 cell_id=self.cell_id,
-                history_code=(
-                    code if explicit_protocol_code is not None
-                    else self.protocol_history
-                ),
+                history_code=self.protocol_history,
             )
+            if is_counterfactual and isinstance(runner, JouleMj1WettedDomainForward):
+                coupled_kwargs["allow_counterfactual_transition"] = True
+            coupled = runner.run_coupled_m_cycle(**coupled_kwargs)
             record.update(_jsonable(coupled))
             record["protocol_code"] = code
             forward = coupled.get("forward")

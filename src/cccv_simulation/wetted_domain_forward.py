@@ -826,6 +826,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         boundary: AccessibleDomainBoundary, mechanical_lam_increment_mol: float,
         ec_partial_molar_volume_m3_mol: float, protocol_code="M",
         cell_id=1, history_code="DMMMM",
+        allow_counterfactual_transition: bool = False,
     ) -> dict:
         """Run one M cycle and accept its complete mass handoff atomically.
 
@@ -843,6 +844,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 cell_id=cell_id,
                 protocol_code=protocol_code,
                 history_code=history_code,
+                allow_counterfactual_transition=allow_counterfactual_transition,
             ),
             boundary=boundary,
             mechanical_lam_increment_mol=mechanical_lam_increment_mol,

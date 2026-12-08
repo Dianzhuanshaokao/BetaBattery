@@ -297,6 +297,7 @@ def _m_cycle_start_provenance(
     cell_id: int = CELL_ID,
     protocol_code: str = "M",
     history_code: str = PROTOCOL_CODE,
+    allow_counterfactual_transition: bool = False,
 ) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError("explicit M-cycle starting-state provenance is required")
@@ -306,8 +307,26 @@ def _m_cycle_start_provenance(
     if isinstance(previous_cycle, bool) or not isinstance(previous_cycle, (int, np.integer)):
         raise ValueError("starting-state completed_cycle must be an integer")
     previous_cycle = int(previous_cycle)
+    rates = value.get("completed_mode_rates")
+    rates_list = list(rates) if isinstance(rates, (list, tuple)) else None
 
-    if previous_cycle in RPT_CONDITIONING_CYCLES:
+    if (
+        allow_counterfactual_transition
+        and value.get("scope") == "counterfactual_simulated"
+        and value.get("protocol_mode") == "counterfactual_cccv"
+        and value.get("is_counterfactual") is True
+    ):
+        expected_next = previous_cycle + 1
+        if cycle_number != expected_next:
+            raise ValueError(f"counterfactual RPT{previous_cycle} state can start cycle {expected_next}, not {cycle_number}")
+        if (
+            value.get("completed_event") != f"rpt{previous_cycle}_two_mode_protocol_complete"
+            or value.get("full_rpt_protocol_complete") is not True
+            or rates_list != _RPT_MODE_RATES
+            or value.get("next_m_cycle") != expected_next
+        ):
+            raise ValueError(f"counterfactual RPT{previous_cycle} state must identify a completed two-mode simulated RPT")
+    elif previous_cycle in RPT_CONDITIONING_CYCLES:
         expected_next = FIRST_M_CYCLE_BY_RPT[previous_cycle]
         is_conditioned_anchor = value.get("conditioned_prefix_not_simulated") is True
         expected_scope = (
@@ -321,7 +340,7 @@ def _m_cycle_start_provenance(
             value.get("completed_event") != f"rpt{previous_cycle}_two_mode_protocol_complete"
             or value.get("protocol_code") != history_code
             or value.get("full_rpt_protocol_complete") is not True
-            or value.get("completed_mode_rates") != _RPT_MODE_RATES
+            or rates_list != _RPT_MODE_RATES
             or value.get("next_m_cycle") != expected_next
             or value.get("scope") != expected_scope
             or value.get("conditioned_prefix_not_simulated") is not is_conditioned_anchor
@@ -344,6 +363,13 @@ def _m_cycle_start_provenance(
         ):
             raise ValueError(f"RPT{previous_cycle} state has incomplete two-mode RPT counts")
         _provenance_text(value, "reference_id", f"RPT{previous_cycle} provenance")
+    elif allow_counterfactual_transition:
+        if (
+            previous_cycle != cycle_number - 1
+            or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
+            or value.get("protocol_code") not in ("M", "D", "H")
+        ):
+            raise ValueError(f"cycle {cycle_number} must continue from the preceding completed counterfactual cycle")
     elif (
         previous_cycle != cycle_number - 1
         or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
@@ -706,15 +732,21 @@ class JouleMj1SevenDForward:
         cell_id: int = CELL_ID,
         protocol_code: str = "M",
         history_code: str = PROTOCOL_CODE,
+        allow_counterfactual_transition: bool = False,
     ) -> dict[str, Any]:
         """Run one nominal 100-cycle ageing code (M/D/H) in a cell interval."""
-        cycle_number = _cycle_number(
-            cycle_number, range(M_CYCLE_RANGE[0], M_CYCLE_RANGE[1] + 1), "cycle_number"
-        )
+        if allow_counterfactual_transition:
+            if isinstance(cycle_number, bool) or not isinstance(cycle_number, int) or cycle_number < 1:
+                raise ValueError("cycle_number must be a positive integer")
+        else:
+            cycle_number = _cycle_number(
+                cycle_number, range(M_CYCLE_RANGE[0], M_CYCLE_RANGE[1] + 1), "cycle_number"
+            )
         self._require_solution(starting_solution, "starting_solution")
         provenance = _m_cycle_start_provenance(
             starting_state_provenance, cycle_number,
             cell_id=cell_id, protocol_code=protocol_code, history_code=history_code,
+            allow_counterfactual_transition=allow_counterfactual_transition,
         )
 
         from cccv_simulation.rpt_protocol import cycle_step_list
