@@ -636,9 +636,15 @@ class ActionConditionedDegradationPredictor:
                 raise ValueError("online assimilation requires a starting d_sei_prev_log10")
             if belief_state is None or observation_history is None or execution_history is None:
                 raise ValueError("online assimilation requires a trajectory-bound belief, observation and execution history")
+            belief_state._validate_native_reference()
             end_cycle = start_rpt_cycle + horizon_k
             if belief_state.current_cycle != end_cycle:
                 raise ValueError("online assimilation requires the belief at the assimilation checkpoint")
+            current_d_sei = belief_state.d_sei_log10
+            if current_d_sei is None and belief_state.seven_d_log10:
+                current_d_sei = belief_state.seven_d_log10[0]
+            if current_d_sei is not None and float(d_sei_prev_log10) != current_d_sei:
+                raise ValueError("starting D_sei differs from the current belief")
             from cccv_simulation.twin_observation import validate_real_observation_window
             from identification_7d.cccv_interval_model import compute_cccv_7de_online_features_from_history
 

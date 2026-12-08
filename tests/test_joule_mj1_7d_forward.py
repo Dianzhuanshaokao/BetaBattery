@@ -1398,6 +1398,11 @@ def test_online_stage1_features_come_from_the_accepted_real_window():
     assert predictor.predict(**kwargs, observation_history=changed_window)["point_prediction_ah"] == 2.9
     with pytest.raises(ValueError):
         predictor.predict(**kwargs, observation_history=replace(history, cell_id=9))
+    live_ref = SimpleNamespace(last_accepted_cycle=220, cell_id=8, model_time_s=1000.0)
+    stale = replace(belief, physical_state_ref=live_ref, model_time_s=1000.0)
+    live_ref.last_accepted_cycle = 221
+    with pytest.raises(ValueError, match="current_cycle differs from native reference"):
+        predictor.predict(**{**kwargs, "belief_state": stale}, observation_history=history)
 
 
 def test_full_prefix_ood_and_fallback_without_calibrator_fail_closed():
