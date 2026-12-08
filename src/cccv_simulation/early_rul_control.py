@@ -1603,11 +1603,14 @@ def run_dev57_track_d_baseline_report(
 
     repo_root = Path(__file__).resolve().parents[2]
     resolved_data = Path(
-        data_dir or os.environ.get("BETABATTERY_DATA_DIR", "/home/zxsun/BetaBattery/data")
+        data_dir or os.environ.get("BETABATTERY_DATA_DIR", str(repo_root / "data"))
+    ).expanduser().resolve()
+    resolved_results = Path(
+        os.environ.get("BETABATTERY_RESULTS_DIR", str(repo_root / "results"))
     ).expanduser().resolve()
     resolved_model = Path(
         model_path
-        or "/home/zxsun/BetaBattery/results/CCCV/stage_a_wave7/model_7de_v7_fit/joule_mj1_cccv_interval_model.json"
+        or str(resolved_results / "CCCV" / "stage_a_wave7" / "model_7de_v7_fit" / "joule_mj1_cccv_interval_model.json")
     ).expanduser().resolve()
     out_path = Path(output_dir).expanduser().resolve()
     out_path.mkdir(parents=True, exist_ok=True)
@@ -1989,5 +1992,7 @@ def run_dev57_track_d_baseline_report(
 
 
 if __name__ == "__main__":
-    default_out = "/home/zxsun/BetaBattery/results/CCCV/issue33_digital_twin/track_d_early_rul"
+    _repo_root = Path(__file__).resolve().parents[2]
+    _results_root = Path(os.environ.get("BETABATTERY_RESULTS_DIR", str(_repo_root / "results"))).expanduser().resolve()
+    default_out = _results_root / "CCCV" / "issue33_digital_twin" / "track_d_early_rul"
     run_dev57_track_d_baseline_report(output_dir=default_out)
