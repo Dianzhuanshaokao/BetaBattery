@@ -910,6 +910,8 @@ def test_proxy_step_drops_stale_native_reference(monkeypatch):
         trajectory_id="joule:1",
         observation_history=history,
     )
+    with pytest.raises(ValueError, match="differs from the supplied belief"):
+        env.reset(initial_q_ah=3.2, start_cycle=200, belief_state=native, initial_action_history=("D", "H"))
     state, _ = env.reset(
         initial_q_ah=3.2, start_cycle=200, horizon_intervals=1,
         initial_action_history=("D", "D"), belief_state=native,

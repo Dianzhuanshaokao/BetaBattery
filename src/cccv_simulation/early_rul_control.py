@@ -843,6 +843,8 @@ def propagate_multi_interval_soh(
         raise ValueError("online_uncertainty_scale must lie in (0, 1]")
 
     regime_enum = PropagationRegime(regime)
+    if observed_rpt_capacities_ah is not None and regime_enum is not PropagationRegime.PERIODIC_REAL_RPT_UPDATE:
+        raise ValueError("bare RPT capacities require the periodic nominal replay mode")
     soh_def = SOHDefinition(soh_definition)
     z_score = _confidence_z_score(confidence_level)
     ctx = MappingProxyType(dict(context or {}))
@@ -1148,6 +1150,11 @@ class TwinChargingControlEnv:
         else:
             if belief_state.current_cycle != start_cycle:
                 raise ValueError("control start_cycle differs from the supplied belief")
+            known_history = belief_state.simulated_history or belief_state.observation_history
+            if known_history is not None:
+                known_prefix = known_history.executed_protocol_history
+                if history_codes[:len(known_prefix)] != known_prefix:
+                    raise ValueError("initial_action_history differs from the supplied belief's history")
             belief = replace(
                 belief_state,
                 current_cycle=start_cycle,
