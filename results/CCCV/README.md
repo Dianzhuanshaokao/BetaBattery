@@ -1,4 +1,26 @@
-# Stage A CCCV 结果索引
+# CCCV 与数字孪生结果索引
+
+## Issue #33 数字孪生阶段证据
+
+本节汇总 A–E 的代码交付、实测验证范围与未满足条件。结果报告位于主工作树的 `results/CCCV/issue33_digital_twin/`；该目录按仓库约定默认忽略，不随本文档提交。开发集报告不构成独立外部评价，反事实模拟排序不代表实芯策略优劣。
+
+| Track | 代码入口 / 报告 | 已交付及可追溯证据 | 阶段状态 |
+| --- | --- | --- | --- |
+| A — 通用观测与状态接口 | [观测/状态合同](../../src/cccv_simulation/twin_observation.py) | `TwinObservationHistory`、`TwinBeliefState`、`TwinActionPlan` 与 `TwinTransitionResult` 分离观测历史、当前状态、候选动作和转移上下文；`ObservationSource` / `AssimilationMode` 区分真实、模拟和无新观测。`assimilate_observation()` 只接受真实同化模式，拒绝模拟 Q–V/retention；`build_transition_context()` 按观测时点截断历史并要求明确拟执行动作。 | 接口已交付；按芯/时点的因果边界写入类型和校验。接口层不自行求解 DFN 或宣称参数真值。 |
+| B — 反事实分叉与多区间前推 | [CCCV 引擎](../../src/cccv_simulation/cccv_engine.py)、[区间 CLI](../../scripts/joule_mj1_cccv_interval.py)、[最小物理冒烟](issue33_digital_twin/track_b_physical_smoke/summary.md) | `fork_counterfactual()`、`run_counterfactual_interval()`、`run_simulated_rpt()` 支持显式 M/D/H 动作、模拟 RPT 和带来源标记的续接检查点。最小真实 DFN 冒烟验证了父状态隔离、重复分叉一致性及守恒；模拟充电时间次序为 H < D < M。 | 长链 `60377` 已提交一次，计划验证 M/H 两个百圈区间、模拟 RPT200/300 和重载前后第 201 圈。归档报告当前 `status=running`、`phase=M_to_RPT200`、`intervals=[]`；终态和完整链条仍待核验，不能算通过。 |
+| C — 动作条件化退化预测 | [预测器与指标](../../src/identification_7d/action_conditioned_degradation.py)、[Track C 报告](issue33_digital_twin/track_c_degradation/summary.md)、[分组校准复算脚本](issue33_digital_twin/track_c_degradation/evaluate_grouped_intervals.py) | dev57 的 1C 轨迹指标与离线审计逐项复算一致；这证明指标计算一致，不是未来轨迹预测准确性。Ridge+ExtraTrees 预测候选在 170 个 RPT200–400 区间上做外层 5 折整芯留出，内层拟合/校准也按芯互斥：K=0/20/50 MAE **7.78/4.80/3.69 mAh**，80% 覆盖 **84.1/84.1/82.4%**、90% 覆盖 **97.6/95.9/92.4%**。候选指标与 Track D 同化前评分均经 `pp` 复算并与归档值精确比对。 | 这是 dev57 内的端到端按芯交叉验证估计，不是独立外部评价；覆盖率是区间级经验值，同芯多区间仍相关。不可据此声称实芯任意动作反事实已验证。历史 B4 K=50 报告的名义 90% 覆盖 90.6% 复用了可能包含当前评价芯的跨折校准残差，只保留为探索性诊断。 |
+| D — 早期寿命与控制衔接 | [Track D 报告](issue33_digital_twin/track_d_early_rul/summary.md)、[dev57 离线审计](issue33_digital_twin/offline_audit/summary.md) | 同化前 RPT200→500 终点评分：K=0 MAE/90%覆盖/均宽 **23.42 mAh/83.9%/90.8 mAh**；每 RPT 真实更新 **2.49/96.4%/35.3**；K20→50 **3.27/100.0%/44.7**。80% SOH 右删失率：0.1C 名义容量 **98.2%（1/57 达标）**、0.1C 相对 RPT100 **100%（0/56）**、1C 名义容量 **87.7%（7/57）**。 | 记录只到 500 圈，80% EOL 实测标签不足，禁止把域外外推当寿命真值。M/D/H 政策排名来自冻结模型的模拟：报告奖励下 `seq_HDH` 均值最高（0.201，72.7 min 充电时间代理、84.49% SOH@500、96.4% 约束满足）；`always_D` 0.069，`always_H` −0.019，`always_M` −1.035。奖励和排名仅是模型预测，不是实芯寿命收益；25°C 等温模型不是热安全证明。 |
+| E — 工程一致性 | [模型与归档入口](../../model/README.md)、[项目 README](../../README.md#数字孪生-api-与证据边界) | 保留默认 7D-C；实验 7D-E v7 的 RPT100 K=0 与冻结 v6 等价，P1 特殊锚定仍独立于通用条件 11D。评分逻辑与数据访问策略分开，Wave 9 终验口径不重标。 | `b0/e0` 坐标偏移只记录，未改公式；最终复核仍为 pending。Stage A 的 11D/M1/M2/M3 合同保持不变。 |
+
+代码集成回归记录为八组 **291 passed in 28.64 s**，并有 `compileall` 通过记录。本次文档变更的 `PYTHONPATH=src:. pytest -q tests/test_documentation_layout.py` 为 **3 passed**，`git diff --check` 通过。
+
+### 因果与来源规则
+
+- 名义 CCCV 续接仍按已执行历史及名义检查点来源校验。反事实分支必须给出候选 M/D/H 动作；模拟 RPT/检查点标记为 `counterfactual_simulated`，名义续接入口拒绝它们。
+- 真实观察同化只使用 `real_observation` 来源，且不读取预测时点之后的观察/动作。无新真实观察的前推与模拟 rollout 保持独立来源，不把模拟容量写成实测标签。
+- 当前证据字段继续保持 `parameter_truth_available=false`、`verdict_emitted=false`、`release_ready=false`、`exact_waveform_match=false`。Issue #33 新终审状态仍为 **pending**；`60377` 完整物理链仍待核验。
+
+## Stage A CCCV（Issue #31）
 
 同芯相邻 RPT 的同一次运行按[项目合同](../../AGENTS.md#stage-a-cccv-闭环)评分。M1 比较 11D 映射后模拟起点与实测起点，M2 检查百圈容量严格递减，M3 比较模拟终点与实测终点。M1、M3 的绝对误差均须小于 5 mAh。
 

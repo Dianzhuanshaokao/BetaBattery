@@ -7,6 +7,13 @@
 - CCCV 区间与验证 CLI：[joule_mj1_cccv_interval.py](scripts/joule_mj1_cccv_interval.py)
 - Stage A 联合达标合同（起点 M1 `< 5 mAh`、百圈严格递减 M2、终点 M3 `< 5 mAh`）：[验收定义](AGENTS.md#stage-a-cccv-闭环)
 
+## 数字孪生 API 与证据边界
+
+- 观测、信念状态和动作合同见 [twin_observation.py](src/cccv_simulation/twin_observation.py)：`TwinObservationHistory`、`TwinBeliefState`、`TwinActionPlan`，以及 `assimilate_observation()`、`build_transition_context()`。`ObservationSource` 区分实测、模拟和无观测；真实同化只接收有实测来源的 Q–V/retention，并按 `as_of_cycle` 截断未来信息。
+- 原生 CCCV 续接和反事实分叉见 [cccv_engine.py](src/cccv_simulation/cccv_engine.py)。名义协议仍由实际历史校验；反事实分支必须显式指定 M/D/H 动作，模拟 RPT/检查点带 `counterfactual_simulated` 来源标记，不能作为实芯名义历史续接。区间入口见 [CCCV CLI](scripts/joule_mj1_cccv_interval.py)。
+- 动作支持域、OOD 回退、校准和轨迹评分入口见 [action_conditioned_degradation.py](src/identification_7d/action_conditioned_degradation.py)。未知动作会拒绝，合法但零样本的动作转移使用带放大不确定度的保守回退；这些 dev57 结果不证明未观测策略的实芯反事实表现。
+- A–E 交付范围、评分口径和待核验项见 [Issue #33 阶段验收索引](results/CCCV/README.md#issue-33-数字孪生阶段证据)。完整运行记录存放在本机 `results/CCCV/issue33_digital_twin/`（该目录按项目约定不进入 Git）。
+
 ## 环境与运行
 
 - **已核验运行环境**：Conda 环境 `pp`（Python `3.11.15`、PyBaMM `26.4.3`、NumPy `2.3.5`、SciPy `1.17.1`、scikit-learn `1.8.0`、pytest `9.0.3`），运行前设置 `PYTHONPATH=src:.`、`BETABATTERY_DATA_DIR` 与 `BETABATTERY_RESULTS_DIR`。
@@ -30,5 +37,6 @@
 
 - **Stage A（Issue #31 已关单，成果冻结保留）**：Wave 9 一次性预登记独立 `test` 48 区间终验达成 44/44 可运行全完成、M2 严格递减 `4,400/4,400`、连续守恒 `44/44`、3 向反混并 `44/44`，固定分母 48 下 M3/联合 `< 5 mAh` **`34/48`**（`< 10 mAh` **`41/48`**，可运行 MAE `2.9898 mAh`，`cell_74` 4 条排除项保留于分母；T1 `RPT200–400` 为条件 11D + `7D-E` v7 `K20→50`，T2 `RPT100→200` 为 P1 容量二分锚定 + `K=0`）。
 - **已消耗测试集与未验收声明**：原独立 `test48` 已于 Wave 9 一次性消耗并冻结，**不再作为未见测试集**，禁止用于新模型开发、特征或超参选择。全量 81 芯部署尚未验收，全部结果保持 `release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。
+- **Issue #33 状态**：A/E 接口与工程一致性改动已交付；B 的最小真实 DFN 冒烟通过，完整 M→H 两个百圈和模拟 RPT/重载链仍待核验；C 的 Ridge+ExtraTrees 是 dev57 按芯分组的交叉验证候选，D 的 EOL/策略结论仅限已观测窗口与模型模拟排序。7D-C 默认值、11D/M1/M2/M3 合同保持不变；`b0/e0` 坐标偏移只记录，最终复核待办见 [阶段验收索引](results/CCCV/README.md#issue-33-数字孪生阶段证据)。
 
 [当前任务](Workthrough.md) · [成果与验证](Achieve.md) · [模型与归档索引](model/README.md) · [CCCV 结果索引](results/CCCV/README.md) · [配置规范](configs/AGENTS.md)
