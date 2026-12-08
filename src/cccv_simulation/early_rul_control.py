@@ -1,0 +1,1993 @@
+"""Track D early-RUL censoring audit, multi-interval SOH propagation, and MPC/RL control baseline.
+
+This module implements:
+1. SOH / EOL / right-censoring eligibility checks grounded in the 500-cycle
+   Joule observation window (no extrapolated EOL labels).
+2. Multi-interval SOH & uncertainty propagation across three assimilation
+   regimes (`fully_open_loop_k0`, `periodic_real_rpt_update`,
+   `online_causal_assimilation_k20_k50`).
+3. Minimal discrete-action (`M`/`D`/`H`) twin control environment, safety
+   constraints (enforcing 25C isothermal model-only disclaimers), and
+   exhaustive/rule-baseline counterfactual Pareto comparison.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from enum import Enum
+from itertools import product
+import json
+import math
+import os
+from pathlib import Path
+from statistics import NormalDist
+from types import MappingProxyType
+from typing import Any, Callable, Mapping, Sequence
+
+import numpy as np
+
+from cccv_simulation.twin_observation import (
+    TwinBeliefState,
+    TwinObservationHistory,
+    load_joule_observation_history,
+)
+
+NOMINAL_CAPACITY_AH = 3.5
+DEFAULT_MAX_OBSERVED_CYCLE = 500
+WITHIN_500_DOMAIN_STATUS = "within_observed_500_cycle_domain"
+CENSORED_BEYOND_500_STATUS = "censored_beyond_500_cycles_not_observed_label"
+
+# Empirically calibrated single-interval 0.1C RMSE (Ah) from pure dev57 LOO audit
+# (`results/CCCV/issue33_digital_twin/offline_audit/audit_metrics.json`).
+DEFAULT_INTERVAL_STD_AH_BY_K: Mapping[int, float] = MappingProxyType(
+    {
+        0: 0.010694,
+        20: 0.007259,
+        50: 0.006363,
+    }
+)
+DEFAULT_RPT100_INTERVAL_STD_AH = 0.005038
+
+
+class SOHDefinition(str, Enum):
+    """Registered State-of-Health definitions for Joule LG MJ1 cells."""
+
+    Q0P1C_OVER_NOMINAL_3P5AH = "q0p1c_over_nominal_3p5ah"
+    Q0P1C_OVER_RPT100 = "q0p1c_over_rpt100"
+    Q1C_OVER_NOMINAL_3P5AH = "q1c_over_nominal_3p5ah"
+
+
+@dataclass(frozen=True)
+class EOLLabelRecord:
+    """Single-cell EOL / right-censoring record bounded to observed cycles."""
+
+    cell_id: int
+    soh_definition: SOHDefinition
+    eol_threshold: float
+    observation_window_max_cycle: int
+    observed_eol_cycle: int | None
+    right_censored: bool
+    censoring_cycle: int
+    label_eligible_for_supervised_rul: bool
+    extrapolated_eol_cycle: None = None
+
+    def __post_init__(self) -> None:
+        if self.extrapolated_eol_cycle is not None:
+            raise ValueError(
+                "extrapolated_eol_cycle must remain None; extrapolated EOL cannot be used as an observed label"
+            )
+        if isinstance(self.cell_id, bool) or not isinstance(self.cell_id, int) or self.cell_id <= 0:
+            raise ValueError("cell_id must be a positive integer")
+        soh_def = SOHDefinition(self.soh_definition)
+        object.__setattr__(self, "soh_definition", soh_def)
+        thr = float(self.eol_threshold)
+        if not math.isfinite(thr) or not 0.0 < thr <= 1.0:
+            raise ValueError("eol_threshold must lie in (0, 1]")
+        object.__setattr__(self, "eol_threshold", thr)
+        if (
+            isinstance(self.observation_window_max_cycle, bool)
+            or not isinstance(self.observation_window_max_cycle, int)
+            or self.observation_window_max_cycle <= 0
+        ):
+            raise ValueError("observation_window_max_cycle must be a positive integer")
+        if (
+            isinstance(self.censoring_cycle, bool)
+            or not isinstance(self.censoring_cycle, int)
+            or not 0 <= self.censoring_cycle <= self.observation_window_max_cycle
+        ):
+            raise ValueError("censoring_cycle must lie in [0, observation_window_max_cycle]")
+        if self.right_censored:
+            if self.observed_eol_cycle is not None:
+                raise ValueError("right-censored record cannot carry an observed_eol_cycle")
+            if self.label_eligible_for_supervised_rul:
+                raise ValueError("right-censored record is not eligible as an uncensored supervised RUL label")
+        else:
+            if (
+                self.observed_eol_cycle is None
+                or isinstance(self.observed_eol_cycle, bool)
+                or not isinstance(self.observed_eol_cycle, int)
+                or not 0 < self.observed_eol_cycle <= self.observation_window_max_cycle
+            ):
+                raise ValueError("uncensored record requires observed_eol_cycle within observation window")
+            if self.censoring_cycle != self.observed_eol_cycle:
+                raise ValueError("uncensored record censoring_cycle must equal observed_eol_cycle")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "cell_id": self.cell_id,
+            "soh_definition": self.soh_definition.value,
+            "eol_threshold": self.eol_threshold,
+            "observation_window_max_cycle": self.observation_window_max_cycle,
+            "observed_eol_cycle": self.observed_eol_cycle,
+            "right_censored": self.right_censored,
+            "censoring_cycle": self.censoring_cycle,
+            "label_eligible_for_supervised_rul": self.label_eligible_for_supervised_rul,
+            "extrapolated_eol_cycle": None,
+        }
+
+
+@dataclass(frozen=True)
+class EOLLabelAuditResult:
+    """Cohort-level summary of EOL observations, right-censoring, and legal evaluation domains."""
+
+    soh_definition: SOHDefinition
+    eol_threshold: float
+    max_observed_cycle: int
+    n_input_cells: int
+    n_evaluated: int
+    excluded_cell_ids: tuple[int, ...]
+    observed_eol_count: int
+    observed_eol_rate: float
+    right_censored_count: int
+    right_censored_rate: float
+    supervised_rul_domain_supported: bool
+    recommended_evaluation_domains: tuple[str, ...]
+    records: Mapping[int, EOLLabelRecord]
+    extrapolated_eol_labels_permitted: bool = False
+    parameter_truth_available: bool = False
+    verdict_emitted: bool = False
+
+    def __post_init__(self) -> None:
+        if self.extrapolated_eol_labels_permitted is not False:
+            raise ValueError("extrapolated_eol_labels_permitted must remain False")
+        object.__setattr__(self, "records", MappingProxyType(dict(self.records)))
+
+    def to_dict(self, *, include_records: bool = False) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "soh_definition": self.soh_definition.value,
+            "eol_threshold": self.eol_threshold,
+            "max_observed_cycle": self.max_observed_cycle,
+            "n_input_cells": self.n_input_cells,
+            "n_evaluated": self.n_evaluated,
+            "excluded_cell_ids": list(self.excluded_cell_ids),
+            "observed_eol_count": self.observed_eol_count,
+            "observed_eol_rate": self.observed_eol_rate,
+            "right_censored_count": self.right_censored_count,
+            "right_censored_rate": self.right_censored_rate,
+            "supervised_rul_domain_supported": self.supervised_rul_domain_supported,
+            "recommended_evaluation_domains": list(self.recommended_evaluation_domains),
+            "extrapolated_eol_labels_permitted": self.extrapolated_eol_labels_permitted,
+            "parameter_truth_available": self.parameter_truth_available,
+            "verdict_emitted": self.verdict_emitted,
+        }
+        if include_records:
+            payload["records"] = {str(cid): rec.to_dict() for cid, rec in self.records.items()}
+        return payload
+
+
+def audit_eol_label_eligibility(
+    capacity_series_by_cell: Mapping[int, Mapping[int, float]],
+    *,
+    soh_definition: SOHDefinition | str,
+    eol_threshold: float,
+    max_observed_cycle: int = DEFAULT_MAX_OBSERVED_CYCLE,
+    reference_capacity_by_cell: Mapping[int, float] | None = None,
+    max_censoring_rate_for_supervised_rul: float = 0.10,
+) -> EOLLabelAuditResult:
+    """Audit observed EOL crossings and right-censoring within the observation window.
+
+    Cycles beyond ``max_observed_cycle`` are strictly ignored and extrapolated EOL
+    is never populated.
+    """
+    soh_def = SOHDefinition(soh_definition)
+    thr = float(eol_threshold)
+    if not math.isfinite(thr) or not 0.0 < thr <= 1.0:
+        raise ValueError("eol_threshold must lie in (0, 1]")
+    if isinstance(max_observed_cycle, bool) or not isinstance(max_observed_cycle, int) or max_observed_cycle <= 0:
+        raise ValueError("max_observed_cycle must be a positive integer")
+    if (
+        not math.isfinite(float(max_censoring_rate_for_supervised_rul))
+        or not 0.0 <= float(max_censoring_rate_for_supervised_rul) <= 1.0
+    ):
+        raise ValueError("max_censoring_rate_for_supervised_rul must lie in [0, 1]")
+
+    records: dict[int, EOLLabelRecord] = {}
+    excluded: list[int] = []
+    observed_count = 0
+    censored_count = 0
+
+    for raw_cid in sorted(capacity_series_by_cell):
+        cid = int(raw_cid)
+        series = capacity_series_by_cell[raw_cid]
+        if soh_def is SOHDefinition.Q0P1C_OVER_RPT100:
+            if reference_capacity_by_cell is not None:
+                raw_ref = reference_capacity_by_cell.get(raw_cid, reference_capacity_by_cell.get(cid))
+            else:
+                raw_ref = series.get(100)
+            if raw_ref is None:
+                excluded.append(cid)
+                continue
+            ref_cap = float(raw_ref)
+        else:
+            ref_cap = NOMINAL_CAPACITY_AH
+
+        if not math.isfinite(ref_cap) or ref_cap <= 0.0:
+            excluded.append(cid)
+            continue
+
+        valid_points = sorted(
+            (int(cyc), float(cap))
+            for cyc, cap in series.items()
+            if not isinstance(cyc, bool) and int(cyc) <= max_observed_cycle
+        )
+        if not valid_points:
+            excluded.append(cid)
+            continue
+        for cyc, cap in valid_points:
+            if cyc <= 0 or not math.isfinite(cap) or cap <= 0.0:
+                raise ValueError(f"invalid capacity reading for cell {cid} at cycle {cyc}: {cap!r}")
+
+        hit_cycle: int | None = None
+        for cyc, cap in valid_points:
+            if (cap / ref_cap) <= thr:
+                hit_cycle = cyc
+                break
+
+        if hit_cycle is not None:
+            observed_count += 1
+            records[cid] = EOLLabelRecord(
+                cell_id=cid,
+                soh_definition=soh_def,
+                eol_threshold=thr,
+                observation_window_max_cycle=max_observed_cycle,
+                observed_eol_cycle=hit_cycle,
+                right_censored=False,
+                censoring_cycle=hit_cycle,
+                label_eligible_for_supervised_rul=True,
+                extrapolated_eol_cycle=None,
+            )
+        else:
+            censored_count += 1
+            last_cyc = valid_points[-1][0]
+            records[cid] = EOLLabelRecord(
+                cell_id=cid,
+                soh_definition=soh_def,
+                eol_threshold=thr,
+                observation_window_max_cycle=max_observed_cycle,
+                observed_eol_cycle=None,
+                right_censored=True,
+                censoring_cycle=last_cyc,
+                label_eligible_for_supervised_rul=False,
+                extrapolated_eol_cycle=None,
+            )
+
+    n_evaluated = len(records)
+    observed_rate = (observed_count / n_evaluated) if n_evaluated > 0 else 0.0
+    censored_rate = (censored_count / n_evaluated) if n_evaluated > 0 else 1.0
+    domain_supported = (
+        n_evaluated > 0
+        and observed_count > 0
+        and censored_rate <= float(max_censoring_rate_for_supervised_rul)
+    )
+    if domain_supported:
+        recommended = ("observed_milestone_eol", "fixed_horizon_soh_at_500")
+    else:
+        recommended = ("fixed_horizon_soh_at_500", "censored_milestone_85_90")
+
+    return EOLLabelAuditResult(
+        soh_definition=soh_def,
+        eol_threshold=thr,
+        max_observed_cycle=max_observed_cycle,
+        n_input_cells=len(capacity_series_by_cell),
+        n_evaluated=n_evaluated,
+        excluded_cell_ids=tuple(sorted(excluded)),
+        observed_eol_count=observed_count,
+        observed_eol_rate=observed_rate,
+        right_censored_count=censored_count,
+        right_censored_rate=censored_rate,
+        supervised_rul_domain_supported=domain_supported,
+        recommended_evaluation_domains=recommended,
+        records=records,
+    )
+
+
+class PropagationRegime(str, Enum):
+    """Information assimilation regime during multi-interval SOH propagation."""
+
+    FULLY_OPEN_LOOP_K0 = "fully_open_loop_k0"
+    PERIODIC_REAL_RPT_UPDATE = "periodic_real_rpt_update"
+    ONLINE_CAUSAL_ASSIMILATION_K20_K50 = "online_causal_assimilation_k20_k50"
+
+
+@dataclass(frozen=True)
+class NominalProtocolSpec:
+    """Nominal Joule two-stage CCCV protocol specification and time proxy."""
+
+    protocol_code: str
+    cc1_c_rate: float
+    cc1_cutoff_v: float
+    cv1_cutoff_c_rate: float
+    cc2_c_rate: float
+    cc2_cutoff_v: float
+    cv2_cutoff_c_rate: float
+    nominal_charge_time_proxy_min: float
+    is_nominal_proxy: bool = True
+
+    @property
+    def relative_speed_score(self) -> float:
+        """Normalized charging-speed proxy in (0, 1), strictly ordered M < D < H."""
+        return (150.0 - self.nominal_charge_time_proxy_min) / 150.0
+
+
+NOMINAL_MDH_PROTOCOL_SPECS: Mapping[str, NominalProtocolSpec] = MappingProxyType(
+    {
+        "M": NominalProtocolSpec("M", 0.5, 3.8, 0.1, 0.5, 4.2, 0.05, 135.0, True),
+        "D": NominalProtocolSpec("D", 2.0, 3.9, 0.1, 0.5, 4.2, 0.05, 82.0, True),
+        "H": NominalProtocolSpec("H", 2.0, 4.0, 0.1, 0.5, 4.2, 0.05, 68.0, True),
+    }
+)
+
+
+@dataclass(frozen=True)
+class TwinControlAction:
+    """Discrete charging action restricted strictly to nominal M / D / H codes.
+
+    Continuous currents and MSCC actions are out-of-domain and reserved for
+    Issue #30 / #5.
+    """
+
+    code: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.code, str) or len(self.code) != 1 or self.code not in ("M", "D", "H"):
+            raise ValueError(
+                f"unsupported control action {self.code!r}; only discrete M/D/H actions are in-domain "
+                "(continuous/MSCC reserved for #30/#5)"
+            )
+
+    @classmethod
+    def from_value(cls, value: "TwinControlAction | str") -> "TwinControlAction":
+        if isinstance(value, cls):
+            return value
+        if isinstance(value, str):
+            return cls(value)
+        raise ValueError(f"unsupported control action type: {type(value).__name__}")
+
+    @property
+    def protocol_spec(self) -> NominalProtocolSpec:
+        return NOMINAL_MDH_PROTOCOL_SPECS[self.code]
+
+    @property
+    def nominal_charge_time_proxy_min(self) -> float:
+        return self.protocol_spec.nominal_charge_time_proxy_min
+
+    @property
+    def relative_speed_score(self) -> float:
+        return self.protocol_spec.relative_speed_score
+
+    @property
+    def cc1_c_rate(self) -> float:
+        return self.protocol_spec.cc1_c_rate
+
+    @property
+    def cc1_cutoff_v(self) -> float:
+        return self.protocol_spec.cc1_cutoff_v
+
+
+@dataclass(frozen=True)
+class IntervalStepInput:
+    """Causal state and proposed action passed to an interval transition function."""
+
+    current_q_ah: float
+    action: TwinControlAction
+    start_cycle: int
+    end_cycle: int
+    step_index: int
+    regime: PropagationRegime
+    executed_actions: tuple[str, ...]
+    prior_fade_ah: float | None = None
+    context: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class IntervalStepPrediction:
+    """Predicted capacity fade and interval uncertainty for one ageing interval."""
+
+    predicted_fade_ah: float
+    interval_uncertainty_std_ah: float
+    regime_adjusted: bool = False
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        fade = float(self.predicted_fade_ah)
+        std = float(self.interval_uncertainty_std_ah)
+        if not math.isfinite(fade):
+            raise ValueError("predicted_fade_ah must be finite")
+        if not math.isfinite(std) or std < 0.0:
+            raise ValueError("interval_uncertainty_std_ah must be finite and nonnegative")
+        object.__setattr__(self, "predicted_fade_ah", fade)
+        object.__setattr__(self, "interval_uncertainty_std_ah", std)
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
+
+TransitionCallable = Callable[[IntervalStepInput], IntervalStepPrediction | tuple[float, float] | float]
+
+
+def _normalize_step_prediction(
+    raw: IntervalStepPrediction | tuple[float, float] | float,
+    *,
+    default_std_ah: float,
+) -> IntervalStepPrediction:
+    if isinstance(raw, IntervalStepPrediction):
+        return raw
+    if isinstance(raw, tuple) and len(raw) == 2:
+        return IntervalStepPrediction(float(raw[0]), float(raw[1]))
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        return IntervalStepPrediction(float(raw), float(default_std_ah))
+    raise TypeError(f"unsupported transition output type: {type(raw).__name__}")
+
+
+@dataclass(frozen=True)
+class MultiIntervalSOHForecast:
+    """Per-checkpoint SOH trajectory and uncertainty forecast."""
+
+    cycle: int
+    action: str | None
+    q_mean_ah: float
+    soh_mean: float
+    q_lower_ah: float
+    q_upper_ah: float
+    soh_lower: float
+    soh_upper: float
+    cumulative_uncertainty_ah: float
+    within_observed_500_cycle_domain: bool
+    censoring_warning: str | None
+    rul_estimate_status: str
+    uncertainty_std_ah: float = 0.0
+    real_observation_reset: bool = False
+    simulated_prediction_only: bool = True
+
+    def __post_init__(self) -> None:
+        if isinstance(self.cycle, bool) or not isinstance(self.cycle, int) or self.cycle < 0:
+            raise ValueError("cycle must be a nonnegative integer")
+        if self.action is not None:
+            TwinControlAction.from_value(self.action)
+        if self.cycle > DEFAULT_MAX_OBSERVED_CYCLE:
+            if self.within_observed_500_cycle_domain:
+                raise ValueError("forecasts beyond 500 cycles cannot claim within_observed_500_cycle_domain=True")
+            if self.rul_estimate_status != CENSORED_BEYOND_500_STATUS:
+                raise ValueError(
+                    f"forecasts beyond 500 cycles must set rul_estimate_status={CENSORED_BEYOND_500_STATUS!r}"
+                )
+            if not self.censoring_warning:
+                raise ValueError("forecasts beyond 500 cycles must carry an explicit censoring_warning")
+        if self.cumulative_uncertainty_ah < 0.0 or not math.isfinite(self.cumulative_uncertainty_ah):
+            raise ValueError("cumulative_uncertainty_ah must be finite and nonnegative")
+        if not (self.q_lower_ah <= self.q_mean_ah + 1e-12 and self.q_mean_ah <= self.q_upper_ah + 1e-12):
+            raise ValueError("capacity forecast bounds must bracket q_mean_ah")
+        if not (self.soh_lower <= self.soh_mean + 1e-12 and self.soh_mean <= self.soh_upper + 1e-12):
+            raise ValueError("SOH forecast bounds must bracket soh_mean")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "cycle": self.cycle,
+            "action": self.action,
+            "q_mean_ah": self.q_mean_ah,
+            "soh_mean": self.soh_mean,
+            "q_lower_ah": self.q_lower_ah,
+            "q_upper_ah": self.q_upper_ah,
+            "soh_lower": self.soh_lower,
+            "soh_upper": self.soh_upper,
+            "cumulative_uncertainty_ah": self.cumulative_uncertainty_ah,
+            "uncertainty_std_ah": self.uncertainty_std_ah,
+            "within_observed_500_cycle_domain": self.within_observed_500_cycle_domain,
+            "censoring_warning": self.censoring_warning,
+            "rul_estimate_status": self.rul_estimate_status,
+            "real_observation_reset": self.real_observation_reset,
+            "simulated_prediction_only": self.simulated_prediction_only,
+        }
+
+
+@dataclass(frozen=True)
+class MultiIntervalPropagationResult:
+    """Complete multi-interval propagation output across an action sequence."""
+
+    regime: PropagationRegime
+    soh_definition: SOHDefinition
+    reference_capacity_ah: float
+    max_observed_cycle: int
+    confidence_level: float
+    forecasts: tuple[MultiIntervalSOHForecast, ...]
+    horizon_soh_at_500: float | None
+    horizon_soh_lower_at_500: float | None
+    any_beyond_observed_500_domain: bool
+    reset_ledger: tuple[Mapping[str, Any], ...]
+    simulated_prediction_only: bool = True
+    real_cell_lifetime_gain_verified: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "regime": self.regime.value,
+            "soh_definition": self.soh_definition.value,
+            "reference_capacity_ah": self.reference_capacity_ah,
+            "max_observed_cycle": self.max_observed_cycle,
+            "confidence_level": self.confidence_level,
+            "horizon_soh_at_500": self.horizon_soh_at_500,
+            "horizon_soh_lower_at_500": self.horizon_soh_lower_at_500,
+            "any_beyond_observed_500_domain": self.any_beyond_observed_500_domain,
+            "reset_ledger": [dict(item) for item in self.reset_ledger],
+            "forecasts": [item.to_dict() for item in self.forecasts],
+            "simulated_prediction_only": self.simulated_prediction_only,
+            "real_cell_lifetime_gain_verified": self.real_cell_lifetime_gain_verified,
+        }
+
+
+def _confidence_z_score(confidence_level: float) -> float:
+    level = float(confidence_level)
+    if not math.isfinite(level) or not 0.0 < level < 1.0:
+        raise ValueError("confidence_level must lie strictly in (0, 1)")
+    return float(NormalDist().inv_cdf(0.5 + 0.5 * level))
+
+
+def _propagate_single_step(
+    *,
+    current_q_ah: float,
+    cum_var_ah2: float,
+    current_cycle: int,
+    step_index: int,
+    action: TwinControlAction,
+    executed_actions: tuple[str, ...],
+    prior_fade_ah: float | None,
+    regime: PropagationRegime,
+    transition_fn: TransitionCallable,
+    reference_capacity_ah: float,
+    interval_cycles: int,
+    max_observed_cycle: int,
+    z_score: float,
+    open_loop_correlation: float,
+    online_uncertainty_scale: float,
+    online_correlation: float,
+    rpt_update_period_intervals: int,
+    observed_rpt_capacities_ah: Mapping[int, float] | None,
+    measurement_noise_std_ah: float,
+    context: Mapping[str, Any],
+) -> tuple[MultiIntervalSOHForecast, float, float, dict[str, Any] | None]:
+    """Advance one ageing interval and update capacity mean and uncertainty."""
+    next_cycle = current_cycle + interval_cycles
+    domain_limit = min(max_observed_cycle, DEFAULT_MAX_OBSERVED_CYCLE)
+    within_domain = next_cycle <= domain_limit
+
+    step_input = IntervalStepInput(
+        current_q_ah=current_q_ah,
+        action=action,
+        start_cycle=current_cycle,
+        end_cycle=next_cycle,
+        step_index=step_index,
+        regime=regime,
+        executed_actions=executed_actions,
+        prior_fade_ah=prior_fade_ah,
+        context=context,
+    )
+    default_std = (
+        DEFAULT_INTERVAL_STD_AH_BY_K[20]
+        if regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50 and within_domain
+        else DEFAULT_INTERVAL_STD_AH_BY_K[0]
+    )
+    pred = _normalize_step_prediction(transition_fn(step_input), default_std_ah=default_std)
+
+    if pred.regime_adjusted:
+        step_std = pred.interval_uncertainty_std_ah
+        if not within_domain and regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50:
+            # No online 1C observations exist beyond 500 cycles; revert shrinkage if needed.
+            step_std = max(step_std, pred.interval_uncertainty_std_ah / max(online_uncertainty_scale, 1e-6))
+    elif regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50 and within_domain:
+        step_std = pred.interval_uncertainty_std_ah * online_uncertainty_scale
+    else:
+        step_std = pred.interval_uncertainty_std_ah
+
+    if regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50 and within_domain:
+        rho = online_correlation
+    elif regime is PropagationRegime.PERIODIC_REAL_RPT_UPDATE and within_domain:
+        rho = 0.0
+    else:
+        rho = open_loop_correlation
+
+    prev_std = math.sqrt(max(cum_var_ah2, 0.0))
+    next_var = max(0.0, cum_var_ah2 + step_std**2 + 2.0 * rho * prev_std * step_std)
+    next_std = math.sqrt(next_var)
+    q_mean_next = max(1e-6, current_q_ah - pred.predicted_fade_ah)
+    actual_fade = current_q_ah - q_mean_next
+
+    reset_entry: dict[str, Any] | None = None
+    real_reset = False
+    if regime is PropagationRegime.PERIODIC_REAL_RPT_UPDATE and within_domain:
+        if observed_rpt_capacities_ah is not None:
+            if next_cycle in observed_rpt_capacities_ah:
+                q_obs = float(observed_rpt_capacities_ah[next_cycle])
+                if not math.isfinite(q_obs) or q_obs <= 0.0:
+                    raise ValueError(f"invalid observed RPT capacity at cycle {next_cycle}: {q_obs!r}")
+                residual = q_obs - q_mean_next
+                reset_entry = {
+                    "cycle": next_cycle,
+                    "reset_mode": "observed_rpt_capacity_reset",
+                    "pre_update_predicted_q_ah": q_mean_next,
+                    "observed_q_ah": q_obs,
+                    "assimilation_residual_ah": residual,
+                    "pre_reset_std_ah": next_std,
+                    "post_reset_std_ah": measurement_noise_std_ah,
+                }
+                q_mean_next = q_obs
+                actual_fade = current_q_ah - q_mean_next
+                next_var = measurement_noise_std_ah**2
+                next_std = measurement_noise_std_ah
+                real_reset = True
+        elif step_index % rpt_update_period_intervals == 0:
+            reset_entry = {
+                "cycle": next_cycle,
+                "reset_mode": "scheduled_variance_reset_only",
+                "pre_update_predicted_q_ah": q_mean_next,
+                "observed_q_ah": None,
+                "assimilation_residual_ah": None,
+                "pre_reset_std_ah": next_std,
+                "post_reset_std_ah": measurement_noise_std_ah,
+            }
+            next_var = measurement_noise_std_ah**2
+            next_std = measurement_noise_std_ah
+            real_reset = True
+
+    half_width = z_score * next_std
+    q_lower = max(0.0, q_mean_next - half_width)
+    q_upper = q_mean_next + half_width
+    soh_mean = q_mean_next / reference_capacity_ah
+    soh_lower = q_lower / reference_capacity_ah
+    soh_upper = q_upper / reference_capacity_ah
+
+    if within_domain:
+        rul_status = WITHIN_500_DOMAIN_STATUS
+        warning = None
+    else:
+        rul_status = CENSORED_BEYOND_500_STATUS
+        warning = (
+            f"Cycle {next_cycle} exceeds observed {domain_limit}-cycle Joule retention domain; "
+            "forecast is unverified extrapolation and not an observed RUL label."
+        )
+
+    forecast = MultiIntervalSOHForecast(
+        cycle=next_cycle,
+        action=action.code,
+        q_mean_ah=q_mean_next,
+        soh_mean=soh_mean,
+        q_lower_ah=q_lower,
+        q_upper_ah=q_upper,
+        soh_lower=soh_lower,
+        soh_upper=soh_upper,
+        cumulative_uncertainty_ah=half_width,
+        within_observed_500_cycle_domain=within_domain,
+        censoring_warning=warning,
+        rul_estimate_status=rul_status,
+        uncertainty_std_ah=next_std,
+        real_observation_reset=real_reset,
+        simulated_prediction_only=True,
+    )
+    return forecast, next_var, actual_fade, reset_entry
+
+
+def propagate_multi_interval_soh(
+    *,
+    initial_q_ah: float,
+    start_cycle: int,
+    action_sequence: Sequence[str | TwinControlAction],
+    transition_fn: TransitionCallable,
+    regime: PropagationRegime | str = PropagationRegime.FULLY_OPEN_LOOP_K0,
+    soh_definition: SOHDefinition | str = SOHDefinition.Q0P1C_OVER_NOMINAL_3P5AH,
+    reference_capacity_ah: float = NOMINAL_CAPACITY_AH,
+    interval_cycles: int = 100,
+    max_observed_cycle: int = DEFAULT_MAX_OBSERVED_CYCLE,
+    initial_uncertainty_std_ah: float = 0.0,
+    initial_prior_fade_ah: float | None = None,
+    confidence_level: float = 0.90,
+    open_loop_correlation: float = 0.65,
+    online_uncertainty_scale: float = 0.55,
+    online_correlation: float = 0.30,
+    rpt_update_period_intervals: int = 1,
+    observed_rpt_capacities_ah: Mapping[int, float] | None = None,
+    measurement_noise_std_ah: float = 0.001,
+    context: Mapping[str, Any] | None = None,
+) -> MultiIntervalPropagationResult:
+    """Propagate mean SOH and uncertainty across multiple intervals under a chosen regime."""
+    q0 = float(initial_q_ah)
+    ref = float(reference_capacity_ah)
+    if not math.isfinite(q0) or q0 <= 0.0:
+        raise ValueError("initial_q_ah must be finite and positive")
+    if not math.isfinite(ref) or ref <= 0.0:
+        raise ValueError("reference_capacity_ah must be finite and positive")
+    if isinstance(start_cycle, bool) or not isinstance(start_cycle, int) or start_cycle < 0:
+        raise ValueError("start_cycle must be a nonnegative integer")
+    if isinstance(interval_cycles, bool) or not isinstance(interval_cycles, int) or interval_cycles <= 0:
+        raise ValueError("interval_cycles must be a positive integer")
+    if (
+        isinstance(rpt_update_period_intervals, bool)
+        or not isinstance(rpt_update_period_intervals, int)
+        or rpt_update_period_intervals <= 0
+    ):
+        raise ValueError("rpt_update_period_intervals must be a positive integer")
+    init_std = float(initial_uncertainty_std_ah)
+    if not math.isfinite(init_std) or init_std < 0.0:
+        raise ValueError("initial_uncertainty_std_ah must be finite and nonnegative")
+    if not 0.0 <= float(open_loop_correlation) <= 1.0 or not 0.0 <= float(online_correlation) <= 1.0:
+        raise ValueError("correlation parameters must lie in [0, 1]")
+    if not 0.0 < float(online_uncertainty_scale) <= 1.0:
+        raise ValueError("online_uncertainty_scale must lie in (0, 1]")
+
+    regime_enum = PropagationRegime(regime)
+    soh_def = SOHDefinition(soh_definition)
+    z_score = _confidence_z_score(confidence_level)
+    ctx = MappingProxyType(dict(context or {}))
+    actions = tuple(TwinControlAction.from_value(item) for item in action_sequence)
+
+    init_half = z_score * init_std
+    domain_limit = min(max_observed_cycle, DEFAULT_MAX_OBSERVED_CYCLE)
+    start_within = start_cycle <= domain_limit
+    init_forecast = MultiIntervalSOHForecast(
+        cycle=start_cycle,
+        action=None,
+        q_mean_ah=q0,
+        soh_mean=q0 / ref,
+        q_lower_ah=max(0.0, q0 - init_half),
+        q_upper_ah=q0 + init_half,
+        soh_lower=max(0.0, q0 - init_half) / ref,
+        soh_upper=(q0 + init_half) / ref,
+        cumulative_uncertainty_ah=init_half,
+        within_observed_500_cycle_domain=start_within,
+        censoring_warning=(
+            None
+            if start_within
+            else f"Start cycle {start_cycle} exceeds observed {domain_limit}-cycle Joule domain."
+        ),
+        rul_estimate_status=WITHIN_500_DOMAIN_STATUS if start_within else CENSORED_BEYOND_500_STATUS,
+        uncertainty_std_ah=init_std,
+        real_observation_reset=False,
+        simulated_prediction_only=True,
+    )
+
+    forecasts: list[MultiIntervalSOHForecast] = [init_forecast]
+    reset_ledger: list[dict[str, Any]] = []
+    cum_var = init_std**2
+    curr_q = q0
+    curr_cycle = start_cycle
+    prior_fade = initial_prior_fade_ah
+    executed: list[str] = []
+
+    for idx, act in enumerate(actions, start=1):
+        executed.append(act.code)
+        fc, cum_var, prior_fade, reset_entry = _propagate_single_step(
+            current_q_ah=curr_q,
+            cum_var_ah2=cum_var,
+            current_cycle=curr_cycle,
+            step_index=idx,
+            action=act,
+            executed_actions=tuple(executed),
+            prior_fade_ah=prior_fade,
+            regime=regime_enum,
+            transition_fn=transition_fn,
+            reference_capacity_ah=ref,
+            interval_cycles=interval_cycles,
+            max_observed_cycle=max_observed_cycle,
+            z_score=z_score,
+            open_loop_correlation=float(open_loop_correlation),
+            online_uncertainty_scale=float(online_uncertainty_scale),
+            online_correlation=float(online_correlation),
+            rpt_update_period_intervals=rpt_update_period_intervals,
+            observed_rpt_capacities_ah=observed_rpt_capacities_ah,
+            measurement_noise_std_ah=float(measurement_noise_std_ah),
+            context=ctx,
+        )
+        forecasts.append(fc)
+        curr_q = fc.q_mean_ah
+        curr_cycle = fc.cycle
+        if reset_entry is not None:
+            reset_ledger.append(reset_entry)
+
+    f500 = next((item for item in forecasts if item.cycle == DEFAULT_MAX_OBSERVED_CYCLE), None)
+    return MultiIntervalPropagationResult(
+        regime=regime_enum,
+        soh_definition=soh_def,
+        reference_capacity_ah=ref,
+        max_observed_cycle=max_observed_cycle,
+        confidence_level=float(confidence_level),
+        forecasts=tuple(forecasts),
+        horizon_soh_at_500=None if f500 is None else f500.soh_mean,
+        horizon_soh_lower_at_500=None if f500 is None else f500.soh_lower,
+        any_beyond_observed_500_domain=any(not item.within_observed_500_cycle_domain for item in forecasts),
+        reset_ledger=tuple(MappingProxyType(entry) for entry in reset_ledger),
+        simulated_prediction_only=True,
+        real_cell_lifetime_gain_verified=False,
+    )
+
+
+@dataclass(frozen=True)
+class TwinSafetyConstraints:
+    """Safety and validity guardrails for the digital twin control environment.
+
+    ``isothermal_25c_model_only=True`` and ``thermal_safety_verified=False`` are
+    immutable scientific disclosures and cannot be overridden.
+    """
+
+    min_soh_lower_bound: float = 0.80
+    max_single_interval_fade_ah: float = 0.25
+    reject_ood_actions: bool = True
+    max_cycle_horizon: int = DEFAULT_MAX_OBSERVED_CYCLE
+    isothermal_25c_model_only: bool = True
+    thermal_safety_verified: bool = False
+
+    def __post_init__(self) -> None:
+        if self.isothermal_25c_model_only is not True:
+            raise ValueError(
+                "isothermal_25c_model_only cannot be overridden to False; model is strictly 25C isothermal"
+            )
+        if self.thermal_safety_verified is not False:
+            raise ValueError(
+                "thermal_safety_verified cannot be overridden to True; 25C isothermal model is not a thermal safety proof"
+            )
+        min_lb = float(self.min_soh_lower_bound)
+        if not math.isfinite(min_lb) or not 0.0 < min_lb < 1.0:
+            raise ValueError("min_soh_lower_bound must lie in (0, 1)")
+        max_fade = float(self.max_single_interval_fade_ah)
+        if not math.isfinite(max_fade) or max_fade <= 0.0:
+            raise ValueError("max_single_interval_fade_ah must be finite and positive")
+        if (
+            isinstance(self.max_cycle_horizon, bool)
+            or not isinstance(self.max_cycle_horizon, int)
+            or self.max_cycle_horizon <= 0
+        ):
+            raise ValueError("max_cycle_horizon must be a positive integer")
+        object.__setattr__(self, "min_soh_lower_bound", min_lb)
+        object.__setattr__(self, "max_single_interval_fade_ah", max_fade)
+
+
+@dataclass(frozen=True)
+class TwinRewardSpec:
+    """Configurable trade-off weights between charging speed, fade, uncertainty, and constraints."""
+
+    charge_speed_weight: float = 1.0
+    fade_penalty_weight: float = 20.0
+    uncertainty_penalty_weight: float = 2.0
+    constraint_violation_penalty: float = 5.0
+    ood_action_penalty: float = 10.0
+
+    def __post_init__(self) -> None:
+        for attr in (
+            "charge_speed_weight",
+            "fade_penalty_weight",
+            "uncertainty_penalty_weight",
+            "constraint_violation_penalty",
+            "ood_action_penalty",
+        ):
+            val = float(getattr(self, attr))
+            if not math.isfinite(val) or val < 0.0:
+                raise ValueError(f"{attr} must be finite and nonnegative")
+            object.__setattr__(self, attr, val)
+
+    def compute(
+        self,
+        *,
+        action: TwinControlAction,
+        fade_ah: float,
+        cumulative_uncertainty_ah: float,
+        reference_capacity_ah: float,
+        violation_count: int = 0,
+    ) -> float:
+        speed_term = self.charge_speed_weight * action.relative_speed_score
+        fade_term = self.fade_penalty_weight * (fade_ah / reference_capacity_ah)
+        uncertainty_term = self.uncertainty_penalty_weight * (cumulative_uncertainty_ah / reference_capacity_ah)
+        violation_term = self.constraint_violation_penalty * float(violation_count)
+        return float(speed_term - fade_term - uncertainty_term - violation_term)
+
+
+@dataclass(frozen=True)
+class TwinControlState:
+    """Immutable control state wrapping ``TwinBeliefState`` for MPC/RL callers."""
+
+    belief_state: TwinBeliefState
+    current_cycle: int
+    current_q_ah: float
+    current_soh_mean: float
+    current_soh_lower: float
+    current_soh_upper: float
+    cumulative_uncertainty_ah: float
+    executed_action_history: tuple[str, ...]
+    remaining_planning_steps: int
+    soh_definition: SOHDefinition = SOHDefinition.Q0P1C_OVER_NOMINAL_3P5AH
+    reference_capacity_ah: float = NOMINAL_CAPACITY_AH
+    within_observed_500_cycle_domain: bool = True
+    prior_fade_ah: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.belief_state.current_cycle != self.current_cycle:
+            raise ValueError("TwinControlState.current_cycle must match belief_state.current_cycle")
+        if self.remaining_planning_steps < 0:
+            raise ValueError("remaining_planning_steps must be nonnegative")
+
+
+class TwinChargingControlEnv:
+    """Minimal Gymnasium-like discrete M/D/H control environment over the twin model."""
+
+    def __init__(
+        self,
+        *,
+        transition_fn: TransitionCallable,
+        safety_constraints: TwinSafetyConstraints | None = None,
+        reward_spec: TwinRewardSpec | None = None,
+        regime: PropagationRegime | str = PropagationRegime.FULLY_OPEN_LOOP_K0,
+        soh_definition: SOHDefinition | str = SOHDefinition.Q0P1C_OVER_NOMINAL_3P5AH,
+        reference_capacity_ah: float = NOMINAL_CAPACITY_AH,
+        interval_cycles: int = 100,
+        confidence_level: float = 0.90,
+        open_loop_correlation: float = 0.65,
+        online_uncertainty_scale: float = 0.55,
+        online_correlation: float = 0.30,
+        rpt_update_period_intervals: int = 1,
+        measurement_noise_std_ah: float = 0.001,
+    ) -> None:
+        self.transition_fn = transition_fn
+        self.safety_constraints = safety_constraints or TwinSafetyConstraints()
+        self.reward_spec = reward_spec or TwinRewardSpec()
+        self.regime = PropagationRegime(regime)
+        self.soh_definition = SOHDefinition(soh_definition)
+        self.reference_capacity_ah = float(reference_capacity_ah)
+        if not math.isfinite(self.reference_capacity_ah) or self.reference_capacity_ah <= 0.0:
+            raise ValueError("reference_capacity_ah must be finite and positive")
+        if isinstance(interval_cycles, bool) or not isinstance(interval_cycles, int) or interval_cycles <= 0:
+            raise ValueError("interval_cycles must be a positive integer")
+        self.interval_cycles = interval_cycles
+        self.confidence_level = float(confidence_level)
+        self._z_score = _confidence_z_score(self.confidence_level)
+        self.open_loop_correlation = float(open_loop_correlation)
+        self.online_uncertainty_scale = float(online_uncertainty_scale)
+        self.online_correlation = float(online_correlation)
+        self.rpt_update_period_intervals = int(rpt_update_period_intervals)
+        self.measurement_noise_std_ah = float(measurement_noise_std_ah)
+
+        self._state: TwinControlState | None = None
+        self._cum_var_ah2: float = 0.0
+        self._step_index: int = 0
+        self._terminated: bool = False
+        self._observed_rpt_capacities_ah: Mapping[int, float] | None = None
+        self._context: Mapping[str, Any] = MappingProxyType({})
+
+    def _disclaimer_fields(self) -> dict[str, Any]:
+        return {
+            "simulated_model_prediction_only": True,
+            "real_cell_lifetime_gain_verified": False,
+            "isothermal_25c_model_only": self.safety_constraints.isothermal_25c_model_only,
+            "thermal_safety_verified": self.safety_constraints.thermal_safety_verified,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+
+    def reset(
+        self,
+        *,
+        initial_q_ah: float,
+        start_cycle: int = 100,
+        horizon_intervals: int = 3,
+        belief_state: TwinBeliefState | None = None,
+        initial_action_history: Sequence[str] = (),
+        initial_prior_fade_ah: float | None = None,
+        initial_uncertainty_std_ah: float = 0.0,
+        observed_rpt_capacities_ah: Mapping[int, float] | None = None,
+        context: Mapping[str, Any] | None = None,
+    ) -> tuple[TwinControlState, dict[str, Any]]:
+        q0 = float(initial_q_ah)
+        if not math.isfinite(q0) or q0 <= 0.0:
+            raise ValueError("initial_q_ah must be finite and positive")
+        if isinstance(start_cycle, bool) or not isinstance(start_cycle, int) or start_cycle < 0:
+            raise ValueError("start_cycle must be a nonnegative integer")
+        if isinstance(horizon_intervals, bool) or not isinstance(horizon_intervals, int) or horizon_intervals <= 0:
+            raise ValueError("horizon_intervals must be a positive integer")
+        init_std = float(initial_uncertainty_std_ah)
+        if not math.isfinite(init_std) or init_std < 0.0:
+            raise ValueError("initial_uncertainty_std_ah must be finite and nonnegative")
+
+        history_codes = tuple(TwinControlAction.from_value(c).code for c in initial_action_history)
+        if belief_state is None:
+            belief = TwinBeliefState(
+                physical_state_ref=None,
+                checkpoint_ref=None,
+                current_cycle=start_cycle,
+                model_time_s=0.0,
+                parameter_truth_available=False,
+                verdict_emitted=False,
+            )
+        else:
+            belief = replace(
+                belief_state,
+                current_cycle=start_cycle,
+                parameter_truth_available=False,
+                verdict_emitted=False,
+            )
+
+        half = self._z_score * init_std
+        ref = self.reference_capacity_ah
+        within_domain = start_cycle <= min(self.safety_constraints.max_cycle_horizon, DEFAULT_MAX_OBSERVED_CYCLE)
+        state = TwinControlState(
+            belief_state=belief,
+            current_cycle=start_cycle,
+            current_q_ah=q0,
+            current_soh_mean=q0 / ref,
+            current_soh_lower=max(0.0, q0 - half) / ref,
+            current_soh_upper=(q0 + half) / ref,
+            cumulative_uncertainty_ah=half,
+            executed_action_history=history_codes,
+            remaining_planning_steps=horizon_intervals,
+            soh_definition=self.soh_definition,
+            reference_capacity_ah=ref,
+            within_observed_500_cycle_domain=within_domain,
+            prior_fade_ah=initial_prior_fade_ah,
+        )
+        self._state = state
+        self._cum_var_ah2 = init_std**2
+        self._step_index = 0
+        self._terminated = False
+        self._observed_rpt_capacities_ah = (
+            None if observed_rpt_capacities_ah is None else MappingProxyType(dict(observed_rpt_capacities_ah))
+        )
+        self._context = MappingProxyType(dict(context or {}))
+        info = {
+            "termination_reason": None,
+            "within_observed_500_cycle_domain": within_domain,
+            **self._disclaimer_fields(),
+        }
+        return state, info
+
+    def step(
+        self, action: TwinControlAction | str
+    ) -> tuple[TwinControlState, float, bool, bool, dict[str, Any]]:
+        if self._state is None:
+            raise RuntimeError("environment must be reset() before calling step()")
+        if self._terminated:
+            raise RuntimeError("episode has terminated; call reset() before stepping again")
+
+        state = self._state
+        try:
+            act = TwinControlAction.from_value(action)
+        except ValueError as exc:
+            if self.safety_constraints.reject_ood_actions:
+                raise
+            self._terminated = True
+            info = {
+                "termination_reason": "ood_action_rejected",
+                "constraint_violations": ["ood_action_rejected"],
+                "ood_rejection_error": str(exc),
+                "done": True,
+                "truncated": False,
+                "within_observed_500_cycle_domain": state.within_observed_500_cycle_domain,
+                **self._disclaimer_fields(),
+            }
+            return state, -self.reward_spec.ood_action_penalty, True, False, info
+
+        next_step = self._step_index + 1
+        new_actions = (*state.executed_action_history, act.code)
+        forecast, next_var, actual_fade, reset_entry = _propagate_single_step(
+            current_q_ah=state.current_q_ah,
+            cum_var_ah2=self._cum_var_ah2,
+            current_cycle=state.current_cycle,
+            step_index=next_step,
+            action=act,
+            executed_actions=new_actions,
+            prior_fade_ah=state.prior_fade_ah,
+            regime=self.regime,
+            transition_fn=self.transition_fn,
+            reference_capacity_ah=self.reference_capacity_ah,
+            interval_cycles=self.interval_cycles,
+            max_observed_cycle=self.safety_constraints.max_cycle_horizon,
+            z_score=self._z_score,
+            open_loop_correlation=self.open_loop_correlation,
+            online_uncertainty_scale=self.online_uncertainty_scale,
+            online_correlation=self.online_correlation,
+            rpt_update_period_intervals=self.rpt_update_period_intervals,
+            observed_rpt_capacities_ah=self._observed_rpt_capacities_ah,
+            measurement_noise_std_ah=self.measurement_noise_std_ah,
+            context=self._context,
+        )
+
+        violations: list[str] = []
+        if forecast.soh_lower < self.safety_constraints.min_soh_lower_bound:
+            violations.append("min_soh_lower_bound_violated")
+        if actual_fade > self.safety_constraints.max_single_interval_fade_ah:
+            violations.append("max_single_interval_fade_exceeded")
+
+        exceeds_horizon = forecast.cycle > self.safety_constraints.max_cycle_horizon
+        remaining = max(0, state.remaining_planning_steps - 1)
+        done = len(violations) > 0
+        truncated = (not done) and (exceeds_horizon or remaining == 0)
+
+        if done:
+            reason = "safety_constraint_violated"
+        elif exceeds_horizon:
+            reason = "max_cycle_horizon_exceeded"
+        elif remaining == 0:
+            reason = "planning_horizon_complete"
+        else:
+            reason = None
+
+        reward = self.reward_spec.compute(
+            action=act,
+            fade_ah=actual_fade,
+            cumulative_uncertainty_ah=forecast.cumulative_uncertainty_ah,
+            reference_capacity_ah=self.reference_capacity_ah,
+            violation_count=len(violations) + (1 if exceeds_horizon else 0),
+        )
+
+        next_belief = replace(
+            state.belief_state,
+            current_cycle=forecast.cycle,
+            model_time_s=state.belief_state.model_time_s
+            + act.nominal_charge_time_proxy_min * 60.0 * self.interval_cycles,
+            parameter_truth_available=False,
+            verdict_emitted=False,
+        )
+        next_state = TwinControlState(
+            belief_state=next_belief,
+            current_cycle=forecast.cycle,
+            current_q_ah=forecast.q_mean_ah,
+            current_soh_mean=forecast.soh_mean,
+            current_soh_lower=forecast.soh_lower,
+            current_soh_upper=forecast.soh_upper,
+            cumulative_uncertainty_ah=forecast.cumulative_uncertainty_ah,
+            executed_action_history=new_actions,
+            remaining_planning_steps=remaining,
+            soh_definition=self.soh_definition,
+            reference_capacity_ah=self.reference_capacity_ah,
+            within_observed_500_cycle_domain=forecast.within_observed_500_cycle_domain,
+            prior_fade_ah=actual_fade,
+        )
+
+        self._state = next_state
+        self._cum_var_ah2 = next_var
+        self._step_index = next_step
+        self._terminated = bool(done or truncated)
+
+        info = {
+            "action": act.code,
+            "nominal_charge_time_proxy_min": act.nominal_charge_time_proxy_min,
+            "predicted_fade_ah": actual_fade,
+            "forecast": forecast.to_dict(),
+            "reset_entry": reset_entry,
+            "constraint_violations": violations,
+            "done": done,
+            "truncated": truncated,
+            "termination_reason": reason,
+            "within_observed_500_cycle_domain": forecast.within_observed_500_cycle_domain,
+            "censoring_warning": forecast.censoring_warning,
+            "rul_estimate_status": forecast.rul_estimate_status,
+            **self._disclaimer_fields(),
+        }
+        return next_state, reward, done, truncated, info
+
+
+@dataclass(frozen=True)
+class PolicyEvaluationRecord:
+    """Simulated rollout metrics for one M/D/H action sequence or adaptive rule."""
+
+    policy_id: str
+    policy_type: str
+    action_sequence: tuple[str, ...]
+    total_reward: float
+    mean_charge_time_proxy_min: float
+    total_charge_time_proxy_min: float
+    terminal_q_mean_ah: float
+    terminal_q_lower_ah: float
+    terminal_soh_mean: float
+    terminal_soh_lower: float
+    total_fade_ah: float
+    constraint_satisfied: bool
+    termination_reason: str
+    steps_completed: int
+    pareto_optimal: bool = False
+    simulated_model_ranking_only: bool = True
+    real_cell_lifetime_gain_verified: bool = False
+    isothermal_25c_model_only: bool = True
+    thermal_safety_verified: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "policy_id": self.policy_id,
+            "policy_type": self.policy_type,
+            "action_sequence": list(self.action_sequence),
+            "total_reward": self.total_reward,
+            "mean_charge_time_proxy_min": self.mean_charge_time_proxy_min,
+            "total_charge_time_proxy_min": self.total_charge_time_proxy_min,
+            "terminal_q_mean_ah": self.terminal_q_mean_ah,
+            "terminal_q_lower_ah": self.terminal_q_lower_ah,
+            "terminal_soh_mean": self.terminal_soh_mean,
+            "terminal_soh_lower": self.terminal_soh_lower,
+            "total_fade_ah": self.total_fade_ah,
+            "constraint_satisfied": self.constraint_satisfied,
+            "termination_reason": self.termination_reason,
+            "steps_completed": self.steps_completed,
+            "pareto_optimal": self.pareto_optimal,
+            "simulated_model_ranking_only": self.simulated_model_ranking_only,
+            "real_cell_lifetime_gain_verified": self.real_cell_lifetime_gain_verified,
+            "isothermal_25c_model_only": self.isothermal_25c_model_only,
+            "thermal_safety_verified": self.thermal_safety_verified,
+        }
+
+
+@dataclass(frozen=True)
+class MDHPolicyComparisonResult:
+    """Homologous counterfactual comparison of enumerated M/D/H sequences vs rule baselines."""
+
+    horizon_intervals: int
+    enumerated_policies: tuple[PolicyEvaluationRecord, ...]
+    rule_baselines: tuple[PolicyEvaluationRecord, ...]
+    pareto_front: tuple[PolicyEvaluationRecord, ...]
+    best_reward_policy: PolicyEvaluationRecord
+    simulated_model_ranking_only: bool = True
+    real_cell_lifetime_gain_verified: bool = False
+    isothermal_25c_model_only: bool = True
+    thermal_safety_verified: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "horizon_intervals": self.horizon_intervals,
+            "enumerated_policy_count": len(self.enumerated_policies),
+            "rule_baseline_count": len(self.rule_baselines),
+            "pareto_front_count": len(self.pareto_front),
+            "best_reward_policy": self.best_reward_policy.to_dict(),
+            "pareto_front": [p.to_dict() for p in self.pareto_front],
+            "rule_baselines": [p.to_dict() for p in self.rule_baselines],
+            "enumerated_policies": [p.to_dict() for p in self.enumerated_policies],
+            "simulated_model_ranking_only": self.simulated_model_ranking_only,
+            "real_cell_lifetime_gain_verified": self.real_cell_lifetime_gain_verified,
+            "isothermal_25c_model_only": self.isothermal_25c_model_only,
+            "thermal_safety_verified": self.thermal_safety_verified,
+        }
+
+
+def default_health_aware_policy(
+    state: TwinControlState,
+    *,
+    safety_constraints: TwinSafetyConstraints,
+) -> str:
+    """Select H when healthy with margin, D at moderate margin, and M near safety bounds."""
+    margin = state.current_soh_lower - safety_constraints.min_soh_lower_bound
+    prior_fade = state.prior_fade_ah if state.prior_fade_ah is not None else 0.0
+    if margin >= 0.055 and prior_fade <= 0.070:
+        return "H"
+    if margin >= 0.030 and prior_fade <= 0.095:
+        return "D"
+    return "M"
+
+
+def _rollout_env_policy(
+    env_factory: Callable[[], tuple[TwinChargingControlEnv, TwinControlState]],
+    *,
+    policy_id: str,
+    policy_type: str,
+    horizon_intervals: int,
+    action_selector: Callable[[TwinControlState, int], str],
+    reward_spec: TwinRewardSpec,
+    safety_constraints: TwinSafetyConstraints,
+) -> PolicyEvaluationRecord:
+    env, init_state = env_factory()
+    env.reward_spec = reward_spec
+    env.safety_constraints = safety_constraints
+
+    state = init_state
+    total_reward = 0.0
+    total_time_min = 0.0
+    actions_taken: list[str] = []
+    done = False
+    truncated = False
+    termination_reason = "incomplete"
+    constraint_satisfied = True
+
+    for step_idx in range(horizon_intervals):
+        if done or truncated:
+            break
+        code = TwinControlAction.from_value(action_selector(state, step_idx)).code
+        state, reward, done, truncated, info = env.step(code)
+        actions_taken.append(code)
+        total_reward += reward
+        total_time_min += float(info["nominal_charge_time_proxy_min"])
+        if info.get("constraint_violations"):
+            constraint_satisfied = False
+        if info.get("termination_reason"):
+            termination_reason = str(info["termination_reason"])
+
+    if not done and not truncated:
+        termination_reason = "horizon_evaluated"
+
+    steps = len(actions_taken)
+    mean_time = total_time_min / steps if steps > 0 else 0.0
+    return PolicyEvaluationRecord(
+        policy_id=policy_id,
+        policy_type=policy_type,
+        action_sequence=tuple(actions_taken),
+        total_reward=float(total_reward),
+        mean_charge_time_proxy_min=float(mean_time),
+        total_charge_time_proxy_min=float(total_time_min),
+        terminal_q_mean_ah=float(state.current_q_ah),
+        terminal_q_lower_ah=float(state.current_soh_lower * state.reference_capacity_ah),
+        terminal_soh_mean=float(state.current_soh_mean),
+        terminal_soh_lower=float(state.current_soh_lower),
+        total_fade_ah=float(init_state.current_q_ah - state.current_q_ah),
+        constraint_satisfied=constraint_satisfied,
+        termination_reason=termination_reason,
+        steps_completed=steps,
+        pareto_optimal=False,
+        simulated_model_ranking_only=True,
+        real_cell_lifetime_gain_verified=False,
+        isothermal_25c_model_only=safety_constraints.isothermal_25c_model_only,
+        thermal_safety_verified=safety_constraints.thermal_safety_verified,
+    )
+
+
+def _mark_pareto_front(records: Sequence[PolicyEvaluationRecord]) -> tuple[PolicyEvaluationRecord, ...]:
+    """Identify non-dominated feasible policies (min charge time, max SOH mean & lower bound)."""
+    feasible = [rec for rec in records if rec.constraint_satisfied]
+    pareto_ids: set[str] = set()
+    for cand in feasible:
+        dominated = False
+        for other in feasible:
+            if other.policy_id == cand.policy_id:
+                continue
+            no_worse = (
+                other.mean_charge_time_proxy_min <= cand.mean_charge_time_proxy_min + 1e-12
+                and other.terminal_soh_mean >= cand.terminal_soh_mean - 1e-12
+                and other.terminal_soh_lower >= cand.terminal_soh_lower - 1e-12
+            )
+            strictly_better = (
+                other.mean_charge_time_proxy_min < cand.mean_charge_time_proxy_min - 1e-12
+                or other.terminal_soh_mean > cand.terminal_soh_mean + 1e-12
+                or other.terminal_soh_lower > cand.terminal_soh_lower + 1e-12
+            )
+            if no_worse and strictly_better:
+                dominated = True
+                break
+        if not dominated:
+            pareto_ids.add(cand.policy_id)
+    return tuple(replace(rec, pareto_optimal=(rec.policy_id in pareto_ids)) for rec in records)
+
+
+def enumerate_mdh_policies(
+    env_factory: Callable[[], tuple[TwinChargingControlEnv, TwinControlState]],
+    *,
+    horizon_intervals: int,
+    reward_spec: TwinRewardSpec | None = None,
+    safety_constraints: TwinSafetyConstraints | None = None,
+    health_aware_rule_fn: Callable[[TwinControlState], str] | None = None,
+) -> MDHPolicyComparisonResult:
+    """Exhaustively evaluate all 3^H discrete M/D/H sequences and compare against rule baselines."""
+    if isinstance(horizon_intervals, bool) or not isinstance(horizon_intervals, int) or not 1 <= horizon_intervals <= 5:
+        raise ValueError("horizon_intervals must be an integer in [1, 5]")
+    r_spec = reward_spec or TwinRewardSpec()
+    s_const = safety_constraints or TwinSafetyConstraints()
+
+    enumerated_raw: list[PolicyEvaluationRecord] = []
+    for seq in product(("M", "D", "H"), repeat=horizon_intervals):
+        seq_str = "".join(seq)
+        rec = _rollout_env_policy(
+            env_factory,
+            policy_id=f"seq_{seq_str}",
+            policy_type="enumerated",
+            horizon_intervals=horizon_intervals,
+            action_selector=lambda _st, idx, s=seq: s[idx],
+            reward_spec=r_spec,
+            safety_constraints=s_const,
+        )
+        enumerated_raw.append(rec)
+
+    rule_raw: list[PolicyEvaluationRecord] = []
+    for code in ("M", "D", "H"):
+        rule_raw.append(
+            _rollout_env_policy(
+                env_factory,
+                policy_id=f"always_{code}",
+                policy_type="rule_baseline",
+                horizon_intervals=horizon_intervals,
+                action_selector=lambda _st, _idx, c=code: c,
+                reward_spec=r_spec,
+                safety_constraints=s_const,
+            )
+        )
+
+    adaptive_fn = health_aware_rule_fn or (
+        lambda st: default_health_aware_policy(st, safety_constraints=s_const)
+    )
+    rule_raw.append(
+        _rollout_env_policy(
+            env_factory,
+            policy_id="health_aware_rule",
+            policy_type="rule_baseline",
+            horizon_intervals=horizon_intervals,
+            action_selector=lambda st, _idx: adaptive_fn(st),
+            reward_spec=r_spec,
+            safety_constraints=s_const,
+        )
+    )
+
+    marked_enum = _mark_pareto_front(enumerated_raw)
+    pareto = tuple(
+        sorted(
+            (rec for rec in marked_enum if rec.pareto_optimal),
+            key=lambda item: (item.mean_charge_time_proxy_min, -item.terminal_soh_mean),
+        )
+    )
+    best_reward = max(
+        marked_enum,
+        key=lambda item: (item.constraint_satisfied, item.total_reward, item.terminal_soh_lower),
+    )
+
+    return MDHPolicyComparisonResult(
+        horizon_intervals=horizon_intervals,
+        enumerated_policies=marked_enum,
+        rule_baselines=tuple(rule_raw),
+        pareto_front=pareto,
+        best_reward_policy=best_reward,
+        simulated_model_ranking_only=True,
+        real_cell_lifetime_gain_verified=False,
+        isothermal_25c_model_only=s_const.isothermal_25c_model_only,
+        thermal_safety_verified=s_const.thermal_safety_verified,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Frozen 7D-E v7 Counterfactual Adapter & Pure dev57 Offline Benchmark Runner
+# ---------------------------------------------------------------------------
+
+
+def make_frozen_7de_transition(
+    *,
+    model: Any,
+    base_history: TwinObservationHistory,
+    base_start_cycle: int,
+    interval_std_ah_k0: float = DEFAULT_INTERVAL_STD_AH_BY_K[0],
+    interval_std_ah_k20: float = DEFAULT_INTERVAL_STD_AH_BY_K[20],
+    interval_std_ah_k50: float = DEFAULT_INTERVAL_STD_AH_BY_K[50],
+    interval_std_ah_rpt100: float = DEFAULT_RPT100_INTERVAL_STD_AH,
+) -> TransitionCallable:
+    """Create a causal counterfactual interval transition powered by frozen 7D-E v7 (zero DFN)."""
+    from identification_7d.cccv_interval_model import (
+        STAGE1_7DC_FEATURE_NAMES,
+        compute_cccv_7dc_start_features_from_history,
+        compute_cccv_7de_rpt100_features_from_history,
+    )
+
+    if base_start_cycle not in (100, 200, 300, 400):
+        raise ValueError("base_start_cycle must be 100, 200, 300, or 400")
+    if base_history.as_of_cycle < base_start_cycle:
+        raise ValueError("base_history ends before base_start_cycle")
+
+    sev_map = {"M": 0.0, "D": 1.0, "H": 2.0}
+    anchor_cycle = 200 if base_start_cycle == 100 else base_start_cycle
+    anchor_features: dict[str, float] | None = None
+    if base_start_cycle >= 200:
+        anchor_features = compute_cccv_7dc_start_features_from_history(
+            base_history,
+            start_rpt_cycle=base_start_cycle,
+            proposed_protocol_code="M",
+        )
+
+    def transition(step: IntervalStepInput) -> IntervalStepPrediction:
+        nonlocal anchor_features
+        prior_prefixes = tuple(base_history.executed_protocol_history[: base_start_cycle // 100])
+        full_prefix = (*prior_prefixes, *step.executed_actions[:-1])
+        prev_proto = full_prefix[-1]
+
+        if step.start_cycle == 100:
+            feats = compute_cccv_7de_rpt100_features_from_history(
+                base_history,
+                proposed_protocol_code=step.action.code,
+                horizon_k=0,
+            )
+            pred = model.predict_stage1_only(feats, start_rpt_cycle=100, horizon_k=0)
+            fade_ah = -float(pred["predicted_delta_q_obs_ah"])
+            return IntervalStepPrediction(
+                predicted_fade_ah=max(1e-4, fade_ah),
+                interval_uncertainty_std_ah=interval_std_ah_rpt100,
+                regime_adjusted=False,
+                metadata={"stage1_source": "7de_v7_rpt100_k0"},
+            )
+
+        if step.start_cycle == base_start_cycle and base_start_cycle in (200, 300, 400):
+            feats = compute_cccv_7dc_start_features_from_history(
+                base_history,
+                start_rpt_cycle=base_start_cycle,
+                proposed_protocol_code=step.action.code,
+            )
+            if anchor_features is None:
+                anchor_features = dict(feats)
+        else:
+            # Recursive counterfactual rollout past anchor: update dynamic state & protocol
+            # features while holding unobserved future Q-V/1C fine features at the causal anchor.
+            if anchor_features is None:
+                # Transition from RPT100->200 into 200->300+: build causal anchor from RPT100 stats.
+                q1c_100 = float(base_history.retention_1c_ah[100])
+                q_100 = float(base_history.qv_observations[100].endpoint_capacity_ah)
+                fade_1 = float(step.prior_fade_ah if step.prior_fade_ah is not None else (q_100 - step.current_q_ah))
+                anchor_features = {name: 0.0 for name in STAGE1_7DC_FEATURE_NAMES}
+                anchor_features["r1c_next_fade_linear"] = fade_1
+                anchor_features["r1c_next_fade_quad"] = fade_1
+                anchor_features["r1c_next_fade_tail"] = fade_1
+                anchor_features["r1c_pol_gap_r"] = max(0.0, q_100 - q1c_100)
+            feats = dict(anchor_features)
+            prior_fade = float(step.prior_fade_ah) if step.prior_fade_ah is not None else (
+                feats["prior_fade_rate"] * NOMINAL_CAPACITY_AH
+            )
+            prior_fade_rate = prior_fade / NOMINAL_CAPACITY_AH
+            prior_fade_mah = prior_fade * 1000.0
+            sev_delta = sev_map[step.action.code] - sev_map[prev_proto]
+            consec = 0
+            for code in reversed(full_prefix):
+                if code != step.action.code:
+                    break
+                consec += 1
+            feats["is_protocol_D"] = float(step.action.code == "D")
+            feats["is_protocol_H"] = float(step.action.code == "H")
+            feats["start_rpt_cycle"] = float(min(step.start_cycle, 400))
+            feats["prior_fade_rate"] = float(prior_fade_rate)
+            feats["prev_is_D"] = float(prev_proto == "D")
+            feats["prev_is_H"] = float(prev_proto == "H")
+            feats["sev_delta"] = float(sev_delta)
+            feats["consec_same_curr_proto"] = float(consec)
+            feats["prev_H_prior_fade"] = float(prev_proto == "H") * prior_fade_mah
+            feats["sev_delta_prior_fade"] = float(sev_delta * prior_fade_mah)
+
+        pred = model.predict_stage1_only(feats, start_rpt_cycle=min(step.start_cycle, 400), horizon_k=0)
+        fade_ah = max(1e-4, -float(pred["predicted_delta_q_obs_ah"]))
+        if step.regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50 and step.end_cycle <= 500:
+            return IntervalStepPrediction(
+                predicted_fade_ah=fade_ah,
+                interval_uncertainty_std_ah=0.5 * (interval_std_ah_k20 + interval_std_ah_k50),
+                regime_adjusted=True,
+                metadata={"stage1_source": "7de_v7_k0_with_k20_k50_calibrated_uncertainty"},
+            )
+        return IntervalStepPrediction(
+            predicted_fade_ah=fade_ah,
+            interval_uncertainty_std_ah=interval_std_ah_k0,
+            regime_adjusted=False,
+            metadata={"stage1_source": "7de_v7_k0"},
+        )
+
+    return transition
+
+
+def _load_dev57_split(root: Path) -> tuple[int, ...]:
+    split_path = root / "configs" / "internal" / "sbi_0p1c_real_split.json"
+    payload = json.loads(split_path.read_text(encoding="utf-8"))
+    dev_ids = tuple(int(c) for c in payload["cell_ids"]["development"])
+    if len(dev_ids) != 57:
+        raise RuntimeError(f"expected 57 development cells, got {len(dev_ids)}")
+    return dev_ids
+
+
+def _aggregate_policy_records(records: Sequence[PolicyEvaluationRecord]) -> dict[str, Any]:
+    n = len(records)
+    return {
+        "n_cells": n,
+        "mean_reward": float(np.mean([r.total_reward for r in records])),
+        "mean_charge_time_proxy_min": float(np.mean([r.mean_charge_time_proxy_min for r in records])),
+        "mean_terminal_soh_mean": float(np.mean([r.terminal_soh_mean for r in records])),
+        "mean_terminal_soh_lower_90": float(np.mean([r.terminal_soh_lower for r in records])),
+        "min_terminal_soh_lower_90": float(np.min([r.terminal_soh_lower for r in records])),
+        "mean_total_fade_mah": float(np.mean([r.total_fade_ah * 1000.0 for r in records])),
+        "constraint_satisfaction_rate": float(np.mean([1.0 if r.constraint_satisfied else 0.0 for r in records])),
+    }
+
+
+def run_dev57_track_d_baseline_report(
+    *,
+    output_dir: str | Path,
+    data_dir: str | Path | None = None,
+    model_path: str | Path | None = None,
+    min_soh_lower_bound: float = 0.80,
+) -> dict[str, Any]:
+    """Run pure dev57 EOL audit, multi-interval SOH propagation, and M/D/H baseline comparison."""
+    from identification_7d.cccv_interval_model import (
+        compute_cccv_7dc_start_features_from_history,
+        compute_cccv_7de_online_features_from_history,
+        load_cccv_interval_7d_model,
+    )
+
+    repo_root = Path(__file__).resolve().parents[2]
+    resolved_data = Path(
+        data_dir or os.environ.get("BETABATTERY_DATA_DIR", "/home/zxsun/BetaBattery/data")
+    ).expanduser().resolve()
+    resolved_model = Path(
+        model_path
+        or "/home/zxsun/BetaBattery/results/CCCV/stage_a_wave7/model_7de_v7_fit/joule_mj1_cccv_interval_model.json"
+    ).expanduser().resolve()
+    out_path = Path(output_dir).expanduser().resolve()
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    dev_ids = _load_dev57_split(repo_root)
+    model = load_cccv_interval_7d_model(resolved_model)
+
+    # Load only dev57 histories through cycle 500 (0 validation/test cells read).
+    histories: dict[int, TwinObservationHistory] = {}
+    missing_rpt100_cells: list[int] = []
+    for cid in dev_ids:
+        try:
+            histories[cid] = load_joule_observation_history(cell_id=cid, as_of_cycle=500, data_dir=resolved_data)
+        except ValueError:
+            # e.g. cell_75 has source_curve_not_encodable at RPT100; keep RPT200..500 + Retention.csv.
+            missing_rpt100_cells.append(cid)
+            hist_fallback = load_joule_observation_history(
+                cell_id=cid,
+                as_of_cycle=500,
+                data_dir=resolved_data,
+                include_qv_cycles=(200, 300, 400, 500),
+            )
+            histories[cid] = TwinObservationHistory(
+                hist_fallback.executed_protocol_history,
+                hist_fallback.qv_observations,
+                hist_fallback.retention_1c_ah,
+                hist_fallback.retention_1c_source,
+                hist_fallback.missing_cycles | frozenset({100}),
+                hist_fallback.as_of_cycle,
+            )
+
+    eligible_rpt200_ids = tuple(cid for cid in dev_ids if cid not in missing_rpt100_cells)
+
+    q01_series: dict[int, dict[int, float]] = {}
+    q01_rpt100_ref: dict[int, float] = {}
+    q1c_series: dict[int, dict[int, float]] = {}
+    for cid, hist in histories.items():
+        q01_series[cid] = {
+            cyc: float(rec.endpoint_capacity_ah)
+            for cyc, rec in hist.qv_observations.items()
+            if rec.available and rec.endpoint_capacity_ah is not None
+        }
+        if 100 in q01_series[cid]:
+            q01_rpt100_ref[cid] = q01_series[cid][100]
+        q1c_series[cid] = dict(hist.retention_1c_ah)
+
+    # 1. EOL / right-censoring audit across 3 definitions x 3 thresholds.
+    eol_audits: dict[str, dict[str, Any]] = {}
+    for soh_def, series_map, ref_map in (
+        (SOHDefinition.Q0P1C_OVER_NOMINAL_3P5AH, q01_series, None),
+        (SOHDefinition.Q0P1C_OVER_RPT100, q01_series, q01_rpt100_ref),
+        (SOHDefinition.Q1C_OVER_NOMINAL_3P5AH, q1c_series, None),
+    ):
+        eol_audits[soh_def.value] = {}
+        for thr in (0.80, 0.85, 0.90):
+            res = audit_eol_label_eligibility(
+                series_map,
+                soh_definition=soh_def,
+                eol_threshold=thr,
+                max_observed_cycle=500,
+                reference_capacity_by_cell=ref_map,
+            )
+            eol_audits[soh_def.value][f"thr_{int(round(thr * 100))}pct"] = res.to_dict()
+
+    # 2. Multi-interval SOH propagation comparison on dev57 realized protocols (RPT200 -> RPT500).
+    regime_errors: dict[str, dict[int, list[float]]] = {
+        r.value: {300: [], 400: [], 500: []} for r in PropagationRegime
+    }
+    regime_cov90: dict[str, dict[int, list[bool]]] = {
+        r.value: {300: [], 400: [], 500: []} for r in PropagationRegime
+    }
+    regime_width90_mah: dict[str, dict[int, list[float]]] = {
+        r.value: {300: [], 400: [], 500: []} for r in PropagationRegime
+    }
+
+    for cid in eligible_rpt200_ids:
+        hist = histories[cid]
+        causal_200 = hist.causal_slice(200)
+        q200 = q01_series[cid][200]
+        q100 = q01_series[cid].get(100)
+        prior_fade_200 = (q100 - q200) if q100 is not None else None
+        realized_seq = tuple(hist.executed_protocol_history[2:5])  # stages 3,4,5 (200->500)
+
+        # K=0 open-loop transition
+        t_k0 = make_frozen_7de_transition(model=model, base_history=causal_200, base_start_cycle=200)
+
+        # Online K=20/50 transition using causal K=50 (or K=20) on each interval within <=500
+        def t_online(step: IntervalStepInput, h_full: TwinObservationHistory = hist) -> IntervalStepPrediction:
+            if step.end_cycle <= 500:
+                feats_k50 = compute_cccv_7de_online_features_from_history(
+                    h_full.causal_slice(step.start_cycle + 50),
+                    start_rpt_cycle=step.start_cycle,
+                    proposed_protocol_code=step.action.code,
+                    horizon_k=50,
+                )
+                pred_k50 = model.predict_stage1_only(feats_k50, start_rpt_cycle=step.start_cycle, horizon_k=50)
+                return IntervalStepPrediction(
+                    predicted_fade_ah=max(1e-4, -float(pred_k50["predicted_delta_q_obs_ah"])),
+                    interval_uncertainty_std_ah=DEFAULT_INTERVAL_STD_AH_BY_K[50],
+                    regime_adjusted=True,
+                )
+            return t_k0(step)
+
+        # Periodic real RPT transition: refreshes real causal start features at RPT300/RPT400
+        def t_periodic(step: IntervalStepInput, h_full: TwinObservationHistory = hist) -> IntervalStepPrediction:
+            if step.start_cycle in (200, 300, 400):
+                feats_k0 = compute_cccv_7dc_start_features_from_history(
+                    h_full.causal_slice(step.start_cycle),
+                    start_rpt_cycle=step.start_cycle,
+                    proposed_protocol_code=step.action.code,
+                )
+                pred_k0 = model.predict_stage1_only(feats_k0, start_rpt_cycle=step.start_cycle, horizon_k=0)
+                return IntervalStepPrediction(
+                    predicted_fade_ah=max(1e-4, -float(pred_k0["predicted_delta_q_obs_ah"])),
+                    interval_uncertainty_std_ah=DEFAULT_INTERVAL_STD_AH_BY_K[0],
+                    regime_adjusted=False,
+                )
+            return t_k0(step)
+
+        for regime in PropagationRegime:
+            if regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50:
+                fn = t_online
+            elif regime is PropagationRegime.PERIODIC_REAL_RPT_UPDATE:
+                fn = t_periodic
+            else:
+                fn = t_k0
+            obs_rpts = {300: q01_series[cid][300], 400: q01_series[cid][400]} if (
+                regime is PropagationRegime.PERIODIC_REAL_RPT_UPDATE
+            ) else None
+            prop = propagate_multi_interval_soh(
+                initial_q_ah=q200,
+                start_cycle=200,
+                action_sequence=realized_seq,
+                transition_fn=fn,
+                regime=regime,
+                initial_prior_fade_ah=prior_fade_200,
+                observed_rpt_capacities_ah=obs_rpts,
+            )
+            for fc in prop.forecasts:
+                if fc.cycle in (300, 400, 500):
+                    q_true = q01_series[cid][fc.cycle]
+                    regime_errors[regime.value][fc.cycle].append(abs(fc.q_mean_ah - q_true) * 1000.0)
+                    regime_cov90[regime.value][fc.cycle].append(fc.q_lower_ah <= q_true <= fc.q_upper_ah)
+                    regime_width90_mah[regime.value][fc.cycle].append(2.0 * fc.cumulative_uncertainty_ah * 1000.0)
+
+    propagation_summary: dict[str, Any] = {}
+    for regime_key in regime_errors:
+        propagation_summary[regime_key] = {
+            f"RPT{cyc}": {
+                "mae_mah": float(np.mean(regime_errors[regime_key][cyc])),
+                "rmse_mah": float(np.sqrt(np.mean(np.square(regime_errors[regime_key][cyc])))),
+                "empirical_90pct_coverage": float(np.mean(regime_cov90[regime_key][cyc])),
+                "mean_90pct_width_mah": float(np.mean(regime_width90_mah[regime_key][cyc])),
+            }
+            for cyc in (300, 400, 500)
+        }
+
+    # Explicit out-of-domain 500->600 check on first eligible dev cell to record mandatory censoring behavior.
+    demo_cid = eligible_rpt200_ids[0]
+    c1_hist_500 = histories[demo_cid]
+    ood_demo = propagate_multi_interval_soh(
+        initial_q_ah=q01_series[demo_cid][400],
+        start_cycle=400,
+        action_sequence=("M", "M"),
+        transition_fn=make_frozen_7de_transition(model=model, base_history=c1_hist_500.causal_slice(400), base_start_cycle=400),
+        regime=PropagationRegime.FULLY_OPEN_LOOP_K0,
+    )
+
+    # 3. Homologous counterfactual M/D/H decision baseline on dev56 (RPT200 -> RPT500, 27 sequences + rules).
+    safety = TwinSafetyConstraints(min_soh_lower_bound=min_soh_lower_bound, max_cycle_horizon=500)
+    reward_spec = TwinRewardSpec(charge_speed_weight=1.0, fade_penalty_weight=25.0, uncertainty_penalty_weight=2.0)
+
+    by_policy_records: dict[str, list[PolicyEvaluationRecord]] = {}
+    for cid in eligible_rpt200_ids:
+        causal_200 = histories[cid].causal_slice(200)
+        q200 = q01_series[cid][200]
+        q100 = q01_series[cid].get(100)
+        prior_fade_200 = (q100 - q200) if q100 is not None else None
+        t_fn = make_frozen_7de_transition(model=model, base_history=causal_200, base_start_cycle=200)
+
+        def env_factory(
+            q_init: float = q200,
+            p_fade: float | None = prior_fade_200,
+            hist_codes: tuple[str, ...] = causal_200.executed_protocol_history,
+            fn: TransitionCallable = t_fn,
+        ) -> tuple[TwinChargingControlEnv, TwinControlState]:
+            env = TwinChargingControlEnv(
+                transition_fn=fn,
+                safety_constraints=safety,
+                reward_spec=reward_spec,
+                regime=PropagationRegime.FULLY_OPEN_LOOP_K0,
+            )
+            st, _ = env.reset(
+                initial_q_ah=q_init,
+                start_cycle=200,
+                horizon_intervals=3,
+                initial_action_history=hist_codes,
+                initial_prior_fade_ah=p_fade,
+            )
+            return env, st
+
+        comp = enumerate_mdh_policies(
+            env_factory,
+            horizon_intervals=3,
+            reward_spec=reward_spec,
+            safety_constraints=safety,
+        )
+        for rec in (*comp.enumerated_policies, *comp.rule_baselines):
+            by_policy_records.setdefault(rec.policy_id, []).append(rec)
+
+    cohort_policies: list[dict[str, Any]] = []
+    for pid, recs in by_policy_records.items():
+        agg = _aggregate_policy_records(recs)
+        agg.update(
+            {
+                "policy_id": pid,
+                "policy_type": recs[0].policy_type,
+                "action_sequence_example": list(recs[0].action_sequence) if recs[0].policy_type == "enumerated" else None,
+                "simulated_model_ranking_only": True,
+                "real_cell_lifetime_gain_verified": False,
+            }
+        )
+        cohort_policies.append(agg)
+
+    # Mark cohort-level Pareto front across enumerated policies
+    enum_agg = [p for p in cohort_policies if p["policy_type"] == "enumerated"]
+    pareto_cohort: list[dict[str, Any]] = []
+    for cand in enum_agg:
+        dominated = any(
+            (
+                other["policy_id"] != cand["policy_id"]
+                and other["mean_charge_time_proxy_min"] <= cand["mean_charge_time_proxy_min"] + 1e-12
+                and other["mean_terminal_soh_mean"] >= cand["mean_terminal_soh_mean"] - 1e-12
+                and other["mean_terminal_soh_lower_90"] >= cand["mean_terminal_soh_lower_90"] - 1e-12
+                and (
+                    other["mean_charge_time_proxy_min"] < cand["mean_charge_time_proxy_min"] - 1e-12
+                    or other["mean_terminal_soh_mean"] > cand["mean_terminal_soh_mean"] + 1e-12
+                    or other["mean_terminal_soh_lower_90"] > cand["mean_terminal_soh_lower_90"] + 1e-12
+                )
+            )
+            for other in enum_agg
+        )
+        cand["pareto_optimal"] = not dominated
+        if cand["pareto_optimal"]:
+            pareto_cohort.append(cand)
+    pareto_cohort.sort(key=lambda item: item["mean_charge_time_proxy_min"])
+
+    rule_agg = {p["policy_id"]: p for p in cohort_policies if p["policy_type"] == "rule_baseline"}
+    best_reward_cohort = max(enum_agg, key=lambda item: item["mean_reward"])
+
+    # Also evaluate health_aware_rule action distribution across the 57 dev cells
+    ha_sequences: dict[str, int] = {}
+    for rec in by_policy_records["health_aware_rule"]:
+        seq_key = "".join(rec.action_sequence)
+        ha_sequences[seq_key] = ha_sequences.get(seq_key, 0) + 1
+
+    report = {
+        "schema_version": 1,
+        "track": "issue33_track_d_early_rul_and_control",
+        "scope": "dev57_only",
+        "dev_cells_only": True,
+        "development_cell_count": len(dev_ids),
+        "eligible_rpt200_rollout_cell_count": len(eligible_rpt200_ids),
+        "excluded_rpt100_missing_qv_cells": missing_rpt100_cells,
+        "validation_cells_read": 0,
+        "test_cells_read": 0,
+        "zero_new_dfn_solves": True,
+        "model_artifact": str(resolved_model),
+        "simulated_model_ranking_only": True,
+        "real_cell_lifetime_gain_verified": False,
+        "isothermal_25c_model_only": True,
+        "thermal_safety_verified": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "eol_censoring_audits": eol_audits,
+        "multi_interval_propagation_rpt200_to_500": propagation_summary,
+        "beyond_500_cycle_censoring_demo": ood_demo.to_dict(),
+        "mdh_counterfactual_decision_rpt200_to_500": {
+            "horizon_intervals": 3,
+            "safety_constraints": {
+                "min_soh_lower_bound": safety.min_soh_lower_bound,
+                "max_single_interval_fade_ah": safety.max_single_interval_fade_ah,
+                "max_cycle_horizon": safety.max_cycle_horizon,
+                "isothermal_25c_model_only": safety.isothermal_25c_model_only,
+                "thermal_safety_verified": safety.thermal_safety_verified,
+            },
+            "reward_spec": {
+                "charge_speed_weight": reward_spec.charge_speed_weight,
+                "fade_penalty_weight": reward_spec.fade_penalty_weight,
+                "uncertainty_penalty_weight": reward_spec.uncertainty_penalty_weight,
+                "constraint_violation_penalty": reward_spec.constraint_violation_penalty,
+            },
+            "best_reward_enumerated_policy": best_reward_cohort,
+            "pareto_front": pareto_cohort,
+            "rule_baselines": rule_agg,
+            "health_aware_rule_sequence_counts": dict(sorted(ha_sequences.items())),
+            "all_enumerated_policies": sorted(enum_agg, key=lambda item: -item["mean_reward"]),
+        },
+    }
+
+    json_path = out_path / "baseline_comparison.json"
+    json_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    # Write concise human-readable markdown summary
+    lines = [
+        "# Issue #33 Track D — 纯 dev57 早期寿命口径、多区间不确定度传播与 M/D/H 决策基线报告",
+        "",
+        "- **合规边界**：`scope=dev57_only`（57 颗纯开发芯），`validation_cells_read=0`、`test_cells_read=0`、`zero_new_dfn_solves=true`。",
+        "- **科学声明**：`simulated_model_ranking_only=true`、`real_cell_lifetime_gain_verified=false`、`isothermal_25c_model_only=true`、`thermal_safety_verified=false`、`parameter_truth_available=false`、`verdict_emitted=false`。",
+        "- **严禁外推声明**：Joule `Retention.csv` 截止于 500 圈；本报告不将 500 圈外推 EOL 当作实测标签，不作为热安全证明，也不宣称未经实芯验证的寿命收益。",
+        "",
+        "## 1. EOL 与右删失资格核查（dev57，500 圈窗）",
+        "",
+        "| SOH 口径 | 阈值 | 有效芯数 | 实测达标 | 右删失率 | 监督 RUL 域支持 | 推荐合法评价域 |",
+        "| --- | ---: | ---: | ---: | ---: | --- | --- |",
+    ]
+    for soh_key, thrs in eol_audits.items():
+        for thr_key, rec in thrs.items():
+            lines.append(
+                f"| `{soh_key}` | {int(round(rec['eol_threshold']*100))}% | {rec['n_evaluated']} | "
+                f"{rec['observed_eol_count']}/{rec['n_evaluated']} ({rec['observed_eol_rate']*100:.1f}%) | "
+                f"{rec['right_censored_rate']*100:.1f}% | `{rec['supervised_rul_domain_supported']}` | "
+                f"{', '.join(rec['recommended_evaluation_domains'])} |"
+            )
+
+    lines.extend(
+        [
+            "",
+            "## 2. 多区间 SOH 预测与不确定度传播（dev57 实执行轨迹 `RPT200 → RPT500`）",
+            "",
+            "> 注：下表基于冻结全 dev `7D-E` v7 模型在 56 颗有 `RPT100` 锚点的开发芯上的轨迹传播对照（含 `cell_75` 因缺 `RPT100 Q-V` 排除；严格整芯 LOO 基准见 `offline_audit/summary.md`）。",
+            "",
+            "| 同化口径 | RPT300 MAE / 90%覆盖 / 均宽 | RPT400 MAE / 90%覆盖 / 均宽 | RPT500 MAE / 90%覆盖 / 均宽 |",
+            "| --- | --- | --- | --- |",
+        ]
+    )
+    for r_key, stats in propagation_summary.items():
+        r3, r4, r5 = stats["RPT300"], stats["RPT400"], stats["RPT500"]
+        lines.append(
+            f"| `{r_key}` | "
+            f"{r3['mae_mah']:.2f} mAh / {r3['empirical_90pct_coverage']*100:.1f}% / {r3['mean_90pct_width_mah']:.1f} mAh | "
+            f"{r4['mae_mah']:.2f} mAh / {r4['empirical_90pct_coverage']*100:.1f}% / {r4['mean_90pct_width_mah']:.1f} mAh | "
+            f"{r5['mae_mah']:.2f} mAh / {r5['empirical_90pct_coverage']*100:.1f}% / {r5['mean_90pct_width_mah']:.1f} mAh |"
+        )
+
+    f600 = ood_demo.forecasts[-1]
+    lines.extend(
+        [
+            "",
+            f"- **超 500 圈域外护栏验证（示例 `cell_{dev_ids[0]}` @ cycle {f600.cycle}）**："
+            f"`within_observed_500_cycle_domain={f600.within_observed_500_cycle_domain}`, "
+            f"`rul_estimate_status={f600.rul_estimate_status}`。",
+            "",
+            "## 3. 同源反事实 M/D/H 决策基线对比（dev57，`RPT200 → RPT500`，仅模型模拟排序）",
+            "",
+            "| 策略 | 类型 | 充电时间代理(min) | 预测 SOH@500 | 90% 下界 SOH_lb@500 | 预测总衰减(mAh) | 约束满足率 | 均值奖励 |",
+            "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    shown_ids = []
+    for p in (*rule_agg.values(), best_reward_cohort, *pareto_cohort):
+        if p["policy_id"] in shown_ids:
+            continue
+        shown_ids.append(p["policy_id"])
+        lines.append(
+            f"| `{p['policy_id']}` | {p['policy_type']} | {p['mean_charge_time_proxy_min']:.1f} | "
+            f"{p['mean_terminal_soh_mean']*100:.2f}% | {p['mean_terminal_soh_lower_90']*100:.2f}% | "
+            f"{p['mean_total_fade_mah']:.1f} | {p['constraint_satisfaction_rate']*100:.1f}% | {p['mean_reward']:.3f} |"
+        )
+    lines.extend(
+        [
+            "",
+            f"- `health_aware_rule` 在 57 芯上的自适应序列分布：`{dict(sorted(ha_sequences.items()))}`。",
+            "- 以上排序完全基于冻结 `7D-E` v7 开环反事实代理与名义充电时间代理，**不宣称实芯寿命收益**；25°C 等温模型**不作为实芯热安全证明**。",
+        ]
+    )
+    (out_path / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return report
+
+
+if __name__ == "__main__":
+    default_out = "/home/zxsun/BetaBattery/results/CCCV/issue33_digital_twin/track_d_early_rul"
+    run_dev57_track_d_baseline_report(output_dir=default_out)
