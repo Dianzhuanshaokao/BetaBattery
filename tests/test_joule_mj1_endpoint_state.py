@@ -7,6 +7,7 @@ from cccv_simulation.twin_observation import (
     AssimilationHorizon, AssimilationMode, ObservationSource, QVObsRecord,
     TwinActionPlan, TwinBeliefState, TwinObservationHistory,
     assimilate_observation, build_transition_context,
+    validate_real_observation_window,
 )
 from identification_7d.cccv_interval_model import (
     compute_cccv_7dc_start_features_from_history,
@@ -281,6 +282,205 @@ def _real_cell14_history(as_of_cycle, qv_cycles, retention_through):
         data_dir=data_dir, include_qv_cycles=qv_cycles, include_retention_through=retention_through)
 
 
+def _identified_history(as_of_cycle, *, protocols, action_by_cycle, qv=None, retention=None,
+                        cell_id=14, trajectory_id="joule:14"):
+    retention = {} if retention is None else retention
+    return TwinObservationHistory(
+        tuple(protocols), {} if qv is None else qv, retention,
+        {cycle: ObservationSource.REAL.value for cycle in retention},
+        frozenset(), as_of_cycle, executed_action_by_cycle=action_by_cycle,
+        cell_id=cell_id, trajectory_id=trajectory_id,
+    )
+
+
+def test_joule_observation_adapter_sets_identity_and_slice_preserves_it():
+    history = _real_cell14_history(220, (100, 200), 220)
+
+    assert history.cell_id == 14
+    assert history.trajectory_id == "joule:14"
+    sliced = history.causal_slice(210)
+    assert sliced.cell_id == 14
+    assert sliced.trajectory_id == "joule:14"
+    assert sliced.as_of_cycle == 210
+
+
+def test_qv_record_rejects_nonfinite_unmasked_data_and_inconsistent_masks():
+    curve = np.ones((100, 2), dtype=np.float64)
+    curve[0, 0] = np.nan
+    with pytest.raises(ValueError, match="finite"):
+        QVObsRecord(curve, 3.0, 100)
+    with pytest.raises(ValueError, match="mask.*shape|shape.*mask"):
+        QVObsRecord(np.ones((100, 2)), 3.0, 100, missing_mask=np.zeros(100, dtype=bool))
+    with pytest.raises(ValueError, match="cannot carry|unavailable"):
+        QVObsRecord(np.ones((100, 2)), None, 100, available=False)
+
+
+def test_qv_masked_curve_is_rejected_at_feature_boundary():
+    history = _real_cell14_history(200, (100, 200), 200)
+    record = history.qv_observations[200]
+    mask = np.zeros((100, 2), dtype=bool)
+    mask[5, 1] = True
+    masked = QVObsRecord(record.qv, record.endpoint_capacity_ah, 200,
+        missing_mask=mask, cell_id=14, trajectory_id="joule:14")
+    qv = dict(history.qv_observations)
+    qv[200] = masked
+    history = TwinObservationHistory(history.executed_protocol_history, qv,
+        history.retention_1c_ah, history.retention_1c_source, history.missing_cycles,
+        history.as_of_cycle, executed_action_by_cycle=history.executed_action_by_cycle,
+        cell_id=14, trajectory_id="joule:14")
+
+    with pytest.raises(ValueError, match="masked|missing channels"):
+        compute_cccv_7dc_start_features_from_history(
+            history, start_rpt_cycle=200, proposed_protocol_code="D")
+
+
+def test_observation_history_rejects_identity_stage_and_cycle_action_conflicts():
+    record = QVObsRecord(np.ones((100, 2)), 3.0, 100, cell_id=15, trajectory_id="joule:15")
+    with pytest.raises(ValueError, match="identity"):
+        TwinObservationHistory((), {100: record}, {}, {}, frozenset(), 100,
+            cell_id=14, trajectory_id="joule:14")
+    with pytest.raises(ValueError, match="completed.*stage|stage.*completed"):
+        _identified_history(199, protocols=("M", "D"), action_by_cycle={})
+    with pytest.raises(ValueError, match="disagree|conflict|protocol"):
+        _identified_history(100, protocols=("M",), action_by_cycle={1: "D"})
+
+
+def test_real_observation_window_validates_identity_action_and_causal_cut():
+    qv = {cycle: QVObsRecord(np.ones((100, 2)), 3.0, cycle,
+        cell_id=14, trajectory_id="joule:14") for cycle in (200, 300)}
+    actions = {cycle: ("M" if cycle <= 100 else "D" if cycle <= 200 else "H")
+        for cycle in range(1, 301)}
+    retention = {cycle: 3.0 - cycle / 10000 for cycle in range(1, 301)}
+    history = _identified_history(300, protocols=("M", "D", "H"),
+        action_by_cycle=actions, qv=qv, retention=retention)
+
+    clipped = validate_real_observation_window(history,
+        cell_id=14, trajectory_id="joule:14", counterfactual=False,
+        start_cycle=200, end_cycle=220, proposed_action="H", executed_history=history)
+    assert clipped.as_of_cycle == 220
+    assert clipped.cell_id == 14 and clipped.trajectory_id == "joule:14"
+    assert clipped.executed_protocol_history == ("M", "D")
+    assert max(clipped.retention_1c_ah) == 220
+    assert 300 not in clipped.qv_observations
+
+    rpt = validate_real_observation_window(history,
+        cell_id=14, trajectory_id="joule:14", counterfactual=False,
+        start_cycle=200, end_cycle=300, proposed_action="H", executed_history=history)
+    assert 300 in rpt.qv_observations
+
+    with pytest.raises(ValueError, match="cell"):
+        validate_real_observation_window(history,
+            cell_id=15, trajectory_id="joule:14", counterfactual=False,
+            start_cycle=200, end_cycle=220, proposed_action="H", executed_history=history)
+    with pytest.raises(ValueError, match="trajectory"):
+        validate_real_observation_window(history,
+            cell_id=14, trajectory_id="other:14", counterfactual=False,
+            start_cycle=200, end_cycle=220, proposed_action="H", executed_history=history)
+    with pytest.raises(ValueError, match="counterfactual"):
+        validate_real_observation_window(history,
+            cell_id=14, trajectory_id="joule:14", counterfactual=True,
+            start_cycle=200, end_cycle=220, proposed_action="H", executed_history=history)
+    with pytest.raises(ValueError, match="action"):
+        validate_real_observation_window(history,
+            cell_id=14, trajectory_id="joule:14", counterfactual=False,
+            start_cycle=200, end_cycle=220, proposed_action="D", executed_history=history)
+
+
+def test_real_observation_window_rejects_mismatched_executed_prefix():
+    qv = {200: QVObsRecord(np.ones((100, 2)), 3.0, 200,
+        cell_id=14, trajectory_id="joule:14")}
+    history = _identified_history(200, protocols=("M", "D"),
+        action_by_cycle={cycle: ("M" if cycle <= 100 else "D") for cycle in range(1, 201)},
+        qv=qv, retention={cycle: 3.0 for cycle in range(1, 201)})
+    other_path = _identified_history(200, protocols=("D", "D"),
+        action_by_cycle={cycle: "D" for cycle in range(1, 201)}, qv=qv,
+        retention={cycle: 3.0 for cycle in range(1, 201)})
+
+    with pytest.raises(ValueError, match="prefix|path"):
+        validate_real_observation_window(history,
+            cell_id=14, trajectory_id="joule:14", counterfactual=False,
+            start_cycle=100, end_cycle=200, proposed_action="D", executed_history=other_path)
+
+
+def test_real_assimilation_requires_identity_and_the_actual_executed_path():
+    matching = _identified_history(100, protocols=("M",),
+        action_by_cycle={cycle: "M" for cycle in range(1, 101)},
+        qv={100: QVObsRecord(np.ones((100, 2)), 3.0, 100,
+            cell_id=14, trajectory_id="joule:14")},
+        retention={cycle: 3.0 for cycle in range(1, 101)})
+    state = TwinBeliefState(None, None, 100, None, observation_history=matching,
+        cell_id=14, trajectory_id="joule:14")
+    updated_state = TwinBeliefState(None, None, 100, None, observation_history=matching,
+        cell_id=14, trajectory_id="joule:14", eleven_d_coordinates=tuple(range(11)),
+        parameter_support={"validated_by": "fixture"})
+
+    updated = assimilate_observation(state, matching, executed_history=matching,
+        validated_state_update=updated_state)
+    assert updated.eleven_d_coordinates == tuple(float(i) for i in range(11))
+    assert updated.parameter_support["validated_by"] == "fixture"
+
+    wrong_cell = _identified_history(100, protocols=("M",),
+        action_by_cycle={cycle: "M" for cycle in range(1, 101)},
+        qv={100: QVObsRecord(np.ones((100, 2)), 3.0, 100,
+            cell_id=15, trajectory_id="joule:15")},
+        retention={cycle: 3.0 for cycle in range(1, 101)}, cell_id=15, trajectory_id="joule:15")
+    with pytest.raises(ValueError, match="cell"):
+        assimilate_observation(state, wrong_cell, executed_history=wrong_cell)
+
+    other_path = _identified_history(100, protocols=("D",),
+        action_by_cycle={cycle: "D" for cycle in range(1, 101)},
+        qv=matching.qv_observations, retention=matching.retention_1c_ah)
+    with pytest.raises(ValueError, match="prefix|path"):
+        assimilate_observation(state, matching, executed_history=other_path)
+
+    counterfactual_state = TwinBeliefState(None, None, 100, None,
+        cell_id=14, trajectory_id="joule:14", counterfactual=True)
+    with pytest.raises(ValueError, match="counterfactual"):
+        assimilate_observation(counterfactual_state, matching, executed_history=matching)
+
+
+def test_belief_allows_surrogate_time_and_checks_verifiable_native_cycle_time():
+    from types import SimpleNamespace
+
+    surrogate = TwinBeliefState(None, None, 0, None, cell_id=14, trajectory_id="joule:14")
+    assert surrogate.model_time_s is None
+    native = SimpleNamespace(last_accepted_cycle=100, model_time_s=12.5, cell_id=14)
+    TwinBeliefState(native, None, 100, 12.5, cell_id=14, trajectory_id="joule:14")
+    with pytest.raises(ValueError, match="current_cycle"):
+        TwinBeliefState(native, None, 99, 12.5, cell_id=14, trajectory_id="joule:14")
+    with pytest.raises(ValueError, match="model_time_s"):
+        TwinBeliefState(native, None, 100, 12.4, cell_id=14, trajectory_id="joule:14")
+    with pytest.raises(ValueError, match="model_time_s"):
+        TwinBeliefState(native, None, 100, None, cell_id=14, trajectory_id="joule:14")
+
+
+def test_online_features_change_when_valid_real_k_window_changes():
+    history = _real_cell14_history(220, (100, 200), 220)
+    from pathlib import Path
+    import os
+    from identification_7d.cccv_interval_model import _load_retention_through_cycle
+    data_dir = Path(os.environ.get("BETABATTERY_DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
+    protocols, _, _ = _load_retention_through_cycle(data_dir / "LG_MJ1/raw/retention/Retention.csv",
+        cell_id=14, max_cycle=220)
+    history = TwinObservationHistory(tuple(protocols[:2]), history.qv_observations,
+        history.retention_1c_ah, history.retention_1c_source, history.missing_cycles, 220,
+        executed_action_by_cycle=history.executed_action_by_cycle,
+        cell_id=14, trajectory_id="joule:14")
+    baseline = compute_cccv_7de_online_features_from_history(history,
+        start_rpt_cycle=200, proposed_protocol_code=protocols[2], horizon_k=20)
+    changed_retention = dict(history.retention_1c_ah)
+    for cycle in range(201, 221):
+        changed_retention[cycle] += 0.005
+    changed = TwinObservationHistory(history.executed_protocol_history, history.qv_observations,
+        changed_retention, history.retention_1c_source, history.missing_cycles, 220,
+        executed_action_by_cycle=history.executed_action_by_cycle,
+        cell_id=14, trajectory_id="joule:14")
+    altered = compute_cccv_7de_online_features_from_history(changed,
+        start_rpt_cycle=200, proposed_protocol_code=protocols[2], horizon_k=20)
+
+    assert altered != baseline
+
+
 @pytest.mark.parametrize("start", [200, 300])
 def test_explicit_history_7dc_matches_legacy_adapter(start):
     history = _real_cell14_history(start, (start - 100, start), start)
@@ -358,22 +558,29 @@ def test_future_history_changes_are_removed_by_causal_slice():
     protocols, _, _ = _load_retention_through_cycle(data_dir / "LG_MJ1/raw/retention/Retention.csv",
         cell_id=14, max_cycle=300)
     baseline = TwinObservationHistory(tuple(protocols[:3]), base.qv_observations,
-        base.retention_1c_ah, base.retention_1c_source, base.missing_cycles, 300)
+        base.retention_1c_ah, base.retention_1c_source, base.missing_cycles, 300,
+        executed_action_by_cycle=base.executed_action_by_cycle,
+        cell_id=14, trajectory_id="joule:14")
     altered_qv = np.array(baseline.qv_observations[300].qv, copy=True)
     altered_qv[:, 1] += 0.1
     qv = dict(baseline.qv_observations)
     qv[300] = QVObsRecord(altered_qv, 3.0, 300)
     retention = dict(baseline.retention_1c_ah)
     retention.update({cycle: value + 0.2 for cycle, value in retention.items() if cycle > 200})
+    altered_actions = dict(baseline.executed_action_by_cycle)
+    altered_actions.update({cycle: "H" for cycle in range(201, 301)})
     altered = TwinObservationHistory((protocols[0], protocols[1], "H"), qv, retention,
-        baseline.retention_1c_source, baseline.missing_cycles, 300)
+        baseline.retention_1c_source, baseline.missing_cycles, 300,
+        executed_action_by_cycle=altered_actions,
+        cell_id=14, trajectory_id="joule:14")
     current_a = baseline.causal_slice(200)
     current_b = altered.causal_slice(200)
     assert compute_cccv_7dc_start_features_from_history(current_a,
         start_rpt_cycle=200, proposed_protocol_code="D") == compute_cccv_7dc_start_features_from_history(
             current_b, start_rpt_cycle=200, proposed_protocol_code="D")
-    state = TwinBeliefState(None, None, 200, 12.0)
-    bounded = assimilate_observation(state, altered, horizon=AssimilationHorizon(0, 200))
+    state = TwinBeliefState(None, None, 200, 12.0, cell_id=14, trajectory_id="joule:14")
+    bounded = assimilate_observation(state, altered, horizon=AssimilationHorizon(0, 200),
+        executed_history=altered)
     assert bounded.observation_history.executed_protocol_history == tuple(protocols[:2])
     assert 300 not in bounded.observation_history.qv_observations
     with pytest.raises(ValueError, match="future"):
@@ -409,10 +616,14 @@ def test_counterfactual_protocol_is_explicit_and_simulated_features_fail_closed(
 
 
 def test_assimilation_keeps_physical_and_estimation_ledger_separate():
-    history = TwinObservationHistory((), {}, {}, {}, frozenset(), 0)
-    update = TwinObservationHistory((), {}, {}, {}, frozenset(), 0)
-    state = TwinBeliefState("physical", "checkpoint", 0, 123.0, observation_history=history)
+    history = TwinObservationHistory((), {}, {}, {}, frozenset(), 0,
+        cell_id=14, trajectory_id="joule:14")
+    update = TwinObservationHistory((), {}, {}, {}, frozenset(), 0,
+        cell_id=14, trajectory_id="joule:14")
+    state = TwinBeliefState("physical", "checkpoint", 0, 123.0, observation_history=history,
+        cell_id=14, trajectory_id="joule:14")
     updated = assimilate_observation(state, update,
+        executed_history=update,
         assimilation_11d_lithium_delta_mol=1e-8,
         assimilation_11d_capacity_delta_ah=0.002, m1_e0_ah=3.4)
     assert state.observation_history is history

@@ -505,7 +505,8 @@ def extract_cccv_7dc_start_features(
         include_retention_through=start_rpt_cycle)
     obs_history = TwinObservationHistory(tuple(registered[:stage_index]), obs_history.qv_observations,
         obs_history.retention_1c_ah, obs_history.retention_1c_source, obs_history.missing_cycles,
-        obs_history.as_of_cycle)
+        obs_history.as_of_cycle, cell_id=obs_history.cell_id,
+        trajectory_id=obs_history.trajectory_id)
     return compute_cccv_7dc_start_features_from_history(
         obs_history, start_rpt_cycle=start_rpt_cycle,
         proposed_protocol_code=protocol_code or current_protocol)
@@ -528,6 +529,9 @@ def compute_cccv_7dc_start_features_from_history(
         raise ValueError("history ends before requested start RPT")
     if start_rpt_cycle in history.missing_cycles or start_rpt_cycle - 100 in history.missing_cycles:
         raise ValueError("required Q-V observation cycle is missing")
+    for cycle in (start_rpt_cycle - 100, start_rpt_cycle):
+        if cycle not in history.qv_observations:
+            raise ValueError(f"required Q-V observation at RPT{cycle} is missing")
     stage_index = start_rpt_cycle // 100
     if len(history.executed_protocol_history) < stage_index:
         raise ValueError("executed protocol history is incomplete before proposed action")
@@ -607,6 +611,8 @@ def _qv_record_arrays(record: QVObsRecord) -> tuple[np.ndarray, np.ndarray, floa
     if record.missing_mask is not None and bool(np.any(record.missing_mask)):
         raise ValueError(f"RPT{record.rpt_cycle} Q-V observation contains missing channels")
     qv = np.asarray(record.qv, dtype=np.float64)
+    if qv.shape != (100, 2) or not np.isfinite(qv).all():
+        raise ValueError(f"RPT{record.rpt_cycle} Q-V observation must be a finite (100, 2) curve")
     return qv[:, 0] * NOMINAL_CAPACITY_AH, qv[:, 1] * 1.7 + 2.5, float(record.endpoint_capacity_ah)
 
 
@@ -743,7 +749,8 @@ def extract_cccv_7de_online_features(
         include_retention_through=max_cycle)
     history = TwinObservationHistory(tuple(protocols[:start_rpt_cycle // 100]),
         history.qv_observations, history.retention_1c_ah, history.retention_1c_source,
-        history.missing_cycles, max_cycle, executed_action_by_cycle=history.executed_action_by_cycle)
+        history.missing_cycles, max_cycle, executed_action_by_cycle=history.executed_action_by_cycle,
+        cell_id=history.cell_id, trajectory_id=history.trajectory_id)
     return compute_cccv_7de_online_features_from_history(history,
         start_rpt_cycle=start_rpt_cycle, proposed_protocol_code=proposed, horizon_k=horizon_k)
 
@@ -775,7 +782,10 @@ def compute_cccv_7de_online_features_from_history(
     end_cycle = start_rpt_cycle + horizon_k
     needed = range(start_rpt_cycle - 80, end_cycle + 1)
     if require_real_observation:
-        _require_real_history(history, (start_rpt_cycle - 100, *needed))
+        for cycle in (start_rpt_cycle - 100, start_rpt_cycle):
+            if cycle not in history.qv_observations:
+                raise ValueError(f"real Q-V observation at RPT{cycle} is missing")
+        _require_real_history(history, range(start_rpt_cycle - 100, end_cycle + 1))
         actual_action = history.executed_action_in_window(start_rpt_cycle + 1, end_cycle)
         if actual_action is None:
             raise ValueError(
@@ -878,7 +888,8 @@ def extract_cccv_7de_rpt100_features(
         data_dir=resolved_data_dir, include_qv_cycles=(100,), include_retention_through=max_cycle)
     history = TwinObservationHistory(tuple(protocols[:1]), history.qv_observations,
         history.retention_1c_ah, history.retention_1c_source, history.missing_cycles, max_cycle,
-        executed_action_by_cycle=history.executed_action_by_cycle)
+        executed_action_by_cycle=history.executed_action_by_cycle,
+        cell_id=history.cell_id, trajectory_id=history.trajectory_id)
     return compute_cccv_7de_rpt100_features_from_history(history,
         proposed_protocol_code=protocols[1], horizon_k=horizon_k)
 
@@ -897,6 +908,8 @@ def compute_cccv_7de_rpt100_features_from_history(
     if 100 in history.missing_cycles:
         raise ValueError("RPT100 observation is missing")
     if require_real_observation:
+        if 100 not in history.qv_observations:
+            raise ValueError("real RPT100 Q-V observation is missing")
         _require_real_history(history, (100, *range(1, end + 1)))
         if horizon_k > 0:
             actual_action = history.executed_action_in_window(101, end)
@@ -911,6 +924,10 @@ def compute_cccv_7de_rpt100_features_from_history(
                 )
     if not history.executed_protocol_history:
         raise ValueError("RPT100 features require the executed 0->100 protocol")
+    if 100 not in history.qv_observations:
+        raise ValueError("RPT100 Q-V observation is missing")
+    if not set(range(1, end + 1)).issubset(history.retention_1c_ah):
+        raise ValueError("1C retention observations are missing within requested RPT100 horizon")
     q100, v100, cap100 = _qv_record_arrays(history.qv_observations[100])
     features = _compute_rpt100_base_features_7de(q100, v100, cap100,
         history.executed_protocol_history[0] + proposed_protocol_code, history.retention_1c_ah)
