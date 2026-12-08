@@ -22,7 +22,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
-from cccv_simulation.twin_observation import ObservationSource
+from cccv_simulation.twin_observation import ObservationSource, TwinBeliefState, TwinObservationHistory
 from identification_7d.cccv_interval_model import (
     CCCVInterval7DEModel,
     PARABOLIC_SEI_Q0_AH_7DE,
@@ -599,6 +599,9 @@ class ActionConditionedDegradationPredictor:
         m1_e0_ah: float,
         horizon_k: int = 0,
         online_observation: Mapping[str, Any] | None = None,
+        belief_state: TwinBeliefState | None = None,
+        observation_history: TwinObservationHistory | None = None,
+        execution_history: TwinObservationHistory | None = None,
         d_sei_prev_log10: float | None = None,
         feature_support_vector: Mapping[str, float] | Sequence[float] | None = None,
     ) -> dict[str, Any]:
@@ -610,33 +613,12 @@ class ActionConditionedDegradationPredictor:
         if horizon_k not in (0, 20, 50):
             raise ValueError("horizon_k must be 0, 20, or 50")
 
-        ood_report = self.support_domain.assess_action_and_feature_support(
-            executed_history, proposed_action, start_rpt_cycle, features=feature_support_vector
-        )
         regime = "autonomous_open_loop" if horizon_k == 0 else "real_observation_assimilation"
 
-        # Hard reject on unknown action or severe feature OOD: never call the model.
-        if ood_report["policy"] in (POLICY_REJECT_UNOBSERVED_ACTION, POLICY_REJECT):
-            return {
-                "point_prediction_ah": None,
-                "lower_80_ah": None,
-                "upper_80_ah": None,
-                "lower_90_ah": None,
-                "upper_90_ah": None,
-                "uncertainty_scale_ah": None,
-                "ood_report": ood_report,
-                "assimilation_regime": "rejected" if ood_report["policy"] == POLICY_REJECT else "rejected_unobserved_action",
-                "fallback_applied": True,
-                "prediction_domain": "rejected",
-                "decision_eligible": False,
-                "metadata": self.metadata(),
-            }
-
-        # Online regime fail-closed checks.
         if regime == "real_observation_assimilation":
             if online_observation is None:
                 raise ValueError("online real-observation assimilation requires an online_observation")
-            if not bool(online_observation.get("require_real_observation", True)):
+            if online_observation.get("require_real_observation", True) is not True:
                 raise ValueError("online real-observation assimilation requires require_real_observation=True")
             observed_action = online_observation.get("observed_action")
             if observed_action != proposed_action:
@@ -652,6 +634,51 @@ class ActionConditionedDegradationPredictor:
                 )
             if d_sei_prev_log10 is None:
                 raise ValueError("online assimilation requires a starting d_sei_prev_log10")
+            if belief_state is None or observation_history is None or execution_history is None:
+                raise ValueError("online assimilation requires a trajectory-bound belief, observation and execution history")
+            end_cycle = start_rpt_cycle + horizon_k
+            if belief_state.current_cycle != end_cycle:
+                raise ValueError("online assimilation requires the belief at the assimilation checkpoint")
+            from cccv_simulation.twin_observation import validate_real_observation_window
+            from identification_7d.cccv_interval_model import compute_cccv_7de_online_features_from_history
+
+            causal_observation = validate_real_observation_window(
+                observation_history,
+                cell_id=belief_state.cell_id,
+                trajectory_id=belief_state.trajectory_id,
+                counterfactual=belief_state.counterfactual,
+                start_cycle=start_rpt_cycle,
+                end_cycle=end_cycle,
+                proposed_action=proposed_action,
+                executed_history=execution_history,
+            )
+            if causal_observation.causal_slice(start_rpt_cycle).executed_protocol_history != tuple(executed_history):
+                raise ValueError("statistical action prefix differs from actual execution history")
+            stage1_features = compute_cccv_7de_online_features_from_history(
+                causal_observation, start_rpt_cycle=start_rpt_cycle,
+                proposed_protocol_code=proposed_action, horizon_k=horizon_k,
+            )
+            # The support query must describe this observed checkpoint, not a supplied proxy.
+            feature_support_vector = stage1_features if self.support_domain.ood_detector is not None else None
+
+        ood_report = self.support_domain.assess_action_and_feature_support(
+            executed_history, proposed_action, start_rpt_cycle, features=feature_support_vector
+        )
+        if ood_report["policy"] in (POLICY_REJECT_UNOBSERVED_ACTION, POLICY_REJECT):
+            return {
+                "point_prediction_ah": None,
+                "lower_80_ah": None,
+                "upper_80_ah": None,
+                "lower_90_ah": None,
+                "upper_90_ah": None,
+                "uncertainty_scale_ah": None,
+                "ood_report": ood_report,
+                "assimilation_regime": "rejected" if ood_report["policy"] == POLICY_REJECT else "rejected_unobserved_action",
+                "fallback_applied": True,
+                "prediction_domain": "rejected",
+                "decision_eligible": False,
+                "metadata": self.metadata(),
+            }
 
         fallback = ood_report["policy"] == POLICY_CONSERVATIVE_FALLBACK
         if fallback and self.conformal is None:

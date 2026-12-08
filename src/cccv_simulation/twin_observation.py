@@ -126,7 +126,8 @@ class TwinObservationHistory:
         object.__setattr__(self, "executed_protocol_history", protocols)
         qv = {int(k): v for k, v in self.qv_observations.items()}
         retention = {int(k): float(v) for k, v in self.retention_1c_ah.items()}
-        sources = {int(k): str(v) for k, v in self.retention_1c_source.items()}
+        sources = {int(k): v.value if isinstance(v, ObservationSource) else str(v)
+                   for k, v in self.retention_1c_source.items()}
         actions_by_cycle = {int(k): str(v) for k, v in self.executed_action_by_cycle.items()}
         if (
             any(c > self.as_of_cycle for c in qv)
@@ -224,7 +225,7 @@ class TwinBeliefState:
     physical_state_ref: object | None
     checkpoint_ref: object | None
     current_cycle: int
-    model_time_s: float
+    model_time_s: float | None
     seven_d_log10: tuple[float, ...] = ()
     d_sei_log10: float | None = None
     parameter_truth_available: bool = False
@@ -254,10 +255,24 @@ class TwinBeliefState:
         if self.observation_history is not None:
             if self.cell_id is not None and self.observation_history.cell_id is not None and self.cell_id != self.observation_history.cell_id:
                 raise ValueError("belief state cell identity differs from observation history")
-            if self.trajectory_id is not None and self.observation_history.trajectory_id is not None and self.trajectory_id != self.observation_history.trajectory_id:
+            if (
+                not self.counterfactual and self.trajectory_id is not None
+                and self.observation_history.trajectory_id is not None
+                and self.trajectory_id != self.observation_history.trajectory_id
+            ):
                 raise ValueError("belief state trajectory identity differs from observation history")
+            if self.observation_history.as_of_cycle > self.current_cycle:
+                raise ValueError("belief cannot carry observations later than its current cycle")
         if self.simulated_history is not None and not isinstance(self.simulated_history, TwinObservationHistory):
             raise TypeError("simulated_history must be a TwinObservationHistory or None")
+        if self.simulated_history is not None:
+            simulated = self.simulated_history
+            if simulated.as_of_cycle > self.current_cycle:
+                raise ValueError("simulated history exceeds the current belief cycle")
+            if any(r.source is ObservationSource.REAL for r in simulated.qv_observations.values()) or any(
+                source == ObservationSource.REAL.value for source in simulated.retention_1c_source.values()
+            ):
+                raise ValueError("simulated history cannot carry real observations")
         coordinates = tuple(float(value) for value in self.eleven_d_coordinates)
         if coordinates and (len(coordinates) != 11 or not all(math.isfinite(value) for value in coordinates)):
             raise ValueError("eleven_d_coordinates must contain eleven finite values when provided")
@@ -296,6 +311,10 @@ class TwinBeliefState:
             if not math.isclose(float(native_time), float(self.model_time_s), rel_tol=0.0, abs_tol=1e-9):
                 raise ValueError("belief state model_time_s differs from native reference")
 
+    @property
+    def state_kind(self) -> str:
+        return "native_physical" if self.physical_state_ref is not None or self.checkpoint_ref is not None else "predictive_belief"
+
 
 @dataclass(frozen=True)
 class TwinTransitionResult:
@@ -325,7 +344,10 @@ def _validate_execution_prefix(
     if observed.executed_protocol_history != executed.executed_protocol_history:
         raise ValueError("observation action prefix differs from executed path")
     for cycle, code in observed.executed_action_by_cycle.items():
-        actual = executed.executed_action_in_window(cycle, cycle)
+        actual = executed.executed_action_by_cycle.get(cycle)
+        stage = (cycle - 1) // 100
+        if actual is None and stage < len(executed.executed_protocol_history):
+            actual = executed.executed_protocol_history[stage]
         if actual != code:
             raise ValueError("observation per-cycle action prefix differs from executed path")
 
@@ -385,8 +407,8 @@ def assimilate_observation(state: TwinBeliefState, observation_update: TwinObser
                            horizon: AssimilationHorizon | None = None,
                            executed_history: TwinObservationHistory | None = None,
                            validated_state_update: TwinBeliefState | None = None,
-                           assimilation_11d_lithium_delta_mol: float = 0.0,
-                           assimilation_11d_capacity_delta_ah: float = 0.0,
+                           assimilation_11d_lithium_delta_mol: float | None = None,
+                           assimilation_11d_capacity_delta_ah: float | None = None,
                            m1_e0_ah: float | None = None) -> TwinBeliefState:
     """Attach a validated real-observation prefix; optional ledger values are accounting only.
 
@@ -422,6 +444,8 @@ def assimilate_observation(state: TwinBeliefState, observation_update: TwinObser
     )
     _validate_execution_prefix(causal, executed_history, as_of_cycle=horizon.max_observed_cycle)
     if state.observation_history is not None:
+        if horizon.max_observed_cycle < state.observation_history.as_of_cycle:
+            raise ValueError("assimilation cannot replace a more recent observation history")
         _require_history_identity(
             state.observation_history, cell_id=state.cell_id,
             trajectory_id=state.trajectory_id, owner="belief observation history",
@@ -445,10 +469,12 @@ def assimilate_observation(state: TwinBeliefState, observation_update: TwinObser
         if validated_state_update.model_time_s != state.model_time_s:
             raise ValueError("validated state update model time differs from the current belief")
         target = validated_state_update
-    ledger = replace(state.ledger,
-        assimilation_11d_lithium_delta_mol=float(assimilation_11d_lithium_delta_mol),
-        assimilation_11d_capacity_delta_ah=float(assimilation_11d_capacity_delta_ah),
-        m1_e0_ah=m1_e0_ah)
+    ledger_overrides = {
+        "assimilation_11d_lithium_delta_mol": assimilation_11d_lithium_delta_mol,
+        "assimilation_11d_capacity_delta_ah": assimilation_11d_capacity_delta_ah,
+        "m1_e0_ah": m1_e0_ah,
+    }
+    ledger = replace(state.ledger, **{key: float(value) for key, value in ledger_overrides.items() if value is not None})
     return replace(target, observation_history=causal, ledger=ledger,
                    parameter_truth_available=False, verdict_emitted=False)
 
@@ -456,20 +482,23 @@ def assimilate_observation(state: TwinBeliefState, observation_update: TwinObser
 def build_transition_context(state: TwinBeliefState, action_plan: TwinActionPlan,
                              *, assimilation_mode: AssimilationMode | str = AssimilationMode.AUTONOMOUS_OPEN_LOOP,
                              horizon: AssimilationHorizon | None = None) -> TwinTransitionResult:
+    mode = AssimilationMode(assimilation_mode)
     history = state.observation_history
-    if history is None:
+    if mode is AssimilationMode.REAL_OBSERVATION_ASSIMILATION and state.counterfactual:
+        raise ValueError("a counterfactual belief cannot use real assimilation")
+    if history is None and state.simulated_history is None:
         raise ValueError("belief state has no observation history")
-    causal_cut = min(state.current_cycle, history.as_of_cycle)
+    causal_cut = min(state.current_cycle, history.as_of_cycle) if history is not None else 0
     h = horizon or AssimilationHorizon(0, causal_cut)
     if h.max_observed_cycle > causal_cut:
         raise ValueError("transition horizon includes future observations")
-    causal = history.causal_slice(h.max_observed_cycle)
+    causal = history.causal_slice(h.max_observed_cycle) if history is not None else None
     action = action_plan.proposed_protocol_code or (action_plan.proposed_action_sequence[0] if action_plan.proposed_action_sequence else None)
     if action is None:
         raise ValueError("transition requires an explicit proposed action")
-    mode = AssimilationMode(assimilation_mode)
+    executed = state.simulated_history or causal
     context = MappingProxyType({"current_cycle": state.current_cycle,
-        "executed_protocol_history": causal.executed_protocol_history,
+        "executed_protocol_history": executed.executed_protocol_history,
         "proposed_protocol_code": action,
         "observation_history": causal})
     return TwinTransitionResult(state, action_plan, mode, h, context)

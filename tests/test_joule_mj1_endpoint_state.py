@@ -545,7 +545,7 @@ def test_causal_history_rejects_future_and_simulated_real_assimilation():
     history = TwinObservationHistory((), {100: rec}, {}, {}, frozenset(), 100)
     state = TwinBeliefState(None, None, 100, 12.0, observation_history=history)
     with pytest.raises(ValueError, match="simulated"):
-        assimilate_observation(state, history, horizon=AssimilationHorizon(0, 100))
+        assimilate_observation(state, history, horizon=AssimilationHorizon(0, 100), executed_history=history)
 
 
 def test_future_history_changes_are_removed_by_causal_slice():
@@ -584,7 +584,7 @@ def test_future_history_changes_are_removed_by_causal_slice():
     assert bounded.observation_history.executed_protocol_history == tuple(protocols[:2])
     assert 300 not in bounded.observation_history.qv_observations
     with pytest.raises(ValueError, match="future"):
-        assimilate_observation(state, altered)
+        assimilate_observation(state, altered, executed_history=baseline)
 
 
 def test_counterfactual_protocol_is_explicit_and_simulated_features_fail_closed():
@@ -787,7 +787,7 @@ def test_assimilate_observation_rejects_simulated_retention_and_invalid_action_c
     )
     state = TwinBeliefState(None, None, 100, 10.0, observation_history=sim_ret)
     with pytest.raises(ValueError, match="1C retention"):
-        assimilate_observation(state, sim_ret)
+        assimilate_observation(state, sim_ret, executed_history=sim_ret)
     with pytest.raises(ValueError, match="single-character"):
         TwinActionPlan(proposed_action_sequence=("",))
     with pytest.raises(ValueError, match="single-character"):

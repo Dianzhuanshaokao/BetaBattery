@@ -1368,6 +1368,38 @@ def test_online_assimilation_rejects_simulated_or_cross_action_observations():
     assert calls == []
 
 
+def test_online_stage1_features_come_from_the_accepted_real_window():
+    from dataclasses import replace
+
+    from cccv_simulation.twin_observation import QVObsRecord, TwinBeliefState, TwinObservationHistory
+
+    qv = np.column_stack((np.linspace(0, 0.88, 100), np.linspace(1, 0, 100)))
+    capacities = {cycle: 3.3 - 0.001 * cycle for cycle in range(1, 223)}
+    identity = {"cell_id": 8, "trajectory_id": "test:8"}
+    history = TwinObservationHistory(
+        ("D", "M"), {100: QVObsRecord(qv, 3.14, 100), 200: QVObsRecord(qv, 3.09, 200)},
+        capacities, {c: "real_observation" for c in capacities}, frozenset(), 222,
+        executed_action_by_cycle={c: "D" for c in range(201, 223)}, **identity,
+    )
+    belief = TwinBeliefState(None, None, 220, None, **identity)
+    predictor = _track_c_predictor(lambda **kw: kw["stage1_features"]["q1c_r_plus_K"])
+    kwargs = dict(
+        stage1_features={"untrusted_precomputed_feature": 999.0}, stage2_features={},
+        start_rpt_cycle=200, proposed_action="D", executed_history=("D", "M"),
+        m1_e0_ah=0.0, horizon_k=20, d_sei_prev_log10=-17.5, belief_state=belief,
+        execution_history=history,
+        online_observation={"observed_action": "D", "observation_source": "real_observation"},
+    )
+    baseline = predictor.predict(**kwargs, observation_history=history)
+    changed_future = replace(history, retention_1c_ah={**capacities, 221: 1.5})
+    changed_window = replace(history, retention_1c_ah={**capacities, 220: 2.9})
+    assert baseline["point_prediction_ah"] == capacities[220]
+    assert predictor.predict(**kwargs, observation_history=changed_future)["point_prediction_ah"] == capacities[220]
+    assert predictor.predict(**kwargs, observation_history=changed_window)["point_prediction_ah"] == 2.9
+    with pytest.raises(ValueError):
+        predictor.predict(**kwargs, observation_history=replace(history, cell_id=9))
+
+
 def test_full_prefix_ood_and_fallback_without_calibrator_fail_closed():
     from identification_7d.action_conditioned_degradation import (
         ActionConditionedDegradationPredictor,
