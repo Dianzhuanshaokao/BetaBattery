@@ -720,6 +720,7 @@ def evaluate_1c_cycle_trajectory(
     *,
     start_rpt_cycle: int,
     predicted_curve: Mapping[int, float] | None = None,
+    include_rpt_jump: bool = True,
 ) -> dict[str, Any]:
     """Compute normal-aging 1C trajectory metrics over the 100 cycles after an RPT.
 
@@ -753,7 +754,7 @@ def evaluate_1c_cycle_trajectory(
 
     jump_j_mah = (
         (capacity(start_rpt_cycle + 1) - capacity(start_rpt_cycle)) * 1000.0
-        if start_rpt_cycle > 0
+        if include_rpt_jump and start_rpt_cycle > 0
         else None
     )
     e10_mah = (capacity(start_rpt_cycle + 1) - capacity(start_rpt_cycle + 10)) * 1000.0
@@ -795,6 +796,7 @@ def evaluate_1c_cycle_trajectory(
         "slope_10_50_mah_cyc": slope_10_50,
         "slope_50_100_mah_cyc": slope_50_100,
         "accel_mah_cyc": accel,
+        "quadratic_curvature_mah_cyc2": float(2.0 * np.polyfit(xs_full, ys_full_mah, 2)[0]),
         "knee_depth_min_d2_mah": knee_depth_mah,
         "linear_rmse_full_mah": lin_full,
         "quadratic_rmse_full_mah": quad_full,

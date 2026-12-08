@@ -166,6 +166,11 @@ def test_eol_censoring_audit_and_extrapolation_guard():
     assert audit_80.records[2].observed_eol_cycle is None  # cycle 600 ignored, 2.86 > 2.80
     assert audit_80.records[2].right_censored is True
     assert audit_80.records[2].extrapolated_eol_cycle is None
+    assert audit_80.records[2].censoring_status == "right_censored"
+    assert audit_80.records[2].censoring_bounds == (500, None)
+    assert audit_80.records[1].censoring_bounds == (400, 500)
+    assert audit_80.records[1].censoring_status == "interval_censored"
+    assert not audit_80.records[1].label_eligible_for_supervised_rul
 
     audit_85 = audit_eol_label_eligibility(
         series,
@@ -185,7 +190,10 @@ def test_eol_censoring_audit_and_extrapolation_guard():
     )
     assert audit_90.observed_eol_count == 4
     assert audit_90.right_censored_count == 0
-    assert audit_90.supervised_rul_domain_supported is True
+    assert audit_90.supervised_rul_domain_supported is False
+    assert audit_90.records[4].censoring_status == "left_censored"
+    assert audit_90.records[4].censoring_bounds == (None, 200)
+    assert audit_90.to_dict()["left_censored_count"] == 1
 
     # RPT100 relative definition excludes cell 4 (missing cycle 100) cleanly
     audit_rel100 = audit_eol_label_eligibility(

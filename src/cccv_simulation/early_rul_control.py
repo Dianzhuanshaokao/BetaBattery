@@ -59,7 +59,7 @@ class SOHDefinition(str, Enum):
 
 @dataclass(frozen=True)
 class EOLLabelRecord:
-    """Single-cell EOL / right-censoring record bounded to observed cycles."""
+    """First observed threshold crossing and its censoring bounds."""
 
     cell_id: int
     soh_definition: SOHDefinition
@@ -70,12 +70,15 @@ class EOLLabelRecord:
     censoring_cycle: int
     label_eligible_for_supervised_rul: bool
     extrapolated_eol_cycle: None = None
+    last_above_threshold_cycle: int | None = None
 
     def __post_init__(self) -> None:
         if self.extrapolated_eol_cycle is not None:
             raise ValueError(
                 "extrapolated_eol_cycle must remain None; extrapolated EOL cannot be used as an observed label"
             )
+        if self.label_eligible_for_supervised_rul:
+            raise ValueError("discrete threshold observations do not provide an exact EOL label")
         if isinstance(self.cell_id, bool) or not isinstance(self.cell_id, int) or self.cell_id <= 0:
             raise ValueError("cell_id must be a positive integer")
         soh_def = SOHDefinition(self.soh_definition)
@@ -99,8 +102,6 @@ class EOLLabelRecord:
         if self.right_censored:
             if self.observed_eol_cycle is not None:
                 raise ValueError("right-censored record cannot carry an observed_eol_cycle")
-            if self.label_eligible_for_supervised_rul:
-                raise ValueError("right-censored record is not eligible as an uncensored supervised RUL label")
         else:
             if (
                 self.observed_eol_cycle is None
@@ -108,9 +109,28 @@ class EOLLabelRecord:
                 or not isinstance(self.observed_eol_cycle, int)
                 or not 0 < self.observed_eol_cycle <= self.observation_window_max_cycle
             ):
-                raise ValueError("uncensored record requires observed_eol_cycle within observation window")
+                raise ValueError("an observed crossing requires a cycle within the observation window")
             if self.censoring_cycle != self.observed_eol_cycle:
-                raise ValueError("uncensored record censoring_cycle must equal observed_eol_cycle")
+                raise ValueError("crossing censoring_cycle must equal the first observed crossing")
+        if self.last_above_threshold_cycle is not None and (
+            isinstance(self.last_above_threshold_cycle, bool)
+            or not isinstance(self.last_above_threshold_cycle, int)
+            or not 0 < self.last_above_threshold_cycle < self.censoring_cycle
+            or self.right_censored
+        ):
+            raise ValueError("the last above-threshold reading must precede the observed crossing")
+
+    @property
+    def censoring_status(self) -> str:
+        if self.right_censored:
+            return "right_censored"
+        return "left_censored" if self.last_above_threshold_cycle is None else "interval_censored"
+
+    @property
+    def censoring_bounds(self) -> tuple[int | None, int | None]:
+        if self.right_censored:
+            return self.censoring_cycle, None
+        return self.last_above_threshold_cycle, self.observed_eol_cycle
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -119,6 +139,9 @@ class EOLLabelRecord:
             "eol_threshold": self.eol_threshold,
             "observation_window_max_cycle": self.observation_window_max_cycle,
             "observed_eol_cycle": self.observed_eol_cycle,
+            "first_observed_threshold_cycle": self.observed_eol_cycle,
+            "censoring_status": self.censoring_status,
+            "censoring_bounds": list(self.censoring_bounds),
             "right_censored": self.right_censored,
             "censoring_cycle": self.censoring_cycle,
             "label_eligible_for_supervised_rul": self.label_eligible_for_supervised_rul,
@@ -164,6 +187,8 @@ class EOLLabelAuditResult:
             "observed_eol_rate": self.observed_eol_rate,
             "right_censored_count": self.right_censored_count,
             "right_censored_rate": self.right_censored_rate,
+            "interval_censored_count": sum(r.censoring_status == "interval_censored" for r in self.records.values()),
+            "left_censored_count": sum(r.censoring_status == "left_censored" for r in self.records.values()),
             "supervised_rul_domain_supported": self.supervised_rul_domain_supported,
             "recommended_evaluation_domains": list(self.recommended_evaluation_domains),
             "extrapolated_eol_labels_permitted": self.extrapolated_eol_labels_permitted,
@@ -184,7 +209,7 @@ def audit_eol_label_eligibility(
     reference_capacity_by_cell: Mapping[int, float] | None = None,
     max_censoring_rate_for_supervised_rul: float = 0.10,
 ) -> EOLLabelAuditResult:
-    """Audit observed EOL crossings and right-censoring within the observation window.
+    """Audit left, interval, and right censoring within the observation window.
 
     Cycles beyond ``max_observed_cycle`` are strictly ignored and extrapolated EOL
     is never populated.
@@ -238,10 +263,12 @@ def audit_eol_label_eligibility(
                 raise ValueError(f"invalid capacity reading for cell {cid} at cycle {cyc}: {cap!r}")
 
         hit_cycle: int | None = None
+        last_above = None
         for cyc, cap in valid_points:
             if (cap / ref_cap) <= thr:
                 hit_cycle = cyc
                 break
+            last_above = cyc
 
         if hit_cycle is not None:
             observed_count += 1
@@ -253,8 +280,8 @@ def audit_eol_label_eligibility(
                 observed_eol_cycle=hit_cycle,
                 right_censored=False,
                 censoring_cycle=hit_cycle,
-                label_eligible_for_supervised_rul=True,
-                extrapolated_eol_cycle=None,
+                label_eligible_for_supervised_rul=False,
+                last_above_threshold_cycle=last_above,
             )
         else:
             censored_count += 1
@@ -274,13 +301,13 @@ def audit_eol_label_eligibility(
     n_evaluated = len(records)
     observed_rate = (observed_count / n_evaluated) if n_evaluated > 0 else 0.0
     censored_rate = (censored_count / n_evaluated) if n_evaluated > 0 else 1.0
-    domain_supported = (
+    milestone_supported = (
         n_evaluated > 0
-        and observed_count > 0
+        and any(r.censoring_status == "interval_censored" for r in records.values())
         and censored_rate <= float(max_censoring_rate_for_supervised_rul)
     )
-    if domain_supported:
-        recommended = ("observed_milestone_eol", "fixed_horizon_soh_at_500")
+    if milestone_supported:
+        recommended = ("censored_threshold_milestone", "fixed_horizon_soh_at_500")
     else:
         recommended = ("fixed_horizon_soh_at_500", "censored_milestone_85_90")
 
@@ -295,7 +322,7 @@ def audit_eol_label_eligibility(
         observed_eol_rate=observed_rate,
         right_censored_count=censored_count,
         right_censored_rate=censored_rate,
-        supervised_rul_domain_supported=domain_supported,
+        supervised_rul_domain_supported=False,
         recommended_evaluation_domains=recommended,
         records=records,
     )
