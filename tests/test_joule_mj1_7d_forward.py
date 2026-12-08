@@ -8,6 +8,16 @@ import pytest
 
 from cccv_simulation.ageing_forward import JouleMj1SevenDForward
 
+from identification_7d.action_conditioned_degradation import (
+    ActionConditionedDegradationPredictor,
+    ActionSupportDomain,
+    MahalanobisOODDetector,
+    TreeScaledConformalCalibration,
+    evaluate_1c_cycle_trajectory,
+    evaluate_conformal_coverage,
+    evaluate_multi_interval_rollout_errors,
+)
+
 
 class _FakeEmptySolution:
     pass
@@ -1251,3 +1261,288 @@ def test_m_cycle_start_provenance_accepts_generic_cell_and_stage_code():
         _m_cycle_start_provenance(
             provenance, 153, cell_id=8, protocol_code="D", history_code="DMDMH",
         )
+
+
+# ---------------------------------------------------------------------------
+# Issue #33 Track C — action-conditioned degradation predictor, OOD fallback,
+# tree-scaled conformal uncertainty, and scientific trajectory metrics.
+# ---------------------------------------------------------------------------
+
+def _track_c_support_domain(ood_detector=None, reject_multiplier=2.0):
+    transitions = {
+        "RPT100_stage1_to_2": {
+            "matrix": {
+                "M": {"M": 0, "D": 0, "H": 0},
+                "D": {"M": 19, "D": 19, "H": 19},
+                "H": {"M": 0, "D": 0, "H": 0},
+            }
+        },
+        "RPT200_stage2_to_3": {
+            "matrix": {
+                "M": {"M": 6, "D": 7, "H": 6},
+                "D": {"M": 6, "D": 6, "H": 7},
+                "H": {"M": 7, "D": 6, "H": 6},
+            }
+        },
+    }
+    return ActionSupportDomain(
+        ("M", "D", "H"), transitions, ood_detector=ood_detector, reject_multiplier=reject_multiplier
+    )
+
+
+def _track_c_predictor(point_predictor, *, ood_detector=None, conformal=None, reject_multiplier=2.0):
+    return ActionConditionedDegradationPredictor(
+        None,
+        _track_c_support_domain(ood_detector, reject_multiplier),
+        conformal,
+        point_predictor=point_predictor,
+    )
+
+
+def test_unobserved_action_codes_fail_closed_without_touching_nominal_model():
+    calls = []
+
+    def point_predictor(**kwargs):
+        calls.append(kwargs)
+        return -0.4
+
+    predictor = _track_c_predictor(point_predictor)
+    for bad_action in ("X", "MSCC"):
+        result = predictor.predict(
+            stage1_features={"fade_seed": 0.4},
+            stage2_features={"q_start_norm": 0.9},
+            start_rpt_cycle=200,
+            proposed_action=bad_action,
+            executed_history=("D", "M"),
+            m1_e0_ah=0.0,
+        )
+        assert result["ood_report"]["policy"] == "reject_unobserved_action"
+        assert result["fallback_applied"] is True
+        assert result["point_prediction_ah"] is None
+        assert result["assimilation_regime"] == "rejected_unobserved_action"
+    assert calls == []  # the nominal model / point predictor was never invoked
+
+
+def test_online_assimilation_rejects_simulated_or_cross_action_observations():
+    calls = []
+
+    def point_predictor(**kwargs):
+        calls.append(kwargs)
+        return -0.4
+
+    predictor = _track_c_predictor(point_predictor)
+    base = dict(
+        stage1_features={"fade_seed": 0.4},
+        stage2_features={"q_start_norm": 0.9},
+        start_rpt_cycle=200,
+        proposed_action="D",
+        executed_history=("D", "M"),
+        m1_e0_ah=0.0,
+        horizon_k=20,
+        d_sei_prev_log10=-17.5,
+    )
+    # Missing online observation.
+    with pytest.raises(ValueError, match="online_observation"):
+        predictor.predict(**base)
+    # Cross-action real retention must not feed a counterfactual branch.
+    with pytest.raises(ValueError, match="actually executed action"):
+        predictor.predict(**base, online_observation={
+            "require_real_observation": True,
+            "observed_action": "M",
+            "q_m1_ah": 3.1, "q_probe_0_ah": 3.05, "q_probe_k_ah": 3.02,
+        })
+    # A simulated observation cannot be assimilated.
+    with pytest.raises(ValueError, match="simulated observation"):
+        predictor.predict(**base, online_observation={
+            "require_real_observation": True,
+            "observed_action": "D",
+            "observation_source": "simulated_observation",
+            "q_m1_ah": 3.1, "q_probe_0_ah": 3.05, "q_probe_k_ah": 3.02,
+        })
+    assert calls == []
+
+
+def test_k0_open_loop_counterfactual_switch_does_not_read_future_observation():
+    calls = []
+
+    def point_predictor(**kwargs):
+        calls.append(kwargs)
+        return -float(kwargs["stage1_features"]["fade_seed"])
+
+    predictor = _track_c_predictor(point_predictor)
+    result_d = predictor.predict(
+        stage1_features={"fade_seed": 0.6},
+        stage2_features={"q_start_norm": 0.9},
+        start_rpt_cycle=200,
+        proposed_action="D",
+        executed_history=("D", "M"),
+        m1_e0_ah=0.0,
+    )
+    result_h = predictor.predict(
+        stage1_features={"fade_seed": 0.9},
+        stage2_features={"q_start_norm": 0.9},
+        start_rpt_cycle=200,
+        proposed_action="H",
+        executed_history=("D", "M"),
+        m1_e0_ah=0.0,
+    )
+    assert result_d["point_prediction_ah"] == -0.6
+    assert result_h["point_prediction_ah"] == -0.9
+    assert result_d["assimilation_regime"] == "autonomous_open_loop"
+    # No online observation was required or read for the open-loop branch.
+    for call in calls:
+        assert call["horizon_k"] == 0
+        assert call["online_observation"] is None
+
+
+def test_tree_scaled_conformal_calibration_and_coverage_parsing():
+    rng = np.random.default_rng(0)
+    features = [[float(i), float(i % 3)] for i in range(40)]
+    # Heteroscedastic residuals: larger spread for larger first feature.
+    residuals = [rng.normal(0.0, 0.2 + 0.05 * (i % 10)) for i in range(40)]
+    conformal = TreeScaledConformalCalibration.fit(features, residuals, nominal_coverages=(0.80, 0.90))
+
+    point = -0.5
+    intervals = conformal.intervals(point, [20.0, 2.0], ood=False)
+    assert intervals["uncertainty_scale_ah"] > 0.0
+    assert intervals["lower_80_ah"] < point < intervals["upper_80_ah"]
+    assert intervals["lower_90_ah"] < intervals["lower_80_ah"]
+    assert intervals["upper_90_ah"] > intervals["upper_80_ah"]
+
+    # Coverage parsing against synthetic truth.
+    truth = np.array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])
+    lo = truth - 1.0
+    hi = truth + 1.0
+    knee = np.array([True, True, False, False, False, False, False, False, True, True])
+    report = evaluate_conformal_coverage(truth, lo, hi, nominal_coverage=0.8, subgroup_mask=knee)
+    assert report["coverage"] == 1.0
+    assert report["mean_width_ah"] == 2.0
+    assert report["coverage_knee"] == 1.0
+    assert report["coverage_ordinary"] == 1.0
+    assert report["n_knee"] == 4 and report["n_ordinary"] == 6
+
+
+def test_ood_triggered_fallback_amplifies_uncertainty():
+    rng = np.random.default_rng(1)
+    features = [[float(i), float(i % 3)] for i in range(40)]
+    residuals = [rng.normal(0.0, 0.2) for _ in range(40)]
+    conformal = TreeScaledConformalCalibration.fit(features, residuals)
+    detector = MahalanobisOODDetector.fit(features, threshold_quantile=0.9)
+
+    calls = []
+
+    def point_predictor(**kwargs):
+        calls.append(kwargs)
+        return -0.4
+
+    # Large reject_multiplier so a clearly OOD feature yields conservative fallback,
+    # not hard reject; this isolates the uncertainty-amplification contract.
+    predictor = _track_c_predictor(
+        point_predictor, ood_detector=detector, conformal=conformal, reject_multiplier=1e9
+    )
+    result = predictor.predict(
+        stage1_features={"fade_seed": 0.4},
+        stage2_features={"q_start_norm": 0.9},
+        start_rpt_cycle=200,
+        proposed_action="D",
+        executed_history=("D", "M"),
+        m1_e0_ah=0.0,
+        feature_support_vector=[500.0, 9000.0],  # far outside dev support
+    )
+    assert result["ood_report"]["is_ood"] is True
+    assert result["ood_report"]["policy"] == "conservative_fallback_with_inflated_uncertainty"
+    assert result["fallback_applied"] is True
+    assert result["point_prediction_ah"] == -0.4  # conservative fallback still predicts
+    assert calls == [calls[0]] and len(calls) == 1
+    # Uncertainty width is larger under OOD than a matching in-distribution query.
+    id_result = predictor.predict(
+        stage1_features={"fade_seed": 0.4},
+        stage2_features={"q_start_norm": 0.9},
+        start_rpt_cycle=200,
+        proposed_action="D",
+        executed_history=("D", "M"),
+        m1_e0_ah=0.0,
+        feature_support_vector=[1.0, 1.0],
+    )
+    assert id_result["ood_report"]["is_ood"] is False
+    assert (
+        result["upper_80_ah"] - result["lower_80_ah"]
+        > id_result["upper_80_ah"] - id_result["lower_80_ah"]
+    )
+
+
+def test_severe_feature_ood_rejects_without_calling_model():
+    rng = np.random.default_rng(2)
+    features = [[float(i), float(i % 3)] for i in range(40)]
+    detector = MahalanobisOODDetector.fit(features, threshold_quantile=0.9)
+    calls = []
+
+    def point_predictor(**kwargs):
+        calls.append(kwargs)
+        return -0.4
+
+    predictor = _track_c_predictor(point_predictor, ood_detector=detector)
+    result = predictor.predict(
+        stage1_features={"fade_seed": 0.4},
+        stage2_features={"q_start_norm": 0.9},
+        start_rpt_cycle=200,
+        proposed_action="D",
+        executed_history=("D", "M"),
+        m1_e0_ah=0.0,
+        feature_support_vector=[5000.0, 90000.0],  # astronomically far outside support
+    )
+    assert result["ood_report"]["policy"] == "reject"
+    assert result["point_prediction_ah"] is None
+    assert result["assimilation_regime"] == "rejected"
+    assert calls == []
+
+
+def test_1c_trajectory_allows_reversible_recovery_and_never_fabricates_01c_labels():
+    n = 100
+    # Reversible recovery: Q[201] > Q[200] at the RPT boundary.
+    capacities = {200: 3.10}
+    for t in range(1, 101):
+        capacities[200 + t] = 3.25 - 0.10 * (t / 100.0) ** 2
+    metrics = evaluate_1c_cycle_trajectory(capacities, start_rpt_cycle=200)
+    assert metrics["jump_J_mah"] > 0.0  # positive boundary jump is reported, not rejected
+    assert metrics["e10_mah"] >= 0.0
+    assert metrics["slope_10_50_mah_cyc"] <= 0.0
+    assert metrics["knee_depth_min_d2_mah"] < 0.0
+    # No 0.1C supervision keys are fabricated.
+    assert "q_0p1c" not in metrics and "dq_01c_mah" not in metrics
+
+
+def test_1c_trajectory_missing_cycle_raises_without_guessing():
+    capacities = {200: 3.1, **{200 + t: 3.0 for t in range(1, 100)}}
+    with pytest.raises(ValueError, match="cycle 300 is required"):
+        evaluate_1c_cycle_trajectory(capacities, start_rpt_cycle=200)
+
+
+def test_multi_interval_rollout_accumulates_without_intermediate_correction():
+    predicted = {
+        100: np.array([3.10, 3.11]),
+        200: np.array([3.05, 3.06]),
+        300: np.array([2.90, 2.92]),
+    }
+    observed = {
+        100: np.array([3.10, 3.10]),
+        200: np.array([3.02, 3.03]),
+        300: np.array([2.80, 2.82]),
+    }
+    report = evaluate_multi_interval_rollout_errors(predicted, observed)
+    assert report["no_intermediate_truth_correction"] is True
+    assert report["terminal_node"] == 300
+    assert report["terminal_cumulative_error_ah"] == pytest.approx(0.10, abs=1e-9)
+    assert len(report["per_node"]) == 3
+    assert report["per_node"][-1]["bias_ah"] == pytest.approx(0.10, abs=1e-9)
+
+
+def test_predictor_science_boundary_fields_are_declared():
+    predictor = _track_c_predictor(lambda **kwargs: -0.4)
+    metadata = predictor.metadata()
+    assert metadata["active_physical_axes"] == ["log10_D_sei"]
+    assert metadata["fixed_physical_axes"] == 6
+    assert metadata["parabolic_sei_q0_ah"] == pytest.approx(0.100, abs=1e-9)
+    assert metadata["second_mechanism_supported"] is False
+    assert metadata["parameter_truth_available"] is False
+    assert metadata["verdict_emitted"] is False
