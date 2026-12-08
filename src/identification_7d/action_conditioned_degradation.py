@@ -149,9 +149,9 @@ class ActionSupportDomain:
     """Registered pure-dev action support: legal actions, stage transitions, prefixes, OOD.
 
     The transition matrices record ``from -> to`` counts per RPT stage boundary. A
-    legal action whose ``(from, to)`` transition has zero observed samples is treated
-    as unsupported (conservative fallback), while an action code outside ``M/D/H`` is
-    hard-rejected without ever touching the nominal assimilation model.
+    legal action whose transition or required full-prefix evidence is absent is
+    treated as unsupported (conservative fallback), while an action code outside
+    ``M/D/H`` is hard-rejected without ever touching the nominal assimilation model.
     """
 
     def __init__(
@@ -175,6 +175,10 @@ class ActionSupportDomain:
             if prefix_support_counts is not None
             else {}
         )
+        # Omitting the table is an explicit transition-only contract. Supplying an
+        # empty/partial table requires exact prefix evidence and fails closed when
+        # the queried prefix count is unavailable.
+        self.prefix_support_required = prefix_support_counts is not None
         self.ood_detector = ood_detector
         self.reject_multiplier = float(reject_multiplier)
 
@@ -214,7 +218,7 @@ class ActionSupportDomain:
         ood_detector: MahalanobisOODDetector | None = None,
         reject_multiplier: float = 2.0,
     ) -> "ActionSupportDomain":
-        """Register the support domain from an Issue #33 offline-audit ``part1_action_support`` dict."""
+        """Register an offline-audit domain; absent exact prefix counts stay unknown."""
         transitions = part1.get("transitions", {})
         matrices = {
             key: dict(table.get("matrix", {}))
@@ -231,7 +235,10 @@ class ActionSupportDomain:
             if isinstance(counts, Mapping):
                 length = int(str(key).split("_")[1])
                 prefix_counts[length] = {tuple(k): int(v) for k, v in counts.items()}
-        return cls(LEGAL_ACTIONS, matrices, prefix_counts or None, ood_detector, reject_multiplier)
+        # Even when the archived audit has only summary coverage, retain the fact
+        # that its domain requires full-prefix evidence; missing counts are unknown,
+        # not an observed transition-only action.
+        return cls(LEGAL_ACTIONS, matrices, prefix_counts, ood_detector, reject_multiplier)
 
     def _transition_key(self, start_rpt_cycle: int) -> str | None:
         return _TRANSITION_KEY_BY_RPT.get(start_rpt_cycle)
@@ -248,7 +255,7 @@ class ActionSupportDomain:
         Rules (fail-closed):
 
         * an action code outside ``{"M", "D", "H"}`` -> ``reject_unobserved_action``;
-        * a legal action with a zero-sample ``(from, to)`` transition ->
+        * a legal action with a zero-sample transition or required full-prefix count ->
           ``conservative_fallback_with_inflated_uncertainty``;
         * a legal, observed transition whose feature Mahalanobis distance exceeds the
           threshold -> ``conservative_fallback_with_inflated_uncertainty``, or ``reject``
@@ -305,7 +312,11 @@ class ActionSupportDomain:
         prefix_count: int | None = None
         if len(full_prefix) in self.prefix_support_counts:
             prefix_count = int(self.prefix_support_counts[len(full_prefix)].get(full_prefix, 0))
-        action_supported = transition_count != 0 and prefix_count != 0
+        prefix_supported = (
+            not self.prefix_support_required
+            or (prefix_count is not None and prefix_count > 0)
+        )
+        action_supported = transition_count != 0 and prefix_supported
 
         # 3) Feature Mahalanobis OOD.
         mahalanobis: float | None = None
@@ -356,6 +367,18 @@ class ActionSupportDomain:
                 "reason": (
                     f"transition {from_action}->{proposed_action} @ {transition_key} has zero dev samples; "
                     "falling back with inflated uncertainty"
+                ),
+            }
+
+        if self.prefix_support_required and prefix_count is None:
+            return {
+                **base,
+                "in_action_support": False,
+                "is_ood": True,
+                "policy": POLICY_CONSERVATIVE_FALLBACK,
+                "reason": (
+                    f"full-prefix support count for {''.join(full_prefix)} @ RPT{start_rpt_cycle} "
+                    "is unavailable; falling back with inflated uncertainty"
                 ),
             }
 

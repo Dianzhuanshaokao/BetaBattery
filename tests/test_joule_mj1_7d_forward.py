@@ -1406,6 +1406,47 @@ def test_full_prefix_ood_and_fallback_without_calibrator_fail_closed():
     assert calls == []
 
 
+def test_archived_audit_without_complete_prefix_counts_falls_back():
+    from identification_7d.action_conditioned_degradation import (
+        ActionSupportDomain,
+        POLICY_CONSERVATIVE_FALLBACK,
+        POLICY_OK,
+    )
+
+    # Historical archives contain transition marginals and truncated examples,
+    # but no complete count for the queried DDDH -> M prefix.
+    archived_part1 = {
+        "transitions": {
+            "RPT400_stage4_to_5": {"matrix": {"H": {"M": 6}}},
+        },
+        "prefix_coverage": {"len_5": {"n_prefixes": 14, "coverage": 0.25}},
+        "counterfactual_branching_support": {
+            "example_prefix_counts": {"DDDH->M": 0},
+        },
+    }
+    archived_domain = ActionSupportDomain.from_audit_part1(archived_part1)
+    archived_result = archived_domain.assess_action_and_feature_support(
+        ("D", "D", "D", "H"), "M", 400
+    )
+    assert archived_result["transition_count"] == 6
+    assert archived_result["prefix_count"] is None
+    assert archived_result["prefix_observed"] is None
+    assert archived_result["in_action_support"] is False
+    assert archived_result["policy"] == POLICY_CONSERVATIVE_FALLBACK
+
+    # A directly constructed domain with no prefix table explicitly retains the
+    # historical transition-only behavior used by the per-interval predictor.
+    transition_only = ActionSupportDomain(
+        ("M", "D", "H"),
+        {"RPT200_stage2_to_3": {"M": {"D": 1}}},
+    )
+    transition_result = transition_only.assess_action_and_feature_support(
+        ("D", "M"), "D", 200
+    )
+    assert transition_result["in_action_support"] is True
+    assert transition_result["policy"] == POLICY_OK
+
+
 def test_k0_open_loop_counterfactual_switch_does_not_read_future_observation():
     calls = []
 
