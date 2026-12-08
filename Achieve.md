@@ -5,7 +5,7 @@
 - **Wave 9 一次性独立 test48 终验**：44/44 可运行区间完成，M2 严格递减 4,400/4,400，守恒与反混并均 44/44；固定分母 48 下 M3 `<5 mAh` 为 34/48、`<10 mAh` 为 41/48，可运行区间 MAE 2.9898 mAh。T1（RPT200–400）与 T2（RPT100→200）使用不同的 11D/P1 起点与 7D-E 口径，不能合并解释为统一的百圈开环性能；4 条 `cell_74` 排除项保留在分母。
 - Stage A 的 M1/M2/M3 定义与旧运行结果见[项目合同](AGENTS.md#stage-a-cccv-闭环)和[CCCV 结果索引](results/CCCV/README.md)。Wave 9 test48 已消耗并冻结，不能再用于新模型选择。默认 7D-C、11D 条件映射及 405 端点/324 区间总账保留；`release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。
 
-## Issue #33 数字孪生阶段证据
+## Issue #33 第一轮验收快照 `059c836`
 
 | Track | 已交付证据 | 验收状态与限制 |
 | --- | --- | --- |
@@ -17,7 +17,7 @@
 
 八组集成回归为 **292 passed in 30.28 s**。`compileall` 与 `git diff --check` 通过。完整运行产物存于本机 `results/CCCV/issue33_digital_twin/`。[Issue #33 证据索引](results/CCCV/README.md#issue-33-数字孪生阶段证据)
 
-独立跨家族整改复核与新物理证据终核均为 `PASS_WITH_CAVEATS`。对应提交、作业和审查记录见 [Workthrough.md](Workthrough.md)。
+独立跨家族整改复核与新物理证据终核均为 `PASS_WITH_CAVEATS`。第一轮评估及适用范围见 [Issue #33 阶段验收证据](https://github.com/Dianzhuanshaokao/BetaBattery/issues/33#6-阶段验收证据)。
 
 ## 尚未满足的阶段条件
 
