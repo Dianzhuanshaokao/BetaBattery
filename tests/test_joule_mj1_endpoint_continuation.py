@@ -410,3 +410,22 @@ def test_multi_interval_rollout_runs_only_explicit_actions_and_preserves_parent(
     assert branches["maintain"]["engine"]._state["action"] == "M"
     assert branches["discharge"]["engine"]._state["action"] == "D"
     assert engine.state is parent_state and engine.model_time_s == parent_time
+
+    # Passing a TwinBeliefState directly must unwrap physical_state_ref before cycle bounds checks.
+    from cccv_simulation.twin_observation import TwinBeliefState
+    belief = TwinBeliefState(
+        physical_state_ref=engine,
+        checkpoint_ref=None,
+        current_cycle=engine.last_accepted_cycle,
+        model_time_s=engine.model_time_s,
+    )
+    from_belief = run_multi_interval_counterfactual_rollout(
+        belief, interval_actions=("H", "M"), cycles_per_interval=2,
+    )
+    assert from_belief["status"] == "completed"
+    assert from_belief["action_history"] == ["H", "H", "M", "M"]
+
+    # Any counterfactual branch (even via fork_counterfactual) must fail closed on nominal run_terminal_rpt.
+    cf_branch = engine.fork_counterfactual(protocol_code="H")
+    with pytest.raises(ValueError, match="counterfactual CCCV does not support terminal RPT"):
+        cf_branch.run_terminal_rpt(rpt_cycle=200, reference={}, method_contract={})

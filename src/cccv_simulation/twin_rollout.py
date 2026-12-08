@@ -111,16 +111,16 @@ def run_multi_interval_counterfactual_rollout(
     limit = len(sequence) if max_intervals is None else max_intervals
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise ValueError("max_intervals must be a positive integer")
-    if limit > 1 and not allow_beyond_rpt500 and engine.last_accepted_cycle + limit * cycles_per_interval > 500:
-        # The registered simulation domain ends at RPT500 unless explicitly widened.
-        raise ValueError("rollout exceeds registered RPT500 domain; set allow_beyond_rpt500=True and max_intervals")
-    if allow_beyond_rpt500 and max_intervals is None:
-        raise ValueError("beyond-RPT500 rollout requires an explicit max_intervals stopping condition")
     base_belief = engine if isinstance(engine, TwinBeliefState) else None
     if base_belief is not None:
         engine = base_belief.physical_state_ref
     if engine is None:
         raise ValueError("rollout requires a native engine in physical_state_ref")
+    if limit > 1 and not allow_beyond_rpt500 and engine.last_accepted_cycle + limit * cycles_per_interval > 500:
+        # The registered simulation domain ends at RPT500 unless explicitly widened.
+        raise ValueError("rollout exceeds registered RPT500 domain; set allow_beyond_rpt500=True and max_intervals")
+    if allow_beyond_rpt500 and max_intervals is None:
+        raise ValueError("beyond-RPT500 rollout requires an explicit max_intervals stopping condition")
     branch = engine.fork_counterfactual(action_sequence=sequence)
     intervals = []
     capacity_start = capacity_probe(branch) if capacity_probe else None

@@ -1851,6 +1851,16 @@ class JouleMj1CCCVEngine:
             ),
         }
 
+    def _is_counterfactual_branch(self) -> bool:
+        return bool(
+            self.counterfactual_protocol_code is not None
+            or self._counterfactual_action_history
+            or self._counterfactual_planned_actions
+            or self._state_provenance.get("is_counterfactual") is True
+            or self._state_provenance.get("protocol_mode") == "counterfactual_cccv"
+            or self._state_provenance.get("checkpoint_origin") == "counterfactual_simulated"
+        )
+
     def _validate_terminal_export_options(
         self,
         *,
@@ -1858,7 +1868,7 @@ class JouleMj1CCCVEngine:
         full_two_mode_rpt: bool,
         checkpoint_dir: str | Path | None,
     ) -> None:
-        if self.counterfactual_protocol_code is not None and (
+        if self._is_counterfactual_branch() and (
             run_terminal_rpt or full_two_mode_rpt or checkpoint_dir is not None
         ):
             raise ValueError(
@@ -1941,17 +1951,21 @@ class JouleMj1CCCVEngine:
                     "checkpoint_exported": False, "parameter_truth_available": False,
                     "verdict_emitted": False}, None
         provenance = dict(rpt["continuation_state_provenance"])
-        provenance["scope"] = "counterfactual_simulated"
+        provenance.update(
+            scope="counterfactual_simulated",
+            protocol_mode="counterfactual_cccv",
+            is_counterfactual=True,
+            checkpoint_origin="counterfactual_simulated",
+            nominal_history_matched=False,
+            upstream_protocol_mode="counterfactual_cccv",
+            counterfactual_action_history=list(self._counterfactual_action_history),
+        )
         model_time_s = self._model_time_s + float(rpt.get("completed_model_time_s", 0.0))
         mechanical_lam_increment_mol = float(rpt["mechanical_lam_increment_mol"])
         saved_path = None
         if checkpoint_dir is not None:
             from cccv_simulation.endpoint_state import save_endpoint_checkpoint
             prov = dict(provenance)
-            prov.update(protocol_mode="counterfactual_cccv", is_counterfactual=True,
-                checkpoint_origin="counterfactual_simulated", nominal_history_matched=False,
-                upstream_protocol_mode="counterfactual_cccv",
-                counterfactual_action_history=list(self._counterfactual_action_history))
             save_payload = {
                 "cell_id": self.cell_id, "rpt_cycle": rpt_cycle,
                 "batch": {"cell_id": self.cell_id, "rpt_cycle": rpt_cycle,
@@ -1989,7 +2003,7 @@ class JouleMj1CCCVEngine:
         full_two_mode: bool = False,
         checkpoint_dir: str | Path | None = None,
     ) -> tuple[dict[str, Any], str | None]:
-        if self.counterfactual_protocol_code is not None:
+        if self._is_counterfactual_branch():
             raise ValueError(
                 "counterfactual CCCV does not support terminal RPT or checkpoint export"
             )
