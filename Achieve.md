@@ -10,15 +10,16 @@
 | Track | 已交付证据 | 验收状态与限制 |
 | --- | --- | --- |
 | A — 观测与状态 API | [观测/状态合同](src/cccv_simulation/twin_observation.py)，分离观测历史、信念状态、候选动作与状态转移上下文；保留旧读取适配器。 | 接口与因果切片已交付。真实同化拒绝模拟 Q–V/retention，状态上下文按观测时点截断。 |
-| B — 反事实分叉与多区间前推 | [原生 CCCV 引擎](src/cccv_simulation/cccv_engine.py)、[最小真实 DFN 冒烟报告](results/CCCV/issue33_digital_twin/track_b_physical_smoke/summary.md)。 | 最小分叉验证了父状态隔离、可复现性、守恒及 H/D/M 充电时长排序。完整 M→H 两个百圈、模拟 RPT200/300 与重载续接运行 `60377` 已提交一次；现存运行报告仍为 `running`、无区间结果，故整条链待核验。 |
+| B — 反事实分叉与多区间前推 | [原生 CCCV 引擎](src/cccv_simulation/cccv_engine.py)、[同起点 M/D/H 冒烟](results/CCCV/issue33_digital_twin/track_b_physical_smoke/summary.md)、[200 圈物理验证](results/CCCV/issue33_digital_twin/track_b_full_rollout/summary.md)。 | `60377` 完成 M→H 主链 200/200 圈，两次模拟 RPT 各 38 批、144 步。RPT200 重载及第 201 圈续接的原生场最大绝对差为 0。父状态隔离。证据覆盖一颗开发芯和一条完整动作序列。 |
 | C — 动作条件化退化预测 | [纯 dev57 审计](results/CCCV/issue33_digital_twin/offline_audit/summary.md)、[Track C 报告与复算器](results/CCCV/issue33_digital_twin/track_c_degradation/summary.md)。 | 170 个 RPT200–400 区间、57 芯外层五折按芯留出，内层训练/校准芯组互斥。Ridge+ExtraTrees 候选 MAE：K=0/20/50 为 7.78/4.80/3.69 mAh。1C 轨迹指标与既有审计精确复算一致，只验证指标实现；候选预测评分是 dev57 内端到端按芯交叉验证，不是独立外部验证。历史 B4 K=50 的 90.6% 名义 90% 覆盖因跨折校准复用仅作探索性诊断。 |
 | D — 早期寿命与控制衔接 | [Track D 报告](results/CCCV/issue33_digital_twin/track_d_early_rul/summary.md)，含多区间传播和 M/D/H 模拟排序。 | Retention 观测止于 500 圈；80% SOH 达标/右删失率在 0.1C 名义容量口径为 1/57、98.2%，在 1C 名义口径为 7/57、87.7%，不足以监督 80% EOL RUL。RPT200→500 的同化前评分、策略奖励排序都只是 dev 模型结果；无实芯寿命收益或热安全结论。 |
-| E — 工程一致性 | [Issue #33 阶段验收索引](results/CCCV/README.md#issue-33-数字孪生阶段证据)、[模型与归档入口](model/README.md)。 | 默认仍为 7D-C；7D-E v7 的 RPT100 K=0 与冻结 v6 等价性及评分/数据访问边界保留。`b0/e0` 偏移已记录，公式未改，最终复核仍为 pending。 |
+| E — 工程一致性 | [Issue #33 阶段验收索引](results/CCCV/README.md#issue-33-数字孪生阶段证据)、[模型与归档入口](model/README.md)。 | 7D-E v7 的 RPT100 K=0 与冻结 v6 等价。严格模式在评分前检查 cohort 权限，Wave 9 分臂复算写入独立临时目录。`b0/e0` 坐标偏移纳入解析回归测试。 |
 
-八组集成回归记录为 **291 passed in 28.64 s**，`compileall` 与 `git diff --check` 通过。阶段结果及限制集中见[Issue #33 证据索引](results/CCCV/README.md#issue-33-数字孪生阶段证据)；完整运行产物位于本机忽略目录 `results/CCCV/issue33_digital_twin/`。
+八组集成回归为 **292 passed in 30.28 s**。`compileall` 与 `git diff --check` 通过。完整运行产物存于本机 `results/CCCV/issue33_digital_twin/`。[Issue #33 证据索引](results/CCCV/README.md#issue-33-数字孪生阶段证据)
+
+独立跨家族整改复核与新物理证据终核均为 `PASS_WITH_CAVEATS`。对应提交、作业和审查记录见 [Workthrough.md](Workthrough.md)。
 
 ## 尚未满足的阶段条件
 
-- Track B 的 `60377` 完整多区间物理运行尚无终态报告；不将提交或启动记录计为运行验收。
-- Track C/D 仅为开发集交叉验证、重算和模型反事实结果。Track C 不释放第二个物理自由度；Track D 不把 500 圈外推当作 EOL 实测标签，也不声称真实策略寿命收益。
-- Issue #33 新终审仍为 **pending**；`parameter_truth_available=false`、`verdict_emitted=false`、`release_ready=false`、`exact_waveform_match=false` 继续保持。Stage A 合同与 Wave 9 冻结结果不因 Issue #33 改动。
+- 逐圈非线性轨迹预测精度、未见数据上的泛化和实芯策略收益仍缺直接证据。80% EOL 受 500 圈观测窗口和高比例右删失限制。
+- 正式合并、发布与关单依团队终审及 Dispatcher 签认。当前 `parameter_truth_available=false`、`verdict_emitted=false`、`release_ready=false`、`exact_waveform_match=false`。
