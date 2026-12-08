@@ -238,6 +238,21 @@ def test_multi_interval_propagation_regimes_and_500_cycle_domain():
     assert len(rpt_res.reset_ledger) == 2
     assert rpt_res.forecasts[1].real_observation_reset is True
     assert rpt_res.forecasts[1].q_mean_ah == pytest.approx(3.12)
+    assert rpt_res.forecasts[1].pre_assimilation_q_mean_ah is not None
+    assert rpt_res.forecasts[1].pre_assimilation_q_mean_ah != pytest.approx(3.12)
+
+    # Without real RPT observations, PERIODIC_REAL_RPT_UPDATE must NOT shrink variance or claim real_observation_reset.
+    no_obs_rpt = propagate_multi_interval_soh(
+        initial_q_ah=3.18,
+        start_cycle=200,
+        action_sequence=("D", "H", "M"),
+        transition_fn=stub_transition,
+        regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
+        observed_rpt_capacities_ah=None,
+    )
+    assert len(no_obs_rpt.reset_ledger) == 0
+    assert all(fc.real_observation_reset is False for fc in no_obs_rpt.forecasts[1:])
+    assert no_obs_rpt.forecasts[-1].uncertainty_std_ah > 0.015
 
     # Check 500-cycle boundary & mandatory censoring warning at cycle 600 (index 4)
     for res in (open_res, rpt_res, online_res):

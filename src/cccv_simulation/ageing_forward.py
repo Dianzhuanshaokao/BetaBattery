@@ -290,6 +290,24 @@ def _rpt_full_charge_solution_provenance(value: Any, rpt_cycle: int) -> dict[str
     return dict(value)
 
 
+def _contains_counterfactual_marker(value: Any) -> bool:
+    """Recognize counterfactual markers in state and checkpoint records."""
+    if isinstance(value, Mapping):
+        return (
+            value.get("is_counterfactual") is True
+            or value.get("nominal_history_matched") is False
+            or value.get("protocol_mode") == "counterfactual_cccv"
+            or value.get("upstream_protocol_mode") == "counterfactual_cccv"
+            or value.get("checkpoint_origin") == "counterfactual_simulated"
+            or value.get("scope") == "counterfactual_simulated"
+            or value.get("counterfactual_protocol_code") is not None
+            or any(_contains_counterfactual_marker(item) for item in value.values())
+        )
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        return any(_contains_counterfactual_marker(item) for item in value)
+    return False
+
+
 def _m_cycle_start_provenance(
     value: Any,
     cycle_number: int,
@@ -301,6 +319,8 @@ def _m_cycle_start_provenance(
 ) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError("explicit M-cycle starting-state provenance is required")
+    if not allow_counterfactual_transition and _contains_counterfactual_marker(value):
+        raise ValueError("counterfactual provenance cannot enter the nominal M-cycle continuation path")
     if value.get("cell_id") != cell_id or value.get("state_kind") != PYBAMM_SOLUTION_STATE_KIND:
         raise ValueError("M-cycle start must be an explicit cell PyBaMM Solution")
     previous_cycle = value.get("completed_cycle")
@@ -380,7 +400,7 @@ def _m_cycle_start_provenance(
     return dict(value)
 
 
-def _rpt_batch_contract(value: Any) -> dict[str, Any]:
+def _rpt_batch_contract(value: Any, *, allow_beyond_rpt500: bool = False) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise TypeError("batch must be an entry from nominal_rpt_batch_plan")
     batch = dict(value)
@@ -388,9 +408,15 @@ def _rpt_batch_contract(value: Any) -> dict[str, Any]:
     missing = [key for key in required if key not in batch]
     if missing:
         raise ValueError(f"RPT batch is missing required fields: {missing}")
-    batch["rpt_cycle"] = _cycle_number(
-        batch["rpt_cycle"], RPT_DISCHARGE_CYCLES, "batch.rpt_cycle"
-    )
+    if allow_beyond_rpt500:
+        raw_cycle = batch["rpt_cycle"]
+        if isinstance(raw_cycle, bool) or not isinstance(raw_cycle, (int, np.integer)) or int(raw_cycle) < 100 or int(raw_cycle) % 100 != 0:
+            raise ValueError("beyond-RPT500 batch.rpt_cycle must be a positive multiple of 100")
+        batch["rpt_cycle"] = int(raw_cycle)
+    else:
+        batch["rpt_cycle"] = _cycle_number(
+            batch["rpt_cycle"], RPT_DISCHARGE_CYCLES, "batch.rpt_cycle"
+        )
     index = batch["batch_index"]
     if isinstance(index, bool) or not isinstance(index, (int, np.integer)) or index < 0:
         raise ValueError("batch.batch_index must be a nonnegative integer")
@@ -421,10 +447,12 @@ def _rpt_batch_contract(value: Any) -> dict[str, Any]:
 
 
 def _rpt_batch_start_provenance(
-    value: Any, batch: Mapping[str, Any],
+    value: Any, batch: Mapping[str, Any], *, incoming_protocol_mode: str = "m_cycle",
 ) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError("explicit RPT batch starting-state provenance is required")
+    if incoming_protocol_mode != "counterfactual_cccv" and _contains_counterfactual_marker(value):
+        raise ValueError("counterfactual provenance cannot enter a nominal RPT batch")
     _provenance_text(value, "source", "RPT batch starting-state provenance")
     cycle = int(batch["rpt_cycle"])
     batch_index = int(batch["batch_index"])
@@ -447,7 +475,14 @@ def _rpt_batch_start_provenance(
             raise ValueError("RPT anchor must identify the matching full-charge state")
         return dict(value)
     if batch_index == 0:
-        if (
+        if incoming_protocol_mode == "counterfactual_cccv":
+            if (
+                value.get("completed_cycle") != cycle
+                or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
+                or value.get("protocol_code") not in ("M", "D", "H")
+            ):
+                raise ValueError(f"counterfactual RPT{cycle} batch 0 must start from a completed M/D/H cycle {cycle} state")
+        elif (
             value.get("completed_cycle") != cycle
             or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
             or value.get("protocol_code") != history_code[cycle // 100 - 1]
@@ -675,6 +710,8 @@ class JouleMj1SevenDForward:
         batch: Mapping[str, Any],
         starting_solution: Any,
         starting_state_provenance: Mapping[str, Any],
+        incoming_protocol_mode: str = "m_cycle",
+        allow_beyond_rpt500: bool = False,
     ) -> dict[str, Any]:
         """Run one explicitly planned, nominal RPT batch from a native state.
 
@@ -683,9 +720,11 @@ class JouleMj1SevenDForward:
         inferred here. A completed batch is not a completed two-mode RPT and
         cannot release an M cycle.
         """
-        batch = _rpt_batch_contract(batch)
+        batch = _rpt_batch_contract(batch, allow_beyond_rpt500=allow_beyond_rpt500)
         self._require_solution(starting_solution, "starting_solution")
-        provenance = _rpt_batch_start_provenance(starting_state_provenance, batch)
+        provenance = _rpt_batch_start_provenance(
+            starting_state_provenance, batch, incoming_protocol_mode=incoming_protocol_mode,
+        )
         rpt_cycle = batch["rpt_cycle"]
         batch_index = batch["batch_index"]
         completion = {
@@ -705,6 +744,8 @@ class JouleMj1SevenDForward:
             "source_matched": False,
             "next_m_cycle": None,
         }
+        if incoming_protocol_mode == "counterfactual_cccv":
+            completion.update(is_counterfactual=True, protocol_mode="counterfactual_cccv")
         result = self._run(
             key=f"rpt{rpt_cycle}_batch_{batch_index}",
             phase="rpt_protocol_batch",
@@ -765,6 +806,8 @@ class JouleMj1SevenDForward:
             "state_kind": PYBAMM_SOLUTION_STATE_KIND,
             "source": "joule_mj1_7d_forward.run_m_cycle",
         }
+        if allow_counterfactual_transition:
+            completion.update(is_counterfactual=True, protocol_mode="counterfactual_cccv")
         return self._run(
             key="m_cycle",
             phase="ageing_cycle",

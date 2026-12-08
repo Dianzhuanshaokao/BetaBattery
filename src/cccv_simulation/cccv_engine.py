@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from cccv_simulation.ageing_forward import _contains_counterfactual_marker
 from cccv_simulation.endpoint_initial_state import (
     PostRPTPreparedState,
     compute_0p1c_qv_summary,
@@ -260,23 +261,6 @@ def _expected_step_termination(expected: Mapping[str, Any]) -> str:
         operator = ">" if expected["direction"] == "charge" else "<"
         return f"event: Voltage {operator} {float(expected['until_voltage_v'])} [V] [experiment]"
     return "event: C-rate cut-off [experiment]"
-
-
-def _contains_counterfactual_marker(value: Any) -> bool:
-    """Return True if any nested record carries an explicit counterfactual marker."""
-    if isinstance(value, Mapping):
-        if (
-            value.get("is_counterfactual") is True
-            or value.get("nominal_history_matched") is False
-            or value.get("protocol_mode") == "counterfactual_cccv"
-            or value.get("upstream_protocol_mode") == "counterfactual_cccv"
-            or value.get("counterfactual_protocol_code") is not None
-        ):
-            return True
-        return any(_contains_counterfactual_marker(item) for item in value.values())
-    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
-        return any(_contains_counterfactual_marker(item) for item in value)
-    return False
 
 
 def _validate_nominal_cycle_record(
@@ -720,6 +704,7 @@ class JouleMj1CCCVEngine:
         self._counterfactual_action_history = list(
             state_provenance.get("counterfactual_action_history", ())
         ) if is_counterfactual_state else []
+        self._counterfactual_planned_actions: list[str] = []
         self.sei_reference_thickness_m = float(
             parameter_values["Initial SEI thickness [m]"]
         )
@@ -993,6 +978,8 @@ class JouleMj1CCCVEngine:
         branch._state_provenance = dict(self._state_provenance)
         branch._trajectory = deepcopy(self._trajectory)
         branch.seven_d_source = dict(self.seven_d_source)
+        branch._counterfactual_action_history = list(self._counterfactual_action_history)
+        branch._counterfactual_planned_actions = list(self._counterfactual_planned_actions)
         return branch
 
     def fork_counterfactual(
@@ -1096,8 +1083,17 @@ class JouleMj1CCCVEngine:
             raise ValueError(
                 f"cycle {cycle_number} must immediately follow accepted cycle {self.last_accepted_cycle}"
             )
+        branch_is_counterfactual = self._is_counterfactual_branch()
+        if branch_is_counterfactual and explicit_protocol_code is None and self.counterfactual_protocol_code is None:
+            raise ValueError(
+                "counterfactual branch requires an explicit protocol_code and cannot execute as a nominal cycle"
+            )
         code = self._cycle_code(cycle_number, explicit_protocol_code)
-        is_counterfactual = self.counterfactual_protocol_code is not None or explicit_protocol_code is not None
+        is_counterfactual = bool(
+            branch_is_counterfactual
+            or self.counterfactual_protocol_code is not None
+            or explicit_protocol_code is not None
+        )
         nominal_history_matched = False if is_counterfactual else True
         snapshot = self._snapshot()
         started = time.perf_counter()
@@ -1856,9 +1852,7 @@ class JouleMj1CCCVEngine:
             self.counterfactual_protocol_code is not None
             or getattr(self, "_counterfactual_action_history", ())
             or getattr(self, "_counterfactual_planned_actions", ())
-            or self._state_provenance.get("is_counterfactual") is True
-            or self._state_provenance.get("protocol_mode") == "counterfactual_cccv"
-            or self._state_provenance.get("checkpoint_origin") == "counterfactual_simulated"
+            or _contains_counterfactual_marker(self._state_provenance)
         )
 
     def _validate_terminal_export_options(
@@ -1905,10 +1899,14 @@ class JouleMj1CCCVEngine:
             records.append(record)
             if record.get("status") != "completed" or record.get("accepted_for_continuation") is not True:
                 break
+        completed = sum(
+            r["status"] == "completed" and r.get("accepted_for_continuation") is True
+            for r in records
+        )
         return {
-            "status": "completed" if len(records) == cycles and all(r["status"] == "completed" for r in records) else "cycle_failed",
+            "status": "completed" if completed == cycles else "cycle_failed",
             "start_cycle": start_cycle, "end_cycle": self.last_accepted_cycle,
-            "cycles_requested": cycles, "cycles_completed": sum(r.get("status") == "completed" for r in records),
+            "cycles_requested": cycles, "cycles_completed": completed,
             "model_time_delta_s": self.model_time_s - initial_time,
             "cycle_records": records, "action_history": list(self._counterfactual_action_history),
             "beyond_registered_rpt500_domain": self.last_accepted_cycle > 500,
@@ -1946,8 +1944,11 @@ class JouleMj1CCCVEngine:
             counterfactual_action_history=self._counterfactual_action_history,
             allow_beyond_rpt500=allow_beyond_rpt500,
         )
-        if rpt.get("status") != "completed" or (full_two_mode and rpt.get("full_rpt_protocol_complete") is not True):
-            return {"status": rpt.get("status", "rpt_incomplete"), "rpt": _jsonable(rpt),
+        status = rpt.get("status", "rpt_incomplete")
+        if status == "completed" and full_two_mode and rpt.get("full_rpt_protocol_complete") is not True:
+            status = "rpt_incomplete"
+        if status != "completed":
+            return {"status": status, "rpt": _jsonable(rpt),
                     "checkpoint_exported": False, "parameter_truth_available": False,
                     "verdict_emitted": False}, None
         provenance = dict(rpt["continuation_state_provenance"])

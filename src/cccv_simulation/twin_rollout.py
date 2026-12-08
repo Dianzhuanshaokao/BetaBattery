@@ -111,12 +111,17 @@ def run_multi_interval_counterfactual_rollout(
     limit = len(sequence) if max_intervals is None else max_intervals
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise ValueError("max_intervals must be a positive integer")
+    if isinstance(cycles_per_interval, bool) or not isinstance(cycles_per_interval, int) or cycles_per_interval < 1:
+        raise ValueError("cycles_per_interval must be a positive integer")
+    if checkpoint_dir is not None and rpt_reference is None:
+        raise ValueError("native continuation checkpoints require a simulated RPT reference")
     base_belief = engine if isinstance(engine, TwinBeliefState) else None
     if base_belief is not None:
         engine = base_belief.physical_state_ref
     if engine is None:
         raise ValueError("rollout requires a native engine in physical_state_ref")
-    if limit > 1 and not allow_beyond_rpt500 and engine.last_accepted_cycle + limit * cycles_per_interval > 500:
+    sequence = sequence[:limit]
+    if not allow_beyond_rpt500 and engine.last_accepted_cycle + len(sequence) * cycles_per_interval > 500:
         # The registered simulation domain ends at RPT500 unless explicitly widened.
         raise ValueError("rollout exceeds registered RPT500 domain; set allow_beyond_rpt500=True and max_intervals")
     if allow_beyond_rpt500 and max_intervals is None:
@@ -125,16 +130,15 @@ def run_multi_interval_counterfactual_rollout(
     intervals = []
     capacity_start = capacity_probe(branch) if capacity_probe else None
     checkpoints = []
-    for index, code in enumerate(sequence[:limit]):
-        start_cycle = branch.last_accepted_cycle
-        if start_cycle + cycles_per_interval > 500 and not allow_beyond_rpt500:
-            raise ValueError("rollout exceeds registered RPT500 domain")
+    status = "completed"
+    for code in sequence:
         record = branch.run_counterfactual_interval(
             cycles=cycles_per_interval, protocol_code=code,
             allow_beyond_rpt500=allow_beyond_rpt500,
         )
         intervals.append(record)
         if record["status"] != "completed":
+            status = "cycle_failed"
             break
         end_cycle = branch.last_accepted_cycle
         if rpt_reference is not None:
@@ -151,11 +155,8 @@ def run_multi_interval_counterfactual_rollout(
             if path:
                 checkpoints.append(path)
             if rpt["status"] != "completed":
+                status = "simulated_rpt_failed"
                 break
-        if checkpoint_dir and index < limit - 1 and rpt_reference is None:
-            if checkpoint_candidate is None or checkpoint_engine_kwargs is None:
-                raise ValueError("checkpoint export without simulated RPT requires restoration candidate and engine kwargs")
-            raise ValueError("native continuation checkpoints are exported at simulated RPT boundaries")
         if min_capacity_ah is not None and capacity_probe is not None:
             measured = capacity_probe(branch)
             record["capacity_end_ah"] = measured
@@ -164,12 +165,14 @@ def run_multi_interval_counterfactual_rollout(
                 break
     capacity_end = capacity_probe(branch) if capacity_probe else None
     simulated_history = TwinObservationHistory(
-        executed_protocol_history=tuple(
-            (interval.get("cycle_records") or [{}])[0].get("protocol_code")
-            for interval in intervals if interval.get("cycle_records")
-        ),
+        executed_protocol_history=(),
         qv_observations={}, retention_1c_ah={}, retention_1c_source={},
         missing_cycles=frozenset(), as_of_cycle=branch.last_accepted_cycle,
+        executed_action_by_cycle={
+            cycle["cycle_number"]: cycle["protocol_code"]
+            for interval in intervals for cycle in interval["cycle_records"]
+            if cycle.get("accepted_for_continuation") is True
+        },
     )
     belief_state = TwinBeliefState(
         physical_state_ref=branch, checkpoint_ref=(checkpoints[-1] if checkpoints else None),
@@ -178,7 +181,7 @@ def run_multi_interval_counterfactual_rollout(
         observation_history=simulated_history, parameter_truth_available=False, verdict_emitted=False,
     )
     return {
-        "status": "completed" if intervals and all(r.get("status") == "completed" for r in intervals) else "cycle_failed",
+        "status": status,
         "start_cycle": engine.last_accepted_cycle, "end_cycle": branch.last_accepted_cycle,
         "intervals": intervals, "action_history": list(branch._counterfactual_action_history),
         "charging_duration_s": [[

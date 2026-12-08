@@ -743,7 +743,7 @@ def extract_cccv_7de_online_features(
         include_retention_through=max_cycle)
     history = TwinObservationHistory(tuple(protocols[:start_rpt_cycle // 100]),
         history.qv_observations, history.retention_1c_ah, history.retention_1c_source,
-        history.missing_cycles, max_cycle)
+        history.missing_cycles, max_cycle, executed_action_by_cycle=history.executed_action_by_cycle)
     return compute_cccv_7de_online_features_from_history(history,
         start_rpt_cycle=start_rpt_cycle, proposed_protocol_code=proposed, horizon_k=horizon_k)
 
@@ -772,12 +772,23 @@ def compute_cccv_7de_online_features_from_history(
         raise ValueError("horizon_k must be a positive integer")
     if history.as_of_cycle < start_rpt_cycle + horizon_k:
         raise ValueError("history ends before requested online horizon")
+    end_cycle = start_rpt_cycle + horizon_k
+    needed = range(start_rpt_cycle - 80, end_cycle + 1)
     if require_real_observation:
-        _require_real_history(history, (start_rpt_cycle - 100, start_rpt_cycle, *range(start_rpt_cycle + 1, start_rpt_cycle + horizon_k + 1)))
+        _require_real_history(history, (start_rpt_cycle - 100, *needed))
+        actual_action = history.executed_action_in_window(start_rpt_cycle + 1, end_cycle)
+        if actual_action is None:
+            raise ValueError(
+                "online real-observation features require a single executed action across the K-cycle window"
+            )
+        if actual_action != proposed_protocol_code:
+            raise ValueError(
+                f"cannot assimilate real K-cycle retention executed under {actual_action!r} "
+                f"for proposed counterfactual action {proposed_protocol_code!r}"
+            )
     curated = compute_cccv_7dc_start_features_from_history(history,
         start_rpt_cycle=start_rpt_cycle, proposed_protocol_code=proposed_protocol_code)
-    needed = set(range(start_rpt_cycle - 80, start_rpt_cycle + horizon_k + 1))
-    if not needed.issubset(history.retention_1c_ah):
+    if not set(needed).issubset(history.retention_1c_ah):
         raise ValueError("1C retention observations are missing within requested online horizon")
     result = dict(curated)
     result.update(_online_features_7de(history.retention_1c_ah, start_rpt_cycle, horizon_k,
@@ -866,7 +877,8 @@ def extract_cccv_7de_rpt100_features(
     history = load_joule_observation_history(cell_id=cell_id, as_of_cycle=max_cycle,
         data_dir=resolved_data_dir, include_qv_cycles=(100,), include_retention_through=max_cycle)
     history = TwinObservationHistory(tuple(protocols[:1]), history.qv_observations,
-        history.retention_1c_ah, history.retention_1c_source, history.missing_cycles, max_cycle)
+        history.retention_1c_ah, history.retention_1c_source, history.missing_cycles, max_cycle,
+        executed_action_by_cycle=history.executed_action_by_cycle)
     return compute_cccv_7de_rpt100_features_from_history(history,
         proposed_protocol_code=protocols[1], horizon_k=horizon_k)
 
@@ -886,6 +898,17 @@ def compute_cccv_7de_rpt100_features_from_history(
         raise ValueError("RPT100 observation is missing")
     if require_real_observation:
         _require_real_history(history, (100, *range(1, end + 1)))
+        if horizon_k > 0:
+            actual_action = history.executed_action_in_window(101, end)
+            if actual_action is None:
+                raise ValueError(
+                    "RPT100 online real-observation features require a single executed action across the K-cycle window"
+                )
+            if actual_action != proposed_protocol_code:
+                raise ValueError(
+                    f"cannot assimilate real RPT100 K-cycle retention executed under {actual_action!r} "
+                    f"for proposed counterfactual action {proposed_protocol_code!r}"
+                )
     if not history.executed_protocol_history:
         raise ValueError("RPT100 features require the executed 0->100 protocol")
     q100, v100, cap100 = _qv_record_arrays(history.qv_observations[100])

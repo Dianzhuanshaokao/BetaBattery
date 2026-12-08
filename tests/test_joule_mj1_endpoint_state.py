@@ -310,12 +310,18 @@ def test_explicit_history_online_features_match_legacy_adapter(horizon):
     protocols, _, _ = _load_retention_through_cycle(data_dir / "LG_MJ1/raw/retention/Retention.csv",
         cell_id=14, max_cycle=start + horizon)
     history = TwinObservationHistory(tuple(protocols[:2]), history.qv_observations,
-        history.retention_1c_ah, history.retention_1c_source, history.missing_cycles, start + horizon)
+        history.retention_1c_ah, history.retention_1c_source, history.missing_cycles, start + horizon,
+        executed_action_by_cycle=history.executed_action_by_cycle)
     expected = extract_cccv_7de_online_features(cell_id=14, start_rpt_cycle=start, horizon_k=horizon, data_dir=data_dir)
     actual = compute_cccv_7de_online_features_from_history(history, start_rpt_cycle=start,
         proposed_protocol_code=protocols[2], horizon_k=horizon)
     assert tuple(actual) == tuple(expected)
     assert actual == expected
+    # Cross-action K-window real retention must fail closed when proposed action differs from executed action.
+    other_action = "H" if protocols[2] != "H" else "M"
+    with pytest.raises(ValueError, match="counterfactual action"):
+        compute_cccv_7de_online_features_from_history(history, start_rpt_cycle=start,
+            proposed_protocol_code=other_action, horizon_k=horizon)
 
 
 def test_rpt100_history_matches_adapter_and_uses_explicit_action():
@@ -366,6 +372,12 @@ def test_future_history_changes_are_removed_by_causal_slice():
     assert compute_cccv_7dc_start_features_from_history(current_a,
         start_rpt_cycle=200, proposed_protocol_code="D") == compute_cccv_7dc_start_features_from_history(
             current_b, start_rpt_cycle=200, proposed_protocol_code="D")
+    state = TwinBeliefState(None, None, 200, 12.0)
+    bounded = assimilate_observation(state, altered, horizon=AssimilationHorizon(0, 200))
+    assert bounded.observation_history.executed_protocol_history == tuple(protocols[:2])
+    assert 300 not in bounded.observation_history.qv_observations
+    with pytest.raises(ValueError, match="future"):
+        assimilate_observation(state, altered)
 
 
 def test_counterfactual_protocol_is_explicit_and_simulated_features_fail_closed():

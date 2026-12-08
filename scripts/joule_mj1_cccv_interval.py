@@ -2535,6 +2535,16 @@ def verify_interval_reports(
     roster = _json(roster_path)
     rows, test_cells, issues = _roster_rows(roster, split_path)
     reports_dir = reports_dir.expanduser().resolve()
+    strict_blocks_requested_test = (
+        data_access_mode == "strict_dev_val_only" and "test" in cohort_names
+    )
+    group_members = {
+        name: [key for key, row in rows.items() if name in row.get("roster_groups", [])]
+        for name in cohort_names
+    }
+    scoring_members = list(dict.fromkeys(key for members in group_members.values() for key in members))
+    selected_cohort_keys = set() if strict_blocks_requested_test else set(scoring_members)
+
     paths = sorted(reports_dir.rglob("cccv_interval_report.json")) if reports_dir.is_dir() else []
     report_by_interval: dict[tuple[int, int, int], list[tuple[Path, dict[str, Any]]]] = {}
     test_forward_reports = []
@@ -2542,17 +2552,22 @@ def verify_interval_reports(
     for path in paths:
         try:
             report = _json(path)
-            for message in _assimilation_report_issues(report, assimilation_mode):
-                assimilation_issues.append(f"{message}: {path}")
             cell_id = report.get("cell_id")
             start = report.get("start_rpt_cycle")
             end = report.get("end_rpt_cycle")
-            if isinstance(cell_id, int) and not isinstance(cell_id, bool) and cell_id in test_cells:
+            is_test_report = isinstance(cell_id, int) and not isinstance(cell_id, bool) and cell_id in test_cells
+            if is_test_report:
                 test_forward_reports.append(str(path))
+                if data_access_mode == "strict_dev_val_only":
+                    # Enforce access policy before scoring: never admit test reports into scoring under strict mode.
+                    continue
             if isinstance(cell_id, bool) or not isinstance(cell_id, int) or isinstance(start, bool) or not isinstance(start, int) or isinstance(end, bool) or not isinstance(end, int):
                 issues.append(f"forward report lacks a valid identity: {path}")
                 continue
             key = (cell_id, start, end)
+            if not strict_blocks_requested_test and (legacy_default_cohort or key in selected_cohort_keys):
+                for message in _assimilation_report_issues(report, assimilation_mode):
+                    assimilation_issues.append(f"{message}: {path}")
             report_by_interval.setdefault(key, []).append((path, report))
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             issues.append(f"cannot read forward report {path}: {exc}")
@@ -2575,9 +2590,11 @@ def verify_interval_reports(
         ledger_distribution[status] = ledger_distribution.get(status, 0) + 1
     total_ledger_complete = len(rows) == 324 and not any("roster" in issue for issue in issues)
     test_zero_leak = not test_forward_reports
-    group_summaries: dict[str, Any] = {}
     interval_results: dict[tuple[int, int, int], dict[str, Any]] = {}
-    for key, roster_row in rows.items():
+    for key in scoring_members if not strict_blocks_requested_test else ():
+        roster_row = rows[key]
+        if data_access_mode == "strict_dev_val_only" and key[0] in test_cells:
+            continue
         found = report_by_interval.get(key, [])
         if len(found) != 1:
             interval_results[key] = {
@@ -2661,12 +2678,7 @@ def verify_interval_reports(
         }
 
     group_summaries: dict[str, Any] = {}
-    scoring_members: list[tuple[int, int, int]] = []
-    for name in cohort_names:
-        members = [
-            key for key, row in rows.items()
-            if name in row.get("roster_groups", [])
-        ]
+    for name, members in group_members.items():
         selected = [interval_results[key] for key in members if key in interval_results]
         compact = [_compact_interval(item) for item in selected]
         group_summaries[name] = {
@@ -2677,8 +2689,6 @@ def verify_interval_reports(
             "joint_pass_count": sum(item.get("joint_pass") is True for item in selected),
             "intervals": compact,
         }
-        scoring_members.extend(members)
-    scoring_members = list(dict.fromkeys(scoring_members))
     selected = [interval_results[key] for key in scoring_members if key in interval_results]
 
     per_cell_summary: dict[str, dict[str, Any]] = {}
@@ -2706,7 +2716,7 @@ def verify_interval_reports(
         "cohort": cohort_names,
         "expected_denominator": scoring_expected_denominator,
         "interval_count": len(scoring_members),
-        "reported_interval_count": len(selected),
+        "reported_interval_count": sum("report_path" in item for item in selected),
         "m1_pass_count": sum(item.get("m1", {}).get("pass") is True for item in selected),
         "m2_pass_count": sum(item.get("m2", {}).get("pass") is True for item in selected),
         "m3_pass_count": sum(item.get("m3", {}).get("pass") is True for item in selected),
@@ -2735,6 +2745,8 @@ def verify_interval_reports(
         "cohort_requests_sealed_test": "test" in cohort_names,
         "data_access_ok": data_access_ok,
     }
+    if strict_blocks_requested_test:
+        scoring["blocked_by_data_access_policy"] = True
 
     if legacy_default_cohort:
         cohort_pass = all(

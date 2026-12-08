@@ -179,6 +179,34 @@ class ActionSupportDomain:
         self.reject_multiplier = float(reject_multiplier)
 
     @classmethod
+    def from_histories(
+        cls,
+        histories: Sequence[Sequence[str]],
+        *,
+        ood_detector: MahalanobisOODDetector | None = None,
+        reject_multiplier: float = 2.0,
+    ) -> "ActionSupportDomain":
+        """Register full transition matrices and prefix support counts from pure-dev histories."""
+        matrices: dict[str, dict[str, dict[str, int]]] = {
+            key: {f: {t: 0 for t in LEGAL_ACTIONS} for f in LEGAL_ACTIONS}
+            for key in _TRANSITION_KEY_BY_RPT.values()
+        }
+        prefix_counts: dict[int, dict[tuple[str, ...], int]] = {length: {} for length in range(1, 6)}
+        for seq in histories:
+            codes = tuple(seq)
+            if any(code not in LEGAL_ACTIONS for code in codes):
+                raise ValueError("registered histories must contain M/D/H codes")
+            for length in range(1, min(len(codes), 5) + 1):
+                pref = codes[:length]
+                prefix_counts[length][pref] = prefix_counts[length].get(pref, 0) + 1
+            for rpt, key in _TRANSITION_KEY_BY_RPT.items():
+                idx = rpt // 100
+                if idx < len(codes) and idx - 1 >= 0:
+                    frm, to = codes[idx - 1], codes[idx]
+                    matrices[key][frm][to] += 1
+        return cls(LEGAL_ACTIONS, matrices, prefix_counts, ood_detector, reject_multiplier)
+
+    @classmethod
     def from_audit_part1(
         cls,
         part1: Mapping[str, Any],
@@ -256,13 +284,28 @@ class ActionSupportDomain:
                 ),
             }
 
-        # 2) Legal action: check the stage transition support.
+        if start_rpt_cycle not in _TRANSITION_KEY_BY_RPT or len(history) != start_rpt_cycle // 100:
+            return {
+                **base,
+                "in_action_support": False,
+                "is_ood": True,
+                "policy": POLICY_REJECT,
+                "reason": "action support requires the complete executed prefix at a registered RPT100–400 start",
+            }
+
+        # 2) Legal action: check full prefix and stage transition support.
         transition_key = self._transition_key(start_rpt_cycle)
         from_action = history[-1] if history else None
         transition_count: int | None = None
         if transition_key is not None and from_action is not None:
             table = self.transition_matrices.get(transition_key, {})
             transition_count = int(table.get(from_action, {}).get(proposed_action, 0))
+
+        full_prefix = (*history, proposed_action)
+        prefix_count: int | None = None
+        if len(full_prefix) in self.prefix_support_counts:
+            prefix_count = int(self.prefix_support_counts[len(full_prefix)].get(full_prefix, 0))
+        action_supported = transition_count != 0 and prefix_count != 0
 
         # 3) Feature Mahalanobis OOD.
         mahalanobis: float | None = None
@@ -276,6 +319,8 @@ class ActionSupportDomain:
         base.update({
             "transition_count": transition_count,
             "transition_observed": None if transition_count is None else transition_count > 0,
+            "prefix_count": prefix_count,
+            "prefix_observed": None if prefix_count is None else prefix_count > 0,
             "mahalanobis_distance": mahalanobis,
             "mahalanobis_threshold": threshold,
         })
@@ -284,7 +329,7 @@ class ActionSupportDomain:
             if mahalanobis > self.reject_multiplier * threshold:
                 return {
                     **base,
-                    "in_action_support": True,
+                    "in_action_support": action_supported,
                     "is_ood": True,
                     "policy": POLICY_REJECT,
                     "reason": (
@@ -294,7 +339,7 @@ class ActionSupportDomain:
                 }
             return {
                 **base,
-                "in_action_support": True,
+                "in_action_support": action_supported,
                 "is_ood": True,
                 "policy": POLICY_CONSERVATIVE_FALLBACK,
                 "reason": (
@@ -311,6 +356,18 @@ class ActionSupportDomain:
                 "reason": (
                     f"transition {from_action}->{proposed_action} @ {transition_key} has zero dev samples; "
                     "falling back with inflated uncertainty"
+                ),
+            }
+
+        if prefix_count == 0:
+            return {
+                **base,
+                "in_action_support": False,
+                "is_ood": True,
+                "policy": POLICY_CONSERVATIVE_FALLBACK,
+                "reason": (
+                    f"full prefix {''.join(history)}->{proposed_action} @ RPT{start_rpt_cycle} "
+                    "has zero dev samples; falling back with inflated uncertainty"
                 ),
             }
 
@@ -521,10 +578,28 @@ class ActionConditionedDegradationPredictor:
                     f"({observed_action!r} != proposed {proposed_action!r}); "
                     "refusing to feed another action's real retention into a counterfactual branch"
                 )
-            if online_observation.get("observation_source") == ObservationSource.SIMULATED.value:
-                raise ValueError("a simulated observation cannot be used for real-observation assimilation")
+            if online_observation.get("observation_source") != ObservationSource.REAL.value:
+                raise ValueError(
+                    "online real-observation assimilation requires explicit "
+                    "observation_source='real_observation'"
+                )
             if d_sei_prev_log10 is None:
                 raise ValueError("online assimilation requires a starting d_sei_prev_log10")
+
+        fallback = ood_report["policy"] == POLICY_CONSERVATIVE_FALLBACK
+        if fallback and self.conformal is None:
+            return {
+                "point_prediction_ah": None,
+                "lower_80_ah": None,
+                "upper_80_ah": None,
+                "lower_90_ah": None,
+                "upper_90_ah": None,
+                "uncertainty_scale_ah": None,
+                "ood_report": ood_report,
+                "assimilation_regime": "rejected_no_fallback_calibrator",
+                "fallback_applied": True,
+                "metadata": self.metadata(),
+            }
 
         point = float(
             self._point_predictor(
@@ -546,7 +621,6 @@ class ActionConditionedDegradationPredictor:
             vector = feature_support_vector if feature_support_vector is not None else stage1_features
             intervals.update(self.conformal.intervals(point, vector, ood=bool(ood_report["is_ood"])))
 
-        fallback = ood_report["policy"] == POLICY_CONSERVATIVE_FALLBACK
         return {
             "point_prediction_ah": point,
             **intervals,

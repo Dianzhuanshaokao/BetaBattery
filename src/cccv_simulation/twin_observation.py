@@ -83,6 +83,7 @@ class TwinObservationHistory:
     retention_1c_source: Mapping[int, str]
     missing_cycles: frozenset[int]
     as_of_cycle: int
+    executed_action_by_cycle: Mapping[int, str] = field(default_factory=dict)
 
     def __post_init__(self):
         if isinstance(self.as_of_cycle, bool) or not isinstance(self.as_of_cycle, int) or self.as_of_cycle < 0:
@@ -94,8 +95,17 @@ class TwinObservationHistory:
         qv = dict(self.qv_observations)
         retention = {int(k): float(v) for k, v in self.retention_1c_ah.items()}
         sources = {int(k): str(v) for k, v in self.retention_1c_source.items()}
-        if any(c > self.as_of_cycle for c in qv) or any(c > self.as_of_cycle for c in retention):
-            raise ValueError("future observation exceeds as_of_cycle")
+        actions_by_cycle = {int(k): str(v) for k, v in self.executed_action_by_cycle.items()}
+        if (
+            any(c > self.as_of_cycle for c in qv)
+            or any(c > self.as_of_cycle for c in retention)
+            or any(c > self.as_of_cycle for c in actions_by_cycle)
+        ):
+            raise ValueError("future observation or executed action exceeds as_of_cycle")
+        if any(c <= 0 for c in actions_by_cycle):
+            raise ValueError("executed_action_by_cycle requires positive cycle numbers")
+        if any(len(code) != 1 or code not in "MDH" for code in actions_by_cycle.values()):
+            raise ValueError("executed_action_by_cycle must contain single-character M/D/H codes")
         for c, record in qv.items():
             if record.rpt_cycle != c:
                 raise ValueError("Q-V mapping key must equal record rpt_cycle")
@@ -106,7 +116,24 @@ class TwinObservationHistory:
         object.__setattr__(self, "qv_observations", MappingProxyType(qv))
         object.__setattr__(self, "retention_1c_ah", MappingProxyType(retention))
         object.__setattr__(self, "retention_1c_source", MappingProxyType(sources))
+        object.__setattr__(self, "executed_action_by_cycle", MappingProxyType(actions_by_cycle))
         object.__setattr__(self, "missing_cycles", frozenset(self.missing_cycles))
+
+    def executed_action_in_window(self, start_cycle: int, end_cycle: int) -> str | None:
+        """Return the single executed M/D/H code covering [start_cycle..end_cycle], or None if unknown/mixed."""
+        if start_cycle < 1 or start_cycle > end_cycle or end_cycle > self.as_of_cycle:
+            return None
+        codes: set[str] = set()
+        for cycle in range(start_cycle, end_cycle + 1):
+            code = self.executed_action_by_cycle.get(cycle)
+            if code is None:
+                stage_idx = (cycle - 1) // 100
+                if stage_idx < len(self.executed_protocol_history) and (stage_idx + 1) * 100 <= end_cycle:
+                    code = self.executed_protocol_history[stage_idx]
+            if code is None:
+                return None
+            codes.add(code)
+        return next(iter(codes)) if len(codes) == 1 else None
 
     def causal_slice(self, as_of_cycle: int) -> "TwinObservationHistory":
         if isinstance(as_of_cycle, bool) or not isinstance(as_of_cycle, int) or not 0 <= as_of_cycle <= self.as_of_cycle:
@@ -115,9 +142,11 @@ class TwinObservationHistory:
         retention = {c: v for c, v in self.retention_1c_ah.items() if c <= as_of_cycle}
         # Each protocol code represents one 100-cycle stage; only completed stages survive.
         protocols = self.executed_protocol_history[: as_of_cycle // 100]
+        actions = {c: v for c, v in self.executed_action_by_cycle.items() if c <= as_of_cycle}
         return TwinObservationHistory(protocols, qv, retention,
             {c: s for c, s in self.retention_1c_source.items() if c <= as_of_cycle},
-            frozenset(c for c in self.missing_cycles if c <= as_of_cycle), as_of_cycle)
+            frozenset(c for c in self.missing_cycles if c <= as_of_cycle), as_of_cycle,
+            executed_action_by_cycle=actions)
 
 
 @dataclass(frozen=True)
@@ -182,20 +211,21 @@ def assimilate_observation(state: TwinBeliefState, observation_update: TwinObser
     mode = AssimilationMode(mode)
     if mode is not AssimilationMode.REAL_OBSERVATION_ASSIMILATION:
         raise ValueError("assimilate_observation requires real_observation_assimilation mode")
-    if any(r.source is not ObservationSource.REAL for r in observation_update.qv_observations.values()):
-        raise ValueError("simulated observations cannot be used for real observation assimilation")
-    for cycle in observation_update.retention_1c_ah:
-        if observation_update.retention_1c_source.get(cycle) != ObservationSource.REAL.value:
-            raise ValueError("simulated or unlabelled 1C retention cannot be used for real observation assimilation")
     if horizon is None:
         horizon = AssimilationHorizon(0, observation_update.as_of_cycle)
-    if horizon.max_observed_cycle > observation_update.as_of_cycle:
+    if horizon.max_observed_cycle > min(observation_update.as_of_cycle, state.current_cycle):
         raise ValueError("assimilation horizon includes future observations")
+    causal = observation_update.causal_slice(horizon.max_observed_cycle)
+    if any(r.source is not ObservationSource.REAL for r in causal.qv_observations.values()):
+        raise ValueError("simulated observations cannot be used for real observation assimilation")
+    for cycle in causal.retention_1c_ah:
+        if causal.retention_1c_source.get(cycle) != ObservationSource.REAL.value:
+            raise ValueError("simulated or unlabelled 1C retention cannot be used for real observation assimilation")
     ledger = replace(state.ledger,
         assimilation_11d_lithium_delta_mol=float(assimilation_11d_lithium_delta_mol),
         assimilation_11d_capacity_delta_ah=float(assimilation_11d_capacity_delta_ah),
         m1_e0_ah=m1_e0_ah)
-    return replace(state, observation_history=observation_update, ledger=ledger,
+    return replace(state, observation_history=causal, ledger=ledger,
                    parameter_truth_available=False, verdict_emitted=False)
 
 
@@ -206,12 +236,14 @@ def build_transition_context(state: TwinBeliefState, action_plan: TwinActionPlan
     if history is None:
         raise ValueError("belief state has no observation history")
     causal_cut = min(state.current_cycle, history.as_of_cycle)
-    causal = history.causal_slice(causal_cut)
+    h = horizon or AssimilationHorizon(0, causal_cut)
+    if h.max_observed_cycle > causal_cut:
+        raise ValueError("transition horizon includes future observations")
+    causal = history.causal_slice(h.max_observed_cycle)
     action = action_plan.proposed_protocol_code or (action_plan.proposed_action_sequence[0] if action_plan.proposed_action_sequence else None)
     if action is None:
         raise ValueError("transition requires an explicit proposed action")
     mode = AssimilationMode(assimilation_mode)
-    h = horizon or AssimilationHorizon(0, max(causal.retention_1c_ah, default=0))
     context = MappingProxyType({"current_cycle": state.current_cycle,
         "executed_protocol_history": causal.executed_protocol_history,
         "proposed_protocol_code": action,
@@ -253,14 +285,17 @@ def load_joule_observation_history(*, cell_id: int, as_of_cycle: int, data_dir=N
     retention_path = data_root / "LG_MJ1" / "raw" / "retention" / "Retention.csv"
     retention = {}
     protocols = ()
+    actions_by_cycle = {}
     if through > 0:
         with retention_path.open("r", encoding="utf-8-sig", newline="") as f:
             first, second = f.readline(), f.readline()
             if not first or not second or _csv_field(first, cell_id) != str(cell_id):
                 raise ValueError("Retention.csv headers do not match registered cell column")
-            protocols = tuple(_csv_field(second, cell_id)[:through // 100])
-            if any(code not in "MDH" for code in protocols):
+            raw_protocols = _csv_field(second, cell_id)
+            needed_stages = (through - 1) // 100 + 1
+            if len(raw_protocols) < needed_stages or any(code not in "MDH" for code in raw_protocols[:needed_stages]):
                 raise ValueError("Retention.csv executed protocol prefix is invalid")
+            protocols = tuple(raw_protocols[:through // 100])
             for expected_cycle in range(1, through + 1):
                 line = f.readline()
                 if not line:
@@ -272,5 +307,7 @@ def load_joule_observation_history(*, cell_id: int, as_of_cycle: int, data_dir=N
                 if not math.isfinite(value) or value <= 0:
                     raise ValueError(f"invalid retention at cycle {cycle}")
                 retention[cycle] = value
+                actions_by_cycle[cycle] = raw_protocols[(cycle - 1) // 100]
     return TwinObservationHistory(protocols, qv_records, retention,
-        {cycle: ObservationSource.REAL.value for cycle in retention}, frozenset(missing), as_of_cycle)
+        {cycle: ObservationSource.REAL.value for cycle in retention}, frozenset(missing), as_of_cycle,
+        executed_action_by_cycle=actions_by_cycle)

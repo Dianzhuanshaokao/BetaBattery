@@ -5386,7 +5386,7 @@ def test_cccv_7de_online_k20_no_change_fixed_point_and_e0_mixing():
     ``target_cubic = e0 + (predicted_delta - 2*e0) / alpha`` while the K=0 target is
     ``target_0 = predicted_delta - e0``. They differ by
     ``(1 - alpha) * (predicted_delta - 2*e0) / alpha``, so the K=20 update only
-    reproduces ``d_sei_k0`` when ``alpha == 1`` or ``e0 == predicted_delta``. This is
+    reproduces ``d_sei_k0`` when ``alpha == 1`` or ``e0 == predicted_delta / 2``. This is
     the frozen signed ``alpha_k20_net = 0.7725`` linear law (Wave 4/5); asserted here
     to lock current behavior, not to change it.
     """
@@ -5484,3 +5484,36 @@ def test_cccv_7de_predict_k0_target_counts_e0_once():
         u_raw = -pred["target_delta_q_sim_ah"] / 0.1
         u_clamped = min(1.0, max(0.0, u_raw))
         assert pred["d_sei_log10"] == pytest.approx(u_ext_to_dsei_log10(u_clamped))
+
+
+def test_verify_strict_mode_blocks_test_cohort_before_scoring(tmp_path, monkeypatch):
+    from scripts import joule_mj1_cccv_interval as cli
+
+    split_path = Path(__file__).resolve().parents[1] / "configs/internal/sbi_0p1c_real_split.json"
+    roster_path = tmp_path / "roster.json"
+    roster_path.write_text("{}", encoding="utf-8")
+    row = {"roster_groups": ["test"]}
+    monkeypatch.setattr(cli, "_roster_rows", lambda *args: ({(22, 200, 300): row}, {22}, []))
+    monkeypatch.setattr(cli, "_raw_m1", lambda *args: pytest.fail("sealed cohort reached scoring"))
+    monkeypatch.setattr(
+        cli, "_assimilation_report_issues", lambda *args: pytest.fail("sealed cohort reached assimilation checks"),
+    )
+    reports_dir = tmp_path / "reports"
+    reports_dir.mkdir()
+    (reports_dir / "cccv_interval_report.json").write_text(json.dumps({
+        "cell_id": 22, "start_rpt_cycle": 200, "end_rpt_cycle": 300, "status": "completed",
+        "completed_cycles": 100, "last_accepted_cycle": 300,
+        "m1_gate": {"m1_pass": True, "q_sim_ah": 3.10, "q_obs_ah": 3.10},
+    }), encoding="utf-8")
+    summary, code = cli.verify_interval_reports(
+        roster_path=roster_path, reports_dir=reports_dir, split_path=split_path,
+        cohort="test", data_access_mode="strict_dev_val_only",
+    )
+    assert code == 1
+    assert summary["status"] == "failed"
+    assert summary["data_access_policy"]["data_access_ok"] is False
+    assert summary["scoring"]["blocked_by_data_access_policy"] is True
+    assert summary["scoring"]["reported_interval_count"] == 0
+    assert summary["scoring"]["intervals"] == []
+    assert summary["groups"]["test"]["intervals"] == []
+    assert summary["test_split"]["forward_report_count"] == 1

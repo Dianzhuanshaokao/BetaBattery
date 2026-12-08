@@ -20,6 +20,7 @@ import numpy as np
 
 from cccv_simulation.ageing_forward import (
     JouleMj1SevenDForward,
+    _contains_counterfactual_marker,
     _rpt100_parameter_state_provenance,
 )
 from cccv_simulation.dryout_bridge import DryoutBoundary
@@ -144,6 +145,8 @@ def _incoming_state(
         )
     if anchor and incoming_protocol_mode != "m_cycle":
         raise ValueError("anchored tail mode requires incoming_protocol_mode='m_cycle'")
+    if incoming_protocol_mode != "counterfactual_cccv" and _contains_counterfactual_marker(provenance):
+        raise ValueError("counterfactual provenance cannot enter a nominal RPT")
     if anchor and state is None:
         _rpt100_parameter_state_provenance(provenance, cell_id=cell_id, rpt_cycle=rpt_cycle)
         return
@@ -549,8 +552,13 @@ def run_nominal_rpt(
                 kwargs = dict(starting_solution=state, starting_state_provenance=provenance,
                               boundary=boundary, mechanical_lam_increment_mol=lam,
                               ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol)
-                coupled = (runner.run_coupled_rpt100_anchor(batch=batch, **kwargs) if state is None
-                           else runner.run_coupled_rpt_batch(batch=batch, **kwargs))
+                if state is None:
+                    coupled = runner.run_coupled_rpt100_anchor(batch=batch, **kwargs)
+                else:
+                    if incoming_protocol_mode == "counterfactual_cccv" or allow_beyond_rpt500:
+                        kwargs["incoming_protocol_mode"] = incoming_protocol_mode
+                        kwargs["allow_beyond_rpt500"] = allow_beyond_rpt500
+                    coupled = runner.run_coupled_rpt_batch(batch=batch, **kwargs)
                 publish_jtot_atol_audit()
                 solved = coupled.pop("forward")
                 record = {k: asdict(v) if hasattr(v, "__dataclass_fields__") else v for k, v in coupled.items()}

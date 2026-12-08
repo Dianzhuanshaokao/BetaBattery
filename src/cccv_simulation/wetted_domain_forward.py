@@ -884,6 +884,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
     def run_coupled_rpt_batch(
         self, *, batch, starting_solution, starting_state_provenance,
         boundary, mechanical_lam_increment_mol, ec_partial_molar_volume_m3_mol,
+        incoming_protocol_mode: str = "m_cycle", allow_beyond_rpt500: bool = False,
     ):
         """Accept one nominal RPT batch using exactly the M inventory gates."""
         result = _run_coupled_boundary_cycle(
@@ -891,6 +892,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             forward_call=lambda: self.run_rpt_batch(
                 batch=batch, starting_solution=starting_solution,
                 starting_state_provenance=starting_state_provenance,
+                incoming_protocol_mode=incoming_protocol_mode,
+                allow_beyond_rpt500=allow_beyond_rpt500,
             ),
             boundary=boundary, mechanical_lam_increment_mol=mechanical_lam_increment_mol,
             ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,

@@ -1351,14 +1351,58 @@ def test_online_assimilation_rejects_simulated_or_cross_action_observations():
             "observed_action": "M",
             "q_m1_ah": 3.1, "q_probe_0_ah": 3.05, "q_probe_k_ah": 3.02,
         })
-    # A simulated observation cannot be assimilated.
-    with pytest.raises(ValueError, match="simulated observation"):
+    # A simulated observation or missing observation_source cannot be assimilated.
+    with pytest.raises(ValueError, match="observation_source='real_observation'"):
         predictor.predict(**base, online_observation={
             "require_real_observation": True,
             "observed_action": "D",
             "observation_source": "simulated_observation",
             "q_m1_ah": 3.1, "q_probe_0_ah": 3.05, "q_probe_k_ah": 3.02,
         })
+    with pytest.raises(ValueError, match="observation_source='real_observation'"):
+        predictor.predict(**base, online_observation={
+            "require_real_observation": True,
+            "observed_action": "D",
+            "q_m1_ah": 3.1, "q_probe_0_ah": 3.05, "q_probe_k_ah": 3.02,
+        })
+    assert calls == []
+
+
+def test_full_prefix_ood_and_fallback_without_calibrator_fail_closed():
+    from identification_7d.action_conditioned_degradation import (
+        ActionConditionedDegradationPredictor,
+        ActionSupportDomain,
+        POLICY_CONSERVATIVE_FALLBACK,
+    )
+
+    # Register only two histories: DMMHM and DDDHH -> H->M @ RPT400 has count=1, but DDDH->M has prefix count=0.
+    domain = ActionSupportDomain.from_histories([("D", "M", "M", "H", "M"), ("D", "D", "D", "H", "H")])
+    ood = domain.assess_action_and_feature_support(("D", "D", "D", "H"), "M", 400)
+    assert ood["transition_count"] == 1
+    assert ood["prefix_count"] == 0
+    assert ood["prefix_observed"] is False
+    assert ood["is_ood"] is True
+    assert ood["policy"] == POLICY_CONSERVATIVE_FALLBACK
+    assert domain.assess_action_and_feature_support(("H",), "M", 400)["policy"] == "reject"
+
+    # Without a conformal calibrator, conservative fallback must reject rather than return raw uncalibrated output.
+    calls = []
+    predictor = ActionConditionedDegradationPredictor(
+        model=None,
+        point_predictor=lambda **kw: calls.append(kw) or -0.05,
+        support_domain=domain,
+        conformal=None,
+    )
+    out = predictor.predict(
+        stage1_features={"fade_seed": 0.5},
+        stage2_features={"q_start_norm": 0.9},
+        start_rpt_cycle=400,
+        proposed_action="M",
+        executed_history=("D", "D", "D", "H"),
+        m1_e0_ah=0.0,
+    )
+    assert out["point_prediction_ah"] is None
+    assert out["assimilation_regime"] == "rejected_no_fallback_calibrator"
     assert calls == []
 
 

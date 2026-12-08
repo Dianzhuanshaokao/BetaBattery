@@ -33,7 +33,11 @@
   - `RPT200–400`（`dual K20→50`）：传入 `--seven-d-model-dir results/CCCV/stage_a_wave7/model_7de_v7_fit --allow-extended-7d-prior --online-assimilation-schedule 20,50`。
   - `RPT100→200`（`K=0`，保留 `p1_capacity_bisected_tail` 独立语义）：v7 与冻结 v6 在 `RPT100 K=0` 上预测逐位等价（最大 `|Δd_sei_log10| = 0.0`），可统一指向 `results/CCCV/stage_a_wave7/model_7de_v7_fit`（仍拒绝 `dual K20→50`）。
 - **重算 Wave 9 归档（不重跑 DFN）**：
-  - 汇总脚本位于 `results/CCCV/stage_a_wave9/test48_final_evaluation/evaluate_test48.py`；亦可用 `scripts/joule_mj1_cccv_interval.py verify --cohort test --expected-denominator 48 --data-access-mode allow_test_cohort ...` 对归档目录做独立重算与整芯汇总（原 `test48` 已消耗并冻结，不得用于新模型选模）。
+  - Wave 9 由两个同化/起点臂组成（Cohort T1：`RPT200–400` `online_causal_dual_k20_k50`；Cohort T2：`RPT100→200` `open_loop` + `p1_capacity_bisected_tail`），整批复算统一使用分臂评分脚本：
+    ```bash
+    PYTHONPATH=src:. python results/CCCV/stage_a_wave9/test48_final_evaluation/evaluate_test48.py
+    ```
+  - 分臂脚本沿用 Wave 9 预登记名册、T2 二分锚定评分与固定分母 48。原 `test48` 已消耗并冻结，使用范围限于历史结果复核。
 - **历史模型恢复**：
   - `7D-C` 18 折留一与拟合报告：`results/CCCV/stage_a_7dc_closed_loop/seven_d_loo_models_7dc/`、`results/CCCV/stage_a_7dc_closed_loop/seven_d_fit_report_7dc.json`。
   - 旧 Phase 3 冻结 `7D-B`（SHA-256 `c5a3e6948c3f5fa8...`）：可从提交 `4993db9` 恢复，留一折保留于 `results/MSCC/joule_mj1_stage_a_closed_loop/seven_d_loo_models_7db/`。

@@ -456,6 +456,8 @@ class MultiIntervalSOHForecast:
     uncertainty_std_ah: float = 0.0
     real_observation_reset: bool = False
     simulated_prediction_only: bool = True
+    pre_assimilation_q_mean_ah: float | None = None
+    pre_assimilation_uncertainty_std_ah: float | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.cycle, bool) or not isinstance(self.cycle, int) or self.cycle < 0:
@@ -495,6 +497,8 @@ class MultiIntervalSOHForecast:
             "rul_estimate_status": self.rul_estimate_status,
             "real_observation_reset": self.real_observation_reset,
             "simulated_prediction_only": self.simulated_prediction_only,
+            "pre_assimilation_q_mean_ah": self.pre_assimilation_q_mean_ah,
+            "pre_assimilation_uncertainty_std_ah": self.pre_assimilation_uncertainty_std_ah,
         }
 
 
@@ -607,40 +611,32 @@ def _propagate_single_step(
     next_std = math.sqrt(next_var)
     q_mean_next = max(1e-6, current_q_ah - pred.predicted_fade_ah)
     actual_fade = current_q_ah - q_mean_next
+    pre_assim_q = q_mean_next
+    pre_assim_std = next_std
 
     reset_entry: dict[str, Any] | None = None
     real_reset = False
-    if regime is PropagationRegime.PERIODIC_REAL_RPT_UPDATE and within_domain:
-        if observed_rpt_capacities_ah is not None:
-            if next_cycle in observed_rpt_capacities_ah:
-                q_obs = float(observed_rpt_capacities_ah[next_cycle])
-                if not math.isfinite(q_obs) or q_obs <= 0.0:
-                    raise ValueError(f"invalid observed RPT capacity at cycle {next_cycle}: {q_obs!r}")
-                residual = q_obs - q_mean_next
-                reset_entry = {
-                    "cycle": next_cycle,
-                    "reset_mode": "observed_rpt_capacity_reset",
-                    "pre_update_predicted_q_ah": q_mean_next,
-                    "observed_q_ah": q_obs,
-                    "assimilation_residual_ah": residual,
-                    "pre_reset_std_ah": next_std,
-                    "post_reset_std_ah": measurement_noise_std_ah,
-                }
-                q_mean_next = q_obs
-                actual_fade = current_q_ah - q_mean_next
-                next_var = measurement_noise_std_ah**2
-                next_std = measurement_noise_std_ah
-                real_reset = True
-        elif step_index % rpt_update_period_intervals == 0:
+    if (
+        regime is PropagationRegime.PERIODIC_REAL_RPT_UPDATE
+        and within_domain
+        and step_index % rpt_update_period_intervals == 0
+    ):
+        if observed_rpt_capacities_ah is not None and next_cycle in observed_rpt_capacities_ah:
+            q_obs = float(observed_rpt_capacities_ah[next_cycle])
+            if not math.isfinite(q_obs) or q_obs <= 0.0:
+                raise ValueError(f"invalid observed RPT capacity at cycle {next_cycle}: {q_obs!r}")
+            residual = q_obs - q_mean_next
             reset_entry = {
                 "cycle": next_cycle,
-                "reset_mode": "scheduled_variance_reset_only",
+                "reset_mode": "observed_rpt_capacity_reset",
                 "pre_update_predicted_q_ah": q_mean_next,
-                "observed_q_ah": None,
-                "assimilation_residual_ah": None,
+                "observed_q_ah": q_obs,
+                "assimilation_residual_ah": residual,
                 "pre_reset_std_ah": next_std,
                 "post_reset_std_ah": measurement_noise_std_ah,
             }
+            q_mean_next = q_obs
+            actual_fade = current_q_ah - q_mean_next
             next_var = measurement_noise_std_ah**2
             next_std = measurement_noise_std_ah
             real_reset = True
@@ -678,6 +674,8 @@ def _propagate_single_step(
         uncertainty_std_ah=next_std,
         real_observation_reset=real_reset,
         simulated_prediction_only=True,
+        pre_assimilation_q_mean_ah=pre_assim_q,
+        pre_assimilation_uncertainty_std_ah=pre_assim_std,
     )
     return forecast, next_var, actual_fade, reset_entry
 
@@ -1749,12 +1747,17 @@ def run_dev57_track_d_baseline_report(
                 initial_prior_fade_ah=prior_fade_200,
                 observed_rpt_capacities_ah=obs_rpts,
             )
+            z90 = _confidence_z_score(0.90)
             for fc in prop.forecasts:
                 if fc.cycle in (300, 400, 500):
                     q_true = q01_series[cid][fc.cycle]
-                    regime_errors[regime.value][fc.cycle].append(abs(fc.q_mean_ah - q_true) * 1000.0)
-                    regime_cov90[regime.value][fc.cycle].append(fc.q_lower_ah <= q_true <= fc.q_upper_ah)
-                    regime_width90_mah[regime.value][fc.cycle].append(2.0 * fc.cumulative_uncertainty_ah * 1000.0)
+                    # Score strictly on pre-assimilation prediction (never post-overwrite observed capacity).
+                    q_eval = fc.pre_assimilation_q_mean_ah if fc.pre_assimilation_q_mean_ah is not None else fc.q_mean_ah
+                    std_eval = fc.pre_assimilation_uncertainty_std_ah if fc.pre_assimilation_uncertainty_std_ah is not None else fc.uncertainty_std_ah
+                    hw_eval = z90 * std_eval
+                    regime_errors[regime.value][fc.cycle].append(abs(q_eval - q_true) * 1000.0)
+                    regime_cov90[regime.value][fc.cycle].append((q_eval - hw_eval) <= q_true <= (q_eval + hw_eval))
+                    regime_width90_mah[regime.value][fc.cycle].append(2.0 * hw_eval * 1000.0)
 
     propagation_summary: dict[str, Any] = {}
     for regime_key in regime_errors:
@@ -1939,9 +1942,9 @@ def run_dev57_track_d_baseline_report(
     lines.extend(
         [
             "",
-            "## 2. 多区间 SOH 预测与不确定度传播（dev57 实执行轨迹 `RPT200 → RPT500`）",
+            "## 2. 多区间 SOH 预测与不确定度传播（dev56 实执行轨迹 `RPT200 → RPT500`，严格同化前评分）",
             "",
-            "> 注：下表基于冻结全 dev `7D-E` v7 模型在 56 颗有 `RPT100` 锚点的开发芯上的轨迹传播对照（含 `cell_75` 因缺 `RPT100 Q-V` 排除；严格整芯 LOO 基准见 `offline_audit/summary.md`）。",
+            "> 注：下表基于冻结全 dev `7D-E` v7 模型在 56 颗有 `RPT100` 锚点的开发芯上的轨迹传播对照（排除缺 `RPT100 Q-V` 的 `cell_75`；所有口径含 `periodic_real_rpt_update` 均按**同化前一步预测**评分，绝不以实测覆盖后的 `0.00 mAh` 计入误差；1C EOL 判定为单点穿越、未做噪声平滑；严格整芯 LOO 基准见 `offline_audit/summary.md`）。",
             "",
             "| 同化口径 | RPT300 MAE / 90%覆盖 / 均宽 | RPT400 MAE / 90%覆盖 / 均宽 | RPT500 MAE / 90%覆盖 / 均宽 |",
             "| --- | --- | --- | --- |",
@@ -1964,7 +1967,7 @@ def run_dev57_track_d_baseline_report(
             f"`within_observed_500_cycle_domain={f600.within_observed_500_cycle_domain}`, "
             f"`rul_estimate_status={f600.rul_estimate_status}`。",
             "",
-            "## 3. 同源反事实 M/D/H 决策基线对比（dev57，`RPT200 → RPT500`，仅模型模拟排序）",
+            "## 3. 同源反事实 M/D/H 决策基线对比（dev56，`RPT200 → RPT500`，仅模型模拟排序）",
             "",
             "| 策略 | 类型 | 充电时间代理(min) | 预测 SOH@500 | 90% 下界 SOH_lb@500 | 预测总衰减(mAh) | 约束满足率 | 均值奖励 |",
             "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -1983,7 +1986,7 @@ def run_dev57_track_d_baseline_report(
     lines.extend(
         [
             "",
-            f"- `health_aware_rule` 在 57 芯上的自适应序列分布：`{dict(sorted(ha_sequences.items()))}`。",
+            f"- `health_aware_rule` 在 {len(eligible_rpt200_ids)} 芯上的自适应序列分布：`{dict(sorted(ha_sequences.items()))}`。",
             "- 以上排序完全基于冻结 `7D-E` v7 开环反事实代理与名义充电时间代理，**不宣称实芯寿命收益**；25°C 等温模型**不作为实芯热安全证明**。",
         ]
     )

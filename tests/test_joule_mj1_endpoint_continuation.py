@@ -352,6 +352,19 @@ def test_simulated_rpt_checkpoint_can_reload_and_failed_rpt_does_not_mutate(tmp_
     assert failed["status"] == "rpt_execution_error" and saved is None
     assert (engine.state, engine.model_time_s, engine.mechanical_lam_increment_mol,
             engine.state_provenance, list(engine._trajectory)) == snapshot
+
+    def incomplete_rpt(**_kwargs):
+        return {"status": "completed", "full_rpt_protocol_complete": False}
+
+    monkeypatch.setattr(rpt_module, "run_nominal_rpt", incomplete_rpt)
+    incomplete, saved = engine.run_simulated_rpt(
+        rpt_cycle=200, reference={"cell_id": 8, "protocol_code": "DMMMM"},
+    )
+    assert incomplete["status"] == "rpt_incomplete" and saved is None
+    assert (engine.state, engine.model_time_s, engine.mechanical_lam_increment_mol,
+            engine.state_provenance, list(engine._trajectory)) == snapshot
+
+
 def test_multi_interval_rollout_runs_only_explicit_actions_and_preserves_parent(monkeypatch):
     from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
     from cccv_simulation.twin_observation import TwinActionPlan
@@ -389,7 +402,9 @@ def test_multi_interval_rollout_runs_only_explicit_actions_and_preserves_parent(
     assert result["action_history"] == ["M"] * 3 + ["D"] * 3
     assert result["end_cycle"] == 106
     assert result["internal_state_diagnostics"]["model_time_s"] == 183.0
-    assert result["simulated_observation_history"].executed_protocol_history == ("M", "D")
+    history = result["simulated_observation_history"]
+    assert history.executed_action_in_window(101, 103) == "M"
+    assert history.executed_action_in_window(104, 106) == "D"
     assert result["belief_state"].current_cycle == 106
     assert engine.state is parent_state and engine.model_time_s == parent_time
     assert engine._trajectory == parent_history
@@ -471,10 +486,79 @@ def test_m_cycle_start_provenance_counterfactual_transition_guards():
         "scope": "counterfactual_simulated",
         "source": "joule_mj1_rpt.run_nominal_rpt",
     }
-    with pytest.raises(ValueError, match="completed two-mode RPT"):
+    with pytest.raises(ValueError, match="counterfactual provenance"):
         _m_cycle_start_provenance(cf_rpt, 201, cell_id=8, protocol_code="H", history_code="DMMHD")
     accepted_cf = _m_cycle_start_provenance(
         cf_rpt, 201, cell_id=8, protocol_code="H", history_code="DMMHD",
         allow_counterfactual_transition=True,
     )
     assert accepted_cf["scope"] == "counterfactual_simulated"
+
+    # P0-Q1: Same-action counterfactual cycle provenance must STILL be rejected on default nominal path.
+    cf_same_action = {
+        **prev_m,
+        "protocol_code": "M",
+        "is_counterfactual": True,
+        "protocol_mode": "counterfactual_cccv",
+    }
+    with pytest.raises(ValueError, match="counterfactual provenance"):
+        _m_cycle_start_provenance(cf_same_action, 103, cell_id=8, protocol_code="M", history_code="DMMHD")
+
+    # P0-Q1: A forked counterfactual engine must reject nominal run_cycle() without explicit protocol_code.
+    engine, _ = _counterfactual_checkpoint_engine()
+    forked = engine.fork_counterfactual(protocol_code="M")
+    with pytest.raises(ValueError, match="counterfactual branch requires an explicit protocol_code"):
+        forked.run_cycle(101)
+
+    # P0-Q2: Counterfactual RPT batch 0 allows H on a nominal DMMHD cell, and RPT600 works when allow_beyond_rpt500=True.
+    from cccv_simulation.ageing_forward import _rpt_batch_contract, _rpt_batch_start_provenance
+    batch_200 = {
+        "rpt_cycle": 200, "batch_index": 0, "mode_c_rate": 0.1, "kind": "pulse_point",
+        "soc_index": 0, "reference_id": "ref", "cell_id": 8, "history_code": "DMMHD",
+        "steps": [{"phase": "p0"}],
+    }
+    cf_end_h = {
+        "cell_id": 8, "state_kind": PYBAMM_SOLUTION_STATE_KIND, "completed_cycle": 200,
+        "completed_event": M_CYCLE_COMPLETE_EVENT, "protocol_code": "H",
+        "is_counterfactual": True, "protocol_mode": "counterfactual_cccv",
+        "source": "joule_mj1_7d_forward.run_m_cycle",
+    }
+    # Nominal RPT batch 0 rejects counterfactual provenance.
+    with pytest.raises(ValueError, match="counterfactual provenance"):
+        _rpt_batch_start_provenance(cf_end_h, batch_200, incoming_protocol_mode="nominal_cccv")
+    # Counterfactual RPT batch 0 accepts H even though nominal DMMHD stage 2 is M.
+    ok_b0 = _rpt_batch_start_provenance(cf_end_h, batch_200, incoming_protocol_mode="counterfactual_cccv")
+    assert ok_b0["protocol_code"] == "H"
+    # RPT600 rejected by default, accepted with allow_beyond_rpt500=True.
+    batch_600 = {**batch_200, "rpt_cycle": 600}
+    with pytest.raises(ValueError, match="batch.rpt_cycle"):
+        _rpt_batch_contract(batch_600, allow_beyond_rpt500=False)
+    assert _rpt_batch_contract(batch_600, allow_beyond_rpt500=True)["rpt_cycle"] == 600
+
+
+def test_rollout_propagates_simulated_rpt_failure_to_outer_status(monkeypatch):
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    from cccv_simulation.twin_rollout import run_multi_interval_counterfactual_rollout
+
+    def ok_cycle(self, cycle_number, *, explicit_protocol_code=None):
+        code = explicit_protocol_code or "M"
+        self._state_provenance = {**self._state_provenance, "completed_cycle": cycle_number, "protocol_code": code}
+        self._counterfactual_action_history.append(code)
+        self._model_time_s += 5.0
+        return {"status": "completed", "accepted_for_continuation": True, "cycle_number": cycle_number, "protocol_code": code}
+
+    monkeypatch.setattr(JouleMj1CCCVEngine, "run_cycle", ok_cycle)
+    monkeypatch.setattr(
+        JouleMj1CCCVEngine,
+        "run_simulated_rpt",
+        lambda self, **kwargs: ({"status": "rpt_failed", "checkpoint_exported": False}, None),
+    )
+    engine, _ = _counterfactual_checkpoint_engine()
+    res = run_multi_interval_counterfactual_rollout(
+        engine, interval_actions=("M", "D"), cycles_per_interval=100,
+        rpt_reference={"reference_id": "r", "protocol_code": "DMMHD"},
+    )
+    assert res["status"] == "simulated_rpt_failed"
+    assert len(res["intervals"]) == 1
+    assert res["end_cycle"] == 200
+    assert engine.last_accepted_cycle == 100
