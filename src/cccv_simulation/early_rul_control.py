@@ -425,6 +425,22 @@ class IntervalStepInput:
     prior_fade_ah: float | None = None
     context: Mapping[str, Any] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        if isinstance(self.start_cycle, bool) or not isinstance(self.start_cycle, int) or self.start_cycle < 0:
+            raise ValueError("start_cycle must be a nonnegative integer")
+        if self.start_cycle % 100:
+            raise ValueError("interval transitions must start on a 100-cycle RPT boundary")
+        history = tuple(self.executed_actions)
+        if any(not isinstance(code, str) or len(code) != 1 or code not in "MDH" for code in history):
+            raise ValueError("executed_actions must contain single-character M/D/H codes")
+        expected_length = self.start_cycle // 100
+        if len(history) != expected_length:
+            raise ValueError(
+                "executed_actions must be the complete absolute prefix before the candidate action "
+                f"({len(history)} != {expected_length} at cycle {self.start_cycle})"
+            )
+        object.__setattr__(self, "executed_actions", history)
+
 
 @dataclass(frozen=True)
 class IntervalStepPrediction:
@@ -448,6 +464,14 @@ class IntervalStepPrediction:
 
 
 TransitionCallable = Callable[[IntervalStepInput], IntervalStepPrediction | tuple[float, float] | float]
+
+
+class ActionSupportRejected(ValueError):
+    """A candidate interval was refused by the statistical action-support gate."""
+
+    def __init__(self, diagnostics: Mapping[str, Any]) -> None:
+        self.support_diagnostics = MappingProxyType(dict(diagnostics))
+        super().__init__(str(diagnostics.get("reason", "action support rejected the candidate")))
 
 
 def _normalize_step_prediction(
@@ -485,6 +509,7 @@ class MultiIntervalSOHForecast:
     simulated_prediction_only: bool = True
     pre_assimilation_q_mean_ah: float | None = None
     pre_assimilation_uncertainty_std_ah: float | None = None
+    transition_metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if isinstance(self.cycle, bool) or not isinstance(self.cycle, int) or self.cycle < 0:
@@ -506,6 +531,7 @@ class MultiIntervalSOHForecast:
             raise ValueError("capacity forecast bounds must bracket q_mean_ah")
         if not (self.soh_lower <= self.soh_mean + 1e-12 and self.soh_mean <= self.soh_upper + 1e-12):
             raise ValueError("SOH forecast bounds must bracket soh_mean")
+        object.__setattr__(self, "transition_metadata", MappingProxyType(dict(self.transition_metadata)))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -526,6 +552,7 @@ class MultiIntervalSOHForecast:
             "simulated_prediction_only": self.simulated_prediction_only,
             "pre_assimilation_q_mean_ah": self.pre_assimilation_q_mean_ah,
             "pre_assimilation_uncertainty_std_ah": self.pre_assimilation_uncertainty_std_ah,
+            "transition_metadata": dict(self.transition_metadata),
         }
 
 
@@ -592,6 +619,7 @@ def _propagate_single_step(
     observed_rpt_capacities_ah: Mapping[int, float] | None,
     measurement_noise_std_ah: float,
     context: Mapping[str, Any],
+    require_ranking_eligible: bool = False,
 ) -> tuple[MultiIntervalSOHForecast, float, float, dict[str, Any] | None]:
     """Advance one ageing interval and update capacity mean and uncertainty."""
     next_cycle = current_cycle + interval_cycles
@@ -615,6 +643,18 @@ def _propagate_single_step(
         else DEFAULT_INTERVAL_STD_AH_BY_K[0]
     )
     pred = _normalize_step_prediction(transition_fn(step_input), default_std_ah=default_std)
+    if require_ranking_eligible and pred.metadata.get("ranking_eligible") is False:
+        diagnostics = pred.metadata.get("action_support", {})
+        if not isinstance(diagnostics, Mapping):
+            diagnostics = {}
+        rejected = dict(diagnostics)
+        rejected.setdefault(
+            "reason",
+            "diagnostic-only open prediction has no action-support evidence and cannot enter policy ranking",
+        )
+        rejected.setdefault("candidate_action", action.code)
+        rejected.setdefault("executed_prefix", executed_actions)
+        raise ActionSupportRejected(rejected)
 
     if pred.regime_adjusted:
         step_std = pred.interval_uncertainty_std_ah
@@ -703,6 +743,7 @@ def _propagate_single_step(
         simulated_prediction_only=True,
         pre_assimilation_q_mean_ah=pre_assim_q,
         pre_assimilation_uncertainty_std_ah=pre_assim_std,
+        transition_metadata=pred.metadata,
     )
     return forecast, next_var, actual_fade, reset_entry
 
@@ -713,6 +754,7 @@ def propagate_multi_interval_soh(
     start_cycle: int,
     action_sequence: Sequence[str | TwinControlAction],
     transition_fn: TransitionCallable,
+    initial_action_history: Sequence[str] = (),
     regime: PropagationRegime | str = PropagationRegime.FULLY_OPEN_LOOP_K0,
     soh_definition: SOHDefinition | str = SOHDefinition.Q0P1C_OVER_NOMINAL_3P5AH,
     reference_capacity_ah: float = NOMINAL_CAPACITY_AH,
@@ -759,6 +801,12 @@ def propagate_multi_interval_soh(
     z_score = _confidence_z_score(confidence_level)
     ctx = MappingProxyType(dict(context or {}))
     actions = tuple(TwinControlAction.from_value(item) for item in action_sequence)
+    executed = [TwinControlAction.from_value(item).code for item in initial_action_history]
+    if len(executed) != start_cycle // 100:
+        raise ValueError(
+            "initial_action_history must be the complete absolute prefix through start_cycle "
+            f"({len(executed)} != {start_cycle // 100})"
+        )
 
     init_half = z_score * init_std
     domain_limit = min(max_observed_cycle, DEFAULT_MAX_OBSERVED_CYCLE)
@@ -791,10 +839,8 @@ def propagate_multi_interval_soh(
     curr_q = q0
     curr_cycle = start_cycle
     prior_fade = initial_prior_fade_ah
-    executed: list[str] = []
 
     for idx, act in enumerate(actions, start=1):
-        executed.append(act.code)
         fc, cum_var, prior_fade, reset_entry = _propagate_single_step(
             current_q_ah=curr_q,
             cum_var_ah2=cum_var,
@@ -817,6 +863,7 @@ def propagate_multi_interval_soh(
             measurement_noise_std_ah=float(measurement_noise_std_ah),
             context=ctx,
         )
+        executed.append(act.code)
         forecasts.append(fc)
         curr_q = fc.q_mean_ah
         curr_cycle = fc.cycle
@@ -1025,6 +1072,11 @@ class TwinChargingControlEnv:
             raise ValueError("initial_uncertainty_std_ah must be finite and nonnegative")
 
         history_codes = tuple(TwinControlAction.from_value(c).code for c in initial_action_history)
+        if start_cycle % 100 or len(history_codes) != start_cycle // 100:
+            raise ValueError(
+                "initial_action_history must be the complete absolute prefix through start_cycle "
+                f"({len(history_codes)} != {start_cycle // 100})"
+            )
         if belief_state is None:
             belief = TwinBeliefState(
                 physical_state_ref=None,
@@ -1102,14 +1154,13 @@ class TwinChargingControlEnv:
             return state, -self.reward_spec.ood_action_penalty, True, False, info
 
         next_step = self._step_index + 1
-        new_actions = (*state.executed_action_history, act.code)
         forecast, next_var, actual_fade, reset_entry = _propagate_single_step(
             current_q_ah=state.current_q_ah,
             cum_var_ah2=self._cum_var_ah2,
             current_cycle=state.current_cycle,
             step_index=next_step,
             action=act,
-            executed_actions=new_actions,
+            executed_actions=state.executed_action_history,
             prior_fade_ah=state.prior_fade_ah,
             regime=self.regime,
             transition_fn=self.transition_fn,
@@ -1124,7 +1175,12 @@ class TwinChargingControlEnv:
             observed_rpt_capacities_ah=self._observed_rpt_capacities_ah,
             measurement_noise_std_ah=self.measurement_noise_std_ah,
             context=self._context,
+            require_ranking_eligible=True,
         )
+
+        # The candidate becomes part of the absolute history only after the
+        # transition has passed the statistical support gate.
+        new_actions = (*state.executed_action_history, act.code)
 
         violations: list[str] = []
         if forecast.soh_lower < self.safety_constraints.min_soh_lower_bound:
@@ -1188,6 +1244,8 @@ class TwinChargingControlEnv:
             "nominal_charge_time_proxy_min": act.nominal_charge_time_proxy_min,
             "predicted_fade_ah": actual_fade,
             "forecast": forecast.to_dict(),
+            "action_support": forecast.transition_metadata.get("action_support"),
+            "uncertainty_estimate": forecast.transition_metadata.get("uncertainty_estimate"),
             "reset_entry": reset_entry,
             "constraint_violations": violations,
             "done": done,
@@ -1224,6 +1282,7 @@ class PolicyEvaluationRecord:
     real_cell_lifetime_gain_verified: bool = False
     isothermal_25c_model_only: bool = True
     thermal_safety_verified: bool = False
+    action_support_diagnostics: tuple[Mapping[str, Any], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1246,6 +1305,37 @@ class PolicyEvaluationRecord:
             "real_cell_lifetime_gain_verified": self.real_cell_lifetime_gain_verified,
             "isothermal_25c_model_only": self.isothermal_25c_model_only,
             "thermal_safety_verified": self.thermal_safety_verified,
+            "action_support_diagnostics": [dict(item) for item in self.action_support_diagnostics],
+        }
+
+
+@dataclass(frozen=True)
+class PolicyRejectionRecord:
+    """Attempted policy excluded because one candidate lacked model support."""
+
+    policy_id: str
+    policy_type: str
+    proposed_action_sequence: tuple[str, ...]
+    accepted_action_prefix: tuple[str, ...]
+    candidate_action: str
+    steps_completed: int
+    reason: str
+    support_diagnostics: Mapping[str, Any]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "support_diagnostics", MappingProxyType(dict(self.support_diagnostics)))
+
+    def to_dict(self) -> dict[str, Any]:
+        diagnostics = dict(self.support_diagnostics)
+        return {
+            "policy_id": self.policy_id,
+            "policy_type": self.policy_type,
+            "proposed_action_sequence": list(self.proposed_action_sequence),
+            "accepted_action_prefix": list(self.accepted_action_prefix),
+            "candidate_action": self.candidate_action,
+            "steps_completed": self.steps_completed,
+            "reason": self.reason,
+            "support_diagnostics": diagnostics,
         }
 
 
@@ -1257,11 +1347,12 @@ class MDHPolicyComparisonResult:
     enumerated_policies: tuple[PolicyEvaluationRecord, ...]
     rule_baselines: tuple[PolicyEvaluationRecord, ...]
     pareto_front: tuple[PolicyEvaluationRecord, ...]
-    best_reward_policy: PolicyEvaluationRecord
+    best_reward_policy: PolicyEvaluationRecord | None
     simulated_model_ranking_only: bool = True
     real_cell_lifetime_gain_verified: bool = False
     isothermal_25c_model_only: bool = True
     thermal_safety_verified: bool = False
+    rejected_policies: tuple[PolicyRejectionRecord, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1269,10 +1360,12 @@ class MDHPolicyComparisonResult:
             "enumerated_policy_count": len(self.enumerated_policies),
             "rule_baseline_count": len(self.rule_baselines),
             "pareto_front_count": len(self.pareto_front),
-            "best_reward_policy": self.best_reward_policy.to_dict(),
+            "best_reward_policy": None if self.best_reward_policy is None else self.best_reward_policy.to_dict(),
             "pareto_front": [p.to_dict() for p in self.pareto_front],
             "rule_baselines": [p.to_dict() for p in self.rule_baselines],
             "enumerated_policies": [p.to_dict() for p in self.enumerated_policies],
+            "rejected_policy_count": len(self.rejected_policies),
+            "rejected_policies": [p.to_dict() for p in self.rejected_policies],
             "simulated_model_ranking_only": self.simulated_model_ranking_only,
             "real_cell_lifetime_gain_verified": self.real_cell_lifetime_gain_verified,
             "isothermal_25c_model_only": self.isothermal_25c_model_only,
@@ -1304,7 +1397,7 @@ def _rollout_env_policy(
     action_selector: Callable[[TwinControlState, int], str],
     reward_spec: TwinRewardSpec,
     safety_constraints: TwinSafetyConstraints,
-) -> PolicyEvaluationRecord:
+) -> PolicyEvaluationRecord | PolicyRejectionRecord:
     env, init_state = env_factory()
     env.reward_spec = reward_spec
     env.safety_constraints = safety_constraints
@@ -1313,6 +1406,7 @@ def _rollout_env_policy(
     total_reward = 0.0
     total_time_min = 0.0
     actions_taken: list[str] = []
+    action_support_diagnostics: list[Mapping[str, Any]] = []
     done = False
     truncated = False
     termination_reason = "incomplete"
@@ -1322,8 +1416,28 @@ def _rollout_env_policy(
         if done or truncated:
             break
         code = TwinControlAction.from_value(action_selector(state, step_idx)).code
-        state, reward, done, truncated, info = env.step(code)
+        try:
+            state, reward, done, truncated, info = env.step(code)
+        except ActionSupportRejected as exc:
+            return PolicyRejectionRecord(
+                policy_id=policy_id,
+                policy_type=policy_type,
+                proposed_action_sequence=tuple((*actions_taken, code)),
+                accepted_action_prefix=state.executed_action_history,
+                candidate_action=code,
+                steps_completed=len(actions_taken),
+                reason=str(exc),
+                support_diagnostics=exc.support_diagnostics,
+            )
         actions_taken.append(code)
+        support_report = info.get("action_support")
+        if isinstance(support_report, Mapping):
+            action_support_diagnostics.append(
+                {
+                    **dict(support_report),
+                    "uncertainty_estimate": info.get("uncertainty_estimate"),
+                }
+            )
         total_reward += reward
         total_time_min += float(info["nominal_charge_time_proxy_min"])
         if info.get("constraint_violations"):
@@ -1356,6 +1470,7 @@ def _rollout_env_policy(
         real_cell_lifetime_gain_verified=False,
         isothermal_25c_model_only=safety_constraints.isothermal_25c_model_only,
         thermal_safety_verified=safety_constraints.thermal_safety_verified,
+        action_support_diagnostics=tuple(action_support_diagnostics),
     )
 
 
@@ -1401,6 +1516,7 @@ def enumerate_mdh_policies(
     s_const = safety_constraints or TwinSafetyConstraints()
 
     enumerated_raw: list[PolicyEvaluationRecord] = []
+    rejected: list[PolicyRejectionRecord] = []
     for seq in product(("M", "D", "H"), repeat=horizon_intervals):
         seq_str = "".join(seq)
         rec = _rollout_env_policy(
@@ -1412,12 +1528,14 @@ def enumerate_mdh_policies(
             reward_spec=r_spec,
             safety_constraints=s_const,
         )
-        enumerated_raw.append(rec)
+        if isinstance(rec, PolicyRejectionRecord):
+            rejected.append(rec)
+        else:
+            enumerated_raw.append(rec)
 
     rule_raw: list[PolicyEvaluationRecord] = []
     for code in ("M", "D", "H"):
-        rule_raw.append(
-            _rollout_env_policy(
+        rec = _rollout_env_policy(
                 env_factory,
                 policy_id=f"always_{code}",
                 policy_type="rule_baseline",
@@ -1426,13 +1544,15 @@ def enumerate_mdh_policies(
                 reward_spec=r_spec,
                 safety_constraints=s_const,
             )
-        )
+        if isinstance(rec, PolicyRejectionRecord):
+            rejected.append(rec)
+        else:
+            rule_raw.append(rec)
 
     adaptive_fn = health_aware_rule_fn or (
         lambda st: default_health_aware_policy(st, safety_constraints=s_const)
     )
-    rule_raw.append(
-        _rollout_env_policy(
+    health_aware = _rollout_env_policy(
             env_factory,
             policy_id="health_aware_rule",
             policy_type="rule_baseline",
@@ -1441,7 +1561,10 @@ def enumerate_mdh_policies(
             reward_spec=r_spec,
             safety_constraints=s_const,
         )
-    )
+    if isinstance(health_aware, PolicyRejectionRecord):
+        rejected.append(health_aware)
+    else:
+        rule_raw.append(health_aware)
 
     marked_enum = _mark_pareto_front(enumerated_raw)
     pareto = tuple(
@@ -1453,6 +1576,7 @@ def enumerate_mdh_policies(
     best_reward = max(
         marked_enum,
         key=lambda item: (item.constraint_satisfied, item.total_reward, item.terminal_soh_lower),
+        default=None,
     )
 
     return MDHPolicyComparisonResult(
@@ -1465,6 +1589,7 @@ def enumerate_mdh_policies(
         real_cell_lifetime_gain_verified=False,
         isothermal_25c_model_only=s_const.isothermal_25c_model_only,
         thermal_safety_verified=s_const.thermal_safety_verified,
+        rejected_policies=tuple(rejected),
     )
 
 
@@ -1482,33 +1607,207 @@ def make_frozen_7de_transition(
     interval_std_ah_k20: float = DEFAULT_INTERVAL_STD_AH_BY_K[20],
     interval_std_ah_k50: float = DEFAULT_INTERVAL_STD_AH_BY_K[50],
     interval_std_ah_rpt100: float = DEFAULT_RPT100_INTERVAL_STD_AH,
+    support_domain: Any | None = None,
+    allow_unsupported_diagnostic: bool = False,
 ) -> TransitionCallable:
-    """Create a causal counterfactual interval transition powered by frozen 7D-E v7 (zero DFN)."""
+    """Create a support-gated frozen 7D-E transition (zero DFN).
+
+    Production calls require complete action and prefix evidence. The explicit
+    diagnostic mode can retain legacy open predictions, but marks them
+    non-rankable so the control environment refuses to use them.
+    """
     from identification_7d.cccv_interval_model import (
         STAGE1_7DC_FEATURE_NAMES,
         compute_cccv_7dc_start_features_from_history,
         compute_cccv_7de_rpt100_features_from_history,
+    )
+    from identification_7d.action_conditioned_degradation import (
+        POLICY_OK,
+        ActionSupportDomain,
     )
 
     if base_start_cycle not in (100, 200, 300, 400):
         raise ValueError("base_start_cycle must be 100, 200, 300, or 400")
     if base_history.as_of_cycle < base_start_cycle:
         raise ValueError("base_history ends before base_start_cycle")
+    if len(base_history.executed_protocol_history) != base_start_cycle // 100:
+        raise ValueError("base_history must carry the complete executed prefix at base_start_cycle")
+    if support_domain is not None and not isinstance(support_domain, ActionSupportDomain):
+        raise TypeError("support_domain must be an ActionSupportDomain or None")
 
     sev_map = {"M": 0.0, "D": 1.0, "H": 2.0}
-    anchor_cycle = 200 if base_start_cycle == 100 else base_start_cycle
     anchor_features: dict[str, float] | None = None
-    if base_start_cycle >= 200:
-        anchor_features = compute_cccv_7dc_start_features_from_history(
-            base_history,
-            start_rpt_cycle=base_start_cycle,
-            proposed_protocol_code="M",
+
+    def assess_support(step: IntervalStepInput, features: Mapping[str, float]) -> dict[str, Any]:
+        prefix = tuple(step.executed_actions)
+        expected_length = step.start_cycle // 100
+        report: dict[str, Any] = {
+            "executed_prefix": prefix,
+            "expected_prefix_length": expected_length,
+            "actual_prefix_length": len(prefix),
+            "candidate_action": step.action.code,
+            "transition_count": None,
+            "prefix_count": None,
+            "complete_prefix_table_available": False,
+            "feature_support": {"status": "not_configured"},
+        }
+        if support_domain is None:
+            report.update(
+                {
+                    "policy": "missing_action_support_domain",
+                    "in_action_support": False,
+                    "reason": "ActionSupportDomain is unavailable; open prediction has no action-support evidence",
+                }
+            )
+            return report
+
+        detector = support_domain.ood_detector
+        detector_features: Mapping[str, float] | Sequence[float] | None = None
+        feature_missing: tuple[str, ...] = ()
+        if detector is not None:
+            detector_names = tuple(detector.feature_names)
+            if detector_names:
+                feature_missing = tuple(name for name in detector_names if name not in features)
+                if not feature_missing:
+                    detector_features = {name: features[name] for name in detector_names}
+            else:
+                detector_features = features
+            if feature_missing:
+                report["feature_support"] = {
+                    "status": "evidence_missing",
+                    "missing_features": feature_missing,
+                    "detector_feature_names": detector_names,
+                }
+
+        domain_report = support_domain.assess_action_and_feature_support(
+            prefix,
+            step.action.code,
+            step.start_cycle,
+            features=detector_features,
+        )
+        transition_count = domain_report.get("transition_count")
+        prefix_count = domain_report.get("prefix_count")
+        prefix_table_available = bool(support_domain.prefix_support_required and prefix_count is not None)
+        if detector is not None and not feature_missing:
+            distance = domain_report.get("mahalanobis_distance")
+            threshold = domain_report.get("mahalanobis_threshold")
+            if distance is None or threshold is None:
+                feature_status = "evidence_missing"
+            elif distance > support_domain.reject_multiplier * threshold:
+                feature_status = "severe_ood"
+            elif distance > threshold:
+                feature_status = "ood"
+            else:
+                feature_status = "in_domain"
+            report["feature_support"] = {
+                "status": feature_status,
+                "mahalanobis_distance": distance,
+                "mahalanobis_threshold": threshold,
+                "reject_multiplier": support_domain.reject_multiplier,
+            }
+
+        report.update(domain_report)
+        report.update(
+            {
+                "executed_prefix": prefix,
+                "expected_prefix_length": expected_length,
+                "actual_prefix_length": len(prefix),
+                "candidate_action": step.action.code,
+                "transition_count": transition_count,
+                "prefix_count": prefix_count,
+                "complete_prefix_table_available": prefix_table_available,
+            }
+        )
+        # Track D requires exact full-prefix evidence even when a caller supplied
+        # a transition-only ActionSupportDomain for another use case.
+        if not support_domain.prefix_support_required:
+            report["policy"] = "reject_missing_prefix_support_table"
+            report["reason"] = "complete full-prefix support table is unavailable"
+        elif prefix_count is None:
+            report["policy"] = "reject_missing_prefix_support_count"
+            report["reason"] = "full-prefix support count is unavailable for this candidate"
+        elif feature_missing:
+            report["policy"] = "reject_missing_feature_evidence"
+            report["reason"] = f"feature detector inputs are missing: {', '.join(feature_missing)}"
+        elif report["feature_support"]["status"] == "evidence_missing":
+            report["policy"] = "reject_missing_feature_evidence"
+            report["reason"] = "feature detector could not assess the candidate features"
+        elif transition_count is None:
+            report["policy"] = "reject_missing_transition_evidence"
+            report["reason"] = "transition support count is unavailable for this candidate"
+        else:
+            report["policy"] = domain_report["policy"]
+            report["reason"] = domain_report["reason"]
+        report["in_action_support"] = bool(
+            report["policy"] == POLICY_OK
+            and prefix_table_available
+            and transition_count is not None
+            and transition_count > 0
+            and prefix_count is not None
+            and prefix_count > 0
+            and report["feature_support"]["status"] in ("not_configured", "in_domain")
+        )
+        if report["in_action_support"]:
+            report["reason"] = "complete action-prefix support and configured feature checks passed"
+        return report
+
+    def predict(step: IntervalStepInput, features: Mapping[str, float], start_rpt_cycle: int) -> IntervalStepPrediction:
+        support_report = assess_support(step, features)
+        ranking_eligible = bool(support_report["in_action_support"] and not allow_unsupported_diagnostic)
+        if not ranking_eligible and not allow_unsupported_diagnostic:
+            raise ActionSupportRejected(support_report)
+
+        model_prediction = model.predict_stage1_only(features, start_rpt_cycle=start_rpt_cycle, horizon_k=0)
+        fade_ah = max(1e-4, -float(model_prediction["predicted_delta_q_obs_ah"]))
+        if step.start_cycle == 100:
+            std_ah = interval_std_ah_rpt100
+            source = "7de_v7_rpt100_k0"
+        elif (
+            step.regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50
+            and step.end_cycle <= 500
+        ):
+            std_ah = 0.5 * (interval_std_ah_k20 + interval_std_ah_k50)
+            source = "7de_v7_k0_with_k20_k50_calibrated_uncertainty"
+        else:
+            std_ah = interval_std_ah_k0
+            source = "7de_v7_k0"
+        return IntervalStepPrediction(
+            predicted_fade_ah=fade_ah,
+            interval_uncertainty_std_ah=std_ah,
+            regime_adjusted=(source == "7de_v7_k0_with_k20_k50_calibrated_uncertainty"),
+            metadata={
+                "stage1_source": source,
+                "prediction_mode": "production_control" if ranking_eligible else "diagnostic_open_prediction",
+                "diagnostic_only": not ranking_eligible,
+                "ranking_eligible": ranking_eligible,
+                "action_support": support_report,
+                "uncertainty_estimate": {
+                    "std_ah": std_ah,
+                    "source": "registered_track_d_interval_rmse",
+                    "confidence_interval_calibrated": False,
+                },
+            },
         )
 
     def transition(step: IntervalStepInput) -> IntervalStepPrediction:
         nonlocal anchor_features
-        prior_prefixes = tuple(base_history.executed_protocol_history[: base_start_cycle // 100])
-        full_prefix = (*prior_prefixes, *step.executed_actions[:-1])
+        full_prefix = tuple(step.executed_actions)
+        if step.start_cycle < base_start_cycle:
+            raise ValueError("transition cannot precede its causal base history")
+        base_prefix = tuple(base_history.executed_protocol_history[: base_start_cycle // 100])
+        if full_prefix[: len(base_prefix)] != base_prefix:
+            raise ActionSupportRejected(
+                {
+                    "policy": "reject_prefix_does_not_match_base_history",
+                    "reason": "executed prefix differs from the transition's causal base history",
+                    "executed_prefix": full_prefix,
+                    "expected_base_prefix": base_prefix,
+                    "candidate_action": step.action.code,
+                    "transition_count": None,
+                    "prefix_count": None,
+                    "feature_support": {"status": "not_assessed"},
+                }
+            )
         prev_proto = full_prefix[-1]
 
         if step.start_cycle == 100:
@@ -1517,14 +1816,7 @@ def make_frozen_7de_transition(
                 proposed_protocol_code=step.action.code,
                 horizon_k=0,
             )
-            pred = model.predict_stage1_only(feats, start_rpt_cycle=100, horizon_k=0)
-            fade_ah = -float(pred["predicted_delta_q_obs_ah"])
-            return IntervalStepPrediction(
-                predicted_fade_ah=max(1e-4, fade_ah),
-                interval_uncertainty_std_ah=interval_std_ah_rpt100,
-                regime_adjusted=False,
-                metadata={"stage1_source": "7de_v7_rpt100_k0"},
-            )
+            return predict(step, feats, 100)
 
         if step.start_cycle == base_start_cycle and base_start_cycle in (200, 300, 400):
             feats = compute_cccv_7dc_start_features_from_history(
@@ -1569,22 +1861,7 @@ def make_frozen_7de_transition(
             feats["consec_same_curr_proto"] = float(consec)
             feats["prev_H_prior_fade"] = float(prev_proto == "H") * prior_fade_mah
             feats["sev_delta_prior_fade"] = float(sev_delta * prior_fade_mah)
-
-        pred = model.predict_stage1_only(feats, start_rpt_cycle=min(step.start_cycle, 400), horizon_k=0)
-        fade_ah = max(1e-4, -float(pred["predicted_delta_q_obs_ah"]))
-        if step.regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50 and step.end_cycle <= 500:
-            return IntervalStepPrediction(
-                predicted_fade_ah=fade_ah,
-                interval_uncertainty_std_ah=0.5 * (interval_std_ah_k20 + interval_std_ah_k50),
-                regime_adjusted=True,
-                metadata={"stage1_source": "7de_v7_k0_with_k20_k50_calibrated_uncertainty"},
-            )
-        return IntervalStepPrediction(
-            predicted_fade_ah=fade_ah,
-            interval_uncertainty_std_ah=interval_std_ah_k0,
-            regime_adjusted=False,
-            metadata={"stage1_source": "7de_v7_k0"},
-        )
+        return predict(step, feats, min(step.start_cycle, 400))
 
     return transition
 

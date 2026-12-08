@@ -360,3 +360,269 @@ def test_enumerate_mdh_policies_reproducibility_and_pareto_front():
         assert p.real_cell_lifetime_gain_verified is False
         assert p.isothermal_25c_model_only is True
         assert p.thermal_safety_verified is False
+
+
+def _synthetic_control_history(prefix, end_cycle):
+    from cccv_simulation.twin_observation import QVObsRecord, TwinObservationHistory
+
+    qv = {}
+    for cycle in range(100, end_cycle + 1, 100):
+        capacity = 3.5 - 0.0004 * cycle
+        q = np.linspace(0.0, capacity / 3.5, 100)
+        v = np.linspace((4.2 - 2.5) / 1.7, 0.0, 100)
+        qv[cycle] = QVObsRecord(np.column_stack((q, v)), capacity, cycle)
+    retention = {cycle: 3.5 - 0.0003 * cycle for cycle in range(1, end_cycle + 1)}
+    return TwinObservationHistory(
+        tuple(prefix),
+        qv,
+        retention,
+        {cycle: "real_observation" for cycle in retention},
+        frozenset(),
+        end_cycle,
+    )
+
+
+def _patch_frozen_transition_features(monkeypatch):
+    from identification_7d import cccv_interval_model
+
+    names = cccv_interval_model.STAGE1_7DC_FEATURE_NAMES
+
+    def features(history, *, start_rpt_cycle, proposed_protocol_code):
+        values = {name: 0.0 for name in names}
+        values.update(
+            {
+                "start_rpt_cycle": float(start_rpt_cycle),
+                "is_protocol_D": float(proposed_protocol_code == "D"),
+                "is_protocol_H": float(proposed_protocol_code == "H"),
+                "prev_is_D": float(history.executed_protocol_history[-1] == "D"),
+                "prev_is_H": float(history.executed_protocol_history[-1] == "H"),
+                "prior_fade_rate": 0.02,
+            }
+        )
+        return values
+
+    monkeypatch.setattr(cccv_interval_model, "compute_cccv_7dc_start_features_from_history", features)
+
+
+class _FrozenTransitionModel:
+    def __init__(self):
+        self.calls = []
+
+    def predict_stage1_only(self, features, *, start_rpt_cycle, horizon_k):
+        self.calls.append((dict(features), start_rpt_cycle, horizon_k))
+        return {"predicted_delta_q_obs_ah": -0.02}
+
+
+def test_frozen_transition_uses_absolute_prefix_and_matches_env_and_propagate(monkeypatch):
+    from cccv_simulation.early_rul_control import make_frozen_7de_transition
+    from identification_7d.action_conditioned_degradation import ActionSupportDomain
+
+    _patch_frozen_transition_features(monkeypatch)
+    history = _synthetic_control_history(("D", "D"), 200)
+    support = ActionSupportDomain.from_histories([("D", "D", "D", "D", "D")])
+    safety = TwinSafetyConstraints(min_soh_lower_bound=0.70, max_cycle_horizon=500)
+
+    env_model = _FrozenTransitionModel()
+    env = TwinChargingControlEnv(
+        transition_fn=make_frozen_7de_transition(
+            model=env_model,
+            base_history=history,
+            base_start_cycle=200,
+            support_domain=support,
+        ),
+        safety_constraints=safety,
+    )
+    env.reset(initial_q_ah=3.2, start_cycle=200, horizon_intervals=3, initial_action_history=("D", "D"))
+    env_infos = []
+    for _ in range(3):
+        _, _, done, truncated, info = env.step("D")
+        assert not done and not truncated
+        env_infos.append(info)
+
+    propagate_model = _FrozenTransitionModel()
+    propagated = propagate_multi_interval_soh(
+        initial_q_ah=3.2,
+        start_cycle=200,
+        action_sequence=("D", "D", "D"),
+        initial_action_history=("D", "D"),
+        transition_fn=make_frozen_7de_transition(
+            model=propagate_model,
+            base_history=history,
+            base_start_cycle=200,
+            support_domain=support,
+        ),
+    )
+
+    expected_consecutive = (2.0, 3.0, 4.0)
+    assert tuple(call[0]["consec_same_curr_proto"] for call in env_model.calls) == expected_consecutive
+    assert tuple(call[0]["consec_same_curr_proto"] for call in propagate_model.calls) == expected_consecutive
+    assert env_model.calls == propagate_model.calls
+    assert tuple(info["forecast"]["q_mean_ah"] for info in env_infos) == pytest.approx(
+        tuple(fc.q_mean_ah for fc in propagated.forecasts[1:])
+    )
+    assert tuple(
+        info["forecast"]["transition_metadata"]["action_support"]["executed_prefix"]
+        for info in env_infos
+    ) == (("D", "D"), ("D", "D", "D"), ("D", "D", "D", "D"))
+    assert tuple(
+        fc.transition_metadata["action_support"]["prefix_count"] for fc in propagated.forecasts[1:]
+    ) == (1, 1, 1)
+
+
+def test_frozen_transition_rejects_unsupported_dddh_to_m_in_env_and_enumeration(monkeypatch):
+    from cccv_simulation.early_rul_control import make_frozen_7de_transition
+    from identification_7d.action_conditioned_degradation import ActionSupportDomain
+
+    _patch_frozen_transition_features(monkeypatch)
+    history = _synthetic_control_history(("D", "D", "D", "H"), 400)
+    support = ActionSupportDomain.from_histories(
+        [("M", "M", "H", "H", "M"), ("D", "D", "D", "H", "H")]
+    )
+    model = _FrozenTransitionModel()
+
+    def make_env():
+        env = TwinChargingControlEnv(
+            transition_fn=make_frozen_7de_transition(
+                model=model,
+                base_history=history,
+                base_start_cycle=400,
+                support_domain=support,
+            ),
+            safety_constraints=TwinSafetyConstraints(min_soh_lower_bound=0.70, max_cycle_horizon=500),
+        )
+        state, _ = env.reset(
+            initial_q_ah=3.1,
+            start_cycle=400,
+            horizon_intervals=1,
+            initial_action_history=("D", "D", "D", "H"),
+            initial_prior_fade_ah=0.05,
+        )
+        return env, state
+
+    env, _ = make_env()
+    with pytest.raises(ValueError, match="full-prefix|prefix") as exc_info:
+        env.step("M")
+    rejected = exc_info.value.support_diagnostics
+    assert rejected["executed_prefix"] == ("D", "D", "D", "H")
+    assert rejected["candidate_action"] == "M"
+    assert rejected["transition_count"] == 1
+    assert rejected["prefix_count"] == 0
+    assert model.calls == []
+
+    result = enumerate_mdh_policies(
+        make_env,
+        horizon_intervals=1,
+        safety_constraints=TwinSafetyConstraints(min_soh_lower_bound=0.70, max_cycle_horizon=500),
+    )
+    assert {policy.policy_id for policy in result.enumerated_policies} == {"seq_H"}
+    assert result.best_reward_policy.policy_id == "seq_H"
+    rejected_ids = {record.policy_id for record in result.rejected_policies}
+    assert "seq_M" in rejected_ids
+    assert "seq_M" not in {policy.policy_id for policy in result.enumerated_policies}
+    assert model.calls and all(call[1] == 400 for call in model.calls)
+
+
+def test_frozen_transition_rejects_missing_prefix_table_and_severe_feature_ood(monkeypatch):
+    from cccv_simulation.early_rul_control import make_frozen_7de_transition
+    from identification_7d.action_conditioned_degradation import (
+        ActionSupportDomain,
+        MahalanobisOODDetector,
+    )
+
+    _patch_frozen_transition_features(monkeypatch)
+    history = _synthetic_control_history(("D", "D", "D", "H"), 400)
+
+    missing_prefix = ActionSupportDomain.from_audit_part1(
+        {
+            "transitions": {"RPT400_stage4_to_5": {"matrix": {"H": {"M": 1}}}},
+            "prefix_coverage": {"len_5": {"n_prefixes": 18, "coverage": 0.25}},
+        }
+    )
+    no_table_model = _FrozenTransitionModel()
+    with pytest.raises(ValueError, match="prefix") as missing_exc:
+        make_frozen_7de_transition(
+            model=no_table_model,
+            base_history=history,
+            base_start_cycle=400,
+            support_domain=missing_prefix,
+        )(
+            IntervalStepInput(
+                current_q_ah=3.1,
+                action=TwinControlAction("M"),
+                start_cycle=400,
+                end_cycle=500,
+                step_index=1,
+                regime=PropagationRegime.FULLY_OPEN_LOOP_K0,
+                executed_actions=("D", "D", "D", "H"),
+            )
+        )
+    assert missing_exc.value.support_diagnostics["prefix_count"] is None
+    assert no_table_model.calls == []
+
+    supported = ActionSupportDomain.from_histories([("D", "D", "D", "H", "M")])
+    supported.ood_detector = MahalanobisOODDetector(
+        center=np.array([0.0]),
+        scale=np.array([1.0]),
+        inv_cov=np.array([[1.0]]),
+        threshold=1.0,
+        feature_names=("start_rpt_cycle",),
+    )
+    ood_model = _FrozenTransitionModel()
+    with pytest.raises(ValueError, match="Mahalanobis|OOD") as ood_exc:
+        make_frozen_7de_transition(
+            model=ood_model,
+            base_history=history,
+            base_start_cycle=400,
+            support_domain=supported,
+        )(
+            IntervalStepInput(
+                current_q_ah=3.1,
+                action=TwinControlAction("M"),
+                start_cycle=400,
+                end_cycle=500,
+                step_index=1,
+                regime=PropagationRegime.FULLY_OPEN_LOOP_K0,
+                executed_actions=("D", "D", "D", "H"),
+            )
+        )
+    diagnostic = ood_exc.value.support_diagnostics
+    assert diagnostic["transition_count"] == 1
+    assert diagnostic["prefix_count"] == 1
+    assert diagnostic["feature_support"]["status"] == "severe_ood"
+    assert ood_model.calls == []
+
+
+def test_unsupported_open_prediction_is_diagnostic_only_and_not_rankable(monkeypatch):
+    from cccv_simulation.early_rul_control import make_frozen_7de_transition
+
+    _patch_frozen_transition_features(monkeypatch)
+    history = _synthetic_control_history(("D", "D"), 200)
+    model = _FrozenTransitionModel()
+    transition = make_frozen_7de_transition(
+        model=model,
+        base_history=history,
+        base_start_cycle=200,
+        allow_unsupported_diagnostic=True,
+    )
+    result = propagate_multi_interval_soh(
+        initial_q_ah=3.2,
+        start_cycle=200,
+        action_sequence=("D",),
+        initial_action_history=("D", "D"),
+        transition_fn=transition,
+    )
+    metadata = result.forecasts[-1].transition_metadata
+    assert metadata["diagnostic_only"] is True
+    assert metadata["ranking_eligible"] is False
+    assert metadata["uncertainty_estimate"]["std_ah"] == pytest.approx(
+        DEFAULT_INTERVAL_STD_AH_BY_K[0]
+    )
+    assert model.calls
+
+    env = TwinChargingControlEnv(transition_fn=transition)
+    env.reset(initial_q_ah=3.2, start_cycle=200, horizon_intervals=1, initial_action_history=("D", "D"))
+    with pytest.raises(ValueError, match="diagnostic-only|ranking"):
+        enumerate_mdh_policies(
+            lambda: (env, env._state),  # type: ignore[arg-type]
+            horizon_intervals=1,
+        )
