@@ -6,11 +6,26 @@
 
 | 席位 | 分工 |
 |---|---|
-| Codex Plus | GPT-6.2 Sol Extra High 担任 **Lead A**，负责复杂数值决策和关键复核。GPT-6-Luna-Max 负责日常执行。Astra 可用于同家族独立复核。 |
-| Gemini Pro（Antigravity） | Argon 担任 **Lead B**，负责 issue 攻坚和关键决策。Hydrogen High 负责日常执行，Neon 负责文档和文案。 |
-| Claude Code CLI → DeepSeek-V4（`deepseek-flash`） | 担任 **Builder**，在授权范围内执行，按第 6 节降级接任主控。 |
+| Codex Plus | GPT-6.2 Sol Extra High 担任 **Lead A**，负责复杂数值决策和关键复核。GPT-6-Luna Max 担任日常执行第一优先级。Astra 可用于同家族独立复核。 |
+| Claude（`claudeAgent`） | Claude Opus 5.5 High 担任日常执行第二优先级及跨家族复核席位。 |
+| Gemini Pro（Antigravity） | Argon 担任 **Lead B**，负责 issue 攻坚和关键决策。Gemini 4 Hydrogen High 担任日常执行第三优先级，Neon 负责文档和文案。 |
+| Claude Code CLI → DeepSeek-V4（`deepseek-flash`） | 担任备用 **Builder**，在授权范围内执行，按第 6 节降级接任主控。 |
 | Grok Bot | 备用。 |
 | 用户本人 | 担任 **Dispatcher**，确定目标、授权范围和资源，裁决需要用户决定的事项。 |
+
+### 子智能体委派配置与优先级（强约束）
+
+- **允许配置与精确参数**（调用 `delegate_task` 时必须显式传入对应 `target`，严禁漏设或错设推理档位）：
+
+| 优先级 | 子智能体档位 | `providerInstanceId` | `model` | `options` |
+|---|---|---|---|---|
+| 1（最高） | **GPT-6-Luna Max** | `codex` | `gpt-6-luna` | `{"reasoningEffort": "max"}` |
+| 2 | **Claude Opus 5.5 High** | `claudeAgent` | `claude-opus-5-5` | `{"effort": "high"}` |
+| 3 | **Gemini 4 Hydrogen High** | `antigravity` | `gemini-4-hydrogen` | `{"thought_level": "high"}` |
+
+- **严格优先顺序**：**GPT-6-Luna Max > Claude Opus 5.5 High > Gemini 4 Hydrogen High**。仅当更高优先级档位撞限、不可用，或跨家族复核须避开被审工作执行家族时，才顺延选用下一优先级。
+- **允许同家族并发**：支持同时向同一家族并发派发多个子任务（例如同时并发多个 GPT-6-Luna Max）；不得为了“凑齐不同家族”而降级选用低优先级模型。跨家族复核仍须遵守第 3 节的异家族要求。
+- **零容错派发核验**：每次调起子智能体前必须逐项核对 `providerInstanceId`、`model` 与 `options`（特别是 `gpt-6-luna` 必须为 `reasoningEffort: "max"`，严禁误用 `high` 或缺省 `medium`），禁止再次出现错误委托。
 
 ## 2. 交接简报模板（七字段，每次移交必填）
 
@@ -55,7 +70,7 @@
 ## 6. 额度轮换与撞限后备
 
 - 同时有周额度和 5 小时窗口（5h）的档位，先查对应周额度，再查 5h 窗口，两者都有余量时可用。Gemini 主周额度适用于 Hydrogen 和 Neon。Argon 有独立周额度，用于 issue 攻坚和关键决策。
-- 日常执行在 GPT-6-Luna-Max、Hydrogen High 和 DeepSeek-V4 之间轮换。Luna-Max 或 Hydrogen High 撞限时切到下一可用档位。DeepSeek-V4 按 token 计费，无时间窗口，在既有预算内提供后备。
+- 日常执行严格按 **GPT-6-Luna Max > Claude Opus 5.5 High > Gemini 4 Hydrogen High** 的优先级顺延切换，允许同家族并发委托；高优先级档位撞限或不可用时再切到下一优先级，三档均不可用时由 DeepSeek-V4 在既有预算内提供后备。
 - Lead B 额度耗尽后，由 Codex / Lead A 接任 **Active Leader**，沿用原授权、未完成事项和已交付结果；席位身份不随任务接任改变。
 - Lead A 因额度无法继续主控时，由 DeepSeek-V4 在既有授权和资源范围内降级接手，仅处理维持推进所需的决定。架构级变更交用户裁决。席位恢复后按第 2 节明确交接，接任前由当前主控继续负责。
 
