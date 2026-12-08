@@ -33,11 +33,24 @@
   - `RPT200–400`（`dual K20→50`）：传入 `--seven-d-model-dir results/CCCV/stage_a_wave7/model_7de_v7_fit --allow-extended-7d-prior --online-assimilation-schedule 20,50`。
   - `RPT100→200`（`K=0`，保留 `p1_capacity_bisected_tail` 独立语义）：v7 与冻结 v6 在 `RPT100 K=0` 上预测逐位等价（最大 `|Δd_sei_log10| = 0.0`），可统一指向 `results/CCCV/stage_a_wave7/model_7de_v7_fit`（仍拒绝 `dual K20→50`）。
 - **重算 Wave 9 归档（不重跑 DFN）**：
-  - Wave 9 由两个同化/起点臂组成（Cohort T1：`RPT200–400` `online_causal_dual_k20_k50`；Cohort T2：`RPT100→200` `open_loop` + `p1_capacity_bisected_tail`），整批复算统一使用分臂评分脚本：
+  - 归档脚本按 T1 `RPT200–400 K20→50`、T2 `RPT100 K=0` 二分锚定分臂评分，保持固定分母 48。它依赖本机归档清单中的原始路径及历史代码检出。以下命令将评分输出写入独立临时目录：
     ```bash
-    PYTHONPATH=src:. python results/CCCV/stage_a_wave9/test48_final_evaluation/evaluate_test48.py
+    PYTHONPATH=src:. python - <<'PY'
+    from pathlib import Path
+    from runpy import run_path
+    from tempfile import mkdtemp
+
+    archive = Path("results/CCCV/stage_a_wave9/test48_final_evaluation").resolve()
+    score = run_path(str(archive / "evaluate_test48.py"))["main"]
+    output = Path(mkdtemp(prefix="betabattery_wave9_"))
+    for cohort in ("cohort_t1_rpt200_400", "cohort_t2_rpt100_200"):
+        (output / cohort).symlink_to(archive / cohort, target_is_directory=True)
+    score.__globals__["OUT_DIR"] = output
+    score()
+    print(output)
+    PY
     ```
-  - 分臂脚本沿用 Wave 9 预登记名册、T2 二分锚定评分与固定分母 48。原 `test48` 已消耗并冻结，使用范围限于历史结果复核。
+  - 原 `test48` 已消耗并冻结，使用范围限于历史结果复核。
 - **历史模型恢复**：
   - `7D-C` 18 折留一与拟合报告：`results/CCCV/stage_a_7dc_closed_loop/seven_d_loo_models_7dc/`、`results/CCCV/stage_a_7dc_closed_loop/seven_d_fit_report_7dc.json`。
   - 旧 Phase 3 冻结 `7D-B`（SHA-256 `c5a3e6948c3f5fa8...`）：可从提交 `4993db9` 恢复，留一折保留于 `results/MSCC/joule_mj1_stage_a_closed_loop/seven_d_loo_models_7db/`。
