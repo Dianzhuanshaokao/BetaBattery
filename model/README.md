@@ -1,13 +1,41 @@
-# 模型与运行入口
+# 模型、权重归档与复现入口
 
-`feat/cccv-engine` 的 [CCCV 区间入口](../scripts/joule_mj1_cccv_interval.py) 在 `--seven-d-mode cccv_model` 下默认使用条件 11D 与 **CCCV 7D-C** 模型组合（经 Dispatcher 批准方案 1B 提升）。传入同芯原生满充检查点即可使用这一组合，检查点需要位于 RPT200、300 或 400（RPT100 对 7D-C 主动 fail-closed）。
+[CCCV 区间入口](../scripts/joule_mj1_cccv_interval.py) 在 `--seven-d-mode cccv_model` 下**默认**使用条件 11D、容量代理与 **CCCV 7D-C**（注册 Li2025 先验，经 Dispatcher 批准方案 1B 提升；检查点需位于 `RPT200/300/400`，`RPT100` 对 7D-C 主动 fail-closed）。实验性 `7D-E` v6/v7 **不自动晋升为默认模型**。
 
-| 工件 | 路径 |
-| --- | --- |
-| 条件 11D 规范和本机权重 | [R1+R2 条件 11D](11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/README.md) 下的 `estimator_spec.json` 和 `estimator.pt` |
-| 容量代理 | 同一 11D 目录下的 `train9_q25_local_phys_mmse_cell_equal.joblib` |
-| CCCV 7D-C（现行默认） | [joule_mj1_cccv_interval_model.json](7D/joule_mj1_cccv_interval_model.json) |
+## 1. 默认与实验模型工件索引
 
-权重和容量代理是本机文件，Git 跟踪模型规范和现行默认 7D JSON。`7D-C` 的 18 折严格双留一模型位于 [7D-C 留一目录](../results/CCCV/stage_a_7dc_closed_loop/seven_d_loo_models_7dc/)，拟合报告见 [7D-C 拟合报告](../results/CCCV/stage_a_7dc_closed_loop/seven_d_fit_report_7dc.json)。旧 Phase 3 冻结 `7D-B`（SHA-256 `c5a3e6948c3f5fa8...`）可从提交 `4993db9` 恢复，其留一折模型保留于 [7D-B 留一目录](../results/MSCC/joule_mj1_stage_a_closed_loop/seven_d_loo_models_7db/)；运行分组和成绩见 [CCCV 结果索引](../results/CCCV/README.md)。
+大体积模型权重、代理与原始实验报告遵守“大文件不进 Git、raw 只读”原则，统一存放于本机归档路径并记录 SHA-256：
 
-快照模型 `SBI_0.1C` 用于快照 11D 复现。权重可从 `c7ace8d` 提取到独立复现目录，再用 `--model-dir` 指定。
+| 工件 | 角色 | 路径 | Git 跟踪 | SHA-256（前 16 位） |
+| --- | --- | --- | --- | --- |
+| 条件 11D 规范 | 默认 11D | [estimator_spec.json](11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator_spec.json) | 是 | `94dc8cc6af5ffe17` |
+| 条件 11D 权重（58.7 MB） | 默认 11D | `model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator.pt` | 否（本机归档） | `fa4c53f70fdbf351` |
+| 容量代理（9.5 MB） | 默认 11D 选样 | `model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/train9_q25_local_phys_mmse_cell_equal.joblib` | 否（本机归档） | `49a67c1cbe9c8a94` |
+| **CCCV 7D-C（现行默认）** | 默认 7D（注册先验） | [joule_mj1_cccv_interval_model.json](7D/joule_mj1_cccv_interval_model.json) | 是 | `9ed87d7666003a30` |
+| 实验性 `7D-E` v6（8.6 MB） | Wave 5B `RPT100` 标定 | `results/CCCV/stage_a_wave5/model_7de_v6_fit/model_7de_v6/joule_mj1_cccv_interval_model.json` | 否（本机归档） | `095aa7b0a4c4763e` |
+| 实验性 `7D-E` v7 | Wave 7–9 `dual K20→50` + `RPT100 K=0` | `results/CCCV/stage_a_wave7/model_7de_v7_fit/joule_mj1_cccv_interval_model.json` | 否（本机归档） | `6d367570ec2d42c6` |
+| Wave 9 `test48` 原始报告与汇总 | 一次性终验归档（已消耗） | `results/CCCV/stage_a_wave9/test48_final_evaluation/` | 否（本机归档） | 见目录内 `test48_preregistered_manifest.json` |
+
+> **科学性质说明**：`7D-E`（v5/v6/v7）本质为**单轴有效 `D_SEI` 辨识 + 其余六维固定**（`BASE_SEVEN_D_LOG10[1:]`），并采用扩展先验 `[-17.75, -16.25]` 与零参数抛物线 SEI 参考常数 `Q0 = 0.100 Ah`；其容量预测准确不构成 7D 物理参数真值或新膝点机理证明（`parameter_truth_available=false, verdict_emitted=false, release_ready=false`）。
+
+## 2. 复现与恢复说明
+
+- **环境要求**：`pp` Conda 环境（Python `3.11.15`、PyBaMM `26.4.3`），`PYTHONPATH=src:.`，显式设置 `BETABATTERY_DATA_DIR` 与 `BETABATTERY_RESULTS_DIR`。
+- **运行默认 `7D-C`（`RPT200–400`）**：
+  ```bash
+  PYTHONPATH=src:. BETABATTERY_DATA_DIR=$PWD/data BETABATTERY_RESULTS_DIR=$PWD/results \
+    python scripts/joule_mj1_cccv_interval.py \
+      --cell-id <id> --start-rpt <200|300|400> --end-rpt <300|400|500> \
+      --seven-d-mode cccv_model --checkpoint-path <endpoint_checkpoint.json> \
+      --output-dir results/CCCV/<run_name>
+  ```
+- **运行实验性 `7D-E` v7**：
+  - `RPT200–400`（`dual K20→50`）：传入 `--seven-d-model-dir results/CCCV/stage_a_wave7/model_7de_v7_fit --allow-extended-7d-prior --online-assimilation-schedule 20,50`。
+  - `RPT100→200`（`K=0`，保留 `p1_capacity_bisected_tail` 独立语义）：v7 与冻结 v6 在 `RPT100 K=0` 上预测逐位等价（最大 `|Δd_sei_log10| = 0.0`），可统一指向 `results/CCCV/stage_a_wave7/model_7de_v7_fit`（仍拒绝 `dual K20→50`）。
+- **重算 Wave 9 归档（不重跑 DFN）**：
+  - 汇总脚本位于 `results/CCCV/stage_a_wave9/test48_final_evaluation/evaluate_test48.py`；亦可用 `scripts/joule_mj1_cccv_interval.py verify --cohort test --expected-denominator 48 --data-access-mode allow_test_cohort ...` 对归档目录做独立重算与整芯汇总（原 `test48` 已消耗并冻结，不得用于新模型选模）。
+- **历史模型恢复**：
+  - `7D-C` 18 折留一与拟合报告：`results/CCCV/stage_a_7dc_closed_loop/seven_d_loo_models_7dc/`、`results/CCCV/stage_a_7dc_closed_loop/seven_d_fit_report_7dc.json`。
+  - 旧 Phase 3 冻结 `7D-B`（SHA-256 `c5a3e6948c3f5fa8...`）：可从提交 `4993db9` 恢复，留一折保留于 `results/MSCC/joule_mj1_stage_a_closed_loop/seven_d_loo_models_7db/`。
+  - 快照模型 `SBI_0.1C`：权重可从 `c7ace8d` 提取到独立目录后经 `--model-dir` 指定。
+  - 若本机重建 11D 权重或 `7D-E` v6/v7 JSON，需先在 `CPUcompute`/`GPUcompute` 按对应拟合脚本重建（严禁未经 Dispatcher 授权在登录节点运行或重跑独立 test）。

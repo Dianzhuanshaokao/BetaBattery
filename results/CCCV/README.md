@@ -55,6 +55,6 @@ Phase 3 的三个终点超差都发生在 M1、M2 已通过的区间。c60 的 R
 
 ## 运行与归档
 
-- 新 CCCV 结果写入本目录。默认起点检查点路径为 `CCCV/cell_<id>/rpt_<cycle>/endpoint_full_charge/endpoint_checkpoint.json`。存于旧目录的 CCCV 原生检查点用 `--checkpoint-path` 显式指定。
-- CCCV 7D-B 和配套条件 11D 已接入主分支的区间入口。运行时选用 `--seven-d-mode cccv_model`，模型位置见 [模型索引](../../model/README.md)。
-- 全量总账仍为 405 个端点、324 个区间，保留缺测、排除和失败。独立 `test` 48 区间已按 Dispatcher 授权于 Wave 9 完成一次性预登记终验（`34/48` M3 `<5 mAh`、`41/48 <10 mAh`、`cell_74` 4 条保留于固定分母），`release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。留出终点仅用于评分。
+- 新 CCCV 与 Issue #33 数字孪生结果写入本目录（Issue #33 归档位于 `results/CCCV/issue33_digital_twin/`）。默认起点检查点路径为 `CCCV/cell_<id>/rpt_<cycle>/endpoint_full_charge/endpoint_checkpoint.json`。存于旧目录的 CCCV 原生检查点用 `--checkpoint-path` 显式指定。
+- 区间入口 `--seven-d-mode cccv_model` 默认使用条件 11D、容量代理与 **CCCV 7D-C**（注册先验）；实验性 `7D-E` v6/v7、11D 权重及 Wave 9 归档路径、SHA-256 与复现命令见 [模型与归档索引](../../model/README.md)。
+- 全量总账仍为 405 个端点、324 个区间，保留缺测、排除和失败。独立 `test` 48 区间已按 Dispatcher 授权于 Wave 9 完成一次性预登记终验（`34/48` M3 `<5 mAh`、`41/48 <10 mAh`、`cell_74` 4 条保留于固定分母）并冻结为已消耗测试集（不再用于新模型选模）；`release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。留出终点仅用于评分。
