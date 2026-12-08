@@ -291,12 +291,15 @@ class TwinBeliefState:
         for reference in (self.physical_state_ref, self.checkpoint_ref):
             if reference is None:
                 continue
-            native_cell_id = getattr(reference, "cell_id", None)
+            metadata = getattr(reference, "metadata", None)
+            if not isinstance(metadata, Mapping):
+                metadata = {}
+            native_cell_id = getattr(reference, "cell_id", metadata.get("cell_id"))
             if self.cell_id is not None and native_cell_id is not None and native_cell_id != self.cell_id:
                 raise ValueError("belief state cell_id differs from native reference")
             native_cycle = getattr(reference, "last_accepted_cycle", None)
             if native_cycle is None:
-                native_cycle = getattr(reference, "current_cycle", getattr(reference, "rpt_cycle", None))
+                native_cycle = getattr(reference, "current_cycle", getattr(reference, "rpt_cycle", metadata.get("rpt_cycle")))
             if native_cycle is not None and native_cycle != self.current_cycle:
                 raise ValueError("belief state current_cycle differs from native reference")
             native_time = getattr(reference, "model_time_s", None)
