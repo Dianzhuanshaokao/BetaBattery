@@ -129,8 +129,8 @@ class TwinActionPlan:
         if self.proposed_protocol_code is not None and (len(self.proposed_protocol_code) != 1 or self.proposed_protocol_code not in "MDH"):
             raise ValueError("proposed protocol must be M, D, or H")
         sequence = tuple(self.proposed_action_sequence)
-        if any(code not in "MDH" for code in sequence):
-            raise ValueError("proposed action sequence must contain M/D/H codes")
+        if any(not isinstance(code, str) or len(code) != 1 or code not in "MDH" for code in sequence):
+            raise ValueError("proposed action sequence must contain single-character M/D/H codes")
         object.__setattr__(self, "proposed_action_sequence", sequence)
 
 
@@ -160,8 +160,6 @@ class TwinBeliefState:
             raise ValueError("current_cycle must be a nonnegative integer")
         if not math.isfinite(float(self.model_time_s)) or self.model_time_s < 0:
             raise ValueError("model_time_s must be finite and nonnegative")
-        if self.observation_history is not None and self.observation_history.as_of_cycle < self.current_cycle:
-            raise ValueError("belief state cannot be ahead of its observation history")
         if self.seven_d_log10 and any(not math.isfinite(float(v)) for v in self.seven_d_log10):
             raise ValueError("seven_d_log10 values must be finite")
 
@@ -186,6 +184,9 @@ def assimilate_observation(state: TwinBeliefState, observation_update: TwinObser
         raise ValueError("assimilate_observation requires real_observation_assimilation mode")
     if any(r.source is not ObservationSource.REAL for r in observation_update.qv_observations.values()):
         raise ValueError("simulated observations cannot be used for real observation assimilation")
+    for cycle in observation_update.retention_1c_ah:
+        if observation_update.retention_1c_source.get(cycle) != ObservationSource.REAL.value:
+            raise ValueError("simulated or unlabelled 1C retention cannot be used for real observation assimilation")
     if horizon is None:
         horizon = AssimilationHorizon(0, observation_update.as_of_cycle)
     if horizon.max_observed_cycle > observation_update.as_of_cycle:
@@ -204,7 +205,8 @@ def build_transition_context(state: TwinBeliefState, action_plan: TwinActionPlan
     history = state.observation_history
     if history is None:
         raise ValueError("belief state has no observation history")
-    causal = history.causal_slice(state.current_cycle)
+    causal_cut = min(state.current_cycle, history.as_of_cycle)
+    causal = history.causal_slice(causal_cut)
     action = action_plan.proposed_protocol_code or (action_plan.proposed_action_sequence[0] if action_plan.proposed_action_sequence else None)
     if action is None:
         raise ValueError("transition requires an explicit proposed action")

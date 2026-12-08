@@ -534,3 +534,38 @@ def test_from_engine_still_requires_a_finite_soc_anchor():
     engine._zero_anchor_discharge_capacity_ah = None
     with pytest.raises(ValueError, match="soc_zero_anchor"):
         NativeEndpointContext.from_engine(engine)
+
+
+def test_autonomous_open_loop_rollout_allows_current_cycle_ahead_of_last_real_observation():
+    history = TwinObservationHistory(
+        ("D", "M"),
+        {},
+        {200: 3.10},
+        {200: ObservationSource.REAL.value},
+        frozenset(),
+        200,
+    )
+    rolled_state = TwinBeliefState("physical", "checkpoint", 300, 500.0, observation_history=history)
+    transition = build_transition_context(
+        rolled_state,
+        TwinActionPlan(proposed_action_sequence=("H", "M")),
+        assimilation_mode=AssimilationMode.AUTONOMOUS_OPEN_LOOP,
+    )
+    assert transition.transition_context["current_cycle"] == 300
+    assert transition.transition_context["proposed_protocol_code"] == "H"
+    assert transition.transition_context["observation_history"].as_of_cycle == 200
+    assert transition.horizon.k == 0
+    assert transition.horizon.max_observed_cycle == 200
+
+
+def test_assimilate_observation_rejects_simulated_retention_and_invalid_action_codes():
+    sim_ret = TwinObservationHistory(
+        ("D",), {}, {100: 3.2}, {100: ObservationSource.SIMULATED.value}, frozenset(), 100
+    )
+    state = TwinBeliefState(None, None, 100, 10.0, observation_history=sim_ret)
+    with pytest.raises(ValueError, match="1C retention"):
+        assimilate_observation(state, sim_ret)
+    with pytest.raises(ValueError, match="single-character"):
+        TwinActionPlan(proposed_action_sequence=("",))
+    with pytest.raises(ValueError, match="single-character"):
+        TwinActionPlan(proposed_action_sequence=("MD",))
