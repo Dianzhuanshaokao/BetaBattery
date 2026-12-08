@@ -4323,7 +4323,7 @@ def test_cccv_7de_schema_v6_rpt100_stage2_roundtrip_and_v5_fail_closed(tmp_path)
         "--data-dir", str(data_dir), "--results-dir", str(results_dir),
         "--output-dir", str(tmp_path / "v5_run"),
     ])
-    with pytest.raises(ValueError, match="schema-v6 7D-E model"):
+    with pytest.raises(ValueError, match="schema-v6 or schema-v7 7D-E model"):
         cli._validate_cli_args(args)
     saturated = loaded.predict_rpt100_k0(
         rpt100_stage1_features=features,
@@ -5177,3 +5177,310 @@ def test_cccv_7de_dual_cli_serializes_reserved_keys_and_regime(tmp_path, monkeyp
     mutated_null["assimilation_events"] = None
     issues_null = cli._assimilation_report_issues(mutated_null, "online_causal_dual_k20_k50")
     assert any("assimilation_events" in item for item in issues_null)
+
+
+def test_cccv_7de_schema_v7_rpt100_k0_allowed_and_fail_closed(tmp_path):
+    from dataclasses import replace
+
+    from identification_7d.cccv_interval_model import (
+        MODEL_FILENAME,
+        MODEL_KIND_7DE,
+    )
+    from scripts import joule_mj1_cccv_interval as cli
+
+    # schema-v7 model (stage1.k50 present) *with* a calibrated rpt100_stage2 section.
+    coefficients = (0.0, 0.0, 0.0, 0.0, -0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    v7 = replace(
+        _make_test_7de_v7_model(predicted_delta_k50_ah=-0.02),
+        rpt100_stage2_coefficients_ah=coefficients,
+        alpha_k20_net_rpt100=0.685867,
+        rpt100_stage2_training_cell_ids=(8, 21, 33, 47, 60, 77),
+        rpt100_stage2_anchor_pool_sha256="a" * 64,
+    )
+    model_dir = tmp_path / "v7_rpt100"
+    model_path = v7.save(model_dir / MODEL_FILENAME)
+    payload = json.loads(model_path.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 7
+    assert payload["model_kind"] == MODEL_KIND_7DE
+    assert isinstance(payload["rpt100_stage2"], dict)
+
+    data_dir, results_dir = tmp_path / "data", tmp_path / "results"
+    data_dir.mkdir()
+    results_dir.mkdir()
+
+    def rpt100_args(seven_d_model_dir):
+        return cli._parser().parse_args([
+            "--cell-id", "8", "--start-rpt", "100", "--end-rpt", "200", "--max-cycles", "100",
+            "--seven-d-mode", "cccv_model", "--seven-d-model-dir", str(seven_d_model_dir),
+            "--eleven-d-mode", "explicit", "--eleven-d-values", *("0" for _ in range(11)),
+            "--data-dir", str(data_dir), "--results-dir", str(results_dir),
+            "--output-dir", str(results_dir / "run"),
+        ])
+
+    # schema-v7 with rpt100_stage2 is accepted for RPT100 K=0.
+    cli._validate_cli_args(rpt100_args(model_dir))
+
+    # schema-v7 without rpt100_stage2 stays fail-closed (independent of schema number).
+    no_rpt100_dir = tmp_path / "v7_no_rpt100"
+    _make_test_7de_v7_model(predicted_delta_k50_ah=-0.02).save(no_rpt100_dir / MODEL_FILENAME)
+    no_rpt100_payload = json.loads((no_rpt100_dir / MODEL_FILENAME).read_text(encoding="utf-8"))
+    assert no_rpt100_payload["schema_version"] == 7
+    assert "rpt100_stage2" not in no_rpt100_payload
+    with pytest.raises(ValueError, match="calibrated rpt100_stage2"):
+        cli._validate_cli_args(rpt100_args(no_rpt100_dir))
+
+    # dual K=20->50 remains fail-closed for RPT100 even with a schema-v7 model.
+    dual_args = rpt100_args(model_dir)
+    dual_args.online_assimilation_schedule = "20,50"
+    with pytest.raises(ValueError, match="not supported for RPT100"):
+        cli._validate_cli_args(dual_args)
+
+
+def test_cccv_verify_cohort_scoring_and_data_access_separation(tmp_path):
+    from scripts import joule_mj1_cccv_interval as cli
+
+    roster_path = tmp_path / "roster.json"
+    roster = cli.build_interval_roster(
+        data_dir=cli.PROJECT_ROOT / "data",
+        output_path=roster_path,
+    )
+    reports_dir = tmp_path / "intervals"
+    reports_dir.mkdir()
+
+    # Default mode (no cohort) keeps the legacy shape and adds separated policy/scoring.
+    summary, status = cli.verify_interval_reports(roster_path=roster_path, reports_dir=reports_dir)
+    assert status == 1  # no reports -> cohorts cannot pass
+    assert summary["status"] == "failed"
+    assert set(summary["groups"]) == {"p1_6", "val6"}
+    assert summary["data_access_policy"]["mode"] == "strict_dev_val_only"
+    assert summary["data_access_policy"]["cohort_declared"] == ["p1_6", "val6"]
+    assert summary["data_access_policy"]["test_split_sealed"] is True
+    assert summary["data_access_policy"]["data_access_ok"] is True
+    assert summary["scoring"]["cohort"] == ["p1_6", "val6"]
+    assert summary["scoring"]["expected_denominator"] == 324
+    assert summary["scoring"]["interval_count"] == 12
+    assert summary["scoring"]["joint_pass_count"] == 0
+    assert set(summary["scoring"]["error_distribution"]) == {"m1_e0_mAh", "m3_e100_mAh"}
+    assert len(summary["scoring"]["per_cell_summary"]) == 12
+    assert all(entry["joint_pass_count"] == 0 for entry in summary["scoring"]["per_cell_summary"].values())
+
+    # --cohort restricts both scoring and the per-group summary.
+    val_summary, _ = cli.verify_interval_reports(roster_path=roster_path, reports_dir=reports_dir, cohort="val6")
+    assert val_summary["scoring"]["cohort"] == ["val6"]
+    assert val_summary["scoring"]["interval_count"] == 6
+    assert set(val_summary["groups"]) == {"val6"}
+
+    # Comma-separated cohort names form a union.
+    union, _ = cli.verify_interval_reports(roster_path=roster_path, reports_dir=reports_dir, cohort="p1_6,val6")
+    assert union["scoring"]["interval_count"] == 12
+    assert set(union["groups"]) == {"p1_6", "val6"}
+
+    # Fixed-denominator override participates in the scoring gate.
+    denom, denom_status = cli.verify_interval_reports(
+        roster_path=roster_path, reports_dir=reports_dir, cohort="val6", expected_denominator=7
+    )
+    assert denom["scoring"]["expected_denominator"] == 7
+    assert denom_status == 1
+
+    # Test cohort under strict mode is a data-access violation; allow_test_cohort permits it.
+    strict_test, strict_status = cli.verify_interval_reports(
+        roster_path=roster_path, reports_dir=reports_dir, cohort="test"
+    )
+    assert strict_test["data_access_policy"]["cohort_requests_sealed_test"] is True
+    assert strict_test["data_access_policy"]["data_access_ok"] is False
+    assert strict_status == 1
+
+    allow_test, allow_status = cli.verify_interval_reports(
+        roster_path=roster_path, reports_dir=reports_dir,
+        cohort="test", data_access_mode="allow_test_cohort",
+    )
+    assert allow_test["data_access_policy"]["data_access_ok"] is True
+    assert allow_test["scoring"]["cohort"] == ["test"]
+    assert allow_test["scoring"]["interval_count"] == 48
+    assert allow_status == 1  # no reports -> no joint pass
+
+    # A stray test report is disclosed honestly and never re-labeled as zero-leak.
+    leak = reports_dir / "test_leak" / "cccv_interval_report.json"
+    leak.parent.mkdir()
+    leak.write_text(json.dumps({"cell_id": 22, "start_rpt_cycle": 200, "end_rpt_cycle": 300}))
+    leaked, _ = cli.verify_interval_reports(roster_path=roster_path, reports_dir=reports_dir)
+    assert leaked["data_access_policy"]["test_reports_present"] is True
+    assert leaked["data_access_policy"]["test_split_sealed"] is False
+    assert leaked["test_split"]["zero_forward_reports"] is False
+    assert leaked["data_access_policy"]["data_access_ok"] is False  # strict mode still fails closed
+
+    with pytest.raises(ValueError, match="data_access_mode"):
+        cli.verify_interval_reports(roster_path=roster_path, reports_dir=reports_dir, data_access_mode="bogus")
+    with pytest.raises(ValueError, match="expected_denominator"):
+        cli.verify_interval_reports(roster_path=roster_path, reports_dir=reports_dir, expected_denominator=0)
+    with pytest.raises(ValueError, match="cohort"):
+        cli.verify_interval_reports(roster_path=roster_path, reports_dir=reports_dir, cohort="   ")
+
+
+def test_cccv_7de_b0_e0_coordinate_definitions_and_nonzero_e0():
+    """Lock the Wave 4/5 linear-law coordinate definitions.
+
+    Audit note (see Issue #33 Track E): the CLI sets ``e0 = q_sim_m1 - q_obs_m1``
+    and passes ``q_m1 = q_obs_m1`` (the *observed* M1 capacity) into the model.
+    Consequently ``b0 = p0 - q_m1 = p0 - q_obs_m1``, which equals ``e0`` when the
+    cycle-0 probe ``p0`` equals the simulated M1 capacity ``q_sim_m1``. This test
+    asserts the exact current formulas; it does not modify any frozen expression.
+    """
+    from identification_7d.cccv_interval_model import (
+        ALPHA_K20_NET_7DE,
+        FEATURE_NAMES,
+        STAGE1_7DE_ONLINE_FEATURE_NAMES,
+        u_ext_to_dsei_log10,
+    )
+
+    predicted_delta = -0.0405
+    model = _make_test_7de_model(predicted_delta_k20_ah=predicted_delta)
+    assert model.alpha_k20_net == pytest.approx(ALPHA_K20_NET_7DE)
+    # Stage-2 cubic of _make_test_7de_model is f(u) = -0.1 * u (base=0, linear=-0.1).
+    alpha = model.alpha_k20_net
+
+    stage1 = {name: 0.0 for name in STAGE1_7DE_ONLINE_FEATURE_NAMES}
+    stage2 = {name: 0.0 for name in FEATURE_NAMES}
+
+    q_obs_m1 = 3.012
+    e0 = 0.004  # q_sim_m1 = 3.016
+    p0 = 3.016   # simulated cycle-0 probe == q_sim_m1
+    p20 = 3.012  # simulated cycle-20 probe
+
+    update = model.predict_online_k20_update(
+        stage1_k20_features=stage1, stage2_features=stage2,
+        m1_e0_ah=e0, q_m1_ah=q_obs_m1, p0_ah=p0, p20_ah=p20,
+        d_sei_k0_log10=-17.0,
+    )
+
+    b0 = p0 - q_obs_m1  # b0 = p0 - q_obs_m1, NOT p0 - q_sim_m1
+    assert update["b0_ah"] == pytest.approx(b0)
+    assert b0 == pytest.approx(e0)  # because p0 == q_sim_m1
+    target_total = predicted_delta - e0
+    assert update["target_total_k20_ah"] == pytest.approx(target_total)
+    target_rem = target_total - (p20 - q_obs_m1)
+    assert update["target_rem_20_to_term_ah"] == pytest.approx(target_rem)
+    target_cubic = b0 + target_rem / alpha
+    assert update["target_cubic_rpt_ah"] == pytest.approx(target_cubic)
+
+    # d_sei_k20 is the Stage-2 inversion of f(u) = -0.1*u at target_cubic.
+    u_raw = -target_cubic / 0.1
+    u_clamped = min(1.0, max(0.0, u_raw))
+    assert update["d_sei_k20_log10"] == pytest.approx(u_ext_to_dsei_log10(u_clamped))
+
+    # e0 shifts the target linearly (single count, no double-count) for a fixed
+    # predicted_delta: changing e0 by +delta changes target_total by -delta.
+    for delta in (0.0, 0.004, -0.004):
+        shifted = model.predict_online_k20_update(
+            stage1_k20_features=stage1, stage2_features=stage2,
+            m1_e0_ah=e0 + delta, q_m1_ah=q_obs_m1, p0_ah=p0, p20_ah=p20,
+            d_sei_k0_log10=-17.0,
+        )
+        assert shifted["target_total_k20_ah"] == pytest.approx(target_total - delta)
+
+
+def test_cccv_7de_online_k20_no_change_fixed_point_and_e0_mixing():
+    """Document the K=20 linear-law fixed-point departure from the K=0 target.
+
+    With no online change (p0 == p20 == q_sim_m1) the cycle-20 update target is
+    ``target_cubic = e0 + (predicted_delta - 2*e0) / alpha`` while the K=0 target is
+    ``target_0 = predicted_delta - e0``. They differ by
+    ``(1 - alpha) * (predicted_delta - 2*e0) / alpha``, so the K=20 update only
+    reproduces ``d_sei_k0`` when ``alpha == 1`` or ``e0 == predicted_delta``. This is
+    the frozen signed ``alpha_k20_net = 0.7725`` linear law (Wave 4/5); asserted here
+    to lock current behavior, not to change it.
+    """
+    from identification_7d.cccv_interval_model import FEATURE_NAMES, STAGE1_7DE_ONLINE_FEATURE_NAMES
+
+    predicted_delta = -0.0405
+    model = _make_test_7de_model(predicted_delta_k20_ah=predicted_delta)
+    alpha = model.alpha_k20_net
+    stage1 = {name: 0.0 for name in STAGE1_7DE_ONLINE_FEATURE_NAMES}
+    stage2 = {name: 0.0 for name in FEATURE_NAMES}
+
+    q_obs_m1 = 3.012
+    e0 = 0.004
+    q_sim_m1 = q_obs_m1 + e0
+
+    update = model.predict_online_k20_update(
+        stage1_k20_features=stage1, stage2_features=stage2,
+        m1_e0_ah=e0, q_m1_ah=q_obs_m1, p0_ah=q_sim_m1, p20_ah=q_sim_m1,
+        d_sei_k0_log10=-17.0,
+    )
+    target_0 = predicted_delta - e0
+    expected_cubic = e0 + (predicted_delta - 2.0 * e0) / alpha
+    assert update["target_cubic_rpt_ah"] == pytest.approx(expected_cubic)
+    assert update["b0_ah"] == pytest.approx(e0)
+    # The linear law does NOT return the K=0 target for alpha != 1.
+    assert expected_cubic != pytest.approx(target_0)
+    assert expected_cubic - target_0 == pytest.approx(
+        (1.0 - alpha) * (predicted_delta - 2.0 * e0) / alpha
+    )
+
+
+def test_cccv_7de_update_at_checkpoint_b0_e0_coordinates():
+    """Lock the parabolic-SEI checkpoint-inversion coordinate definitions."""
+    from identification_7d.cccv_interval_model import (
+        FEATURE_NAMES,
+        PARABOLIC_SEI_Q0_AH_7DE,
+        STAGE1_7DE_ONLINE_K50_FEATURE_NAMES,
+        parabolic_sei_required_static_fade_ah,
+    )
+
+    predicted_delta = -0.0405
+    model = _make_test_7de_v7_model(predicted_delta_k50_ah=predicted_delta)
+    stage1 = {name: 0.0 for name in STAGE1_7DE_ONLINE_K50_FEATURE_NAMES}
+    stage2 = {name: 0.0 for name in FEATURE_NAMES}
+
+    q_obs_m1 = 3.012
+    e0 = -0.0005
+    q0_probe = 3.0
+    qk_probe = 2.99
+
+    update = model.update_at_checkpoint(
+        stage1_features=stage1, stage2_features=stage2,
+        m1_e0_ah=e0, q_m1_ah=q_obs_m1,
+        q_probe_0_ah=q0_probe, q_probe_k_ah=qk_probe,
+        d_sei_prev_log10=-17.0, horizon_k=50,
+        inversion_law="parabolic_sei", q0_ah=PARABOLIC_SEI_Q0_AH_7DE,
+    )
+
+    b0 = q0_probe - q_obs_m1  # q_m1 == q_obs_m1
+    assert update["b0_ah"] == pytest.approx(b0)
+    dq_0_k = max(0.0, q0_probe - qk_probe)
+    assert update["dq_0_k_mag_ah"] == pytest.approx(dq_0_k)
+    target_total = predicted_delta - e0
+    assert update["target_total_ah"] == pytest.approx(target_total)
+    target_probe_fade = max(0.0, b0 - target_total)
+    assert update["target_probe_fade_mag_ah"] == pytest.approx(target_probe_fade)
+    req_static = parabolic_sei_required_static_fade_ah(
+        dq_0_k_mag_ah=dq_0_k, target_total_fade_mag_ah=target_probe_fade,
+        horizon_k=50, q0_ah=PARABOLIC_SEI_Q0_AH_7DE,
+    )
+    assert update["req_static_probe_fade_mag_ah"] == pytest.approx(req_static)
+    assert update["target_delta_q_sim_ah"] == pytest.approx(b0 - req_static)
+
+
+def test_cccv_7de_predict_k0_target_counts_e0_once():
+    """The K=0 ``predict()`` target is ``predicted_delta_q_obs - e0`` (single count)."""
+    from identification_7d.cccv_interval_model import (
+        FEATURE_NAMES,
+        STAGE1_7DC_FEATURE_NAMES,
+        u_ext_to_dsei_log10,
+    )
+
+    model = _make_test_7de_model()  # stage1_k0 tree value 0.0 -> predicted_delta 0.0
+    stage1 = {name: 0.0 for name in STAGE1_7DC_FEATURE_NAMES}
+    stage1["start_rpt_cycle"] = 200.0
+    stage1["prior_fade_rate"] = 0.0
+    stage2 = {name: 0.0 for name in FEATURE_NAMES}
+
+    for e0 in (0.0, 0.004, -0.004):
+        pred = model.predict(stage1, stage2_features=stage2, m1_e0_ah=e0)
+        # predicted_delta_q_obs = 0.0 (all-zero Stage-1 K=0 tree), so target = -e0.
+        assert pred["target_delta_q_sim_ah"] == pytest.approx(0.0 - e0)
+        assert pred["m1_e0_ah"] == pytest.approx(e0)
+        # f(u) = -0.1*u => u = -target/0.1 = e0/0.1.
+        u_raw = -pred["target_delta_q_sim_ah"] / 0.1
+        u_clamped = min(1.0, max(0.0, u_raw))
+        assert pred["d_sei_log10"] == pytest.approx(u_ext_to_dsei_log10(u_clamped))

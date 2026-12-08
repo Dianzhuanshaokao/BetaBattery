@@ -667,10 +667,12 @@ def _validate_cli_args(args: argparse.Namespace) -> tuple[dict[str, Any], Any | 
         model_payload = _json(model_path)
         if args.start_rpt == 100 and (
             model_payload.get("model_kind") != "joule_mj1_cccv_7de_online_k20_rpt100_v1"
-            or model_payload.get("schema_version") != 6
+            or model_payload.get("schema_version") not in (6, 7)
             or not isinstance(model_payload.get("rpt100_stage2"), Mapping)
         ):
-            raise ValueError("RPT100 cccv_model requires a schema-v6 7D-E model with calibrated rpt100_stage2")
+            raise ValueError(
+                "RPT100 cccv_model requires a schema-v6 or schema-v7 7D-E model with calibrated rpt100_stage2"
+            )
         if getattr(args, "allow_extended_7d_prior", False):
             model_kind = model_payload.get("model_kind")
             from identification_7d.cccv_interval_model import MODEL_KIND_7DD, MODEL_KIND_7DE
@@ -1053,7 +1055,9 @@ def _run_validated(
         model_path = Path(args.seven_d_model_dir).expanduser().resolve() / MODEL_FILENAME
         model = load_cccv_interval_7d_model(model_path)
         if not isinstance(model, CCCVInterval7DEModel) or model.rpt100_stage2_coefficients_ah is None:
-            raise ValueError("RPT100 cccv_model requires a schema-v6 7D-E model with calibrated rpt100_stage2")
+            raise ValueError(
+                "RPT100 cccv_model requires a schema-v6 or schema-v7 7D-E model with calibrated rpt100_stage2"
+            )
         residual = float(provenance_validation["rpt100_capacity_bisection_residual_ah"])
         q_rpt100_sim_ah = float(m1_reference_ah) + residual
         protocol_code_rpt100_200 = history[1]
@@ -2505,11 +2509,29 @@ def _assimilation_report_issues(report: Mapping[str, Any], requested_mode: str) 
 def verify_interval_reports(
     *, roster_path: Path, reports_dir: Path, split_path: Path = DEFAULT_SPLIT_PATH,
     assimilation_mode: str = "open_loop",
+    cohort: str | None = None,
+    expected_denominator: int | None = None,
+    data_access_mode: str = "strict_dev_val_only",
 ) -> tuple[dict[str, Any], int]:
     if assimilation_mode not in {"open_loop", "online_causal_cycle_20", "online_causal_dual_k20_k50"}:
         raise ValueError(
             "assimilation_mode must be open_loop, online_causal_cycle_20, or online_causal_dual_k20_k50"
         )
+    if data_access_mode not in {"strict_dev_val_only", "allow_test_cohort"}:
+        raise ValueError("data_access_mode must be strict_dev_val_only or allow_test_cohort")
+    if expected_denominator is not None and (
+        isinstance(expected_denominator, bool)
+        or not isinstance(expected_denominator, int)
+        or expected_denominator <= 0
+    ):
+        raise ValueError("expected_denominator must be a positive integer")
+    legacy_default_cohort = cohort is None
+    if cohort is None:
+        cohort_names = ["p1_6", "val6"]
+    else:
+        cohort_names = [name.strip() for name in cohort.split(",") if name.strip()]
+        if not cohort_names:
+            raise ValueError("cohort must name at least one interval group")
     roster = _json(roster_path)
     rows, test_cells, issues = _roster_rows(roster, split_path)
     reports_dir = reports_dir.expanduser().resolve()
@@ -2605,31 +2627,48 @@ def verify_interval_reports(
             "continuous_conservation_checks_passed": continuous,
             "joint_pass": joint,
         }
-    for name in ("p1_6", "val6"):
+    def _compact_interval(item: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "cell_id": item["cell_id"],
+            "start_rpt_cycle": item["start_rpt_cycle"],
+            "end_rpt_cycle": item["end_rpt_cycle"],
+            "report_status": item["report_status"],
+            "m1": item.get("m1", {}),
+            "m2": {
+                key: item.get("m2", {}).get(key)
+                for key in ("probe_count", "finite_101", "strict_monotonic_decrease", "isolated", "pass")
+            },
+            "m3": item.get("m3", {}),
+            "continuous_conservation_checks_passed": item.get(
+                "continuous_conservation_checks_passed", False
+            ),
+            "joint_pass": item.get("joint_pass") is True,
+        }
+
+    def _error_distribution(errors: list[Any]) -> dict[str, Any]:
+        finite = [abs(float(value)) for value in errors if _finite_number(value)]
+        if not finite:
+            return {"count": 0, "mae_mAh": None, "rmse_mAh": None, "max_abs_mAh": None, "lt_5_mAh": 0, "lt_10_mAh": 0}
+        mae = sum(finite) / len(finite)
+        rmse = math.sqrt(sum(value * value for value in finite) / len(finite))
+        return {
+            "count": len(finite),
+            "mae_mAh": mae,
+            "rmse_mAh": rmse,
+            "max_abs_mAh": max(finite),
+            "lt_5_mAh": sum(1 for value in finite if value < 5.0),
+            "lt_10_mAh": sum(1 for value in finite if value < 10.0),
+        }
+
+    group_summaries: dict[str, Any] = {}
+    scoring_members: list[tuple[int, int, int]] = []
+    for name in cohort_names:
         members = [
             key for key, row in rows.items()
             if name in row.get("roster_groups", [])
         ]
         selected = [interval_results[key] for key in members if key in interval_results]
-        compact = [
-            {
-                "cell_id": item["cell_id"],
-                "start_rpt_cycle": item["start_rpt_cycle"],
-                "end_rpt_cycle": item["end_rpt_cycle"],
-                "report_status": item["report_status"],
-                "m1": item.get("m1", {}),
-                "m2": {
-                    key: item.get("m2", {}).get(key)
-                    for key in ("probe_count", "finite_101", "strict_monotonic_decrease", "isolated", "pass")
-                },
-                "m3": item.get("m3", {}),
-                "continuous_conservation_checks_passed": item.get(
-                    "continuous_conservation_checks_passed", False
-                ),
-                "joint_pass": item.get("joint_pass") is True,
-            }
-            for item in selected
-        ]
+        compact = [_compact_interval(item) for item in selected]
         group_summaries[name] = {
             "interval_count": len(members),
             "m1_pass_count": sum(item.get("m1", {}).get("pass") is True for item in selected),
@@ -2638,8 +2677,78 @@ def verify_interval_reports(
             "joint_pass_count": sum(item.get("joint_pass") is True for item in selected),
             "intervals": compact,
         }
-    cohort_pass = all(group_summaries[name]["interval_count"] == 6 and group_summaries[name]["joint_pass_count"] == 6 for name in ("p1_6", "val6"))
-    success = cohort_pass and total_ledger_complete and test_zero_leak and not issues
+        scoring_members.extend(members)
+    scoring_members = list(dict.fromkeys(scoring_members))
+    selected = [interval_results[key] for key in scoring_members if key in interval_results]
+
+    per_cell_summary: dict[str, dict[str, Any]] = {}
+    m1_errors: list[Any] = []
+    m3_errors: list[Any] = []
+    for item in selected:
+        cell_id = str(item["cell_id"])
+        entry = per_cell_summary.setdefault(
+            cell_id,
+            {"interval_count": 0, "m1_pass_count": 0, "m2_pass_count": 0, "m3_pass_count": 0, "joint_pass_count": 0},
+        )
+        entry["interval_count"] += 1
+        entry["m1_pass_count"] += 1 if item.get("m1", {}).get("pass") is True else 0
+        entry["m2_pass_count"] += 1 if item.get("m2", {}).get("pass") is True else 0
+        entry["m3_pass_count"] += 1 if item.get("m3", {}).get("pass") is True else 0
+        entry["joint_pass_count"] += 1 if item.get("joint_pass") is True else 0
+        m1_errors.append(item.get("m1", {}).get("e0_mAh"))
+        m3_errors.append(item.get("m3", {}).get("e100_mAh"))
+
+    scoring_expected_denominator = (
+        324 if legacy_default_cohort
+        else expected_denominator if expected_denominator is not None else len(scoring_members)
+    )
+    scoring = {
+        "cohort": cohort_names,
+        "expected_denominator": scoring_expected_denominator,
+        "interval_count": len(scoring_members),
+        "reported_interval_count": len(selected),
+        "m1_pass_count": sum(item.get("m1", {}).get("pass") is True for item in selected),
+        "m2_pass_count": sum(item.get("m2", {}).get("pass") is True for item in selected),
+        "m3_pass_count": sum(item.get("m3", {}).get("pass") is True for item in selected),
+        "continuous_conservation_pass_count": sum(
+            item.get("continuous_conservation_checks_passed") is True for item in selected
+        ),
+        "joint_pass_count": sum(item.get("joint_pass") is True for item in selected),
+        "intervals": [_compact_interval(item) for item in selected],
+        "per_cell_summary": per_cell_summary,
+        "error_distribution": {
+            "m1_e0_mAh": _error_distribution(m1_errors),
+            "m3_e100_mAh": _error_distribution(m3_errors),
+        },
+    }
+
+    if data_access_mode == "strict_dev_val_only":
+        data_access_ok = test_zero_leak and "test" not in cohort_names
+    else:
+        data_access_ok = True
+    data_access_policy = {
+        "mode": data_access_mode,
+        "cohort_declared": cohort_names,
+        "test_reports_present": bool(test_forward_reports),
+        "test_split_sealed": test_zero_leak,
+        "forward_report_count": len(test_forward_reports),
+        "cohort_requests_sealed_test": "test" in cohort_names,
+        "data_access_ok": data_access_ok,
+    }
+
+    if legacy_default_cohort:
+        cohort_pass = all(
+            group_summaries[name]["interval_count"] == 6 and group_summaries[name]["joint_pass_count"] == 6
+            for name in ("p1_6", "val6")
+        )
+        success = cohort_pass and total_ledger_complete and test_zero_leak and not issues
+    else:
+        scoring_ok = (
+            bool(selected)
+            and len(selected) == scoring_expected_denominator
+            and all(item.get("joint_pass") is True for item in selected)
+        )
+        success = scoring_ok and data_access_ok and not issues
     summary = {
         "status": "verified" if success else "failed",
         "groups": group_summaries,
@@ -2658,6 +2767,8 @@ def verify_interval_reports(
             "forward_report_count": len(test_forward_reports),
             "zero_forward_reports": test_zero_leak,
         },
+        "data_access_policy": data_access_policy,
+        "scoring": scoring,
         "issues": issues,
         "assimilation_mode_verified": assimilation_mode,
         "release_ready": False,
@@ -4042,6 +4153,22 @@ def _verify_parser() -> argparse.ArgumentParser:
         choices=("open_loop", "online_causal_cycle_20", "online_causal_dual_k20_k50"),
         default="open_loop",
     )
+    parser.add_argument(
+        "--cohort",
+        default=None,
+        help="Optional comma-separated interval group names to score (default: p1_6,val6)",
+    )
+    parser.add_argument(
+        "--expected-denominator",
+        type=int,
+        default=None,
+        help="Optional positive fixed denominator overriding the scored cohort size",
+    )
+    parser.add_argument(
+        "--data-access-mode",
+        choices=("strict_dev_val_only", "allow_test_cohort"),
+        default="strict_dev_val_only",
+    )
     return parser
 
 
@@ -4076,6 +4203,9 @@ def main(argv: list[str] | None = None) -> int:
         summary, status = verify_interval_reports(
             roster_path=args.roster, reports_dir=args.reports_dir, split_path=args.split,
             assimilation_mode=args.assimilation_mode,
+            cohort=args.cohort,
+            expected_denominator=args.expected_denominator,
+            data_access_mode=args.data_access_mode,
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False))
         if status == 0:
