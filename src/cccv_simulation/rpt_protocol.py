@@ -137,10 +137,10 @@ def _incoming_state(
     history_code="DMMMM",
     incoming_protocol_mode="m_cycle",
 ):
-    if incoming_protocol_mode not in ("m_cycle", "nominal_cccv"):
+    if incoming_protocol_mode not in ("m_cycle", "nominal_cccv", "counterfactual_cccv"):
         raise ValueError(
-            "incoming_protocol_mode must be 'm_cycle' or "
-            f"'nominal_cccv', got {incoming_protocol_mode!r}"
+            "incoming_protocol_mode must be 'm_cycle', 'nominal_cccv', or "
+            f"'counterfactual_cccv', got {incoming_protocol_mode!r}"
         )
     if anchor and incoming_protocol_mode != "m_cycle":
         raise ValueError("anchored tail mode requires incoming_protocol_mode='m_cycle'")
@@ -155,6 +155,17 @@ def _incoming_state(
                 or provenance.get("completed_event") != f"rpt{rpt_cycle}_full_charge_after_soc_pulses"
                 or provenance.get("state_kind") not in allowed_kinds):
             raise ValueError("incoming native RPT anchor must identify its full-charge state")
+    elif incoming_protocol_mode == "counterfactual_cccv":
+        if (
+            provenance.get("cell_id") != cell_id
+            or provenance.get("completed_cycle") != rpt_cycle
+            or provenance.get("completed_event") != "m_cycle_complete"
+            or provenance.get("state_kind") != "pybamm_solution"
+            or provenance.get("protocol_code") not in ("M", "D", "H")
+            or provenance.get("upstream_protocol_mode") not in ("nominal_cccv", "counterfactual_cccv")
+            or provenance.get("incoming_protocol_code") == "MSCC"
+        ):
+            raise ValueError("incoming counterfactual RPT requires a completed native CCCV state")
     elif incoming_protocol_mode == "nominal_cccv":
         expected_code = history_code[
             min(max(rpt_cycle // 100 - 1, 0), len(history_code) - 1)
@@ -358,6 +369,8 @@ def run_nominal_rpt(
     m1_reference_capacity_ah: float | None = None,
     m1_reference_source: str | None = None,
     m1_only: bool = False,
+    counterfactual_action_history: Sequence[str] | None = None,
+    allow_beyond_rpt500: bool = False,
 ):
     """Execute every required batch once; only whole success releases a next M.
 
@@ -401,6 +414,17 @@ def run_nominal_rpt(
             full_parameter_values, equation_diagnostic
         )
     _require_method(method_contract if method_contract is not None else load_nominal_rpt_method_contract())
+    if incoming_protocol_mode == "counterfactual_cccv":
+        if type(allow_beyond_rpt500) is not bool:
+            raise TypeError("allow_beyond_rpt500 must be a bool")
+        if rpt_cycle > 500 and not allow_beyond_rpt500:
+            raise ValueError("counterfactual RPT beyond RPT500 requires allow_beyond_rpt500=True")
+        if rpt_cycle > 500 and not counterfactual_action_history:
+            raise ValueError("beyond-RPT500 counterfactual RPT requires an explicit stopping/action history")
+        if not isinstance(counterfactual_action_history, Sequence) or isinstance(
+            counterfactual_action_history, (str, bytes)
+        ) or any(code not in ("M", "D", "H") for code in counterfactual_action_history):
+            raise ValueError("counterfactual_action_history must be an explicit M/D/H sequence")
     plan = nominal_rpt_batch_plan(
         rpt_cycle,
         reference,
@@ -441,6 +465,14 @@ def run_nominal_rpt(
         "m1_gate": None,
         "solver_progress": None,
     }
+    if incoming_protocol_mode == "counterfactual_cccv":
+        result.update(
+            protocol_mode="counterfactual_cccv", is_counterfactual=True,
+            checkpoint_origin="counterfactual_simulated", nominal_history_matched=False,
+            upstream_protocol_mode="counterfactual_cccv",
+            counterfactual_action_history=list(counterfactual_action_history),
+            beyond_registered_rpt500_domain=bool(rpt_cycle > 500),
+        )
     if negative_jtot_atol_a_m2 is not None:
         result.update(
             negative_jtot_atol_a_m2=negative_jtot_atol_a_m2,
@@ -606,6 +638,15 @@ def run_nominal_rpt(
                         checkpoint_provenance["incoming_protocol_code"] = history_code[
                             min(max(rpt_cycle // 100 - 1, 0), len(history_code) - 1)
                         ]
+                    elif incoming_protocol_mode == "counterfactual_cccv":
+                        checkpoint_provenance.update(
+                            protocol_mode="counterfactual_cccv", is_counterfactual=True,
+                            checkpoint_origin="counterfactual_simulated",
+                            nominal_history_matched=False,
+                            upstream_protocol_mode="counterfactual_cccv",
+                            counterfactual_action_history=list(counterfactual_action_history),
+                            beyond_registered_rpt500_domain=bool(rpt_cycle > 500),
+                        )
                     on_full_charge_state({
                         "rpt_cycle": rpt_cycle,
                         "cell_id": cell_id,
@@ -695,7 +736,7 @@ def run_nominal_rpt(
         "next_m_cycle": (
             rpt_cycle + 1
             if full_rpt_protocol_complete
-            and rpt_cycle < 500
+            and (rpt_cycle < 500 or incoming_protocol_mode == "counterfactual_cccv")
             else None
         ),
         "state_kind": "pybamm_solution", "protocol_code": history_code,
@@ -718,6 +759,15 @@ def run_nominal_rpt(
         completion["incoming_protocol_code"] = history_code[
             min(max(rpt_cycle // 100 - 1, 0), len(history_code) - 1)
         ]
+    elif incoming_protocol_mode == "counterfactual_cccv":
+        completion.update(
+            protocol_mode="counterfactual_cccv", is_counterfactual=True,
+            checkpoint_origin="counterfactual_simulated", nominal_history_matched=False,
+            upstream_protocol_mode="counterfactual_cccv",
+            counterfactual_action_history=list(counterfactual_action_history),
+            beyond_registered_rpt500_domain=bool(rpt_cycle > 500),
+            rpt_cycle=rpt_cycle,
+        )
     result.update(status="completed", full_rpt_protocol_complete=full_rpt_protocol_complete,
                   continuation_state_provenance=completion, continuation_solution=state,
                   final_boundary=boundary, final_handoff=handoff, mechanical_lam_increment_mol=lam)

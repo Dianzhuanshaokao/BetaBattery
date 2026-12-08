@@ -502,6 +502,42 @@ def validate_nominal_cccv_checkpoint_provenance(
     }
 
 
+def validate_counterfactual_cccv_checkpoint_provenance(
+    checkpoint: Mapping[str, Any], *, cell_id: int, rpt_cycle: int,
+    expected_action_history: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Validate a native checkpoint explicitly produced by simulated CCCV/RPT."""
+    if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
+        raise ValueError("cell_id must be a positive integer")
+    if isinstance(rpt_cycle, bool) or not isinstance(rpt_cycle, int) or rpt_cycle < 100 or rpt_cycle % 100:
+        raise ValueError("counterfactual rpt_cycle must be a positive 100-cycle endpoint")
+    provenance = checkpoint.get("provenance")
+    if not isinstance(provenance, Mapping) or not _contains_counterfactual_marker(checkpoint):
+        raise ValueError("checkpoint is not a marked counterfactual CCCV checkpoint")
+    if (checkpoint.get("cell_id") != cell_id or checkpoint.get("rpt_cycle") != rpt_cycle
+            or provenance.get("cell_id") != cell_id or provenance.get("completed_cycle") != rpt_cycle
+            or provenance.get("state_kind") != "pybamm_solution"
+            or provenance.get("full_rpt_protocol_complete") is not True
+            or provenance.get("protocol_mode") != "counterfactual_cccv"
+            or provenance.get("checkpoint_origin") != "counterfactual_simulated"
+            or provenance.get("upstream_protocol_mode") != "counterfactual_cccv"
+            or provenance.get("nominal_history_matched") is not False):
+        raise ValueError("counterfactual checkpoint identity or native RPT provenance is invalid")
+    history = provenance.get("counterfactual_action_history")
+    if (not isinstance(history, Sequence) or isinstance(history, (str, bytes))
+            or not history or any(code not in ("M", "D", "H") for code in history)):
+        raise ValueError("counterfactual checkpoint has no valid explicit action history")
+    if rpt_cycle > 500 and provenance.get("beyond_registered_rpt500_domain") is not True:
+        raise ValueError("beyond-RPT500 checkpoint is missing its explicit domain marker")
+    if rpt_cycle <= 500 and provenance.get("beyond_registered_rpt500_domain") is True:
+        raise ValueError("in-domain counterfactual checkpoint has an inconsistent domain marker")
+    if expected_action_history is not None and list(expected_action_history) != list(history):
+        raise ValueError("counterfactual checkpoint action history differs from expectation")
+    return {"status": "accepted", "cell_id": cell_id, "rpt_cycle": rpt_cycle,
+            "counterfactual_action_history": list(history),
+            "beyond_registered_rpt500_domain": bool(rpt_cycle > 500)}
+
+
 def _jsonable(value: Any, *, omit_native: bool = True) -> Any:
     if is_dataclass(value):
         return _jsonable(asdict(value), omit_native=omit_native)
@@ -604,13 +640,23 @@ class JouleMj1CCCVEngine:
             "M", "D", "H"
         ):
             raise ValueError("counterfactual_protocol_code must be None, 'M', 'D', or 'H'")
+        is_counterfactual_state = _contains_counterfactual_marker(state_provenance)
         self._starting_rpt_cycle = state_provenance.get("rpt_cycle")
         if isinstance(self._starting_rpt_cycle, bool) or not isinstance(self._starting_rpt_cycle, int):
             raise ValueError("post-RPT state provenance must identify rpt_cycle")
-        if self._starting_rpt_cycle not in (100, 200, 300, 400):
+        if self._starting_rpt_cycle not in (100, 200, 300, 400) and not (
+            is_counterfactual_state and self._starting_rpt_cycle >= 100
+            and self._starting_rpt_cycle % 100 == 0
+        ):
             raise ValueError("CCCV continuation requires an RPT100-400 start")
         expected_event = f"rpt{self._starting_rpt_cycle}_two_mode_protocol_complete"
-        if (
+        if is_counterfactual_state:
+            if (state_provenance.get("completed_event") != expected_event
+                    or state_provenance.get("full_rpt_protocol_complete") is not True
+                    or state_provenance.get("next_m_cycle") != self._starting_rpt_cycle + 1
+                    or state_provenance.get("protocol_mode") != "counterfactual_cccv"):
+                raise ValueError("counterfactual CCCV start must be a completed simulated RPT")
+        elif (
             state_provenance.get("completed_event") != expected_event
             or state_provenance.get("full_rpt_protocol_complete") is not True
             or state_provenance.get("next_m_cycle") != self._starting_rpt_cycle + 1
@@ -671,6 +717,9 @@ class JouleMj1CCCVEngine:
         self.progress_callback = progress_callback
         self.equation_diagnostic = equation_diagnostic
         self.seven_d_source = dict(seven_d_source or {})
+        self._counterfactual_action_history = list(
+            state_provenance.get("counterfactual_action_history", ())
+        ) if is_counterfactual_state else []
         self.sei_reference_thickness_m = float(
             parameter_values["Initial SEI thickness [m]"]
         )
@@ -884,6 +933,45 @@ class JouleMj1CCCVEngine:
         engine.checkpoint_path = path
         return engine
 
+    @classmethod
+    def from_counterfactual_checkpoint(
+        cls, checkpoint_path: str | Path, *, candidate: Any, protocol_history: str,
+        solver_factory: Callable[[], Any], var_pts: Mapping[str, int],
+        amount_tolerance_mol: float, volume_tolerance_m3: float,
+        ec_partial_molar_volume_m3_mol: float, expected_action_history: Sequence[str] | None = None,
+        max_step_duration: str | float = "48 hours", forward_factory=None,
+        progress_callback=None, equation_diagnostic=None,
+    ) -> "JouleMj1CCCVEngine":
+        """Restore an explicitly simulated native checkpoint without 11D remapping."""
+        from cccv_simulation.endpoint_state import load_endpoint_checkpoint
+
+        path = Path(checkpoint_path).expanduser().resolve()
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(metadata, Mapping):
+            raise ValueError("counterfactual checkpoint metadata must be a JSON object")
+        validation = validate_counterfactual_cccv_checkpoint_provenance(
+            metadata, cell_id=metadata.get("cell_id"), rpt_cycle=metadata.get("rpt_cycle"),
+            expected_action_history=expected_action_history,
+        )
+        checkpoint = load_endpoint_checkpoint(path)
+        if tuple(checkpoint.seven_d_log10_values) != tuple(candidate.seven_d_log10_values):
+            raise ValueError("checkpoint and frozen candidate 7D parameters differ")
+        engine = cls(
+            candidate=candidate, state=checkpoint.native_solution, boundary=checkpoint.boundary,
+            pending_handoff=checkpoint.pending_handoff,
+            mechanical_lam_increment_mol=checkpoint.mechanical_lam_increment_mol,
+            model_time_s=checkpoint.model_time_s, state_provenance=dict(checkpoint.provenance),
+            protocol_history=protocol_history, solver_factory=solver_factory, var_pts=var_pts,
+            amount_tolerance_mol=amount_tolerance_mol, volume_tolerance_m3=volume_tolerance_m3,
+            ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+            max_step_duration=max_step_duration, forward_factory=forward_factory,
+            progress_callback=progress_callback, equation_diagnostic=equation_diagnostic,
+        )
+        engine.sei_reference_thickness_m = checkpoint.sei_reference_thickness_m
+        engine.provenance_validation = validation
+        engine.checkpoint_path = path
+        return engine
+
     @property
     def state(self) -> Any:
         return self._state
@@ -905,6 +993,39 @@ class JouleMj1CCCVEngine:
         branch._state_provenance = dict(self._state_provenance)
         branch._trajectory = deepcopy(self._trajectory)
         branch.seven_d_source = dict(self.seven_d_source)
+        return branch
+
+    def fork_counterfactual(
+        self, *, protocol_code: Literal["M", "D", "H"] | None = None,
+        action_sequence: Sequence[str] | None = None,
+    ) -> "JouleMj1CCCVEngine":
+        if (protocol_code is None) == (action_sequence is None):
+            raise ValueError("provide exactly one of protocol_code or action_sequence")
+        actions = [protocol_code] if protocol_code is not None else list(action_sequence or ())
+        if not actions or any(code not in ("M", "D", "H") for code in actions):
+            raise ValueError("counterfactual actions must be a nonempty M/D/H sequence")
+        try:
+            branch = deepcopy(self)
+        except Exception:
+            branch = copy(self)
+            try:
+                branch._state = deepcopy(self._state)
+            except Exception as exc:
+                raise ValueError("native solution cannot be isolated for a counterfactual fork") from exc
+            branch._state_provenance = deepcopy(dict(self._state_provenance))
+            branch._trajectory = deepcopy(self._trajectory)
+            branch.boundary = deepcopy(self.boundary)
+            branch._pending_handoff = deepcopy(self._pending_handoff)
+            branch.seven_d_source = deepcopy(self.seven_d_source)
+            branch.parameter_values = deepcopy(self.parameter_values)
+            branch.candidate = deepcopy(self.candidate)
+        branch._trajectory = deepcopy(self._trajectory)
+        branch._state_provenance = deepcopy(dict(self._state_provenance))
+        branch.seven_d_source = deepcopy(self.seven_d_source)
+        branch.counterfactual_protocol_code = None
+        branch._counterfactual_action_history = list(self._counterfactual_action_history)
+        branch._counterfactual_planned_actions = list(actions)
+        branch._terminal = False
         return branch
 
     def _snapshot(self) -> ProbeSnapshot:
@@ -949,9 +1070,15 @@ class JouleMj1CCCVEngine:
             return self.forward_factory(**kwargs)
         return JouleMj1WettedDomainForward(**kwargs)
 
-    def _cycle_code(self, cycle_number: int) -> str:
+    def _cycle_code(self, cycle_number: int, explicit_protocol_code: str | None = None) -> str:
         if isinstance(cycle_number, bool) or not isinstance(cycle_number, int):
             raise ValueError("cycle_number must be an integer")
+        if self.counterfactual_protocol_code is not None:
+            return self.counterfactual_protocol_code
+        if explicit_protocol_code is not None:
+            if explicit_protocol_code not in ("M", "D", "H"):
+                raise ValueError("explicit counterfactual protocol code must be M, D, or H")
+            return explicit_protocol_code
         block = cell_stage_list(
             self.protocol_history,
             self.cell_id,
@@ -960,33 +1087,24 @@ class JouleMj1CCCVEngine:
         )
         if len(block) != 1:
             raise ValueError(f"cycle {cycle_number} is outside the registered nominal M/D/H stages")
-        if self.counterfactual_protocol_code is not None:
-            return self.counterfactual_protocol_code
         return str(block[0]["protocol_code"])
 
-    def run_cycle(self, cycle_number: int) -> dict[str, Any]:
+    def run_cycle(self, cycle_number: int, *, explicit_protocol_code: str | None = None) -> dict[str, Any]:
         if self._terminal:
             raise RuntimeError("cannot continue a CCCV engine after terminal RPT")
         if cycle_number != self.last_accepted_cycle + 1:
             raise ValueError(
                 f"cycle {cycle_number} must immediately follow accepted cycle {self.last_accepted_cycle}"
             )
-        code = self._cycle_code(cycle_number)
-        nominal_block = cell_stage_list(
-            self.protocol_history,
-            self.cell_id,
-            start_cycle=cycle_number,
-            end_cycle=cycle_number,
-        )
-        nominal_code = str(nominal_block[0]["protocol_code"])
-        is_counterfactual = self.counterfactual_protocol_code is not None
-        nominal_history_matched = not is_counterfactual and code == nominal_code
+        code = self._cycle_code(cycle_number, explicit_protocol_code)
+        is_counterfactual = self.counterfactual_protocol_code is not None or explicit_protocol_code is not None
+        nominal_history_matched = False if is_counterfactual else True
         snapshot = self._snapshot()
         started = time.perf_counter()
         record: dict[str, Any] = {
             "cycle_number": cycle_number,
             "protocol_code": code,
-            "protocol_history": self.protocol_history,
+            "protocol_history": self.protocol_history if not is_counterfactual else None,
             "protocol_mode": "counterfactual_cccv" if is_counterfactual else "nominal_cccv",
             "is_counterfactual": is_counterfactual,
             "nominal_history_matched": nominal_history_matched,
@@ -1005,7 +1123,10 @@ class JouleMj1CCCVEngine:
                 ec_partial_molar_volume_m3_mol=self.ec_partial_molar_volume_m3_mol,
                 protocol_code=code,
                 cell_id=self.cell_id,
-                history_code=self.protocol_history,
+                history_code=(
+                    code if explicit_protocol_code is not None
+                    else self.protocol_history
+                ),
             )
             record.update(_jsonable(coupled))
             record["protocol_code"] = code
@@ -1095,9 +1216,15 @@ class JouleMj1CCCVEngine:
                 "counterfactual_cccv" if is_counterfactual else "nominal_cccv"
             )
             provenance["incoming_protocol_code"] = code
-            provenance["protocol_history"] = self.protocol_history
+            provenance["protocol_history"] = (
+                None if explicit_protocol_code is not None else self.protocol_history
+            )
             provenance["is_counterfactual"] = is_counterfactual
             provenance["nominal_history_matched"] = nominal_history_matched
+            if is_counterfactual:
+                provenance.update(protocol_mode="counterfactual_cccv", is_counterfactual=True,
+                    checkpoint_origin="counterfactual_simulated", nominal_history_matched=False,
+                    upstream_protocol_mode="counterfactual_cccv")
             if provenance.get("completed_cycle") != cycle_number or provenance.get("protocol_code") != code:
                 raise ValueError("cycle continuation provenance differs from nominal identity")
             forward_record = dict(forward)
@@ -1124,6 +1251,8 @@ class JouleMj1CCCVEngine:
             )
             record["forward"] = _compact_forward(forward_record)
             self._trajectory.append(record)
+            if is_counterfactual:
+                self._counterfactual_action_history.append(code)
             return record
         except Exception as exc:
             record.update(
@@ -1742,6 +1871,114 @@ class JouleMj1CCCVEngine:
                 "diagnostic physical overrides cannot export nominal continuation checkpoints"
             )
 
+    def run_counterfactual_interval(
+        self, *, cycles: int = 100, protocol_code: str | None = None,
+        action_sequence: Sequence[str] | None = None, allow_beyond_rpt500: bool = False,
+    ) -> dict[str, Any]:
+        """Advance an explicitly specified action vector with atomic cycle rollback."""
+        if isinstance(cycles, bool) or not isinstance(cycles, int) or cycles < 1:
+            raise ValueError("cycles must be a positive integer")
+        if (protocol_code is None) == (action_sequence is None):
+            raise ValueError("provide exactly one of protocol_code or action_sequence")
+        actions = [protocol_code] * cycles if protocol_code is not None else list(action_sequence or ())
+        if len(actions) != cycles or any(code not in ("M", "D", "H") for code in actions):
+            raise ValueError("explicit action sequence must contain one M/D/H action per cycle")
+        if type(allow_beyond_rpt500) is not bool:
+            raise TypeError("allow_beyond_rpt500 must be a bool")
+        start_cycle, initial_time = self.last_accepted_cycle, self.model_time_s
+        if start_cycle + cycles > 500 and not allow_beyond_rpt500:
+            raise ValueError("counterfactual interval exceeds RPT500; set allow_beyond_rpt500=True")
+        records = []
+        for offset, code in enumerate(actions, start=1):
+            record = self.run_cycle(start_cycle + offset, explicit_protocol_code=code)
+            record["cycle_index"] = offset
+            records.append(record)
+            if record.get("status") != "completed" or record.get("accepted_for_continuation") is not True:
+                break
+        return {
+            "status": "completed" if len(records) == cycles and all(r["status"] == "completed" for r in records) else "cycle_failed",
+            "start_cycle": start_cycle, "end_cycle": self.last_accepted_cycle,
+            "cycles_requested": cycles, "cycles_completed": sum(r.get("status") == "completed" for r in records),
+            "model_time_delta_s": self.model_time_s - initial_time,
+            "cycle_records": records, "action_history": list(self._counterfactual_action_history),
+            "beyond_registered_rpt500_domain": self.last_accepted_cycle > 500,
+            "simulated_model_prediction_only": True, "real_cell_policy_ranking_verified": False,
+            "parameter_truth_available": False, "verdict_emitted": False,
+        }
+
+    def run_simulated_rpt(
+        self, *, rpt_cycle: int, reference: Mapping[str, Any],
+        method_contract: Mapping[str, Any] | None = None,
+        full_two_mode: bool = True, checkpoint_dir: str | Path | None = None,
+        allow_beyond_rpt500: bool = False,
+    ) -> tuple[dict[str, Any], str | None]:
+        if self.last_accepted_cycle != rpt_cycle:
+            raise ValueError("simulated RPT must follow the branch's accepted cycle exactly")
+        if rpt_cycle > 500 and (not allow_beyond_rpt500 or not full_two_mode):
+            raise ValueError("RPT beyond RPT500 requires allow_beyond_rpt500 and a complete simulated RPT")
+        if checkpoint_dir is not None and not full_two_mode:
+            raise ValueError("counterfactual continuation checkpoints require a complete simulated RPT")
+        from cccv_simulation.rpt_protocol import run_nominal_rpt
+
+        rpt = run_nominal_rpt(
+            rpt_cycle=rpt_cycle, reference=reference, starting_solution=self._state,
+            starting_state_provenance=dict(self._state_provenance), boundary=self.boundary,
+            handoff=self._pending_handoff, mechanical_lam_increment_mol=self.mechanical_lam_increment_mol,
+            full_parameter_values=self.parameter_values, log10_7d_parameters=self.log10_7d_parameters,
+            solver_factory=self.solver_factory, max_step_duration=self.max_step_duration,
+            var_pts=self.var_pts, amount_tolerance_mol=self.amount_tolerance_mol,
+            volume_tolerance_m3=self.volume_tolerance_m3,
+            ec_partial_molar_volume_m3_mol=self.ec_partial_molar_volume_m3_mol,
+            positive_current_candidate=True, material_volume_porosity_candidate=True,
+            negative_jtot_atol_a_m2=1e-10, incoming_protocol_mode="counterfactual_cccv",
+            method_contract=method_contract, mode_c_rates=None if full_two_mode else (0.1,),
+            equation_diagnostic=self.equation_diagnostic,
+            counterfactual_action_history=self._counterfactual_action_history,
+            allow_beyond_rpt500=allow_beyond_rpt500,
+        )
+        if rpt.get("status") != "completed" or (full_two_mode and rpt.get("full_rpt_protocol_complete") is not True):
+            return {"status": rpt.get("status", "rpt_incomplete"), "rpt": _jsonable(rpt),
+                    "checkpoint_exported": False, "parameter_truth_available": False,
+                    "verdict_emitted": False}, None
+        provenance = dict(rpt["continuation_state_provenance"])
+        provenance["scope"] = "counterfactual_simulated"
+        model_time_s = self._model_time_s + float(rpt.get("completed_model_time_s", 0.0))
+        mechanical_lam_increment_mol = float(rpt["mechanical_lam_increment_mol"])
+        saved_path = None
+        if checkpoint_dir is not None:
+            from cccv_simulation.endpoint_state import save_endpoint_checkpoint
+            prov = dict(provenance)
+            prov.update(protocol_mode="counterfactual_cccv", is_counterfactual=True,
+                checkpoint_origin="counterfactual_simulated", nominal_history_matched=False,
+                upstream_protocol_mode="counterfactual_cccv",
+                counterfactual_action_history=list(self._counterfactual_action_history))
+            save_payload = {
+                "cell_id": self.cell_id, "rpt_cycle": rpt_cycle,
+                "batch": {"cell_id": self.cell_id, "rpt_cycle": rpt_cycle,
+                          "kind": "simulated_two_mode_complete", "history_code": None},
+                "provenance": prov, "solution": rpt["continuation_solution"],
+                "boundary": rpt["final_boundary"], "handoff": rpt["final_handoff"],
+                "mechanical_lam_increment_mol": mechanical_lam_increment_mol,
+                "model_time_s": model_time_s,
+                "seven_d_log10_values": self.log10_7d_parameters,
+                "sei_reference_thickness_m": self.sei_reference_thickness_m,
+            }
+            saved_path = str(save_endpoint_checkpoint(checkpoint_dir, save_payload))
+        self._model_time_s = model_time_s
+        self._state = rpt["continuation_solution"]
+        self._state_provenance = provenance
+        self.boundary, self._pending_handoff = rpt["final_boundary"], rpt["final_handoff"]
+        self.mechanical_lam_increment_mol = mechanical_lam_increment_mol
+        self._terminal = False
+        rpt.update(protocol_mode="counterfactual_cccv", is_counterfactual=True,
+            checkpoint_origin="counterfactual_simulated", nominal_history_matched=False,
+            upstream_protocol_mode="counterfactual_cccv",
+            counterfactual_action_history=list(self._counterfactual_action_history))
+        return {"status": "completed", "rpt_cycle": rpt_cycle, "rpt": _jsonable(rpt),
+                "checkpoint_exported": saved_path is not None, "checkpoint_path": saved_path,
+                "model_time_s": self._model_time_s,
+                "simulated_model_prediction_only": True, "real_cell_policy_ranking_verified": False,
+                "parameter_truth_available": False, "verdict_emitted": False}, saved_path
     def run_terminal_rpt(
         self,
         *,
