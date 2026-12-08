@@ -2,17 +2,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import fields, replace
+from dataclasses import replace
 import math
 from numbers import Real
 from pathlib import Path
-from types import MappingProxyType
 from typing import Any
 from uuid import uuid4
 
 from cccv_simulation.twin_observation import (
-    AssimilationMode, TwinActionPlan, TwinBeliefState, TwinObservationHistory,
-    TwinTransitionResult,
+    AssimilationMode, InventoryAdjustmentLedger, TwinActionPlan, TwinBeliefState, TwinObservationHistory,
+    TwinTransitionResult, build_transition_context,
 )
 
 
@@ -34,23 +33,6 @@ def _actions(value: str | Sequence[str] | TwinActionPlan) -> tuple[str, ...]:
     return result
 
 
-def _field_names(value: Any) -> set[str]:
-    try:
-        return {item.name for item in fields(value)}
-    except TypeError:
-        return set()
-
-
-def _replace_supported(value: Any, updates: Mapping[str, Any]) -> Any:
-    supported = _field_names(value)
-    return replace(value, **{name: item for name, item in updates.items() if name in supported})
-
-
-def _construct_supported(cls: type, values: Mapping[str, Any]) -> Any:
-    supported = {item.name for item in fields(cls)}
-    return cls(**{name: item for name, item in values.items() if name in supported})
-
-
 def _native_engine_and_belief(value: Any) -> tuple[TwinBeliefState | None, Any]:
     belief = value if isinstance(value, TwinBeliefState) else None
     engine = belief.physical_state_ref if belief is not None else value
@@ -62,16 +44,13 @@ def _native_engine_and_belief(value: Any) -> tuple[TwinBeliefState | None, Any]:
     model_time_s = float(engine.model_time_s)
     if belief.current_cycle != cycle:
         raise ValueError("belief current_cycle does not match the referenced native engine")
-    belief_time = getattr(belief, "model_time_s", None)
-    if belief_time is not None and not math.isclose(
-        float(belief_time), model_time_s, rel_tol=1e-12, abs_tol=1e-9
+    if belief.model_time_s is None or not math.isclose(
+        belief.model_time_s, model_time_s, rel_tol=0.0, abs_tol=1e-9
     ):
         raise ValueError("belief model_time_s does not match the referenced native engine")
-    cell_id = getattr(belief, "cell_id", None)
-    if cell_id is not None and cell_id != engine.cell_id:
+    if belief.cell_id is not None and belief.cell_id != engine.cell_id:
         raise ValueError("belief cell_id does not match the referenced native engine")
-    seven_d = tuple(getattr(belief, "seven_d_log10", ()))
-    if seven_d and tuple(float(v) for v in seven_d) != tuple(engine.log10_7d_parameters):
+    if belief.seven_d_log10 and tuple(belief.seven_d_log10) != tuple(engine.log10_7d_parameters):
         raise ValueError("belief 7D coordinates do not match the referenced native engine")
     for history_name in ("observation_history", "simulated_history"):
         history = getattr(belief, history_name, None)
@@ -96,56 +75,36 @@ def _history_action_map(history: TwinObservationHistory | None, end_cycle: int) 
     return result
 
 
-def _engine_action_map(engine: Any, end_cycle: int) -> dict[int, str]:
-    result: dict[int, str] = {}
-    protocol_history = getattr(engine, "protocol_history", "")
-    start_cycle = int(getattr(engine, "_starting_rpt_cycle", 0) or 0)
-    nominal_end = min(end_cycle, start_cycle, len(protocol_history) * 100)
-    for cycle in range(1, nominal_end + 1):
-        result[cycle] = protocol_history[(cycle - 1) // 100]
-    counterfactual_actions = tuple(getattr(engine, "_counterfactual_action_history", ()))
-    first_counterfactual_cycle = end_cycle - len(counterfactual_actions) + 1
-    if first_counterfactual_cycle > 0:
-        result.update({first_counterfactual_cycle + offset: code
-                       for offset, code in enumerate(counterfactual_actions)})
-    return result
-
-
 def _make_simulated_history(
     base_belief: TwinBeliefState | None,
+    source_engine: Any,
     engine: Any,
     *,
     branch_id: str,
-    cycle_records: Sequence[Mapping[str, Any]],
 ) -> TwinObservationHistory:
     end_cycle = int(engine.last_accepted_cycle)
-    actions: dict[int, str] = {}
-    template = None
-    if base_belief is not None:
-        observed_history = getattr(base_belief, "observation_history", None)
-        previous_simulated = getattr(base_belief, "simulated_history", None)
-        actions.update(_history_action_map(observed_history, end_cycle))
-        actions.update(_history_action_map(previous_simulated, end_cycle))
-        template = previous_simulated or observed_history
-    actions.update(_engine_action_map(engine, end_cycle))
-    for record in cycle_records:
-        if record.get("accepted_for_continuation") is True:
-            cycle = int(record["cycle_number"])
-            if cycle <= end_cycle and record.get("protocol_code") in _ACTIONS:
-                actions[cycle] = str(record["protocol_code"])
-    values = {
-        "executed_protocol_history": (),
-        "qv_observations": {},
-        "retention_1c_ah": {},
-        "retention_1c_source": {},
-        "missing_cycles": frozenset(),
-        "as_of_cycle": end_cycle,
-        "executed_action_by_cycle": actions,
-        "cell_id": int(engine.cell_id),
-        "trajectory_id": branch_id,
+    simulated_actions = engine._counterfactual_action_history
+    prefix_end = min(source_engine.last_accepted_cycle, end_cycle - len(simulated_actions))
+    nominal_history = source_engine.protocol_history
+    actions = {
+        cycle: nominal_history[(cycle - 1) // 100]
+        for cycle in range(1, min(prefix_end, 100 * len(nominal_history)) + 1)
     }
-    history_cls = type(template) if template is not None else TwinObservationHistory
-    return _construct_supported(history_cls, values)
+    if base_belief is not None:
+        actions.update(_history_action_map(base_belief.observation_history, prefix_end))
+        actions.update(_history_action_map(base_belief.simulated_history, source_engine.last_accepted_cycle))
+    actions.update(enumerate(simulated_actions, start=end_cycle - len(simulated_actions) + 1))
+    stages = []
+    for stage in range(end_cycle // 100):
+        first = stage * 100 + 1
+        codes = {actions.get(cycle) for cycle in range(first, first + 100)}
+        if len(codes) != 1 or None in codes:
+            break
+        stages.append(codes.pop())
+    return TwinObservationHistory(
+        tuple(stages), {}, {}, {}, frozenset(), end_cycle,
+        executed_action_by_cycle=actions, cell_id=engine.cell_id, trajectory_id=branch_id,
+    )
 
 
 def _belief_for_native_branch(
@@ -155,7 +114,22 @@ def _belief_for_native_branch(
     checkpoint_ref: Any | None,
     simulated_history: TwinObservationHistory,
     branch_id: str,
+    intervals: Sequence[Mapping[str, Any]],
+    parameter_conditioned: bool,
 ) -> TwinBeliefState:
+    ledger = base_belief.ledger if base_belief is not None else InventoryAdjustmentLedger()
+    # These residuals are accepted whole-cell inventory changes, including the RPT batches.
+    residuals = []
+    for interval in intervals:
+        records = list(interval["cycle_records"])
+        rpt = interval.get("simulated_rpt")
+        if rpt and rpt["status"] == "completed":
+            records.extend(rpt.get("rpt", {}).get("batches", ()))
+        residuals.extend(
+            float(record["whole_cell_lithium_balance_residual_mol"]) for record in records
+            if record.get("accepted_for_continuation") is True
+            and record.get("whole_cell_lithium_balance_residual_mol") is not None
+        )
     updates = {
         "physical_state_ref": engine,
         "checkpoint_ref": checkpoint_ref,
@@ -169,16 +143,15 @@ def _belief_for_native_branch(
         "parameter_truth_available": False,
         "verdict_emitted": False,
         # A new action path has no inherited statistical support or calibrated uncertainty.
-        "parameter_support": MappingProxyType({}),
+        "parameter_support": _parameter_conditioning_record(engine, caller_supplied=parameter_conditioned),
         "prediction_uncertainty_ah": None,
+        "ledger": replace(ledger, physical_evolution_lithium_delta_mol=
+                          ledger.physical_evolution_lithium_delta_mol + math.fsum(residuals)),
+        "d_sei_log10": float(engine.log10_7d_parameters[0]),
     }
     if base_belief is not None:
-        return _replace_supported(base_belief, updates)
-    values = {
-        **updates,
-        "observation_history": None,
-    }
-    return _construct_supported(TwinBeliefState, values)
+        return replace(base_belief, **updates)
+    return TwinBeliefState(**updates)
 
 
 def _new_branch_id() -> str:
@@ -221,70 +194,18 @@ def branch_counterfactual_actions(
     7D coordinates. A supplied conditioner is caller-owned and is not interpreted
     as scientifically validated or inferred from a capacity proxy.
     """
-    base_belief, source_engine = _native_engine_and_belief(base_engine)
-    if isinstance(cycles_per_action, bool) or not isinstance(cycles_per_action, int) or cycles_per_action < 1:
-        raise ValueError("cycles_per_action must be a positive integer")
-    if parameter_conditioner is not None and not callable(parameter_conditioner):
-        raise TypeError("parameter_conditioner must be callable or None")
-    if capacity_probe is not None and not callable(capacity_probe):
-        raise TypeError("capacity_probe must be callable or None")
     paths = actions if isinstance(actions, Mapping) else {code: code for code in actions}
     if not paths:
         raise ValueError("at least one counterfactual branch is required")
     results = {}
     for name, plan in paths.items():
         sequence = _actions(plan)
-        branch = source_engine.fork_counterfactual(action_sequence=sequence)
-        branch_id = _new_branch_id()
-        capacity_start = _measure_capacity(branch, capacity_probe)
-        interval_records = []
-        all_cycle_records = []
-        for index, code in enumerate(sequence):
-            if parameter_conditioner is not None:
-                parameter_conditioner(branch, code, index)
-            interval = branch.run_counterfactual_interval(
-                cycles=cycles_per_action, protocol_code=code,
-                allow_beyond_rpt500=allow_beyond_rpt500,
-            )
-            interval_records.append(interval)
-            all_cycle_records.extend(interval.get("cycle_records", ()))
-            if interval["status"] != "completed":
-                break
-        capacity_end = _measure_capacity(branch, capacity_probe)
-        simulated_history = _make_simulated_history(
-            base_belief, branch, branch_id=branch_id, cycle_records=all_cycle_records,
+        result = run_multi_interval_counterfactual_rollout(
+            base_engine, interval_actions=sequence, cycles_per_interval=cycles_per_action,
+            max_intervals=len(sequence), allow_beyond_rpt500=allow_beyond_rpt500,
+            parameter_conditioner=parameter_conditioner, capacity_probe=capacity_probe,
         )
-        belief_state = _belief_for_native_branch(
-            base_belief, branch, checkpoint_ref=None,
-            simulated_history=simulated_history, branch_id=branch_id,
-        )
-        results[str(name)] = {
-            "status": "completed" if len(interval_records) == len(sequence)
-                and all(r["status"] == "completed" for r in interval_records) else "cycle_failed",
-            "action_sequence": list(sequence), "intervals": interval_records,
-            "engine": branch, "belief_state": belief_state,
-            "trajectory_id": branch_id,
-            "charging_duration_s": [
-                [sum(float(step.get("end_time_s", 0)) - float(step.get("start_time_s", 0))
-                     for step in (cycle.get("forward", {}).get("step_results") or [])[:4])
-                 for cycle in interval.get("cycle_records", [])]
-                for interval in interval_records
-            ],
-            "capacity_start_ah": capacity_start, "capacity_end_ah": capacity_end,
-            "capacity_delta_ah": None if capacity_start is None or capacity_end is None
-                else capacity_end - capacity_start,
-            "capacity_measurement_status": "measured" if capacity_probe else "not_requested",
-            "simulated_observation_history": simulated_history,
-            "physical_parameter_conditioning": _parameter_conditioning_record(
-                branch, caller_supplied=parameter_conditioner is not None,
-            ),
-            "internal_state_diagnostics": _internal_diagnostics(branch, interval_records),
-            "applicability_domain": {"beyond_registered_rpt500": branch.last_accepted_cycle > 500,
-                                      "registered_prior_status": "not_evaluated"},
-            "simulated_model_prediction_only": True,
-            "real_cell_policy_ranking_verified": False,
-            "parameter_truth_available": False, "verdict_emitted": False,
-        }
+        results[str(name)] = {**result, "action_sequence": list(sequence)}
     return results
 
 
@@ -322,6 +243,7 @@ def run_multi_interval_counterfactual_rollout(
     allow_beyond_rpt500: bool = False, checkpoint_dir: str | None = None,
     checkpoint_candidate: Any | None = None,
     checkpoint_engine_kwargs: Mapping[str, Any] | None = None,
+    parameter_conditioner: Callable[[Any, str, int], Any] | None = None,
     capacity_probe: Callable[[Any], float] | None = None,
     rpt_reference: Mapping[str, Any] | None = None,
     rpt_method_contract: Mapping[str, Any] | None = None,
@@ -343,9 +265,13 @@ def run_multi_interval_counterfactual_rollout(
             raise ValueError("min_capacity_ah requires a capacity_probe")
     if capacity_probe is not None and not callable(capacity_probe):
         raise TypeError("capacity_probe must be callable or None")
+    if parameter_conditioner is not None and not callable(parameter_conditioner):
+        raise TypeError("parameter_conditioner must be callable or None")
     if checkpoint_dir is not None and rpt_reference is None:
         raise ValueError("native continuation checkpoints require a simulated RPT reference")
     base_belief, source_engine = _native_engine_and_belief(engine)
+    if rpt_reference is not None and rpt_reference.get("cell_id", source_engine.cell_id) != source_engine.cell_id:
+        raise ValueError("simulated RPT reference belongs to another cell")
     sequence = sequence[:limit]
     if not allow_beyond_rpt500 and source_engine.last_accepted_cycle + len(sequence) * cycles_per_interval > 500:
         raise ValueError("rollout exceeds registered RPT500 domain; set allow_beyond_rpt500=True and max_intervals")
@@ -363,15 +289,16 @@ def run_multi_interval_counterfactual_rollout(
     if min_capacity_ah is not None and capacity_start <= min_capacity_ah:
         status = "stopped_by_min_capacity"
         stop_reason = "starting_capacity_at_or_below_minimum"
-    all_cycle_records = []
-    for code in (() if status != "completed" else sequence):
+    capacity_end = capacity_start
+    for index, code in enumerate(() if status != "completed" else sequence):
+        if parameter_conditioner is not None:
+            parameter_conditioner(branch, code, index)
         record = branch.run_counterfactual_interval(
             cycles=cycles_per_interval, protocol_code=code,
             allow_beyond_rpt500=allow_beyond_rpt500,
         )
         intervals.append(record)
-        cycle_records = record.get("cycle_records", [])
-        all_cycle_records.extend(cycle_records)
+        capacity_end = None
         if record["status"] != "completed":
             status = "cycle_failed"
             break
@@ -397,25 +324,27 @@ def run_multi_interval_counterfactual_rollout(
                 status = "simulated_rpt_failed"
                 break
         if min_capacity_ah is not None:
-            measured = _measure_capacity(branch, capacity_probe)
-            record["capacity_end_ah"] = measured
-            if measured <= min_capacity_ah:
+            capacity_end = _measure_capacity(branch, capacity_probe)
+            record["capacity_end_ah"] = capacity_end
+            if capacity_end <= min_capacity_ah:
                 record["stopped_by_min_capacity"] = True
                 status = "stopped_by_min_capacity"
                 stop_reason = "interval_capacity_at_or_below_minimum"
                 break
-    capacity_end = capacity_start if not intervals else _measure_capacity(branch, capacity_probe)
+    if capacity_end is None and capacity_probe is not None:
+        capacity_end = _measure_capacity(branch, capacity_probe)
     checkpoint_ref = None
     if (checkpoints and checkpoint_cycle == branch.last_accepted_cycle
             and checkpoint_time_s is not None
             and math.isclose(float(branch.model_time_s), checkpoint_time_s, rel_tol=1e-12, abs_tol=1e-9)):
         checkpoint_ref = checkpoints[-1]
     simulated_history = _make_simulated_history(
-        base_belief, branch, branch_id=branch_id, cycle_records=all_cycle_records,
+        base_belief, source_engine, branch, branch_id=branch_id,
     )
     belief_state = _belief_for_native_branch(
         base_belief, branch, checkpoint_ref=checkpoint_ref,
         simulated_history=simulated_history, branch_id=branch_id,
+        intervals=intervals, parameter_conditioned=parameter_conditioner is not None,
     )
     return {
         "status": status,
@@ -439,7 +368,7 @@ def run_multi_interval_counterfactual_rollout(
         "trajectory_id": branch_id,
         "simulated_observation_history": simulated_history,
         "physical_parameter_conditioning": _parameter_conditioning_record(
-            branch, caller_supplied=False,
+            branch, caller_supplied=parameter_conditioner is not None,
         ),
         "simulated_model_prediction_only": True,
         "real_cell_policy_ranking_verified": False,
@@ -460,16 +389,17 @@ def execute_native_transition(
     if not isinstance(transition, TwinTransitionResult):
         raise TypeError("execute_native_transition requires a TwinTransitionResult")
     state = transition.state
-    _, engine = _native_engine_and_belief(state)
-    context = transition.transition_context
-    if context.get("current_cycle") != state.current_cycle:
-        raise ValueError("transition context current_cycle does not match its belief state")
+    _native_engine_and_belief(state)
+    if transition.assimilation_mode is not AssimilationMode.SIMULATED_ROLLOUT:
+        raise ValueError("native transition requires the simulated rollout mode")
+    context = build_transition_context(
+        state, transition.action_plan, assimilation_mode=transition.assimilation_mode,
+        horizon=transition.horizon,
+    ).transition_context
     causal_history = context.get("observation_history")
-    if not isinstance(causal_history, TwinObservationHistory):
-        raise ValueError("native transition requires the causal observation history from its context")
     actions = _actions(transition.action_plan)
     # Carry only the causal cut used to build this transition; future records stay inaccessible.
-    causal_state = _replace_supported(state, {"observation_history": causal_history})
+    causal_state = replace(state, observation_history=causal_history)
     result = run_multi_interval_counterfactual_rollout(
         causal_state, interval_actions=actions, cycles_per_interval=cycles_per_interval,
         max_intervals=max_intervals, min_capacity_ah=min_capacity_ah,
@@ -479,8 +409,5 @@ def execute_native_transition(
     )
     result["transition_mode"] = transition.assimilation_mode.value
     result["transition_context"] = context
-    result["native_state_advanced"] = result["belief_state"].physical_state_ref is result["engine"]
-    result["physical_parameter_conditioning"] = _parameter_conditioning_record(
-        result["engine"], caller_supplied=False,
-    )
+    result["native_state_advanced"] = result["end_cycle"] > state.current_cycle
     return result

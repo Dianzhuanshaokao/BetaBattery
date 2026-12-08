@@ -287,29 +287,33 @@ class TwinBeliefState:
         self._validate_native_reference()
 
     def _validate_native_reference(self) -> None:
-        """Check cycle/time only when the native object exposes those values."""
-        reference = self.physical_state_ref
-        if reference is None:
-            reference = self.checkpoint_ref
-        if reference is None:
-            return
-        native_cell_id = getattr(reference, "cell_id", None)
-        if self.cell_id is not None and native_cell_id is not None and native_cell_id != self.cell_id:
-            raise ValueError("belief state cell_id differs from native reference")
-        native_cycle = None
-        for name in ("last_accepted_cycle", "current_cycle", "rpt_cycle"):
-            value = getattr(reference, name, None)
-            if value is not None:
-                native_cycle = value
-                break
-        if native_cycle is not None and native_cycle != self.current_cycle:
-            raise ValueError("belief state current_cycle differs from native reference")
-        native_time = getattr(reference, "model_time_s", None)
-        if native_time is not None:
-            if self.model_time_s is None:
-                raise ValueError("native reference model_time_s requires a matching belief model_time_s")
-            if not math.isclose(float(native_time), float(self.model_time_s), rel_tol=0.0, abs_tol=1e-9):
+        """Check source and coordinates exposed by native references."""
+        for reference in (self.physical_state_ref, self.checkpoint_ref):
+            if reference is None:
+                continue
+            native_cell_id = getattr(reference, "cell_id", None)
+            if self.cell_id is not None and native_cell_id is not None and native_cell_id != self.cell_id:
+                raise ValueError("belief state cell_id differs from native reference")
+            native_cycle = getattr(reference, "last_accepted_cycle", None)
+            if native_cycle is None:
+                native_cycle = getattr(reference, "current_cycle", getattr(reference, "rpt_cycle", None))
+            if native_cycle is not None and native_cycle != self.current_cycle:
+                raise ValueError("belief state current_cycle differs from native reference")
+            native_time = getattr(reference, "model_time_s", None)
+            if native_time is not None and (
+                self.model_time_s is None
+                or not math.isclose(float(native_time), self.model_time_s, rel_tol=0.0, abs_tol=1e-9)
+            ):
                 raise ValueError("belief state model_time_s differs from native reference")
+            coordinates = getattr(reference, "log10_7d_parameters", getattr(reference, "seven_d_log10_values", None))
+            if self.seven_d_log10 and coordinates is not None and tuple(coordinates) != tuple(self.seven_d_log10):
+                raise ValueError("belief state 7D coordinates differ from native reference")
+            provenance = getattr(reference, "state_provenance", getattr(reference, "provenance", None))
+            if isinstance(provenance, Mapping) and (
+                provenance.get("is_counterfactual") is True
+                or provenance.get("checkpoint_origin") == "counterfactual_simulated"
+            ) and not self.counterfactual:
+                raise ValueError("counterfactual native reference requires a counterfactual belief")
 
     @property
     def state_kind(self) -> str:
@@ -416,6 +420,7 @@ def assimilate_observation(state: TwinBeliefState, observation_update: TwinObser
     ``validated_state_update`` produced by the mapping/parameter-update layer.
     """
     mode = AssimilationMode(mode)
+    state._validate_native_reference()
     if mode is not AssimilationMode.REAL_OBSERVATION_ASSIMILATION:
         raise ValueError("assimilate_observation requires real_observation_assimilation mode")
     if state.counterfactual:
@@ -483,6 +488,7 @@ def build_transition_context(state: TwinBeliefState, action_plan: TwinActionPlan
                              *, assimilation_mode: AssimilationMode | str = AssimilationMode.AUTONOMOUS_OPEN_LOOP,
                              horizon: AssimilationHorizon | None = None) -> TwinTransitionResult:
     mode = AssimilationMode(assimilation_mode)
+    state._validate_native_reference()
     history = state.observation_history
     if mode is AssimilationMode.REAL_OBSERVATION_ASSIMILATION and state.counterfactual:
         raise ValueError("a counterfactual belief cannot use real assimilation")

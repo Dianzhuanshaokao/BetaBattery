@@ -304,6 +304,7 @@ def test_simulated_rpt_checkpoint_can_reload_and_failed_rpt_does_not_mutate(tmp_
     )
     engine._model_time_s = 400.0
     engine._counterfactual_action_history = ["M", "H"]
+    before_rpt = engine.fork_counterfactual(protocol_code="H")
 
     def fake_rpt(**kwargs):
         return {
@@ -313,6 +314,7 @@ def test_simulated_rpt_checkpoint_can_reload_and_failed_rpt_does_not_mutate(tmp_
                 "cell_id": 8, "rpt_cycle": 200, "completed_cycle": 200,
                 "completed_event": "rpt200_two_mode_protocol_complete",
                 "full_rpt_protocol_complete": True, "next_m_cycle": 201,
+                "completed_mode_rates": [0.1, 0.5],
                 "state_kind": "pybamm_solution", "protocol_mode": "counterfactual_cccv",
                 "is_counterfactual": True, "checkpoint_origin": "counterfactual_simulated",
                 "nominal_history_matched": False, "upstream_protocol_mode": "counterfactual_cccv",
@@ -340,10 +342,13 @@ def test_simulated_rpt_checkpoint_can_reload_and_failed_rpt_does_not_mutate(tmp_
     assert restored.mechanical_lam_increment_mol == 6e-9
     assert restored.state_provenance["counterfactual_action_history"] == ["M", "H"]
     assert state_before is not engine.state
+    with pytest.raises(ValueError, match="already completed"):
+        engine.run_simulated_rpt(rpt_cycle=200, reference={"cell_id": 8, "protocol_code": "DMMMM"})
 
     def failed_rpt(**_kwargs):
         return {"status": "rpt_execution_error", "failure_message": "fake failure"}
     monkeypatch.setattr(rpt_module, "run_nominal_rpt", failed_rpt)
+    engine = before_rpt
     snapshot = (engine.state, engine.model_time_s, engine.mechanical_lam_increment_mol,
                 engine.state_provenance, list(engine._trajectory))
     failed, saved = engine.run_simulated_rpt(
@@ -562,3 +567,94 @@ def test_rollout_propagates_simulated_rpt_failure_to_outer_status(monkeypatch):
     assert len(res["intervals"]) == 1
     assert res["end_cycle"] == 200
     assert engine.last_accepted_cycle == 100
+
+
+def test_native_belief_transitions_keep_real_anchor_and_isolate_assimilation(tmp_path, monkeypatch):
+    from cccv_simulation import rpt_protocol
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    from cccv_simulation.twin_observation import (
+        AssimilationMode, InventoryAdjustmentLedger, TwinActionPlan, TwinBeliefState,
+        TwinObservationHistory, assimilate_observation, build_transition_context,
+    )
+    from cccv_simulation.twin_rollout import execute_native_transition
+
+    def accepted_cycle(self, cycle_number, *, explicit_protocol_code=None):
+        self._state = {"cycle": cycle_number, "action": explicit_protocol_code}
+        self._state_provenance = {
+            **self._state_provenance, "completed_cycle": cycle_number, "completed_event": "m_cycle_complete",
+        }
+        self._model_time_s += 2.0
+        self._counterfactual_action_history.append(explicit_protocol_code)
+        return {
+            "status": "completed", "accepted_for_continuation": True, "cycle_number": cycle_number,
+            "protocol_code": explicit_protocol_code, "whole_cell_lithium_balance_residual_mol": 1e-15,
+        }
+
+    def accepted_rpt(**kwargs):
+        cycle = kwargs["rpt_cycle"]
+        return {
+            "status": "completed", "full_rpt_protocol_complete": True, "completed_model_time_s": 20.0,
+            "continuation_state_provenance": {
+                "state_kind": "pybamm_solution", "cell_id": 8, "rpt_cycle": cycle,
+                "completed_cycle": cycle, "completed_event": f"rpt{cycle}_two_mode_protocol_complete",
+                "protocol_mode": "counterfactual_cccv", "is_counterfactual": True,
+                "full_rpt_protocol_complete": True, "next_m_cycle": cycle + 1,
+                "completed_mode_rates": [0.1, 0.5],
+                "counterfactual_action_history": list(kwargs["counterfactual_action_history"]),
+            },
+            "continuation_solution": {"cycle": cycle, "rpt": True},
+            "final_boundary": kwargs["boundary"], "final_handoff": kwargs["handoff"],
+            "mechanical_lam_increment_mol": 2e-9,
+        }
+
+    monkeypatch.setattr(JouleMj1CCCVEngine, "run_cycle", accepted_cycle)
+    monkeypatch.setattr(rpt_protocol, "run_nominal_rpt", accepted_rpt)
+    engine, _ = _counterfactual_checkpoint_engine()
+    engine._state_provenance.update(completed_cycle=200, rpt_cycle=200)
+    identity = {"cell_id": 8, "trajectory_id": "joule:8"}
+    initial = TwinObservationHistory(("D", "M"), {}, {}, {}, frozenset(), 200, **identity)
+    ledger = InventoryAdjustmentLedger(4e-12, -8e-10, -0.001)
+    parent = TwinBeliefState(
+        engine, None, 200, engine.model_time_s, tuple(engine.log10_7d_parameters),
+        observation_history=initial, eleven_d_coordinates=tuple(index / 10 for index in range(11)),
+        ledger=ledger, **identity,
+    )
+
+    def run(state, action, **kwargs):
+        context = build_transition_context(
+            state, TwinActionPlan(proposed_protocol_code=action),
+            assimilation_mode=AssimilationMode.SIMULATED_ROLLOUT,
+        )
+        return execute_native_transition(context, **kwargs)
+
+    reference = {"reference_id": "test", "protocol_code": "DMMMM"}
+    m = run(parent, "M", rpt_reference=reference, checkpoint_dir=str(tmp_path / "m"))["belief_state"]
+    h = run(parent, "H", rpt_reference=reference, checkpoint_dir=str(tmp_path / "h"))["belief_state"]
+    for branch, action in ((m, "M"), (h, "H")):
+        assert branch.current_cycle == branch.physical_state_ref.last_accepted_cycle == 300
+        assert branch.model_time_s == branch.physical_state_ref.model_time_s == parent.model_time_s + 220
+        assert branch.checkpoint_ref and branch.physical_state_ref.state == {"cycle": 300, "rpt": True}
+        assert branch.observation_history.as_of_cycle == 200
+        assert branch.observation_history.trajectory_id == parent.trajectory_id
+        assert branch.simulated_history.executed_protocol_history == ("D", "M", action)
+        assert branch.eleven_d_coordinates == parent.eleven_d_coordinates
+        assert branch.seven_d_log10 == parent.seven_d_log10
+        assert branch.ledger.physical_evolution_lithium_delta_mol == pytest.approx(4.1e-12, abs=1e-16)
+        assert branch.ledger.assimilation_11d_lithium_delta_mol == -8e-10
+    assert m.trajectory_id != h.trajectory_id
+    next_h = run(h, "D", cycles_per_interval=1)["belief_state"]
+    assert next_h.current_cycle == 301 and next_h.checkpoint_ref is None
+    assert next_h.simulated_history.executed_action_by_cycle[301] == "D"
+    assert h.current_cycle == 300 and parent.current_cycle == engine.last_accepted_cycle == 200
+
+    actual = TwinObservationHistory(("D", "M", "M"), {}, {}, {}, frozenset(), 300, **identity)
+    for simulation in (m, h):
+        with pytest.raises(ValueError, match="counterfactual"):
+            assimilate_observation(simulation, actual, executed_history=actual)
+    from dataclasses import replace
+    real = replace(parent, physical_state_ref=None, model_time_s=None, current_cycle=300)
+    observed = assimilate_observation(real, actual, executed_history=actual)
+    assert observed.observation_history.as_of_cycle == 300 and observed.ledger == ledger
+    assert parent.observation_history.as_of_cycle == 200
+    with pytest.raises(ValueError, match="capacity_probe"):
+        run(parent, "M", min_capacity_ah=2.9)

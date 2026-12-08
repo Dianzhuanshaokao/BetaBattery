@@ -1993,6 +1993,7 @@ class JouleMj1CCCVEngine:
             or raw_provenance.get("rpt_cycle") != rpt_cycle
             or raw_provenance.get("completed_event") != expected_event
             or raw_provenance.get("full_rpt_protocol_complete") is not True
+            or tuple(raw_provenance.get("completed_mode_rates", ())) != (0.1, 0.5)
             or raw_provenance.get("next_m_cycle") != rpt_cycle + 1
             or raw_provenance.get("protocol_mode") != "counterfactual_cccv"
             or raw_provenance.get("is_counterfactual") is not True
@@ -2005,7 +2006,7 @@ class JouleMj1CCCVEngine:
         completed_model_time_s = float(rpt.get("completed_model_time_s", 0.0))
         mechanical_lam_increment_mol = float(rpt["mechanical_lam_increment_mol"])
         if (
-            not math.isfinite(completed_model_time_s) or completed_model_time_s < 0
+            not math.isfinite(completed_model_time_s) or completed_model_time_s <= 0
             or not math.isfinite(mechanical_lam_increment_mol) or mechanical_lam_increment_mol < 0
         ):
             return {"status": "rpt_result_rejected", "rpt": _jsonable(rpt),
