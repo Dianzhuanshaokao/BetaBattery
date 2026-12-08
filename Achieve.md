@@ -19,6 +19,12 @@
 
 独立跨家族整改复核与新物理证据终核均为 `PASS_WITH_CAVEATS`。第一轮评估及适用范围见 [Issue #33 阶段验收证据](https://github.com/Dianzhuanshaokao/BetaBattery/issues/33#6-阶段验收证据)。
 
+## Issue #33 第二轮证据
+
+- 真实观测绑定电芯、轨迹、实际执行窗口和截止时点。原生分叉保留真实锚点及账本，并按被接纳的原生状态更新圈号与模型时间。独立复审的核心回归为 198 项通过。物理状态证据由既有作业 60377、RPT200 检查点只读加载及本轮 mock 调用链构成。[复审记录](Workthrough.md)
+- 同预算 56 芯开环对照中，RPT500 的整芯留出 MAE 为 7D-E Stage1 **28.31 mAh**、Ridge+ExtraTrees **30.73 mAh**。RPT500 完整动作前缀的训练侧支持为 0/56。生产策略同时启用完整前缀和特征域闸门时，56 芯的三段枚举均无可选方案。[开发集复算](results/CCCV/issue33_digital_twin/round2/summary.md)
+- 既有 15 个区间、12 颗开发芯的 1C 仿真与实测配对，按芯等权逐圈 RMSE **27.75 mAh**，E10 绝对误差 **20.41 mAh**。J 缺同链模拟的 RPT 前读数，配对分母为 0。0.1C 名义 80% SOH 的唯一越阈为区间删失 `(400, 500]`，其余 56 芯右删失。[逐圈与删失证据](results/CCCV/issue33_digital_twin/round2/summary.md)
+
 ## 尚未满足的阶段条件
 
 - 逐圈非线性轨迹预测精度、未见数据上的泛化和实芯策略收益仍缺直接证据。80% EOL 受 500 圈观测窗口和高比例右删失限制。

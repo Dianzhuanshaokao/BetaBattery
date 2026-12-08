@@ -11,6 +11,7 @@
 
 - 观测、信念状态和动作合同见 [twin_observation.py](src/cccv_simulation/twin_observation.py)：`TwinObservationHistory`、`TwinBeliefState`、`TwinActionPlan`，以及 `assimilate_observation()`、`build_transition_context()`。`ObservationSource` 区分实测、模拟和无观测；真实同化只接收有实测来源的 Q–V/retention，并按 `as_of_cycle` 截断未来信息。
 - 原生 CCCV 续接和反事实分叉见 [cccv_engine.py](src/cccv_simulation/cccv_engine.py)。名义协议仍由实际历史校验；反事实分支必须显式指定 M/D/H 动作，模拟 RPT/检查点带 `counterfactual_simulated` 来源标记，不能作为实芯名义历史续接。区间入口见 [CCCV CLI](scripts/joule_mj1_cccv_interval.py)。
+- 数字孪生原生前推通过 `build_transition_context()` 和 `execute_native_transition()` 接通。候选动作单独传入，真实观测锚点、模拟动作历史及物理库存账本随分支保留。真实同化核对同芯、同轨迹和已执行的观测窗口。[原生前推入口](src/cccv_simulation/twin_rollout.py) · [观测校验](src/cccv_simulation/twin_observation.py)
 - 动作支持域按已执行的完整前缀核验。未知动作会拒绝，前缀零样本或缺计数时要求保守回退，缺少回退校准器时拒绝预测。[退化预测与轨迹评分](src/identification_7d/action_conditioned_degradation.py)
 - A–E 交付范围、评分口径和待核验项见 [Issue #33 阶段验收索引](results/CCCV/README.md#issue-33-数字孪生阶段证据)。完整运行记录存放在本机 `results/CCCV/issue33_digital_twin/`（该目录按项目约定不进入 Git）。
 
