@@ -3,9 +3,8 @@
 This module implements:
 1. SOH / EOL / right-censoring eligibility checks grounded in the 500-cycle
    Joule observation window (no extrapolated EOL labels).
-2. Multi-interval SOH & uncertainty propagation across three assimilation
-   regimes (`fully_open_loop_k0`, `periodic_real_rpt_update`,
-   `online_causal_assimilation_k20_k50`).
+2. Multi-interval SOH and uncertainty propagation with explicit autonomous,
+   real-observation, nominal replay and hypothetical uncertainty modes.
 3. Minimal discrete-action (`M`/`D`/`H`) twin control environment, safety
    constraints (enforcing 25C isothermal model-only disclaimers), and
    exhaustive/rule-baseline counterfactual Pareto comparison.
@@ -335,6 +334,8 @@ class PropagationRegime(str, Enum):
     FULLY_OPEN_LOOP_K0 = "fully_open_loop_k0"
     PERIODIC_REAL_RPT_UPDATE = "periodic_real_rpt_update"
     ONLINE_CAUSAL_ASSIMILATION_K20_K50 = "online_causal_assimilation_k20_k50"
+    NOMINAL_K50_STAGE1_REPLAY = "nominal_replay_real_start_features_k50_stage1"
+    HYPOTHETICAL_ONLINE_UNCERTAINTY = "hypothetical_online_uncertainty"
 
 
 @dataclass(frozen=True)
@@ -425,6 +426,7 @@ class IntervalStepInput:
     executed_actions: tuple[str, ...]
     prior_fade_ah: float | None = None
     context: Mapping[str, Any] = field(default_factory=dict)
+    belief_state: TwinBeliefState | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.start_cycle, bool) or not isinstance(self.start_cycle, int) or self.start_cycle < 0:
@@ -451,6 +453,7 @@ class IntervalStepPrediction:
     interval_uncertainty_std_ah: float
     regime_adjusted: bool = False
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    accepted_observation_history: TwinObservationHistory | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         fade = float(self.predicted_fade_ah)
@@ -511,6 +514,7 @@ class MultiIntervalSOHForecast:
     pre_assimilation_q_mean_ah: float | None = None
     pre_assimilation_uncertainty_std_ah: float | None = None
     transition_metadata: Mapping[str, Any] = field(default_factory=dict)
+    accepted_observation_history: TwinObservationHistory | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if isinstance(self.cycle, bool) or not isinstance(self.cycle, int) or self.cycle < 0:
@@ -623,6 +627,7 @@ def _propagate_single_step(
     real_observation_history: TwinObservationHistory | None = None,
     execution_history: TwinObservationHistory | None = None,
     require_ranking_eligible: bool = False,
+    belief_state: TwinBeliefState | None = None,
 ) -> tuple[MultiIntervalSOHForecast, float, float, dict[str, Any] | None]:
     """Advance one ageing interval and update capacity mean and uncertainty."""
     next_cycle = current_cycle + interval_cycles
@@ -639,6 +644,7 @@ def _propagate_single_step(
         executed_actions=executed_actions,
         prior_fade_ah=prior_fade_ah,
         context=context,
+        belief_state=belief_state,
     )
     default_std = DEFAULT_INTERVAL_STD_AH_BY_K[0]
     pred = _normalize_step_prediction(transition_fn(step_input), default_std_ah=default_std)
@@ -655,20 +661,24 @@ def _propagate_single_step(
         rejected.setdefault("executed_prefix", executed_actions)
         raise ActionSupportRejected(rejected)
 
-    if pred.regime_adjusted:
-        step_std = pred.interval_uncertainty_std_ah
-        if not within_domain and regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50:
-            # No online 1C observations exist beyond 500 cycles; revert shrinkage if needed.
-            step_std = max(step_std, pred.interval_uncertainty_std_ah / max(online_uncertainty_scale, 1e-6))
-    else:
-        step_std = pred.interval_uncertainty_std_ah
-
-    # A genuine real-observation assimilation is signalled by the transition via
-    # ``regime_adjusted``; the ONLINE regime must not shrink the interval (or claim
-    # real assimilation) purely from the regime enum without a validated observation.
-    if regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50 and within_domain and pred.regime_adjusted:
+    step_std = pred.interval_uncertainty_std_ah
+    transition_metadata = pred.metadata
+    accepted_history = pred.accepted_observation_history
+    if regime is PropagationRegime.HYPOTHETICAL_ONLINE_UNCERTAINTY and within_domain:
+        step_std *= online_uncertainty_scale
         rho = online_correlation
-    elif regime is PropagationRegime.PERIODIC_REAL_RPT_UPDATE and within_domain:
+        transition_metadata = {
+            **pred.metadata, "uncertainty_assumption_only": True,
+            "assimilation": {"real_observation_assimilated": False, "regime": regime.value},
+        }
+    elif within_domain and (
+        regime is PropagationRegime.NOMINAL_K50_STAGE1_REPLAY and pred.regime_adjusted
+        or regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50 and accepted_history is not None
+    ):
+        rho = online_correlation
+    elif (regime is PropagationRegime.PERIODIC_REAL_RPT_UPDATE and within_domain
+          and observed_rpt_capacities_ah is not None and real_observation_history is not None):
+        # Keep the archived nominal replay's prescribed independent interval errors.
         rho = 0.0
     else:
         rho = open_loop_correlation
@@ -688,7 +698,12 @@ def _propagate_single_step(
         and within_domain
         and step_index % rpt_update_period_intervals == 0
     ):
-        if observed_rpt_capacities_ah is not None and next_cycle in observed_rpt_capacities_ah:
+        replay_reset = observed_rpt_capacities_ah is not None and next_cycle in observed_rpt_capacities_ah
+        typed_reset = (
+            observed_rpt_capacities_ah is None and real_observation_history is not None
+            and next_cycle in real_observation_history.qv_observations
+        )
+        if replay_reset or typed_reset:
             # The bare RPT capacity dict is a nominal-replay-only adapter: it must be
             # bound to a same-identity real observation and an executed history whose
             # action in the interval matches the propagated candidate. This forbids
@@ -700,25 +715,25 @@ def _propagate_single_step(
                 )
             if real_observation_history.cell_id is None or real_observation_history.trajectory_id is None:
                 raise ValueError("real observation history must carry cell_id and trajectory_id")
+            if execution_history.causal_slice(current_cycle).executed_protocol_history != executed_actions:
+                raise ValueError("RPT replay prefix differs from the executed trajectory")
             causal = validate_real_observation_window(
                 real_observation_history,
-                cell_id=real_observation_history.cell_id,
-                trajectory_id=real_observation_history.trajectory_id,
-                counterfactual=False,
+                cell_id=belief_state.cell_id if belief_state is not None else real_observation_history.cell_id,
+                trajectory_id=belief_state.trajectory_id if belief_state is not None else real_observation_history.trajectory_id,
+                counterfactual=belief_state.counterfactual if belief_state is not None else False,
                 start_cycle=current_cycle,
                 end_cycle=next_cycle,
                 proposed_action=action.code,
                 executed_history=execution_history,
             )
             q_obs = float(causal.qv_observations[next_cycle].endpoint_capacity_ah)
-            declared = float(observed_rpt_capacities_ah[next_cycle])
             if not math.isfinite(q_obs) or q_obs <= 0.0:
                 raise ValueError(f"invalid observed RPT capacity at cycle {next_cycle}: {q_obs!r}")
-            if not math.isclose(q_obs, declared, rel_tol=0.0, abs_tol=1e-9):
-                raise ValueError(
-                    f"bare RPT capacity at cycle {next_cycle} ({declared!r}) differs from the "
-                    f"validated real observation endpoint ({q_obs!r})"
-                )
+            if replay_reset and not math.isclose(
+                q_obs, float(observed_rpt_capacities_ah[next_cycle]), rel_tol=0.0, abs_tol=1e-9
+            ):
+                raise ValueError(f"bare RPT capacity at cycle {next_cycle} differs from the validated real endpoint")
             residual = q_obs - q_mean_next
             reset_entry = {
                 "cycle": next_cycle,
@@ -734,6 +749,7 @@ def _propagate_single_step(
             next_var = measurement_noise_std_ah**2
             next_std = measurement_noise_std_ah
             real_reset = True
+            accepted_history = causal
 
     half_width = z_score * next_std
     q_lower = max(0.0, q_mean_next - half_width)
@@ -770,7 +786,8 @@ def _propagate_single_step(
         simulated_prediction_only=True,
         pre_assimilation_q_mean_ah=pre_assim_q,
         pre_assimilation_uncertainty_std_ah=pre_assim_std,
-        transition_metadata=pred.metadata,
+        transition_metadata=transition_metadata,
+        accepted_observation_history=accepted_history,
     )
     return forecast, next_var, actual_fade, reset_entry
 
@@ -1105,6 +1122,8 @@ class TwinChargingControlEnv:
         init_std = float(initial_uncertainty_std_ah)
         if not math.isfinite(init_std) or init_std < 0.0:
             raise ValueError("initial_uncertainty_std_ah must be finite and nonnegative")
+        if observed_rpt_capacities_ah is not None:
+            raise ValueError("bare RPT capacities are restricted to standalone nominal replay")
 
         history_codes = tuple(TwinControlAction.from_value(c).code for c in initial_action_history)
         if start_cycle % 100 or len(history_codes) != start_cycle // 100:
@@ -1117,11 +1136,18 @@ class TwinChargingControlEnv:
                 physical_state_ref=None,
                 checkpoint_ref=None,
                 current_cycle=start_cycle,
-                model_time_s=0.0,
+                model_time_s=None,
+                observation_history=real_observation_history.causal_slice(start_cycle) if (
+                    real_observation_history is not None and real_observation_history.as_of_cycle >= start_cycle
+                ) else None,
+                cell_id=real_observation_history.cell_id if real_observation_history is not None else None,
+                trajectory_id=real_observation_history.trajectory_id if real_observation_history is not None else None,
                 parameter_truth_available=False,
                 verdict_emitted=False,
             )
         else:
+            if belief_state.current_cycle != start_cycle:
+                raise ValueError("control start_cycle differs from the supplied belief")
             belief = replace(
                 belief_state,
                 current_cycle=start_cycle,
@@ -1215,6 +1241,7 @@ class TwinChargingControlEnv:
             real_observation_history=self._real_observation_history,
             execution_history=self._execution_history,
             require_ranking_eligible=True,
+            belief_state=state.belief_state,
         )
 
         # The candidate becomes part of the absolute history only after the
@@ -1252,12 +1279,24 @@ class TwinChargingControlEnv:
         # A proxy step only produces a prediction summary: it does not run a native
         # solve, so it must not carry forward a physical_state_ref / checkpoint_ref
         # (or its cumulative native model time) that the proxy did not advance.
+        prior_belief = state.belief_state
+        accepted_history = forecast.accepted_observation_history
         next_belief = replace(
-            state.belief_state,
+            prior_belief,
             physical_state_ref=None,
             checkpoint_ref=None,
             current_cycle=forecast.cycle,
             model_time_s=None,
+            observation_history=accepted_history or prior_belief.observation_history,
+            counterfactual=prior_belief.counterfactual or accepted_history is None,
+            simulated_history=TwinObservationHistory(
+                new_actions, {}, {}, {}, frozenset(), forecast.cycle,
+                cell_id=prior_belief.cell_id, trajectory_id=prior_belief.trajectory_id,
+            ),
+            prediction_uncertainty_ah=forecast.uncertainty_std_ah,
+            parameter_support={"status": "native_anchor_only"} if (
+                prior_belief.eleven_d_coordinates or prior_belief.seven_d_log10
+            ) else {},
             parameter_truth_available=False,
             verdict_emitted=False,
         )
@@ -1703,6 +1742,7 @@ def make_frozen_7de_transition(
         raise ValueError("base_start_cycle must be 100, 200, 300, or 400")
     if base_history.as_of_cycle < base_start_cycle:
         raise ValueError("base_history ends before base_start_cycle")
+    base_history = base_history.causal_slice(base_start_cycle)
     if len(base_history.executed_protocol_history) != base_start_cycle // 100:
         raise ValueError("base_history must carry the complete executed prefix at base_start_cycle")
     if support_domain is not None and not isinstance(support_domain, ActionSupportDomain):
@@ -1711,7 +1751,12 @@ def make_frozen_7de_transition(
         raise ValueError("online_horizon_k must be 20 or 50")
 
     sev_map = {"M": 0.0, "D": 1.0, "H": 2.0}
-    anchor_features: dict[str, float] | None = None
+    anchor_features = (
+        compute_cccv_7dc_start_features_from_history(
+            base_history, start_rpt_cycle=base_start_cycle, proposed_protocol_code="M",
+        )
+        if base_start_cycle >= 200 else None
+    )
 
     def assess_support(step: IntervalStepInput, features: Mapping[str, float]) -> dict[str, Any]:
         prefix = tuple(step.executed_actions)
@@ -1836,6 +1881,7 @@ def make_frozen_7de_transition(
         source: str,
         regime_adjusted: bool,
         assimilation: Mapping[str, Any],
+        accepted_history: TwinObservationHistory | None = None,
     ) -> IntervalStepPrediction:
         support_report = assess_support(step, features)
         ranking_eligible = bool(support_report["in_action_support"] and not allow_unsupported_diagnostic)
@@ -1850,6 +1896,7 @@ def make_frozen_7de_transition(
             predicted_fade_ah=fade_ah,
             interval_uncertainty_std_ah=std_ah,
             regime_adjusted=regime_adjusted,
+            accepted_observation_history=accepted_history,
             metadata={
                 "stage1_source": source,
                 "prediction_mode": "production_control" if ranking_eligible else "diagnostic_open_prediction",
@@ -1895,7 +1942,15 @@ def make_frozen_7de_transition(
             or observation_history.trajectory_id is None
         ):
             return None
+        belief = step.belief_state
+        if belief is not None and (
+            belief.counterfactual or belief.cell_id != base_history.cell_id
+            or belief.trajectory_id != base_history.trajectory_id
+        ):
+            return None
         try:
+            if execution_history.causal_slice(step.start_cycle).executed_protocol_history != step.executed_actions:
+                return None
             causal = validate_real_observation_window(
                 observation_history,
                 cell_id=base_history.cell_id,
@@ -1926,6 +1981,7 @@ def make_frozen_7de_transition(
             std_ah=std_ah,
             source=source,
             regime_adjusted=True,
+            accepted_history=causal,
             assimilation={
                 "real_observation_assimilated": True,
                 "horizon_k": online_horizon_k,
@@ -1934,7 +1990,6 @@ def make_frozen_7de_transition(
         )
 
     def transition(step: IntervalStepInput) -> IntervalStepPrediction:
-        nonlocal anchor_features
         full_prefix = tuple(step.executed_actions)
         if step.start_cycle < base_start_cycle:
             raise ValueError("transition cannot precede its causal base history")
@@ -1979,8 +2034,6 @@ def make_frozen_7de_transition(
                 start_rpt_cycle=base_start_cycle,
                 proposed_protocol_code=step.action.code,
             )
-            if anchor_features is None:
-                anchor_features = dict(feats)
         else:
             # Recursive counterfactual rollout past anchor: update dynamic state & protocol
             # features while holding unobserved future Q-V/1C fine features at the causal anchor.
@@ -1989,12 +2042,13 @@ def make_frozen_7de_transition(
                 q1c_100 = float(base_history.retention_1c_ah[100])
                 q_100 = float(base_history.qv_observations[100].endpoint_capacity_ah)
                 fade_1 = float(step.prior_fade_ah if step.prior_fade_ah is not None else (q_100 - step.current_q_ah))
-                anchor_features = {name: 0.0 for name in STAGE1_7DC_FEATURE_NAMES}
-                anchor_features["r1c_next_fade_linear"] = fade_1
-                anchor_features["r1c_next_fade_quad"] = fade_1
-                anchor_features["r1c_next_fade_tail"] = fade_1
-                anchor_features["r1c_pol_gap_r"] = max(0.0, q_100 - q1c_100)
-            feats = dict(anchor_features)
+                feats = {name: 0.0 for name in STAGE1_7DC_FEATURE_NAMES}
+                feats["r1c_next_fade_linear"] = fade_1
+                feats["r1c_next_fade_quad"] = fade_1
+                feats["r1c_next_fade_tail"] = fade_1
+                feats["r1c_pol_gap_r"] = max(0.0, q_100 - q1c_100)
+            else:
+                feats = dict(anchor_features)
             prior_fade = float(step.prior_fade_ah) if step.prior_fade_ah is not None else (
                 feats["prior_fade_rate"] * NOMINAL_CAPACITY_AH
             )
@@ -2052,6 +2106,7 @@ def run_dev57_track_d_baseline_report(
     min_soh_lower_bound: float = 0.80,
 ) -> dict[str, Any]:
     """Run pure dev57 EOL audit, multi-interval SOH propagation, and M/D/H baseline comparison."""
+    from identification_7d.action_conditioned_degradation import ActionSupportDomain, MahalanobisOODDetector
     from identification_7d.cccv_interval_model import (
         compute_cccv_7dc_start_features_from_history,
         compute_cccv_7de_online_features_from_history,
@@ -2071,6 +2126,8 @@ def run_dev57_track_d_baseline_report(
     ).expanduser().resolve()
     out_path = Path(output_dir).expanduser().resolve()
     out_path.mkdir(parents=True, exist_ok=True)
+    if any((out_path / name).exists() for name in ("baseline_comparison.json", "summary.md")):
+        raise FileExistsError(f"Track D evidence already exists in {out_path}")
 
     dev_ids = _load_dev57_split(repo_root)
     model = load_cccv_interval_7d_model(resolved_model)
@@ -2090,13 +2147,8 @@ def run_dev57_track_d_baseline_report(
                 data_dir=resolved_data,
                 include_qv_cycles=(200, 300, 400, 500),
             )
-            histories[cid] = TwinObservationHistory(
-                hist_fallback.executed_protocol_history,
-                hist_fallback.qv_observations,
-                hist_fallback.retention_1c_ah,
-                hist_fallback.retention_1c_source,
-                hist_fallback.missing_cycles | frozenset({100}),
-                hist_fallback.as_of_cycle,
+            histories[cid] = replace(
+                hist_fallback, missing_cycles=hist_fallback.missing_cycles | frozenset({100}),
             )
 
     eligible_rpt200_ids = tuple(cid for cid in dev_ids if cid not in missing_rpt100_cells)
@@ -2133,14 +2185,18 @@ def run_dev57_track_d_baseline_report(
             eol_audits[soh_def.value][f"thr_{int(round(thr * 100))}pct"] = res.to_dict()
 
     # 2. Multi-interval SOH propagation comparison on dev57 realized protocols (RPT200 -> RPT500).
+    report_regimes = (
+        PropagationRegime.FULLY_OPEN_LOOP_K0, PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
+        PropagationRegime.NOMINAL_K50_STAGE1_REPLAY,
+    )
     regime_errors: dict[str, dict[int, list[float]]] = {
-        r.value: {300: [], 400: [], 500: []} for r in PropagationRegime
+        r.value: {300: [], 400: [], 500: []} for r in report_regimes
     }
     regime_cov90: dict[str, dict[int, list[bool]]] = {
-        r.value: {300: [], 400: [], 500: []} for r in PropagationRegime
+        r.value: {300: [], 400: [], 500: []} for r in report_regimes
     }
     regime_width90_mah: dict[str, dict[int, list[float]]] = {
-        r.value: {300: [], 400: [], 500: []} for r in PropagationRegime
+        r.value: {300: [], 400: [], 500: []} for r in report_regimes
     }
 
     for cid in eligible_rpt200_ids:
@@ -2152,13 +2208,20 @@ def run_dev57_track_d_baseline_report(
         realized_seq = tuple(hist.executed_protocol_history[2:5])  # stages 3,4,5 (200->500)
 
         # K=0 open-loop transition
-        t_k0 = make_frozen_7de_transition(model=model, base_history=causal_200, base_start_cycle=200)
+        t_k0 = make_frozen_7de_transition(
+            model=model, base_history=causal_200, base_start_cycle=200, allow_unsupported_diagnostic=True,
+        )
 
-        # Online K=20/50 transition using causal K=50 (or K=20) on each interval within <=500
-        def t_online(step: IntervalStepInput, h_full: TwinObservationHistory = hist) -> IntervalStepPrediction:
+        # Historical nominal replay refreshes the actual start features and uses Stage1 K50.
+        def t_nominal_k50(step: IntervalStepInput, h_full: TwinObservationHistory = hist) -> IntervalStepPrediction:
             if step.end_cycle <= 500:
+                causal = validate_real_observation_window(
+                    h_full, cell_id=h_full.cell_id, trajectory_id=h_full.trajectory_id,
+                    counterfactual=False, start_cycle=step.start_cycle, end_cycle=step.start_cycle + 50,
+                    proposed_action=step.action.code, executed_history=h_full,
+                )
                 feats_k50 = compute_cccv_7de_online_features_from_history(
-                    h_full.causal_slice(step.start_cycle + 50),
+                    causal,
                     start_rpt_cycle=step.start_cycle,
                     proposed_protocol_code=step.action.code,
                     horizon_k=50,
@@ -2187,9 +2250,9 @@ def run_dev57_track_d_baseline_report(
                 )
             return t_k0(step)
 
-        for regime in PropagationRegime:
-            if regime is PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50:
-                fn = t_online
+        for regime in report_regimes:
+            if regime is PropagationRegime.NOMINAL_K50_STAGE1_REPLAY:
+                fn = t_nominal_k50
             elif regime is PropagationRegime.PERIODIC_REAL_RPT_UPDATE:
                 fn = t_periodic
             else:
@@ -2201,12 +2264,13 @@ def run_dev57_track_d_baseline_report(
                 initial_q_ah=q200,
                 start_cycle=200,
                 action_sequence=realized_seq,
+                initial_action_history=causal_200.executed_protocol_history,
                 transition_fn=fn,
                 regime=regime,
                 initial_prior_fade_ah=prior_fade_200,
                 observed_rpt_capacities_ah=obs_rpts,
-                real_observation_history=hist,
-                execution_history=hist,
+                real_observation_history=hist if obs_rpts else None,
+                execution_history=hist if obs_rpts else None,
             )
             z90 = _confidence_z_score(0.90)
             for fc in prop.forecasts:
@@ -2239,21 +2303,41 @@ def run_dev57_track_d_baseline_report(
         initial_q_ah=q01_series[demo_cid][400],
         start_cycle=400,
         action_sequence=("M", "M"),
-        transition_fn=make_frozen_7de_transition(model=model, base_history=c1_hist_500.causal_slice(400), base_start_cycle=400),
+        initial_action_history=c1_hist_500.executed_protocol_history[:4],
+        transition_fn=make_frozen_7de_transition(
+            model=model, base_history=c1_hist_500.causal_slice(400), base_start_cycle=400,
+            allow_unsupported_diagnostic=True,
+        ),
         regime=PropagationRegime.FULLY_OPEN_LOOP_K0,
     )
 
     # 3. Homologous counterfactual M/D/H decision baseline on dev56 (RPT200 -> RPT500, 27 sequences + rules).
     safety = TwinSafetyConstraints(min_soh_lower_bound=min_soh_lower_bound, max_cycle_horizon=500)
     reward_spec = TwinRewardSpec(charge_speed_weight=1.0, fade_penalty_weight=25.0, uncertainty_penalty_weight=2.0)
+    dev_features = [
+        compute_cccv_7dc_start_features_from_history(
+            history.causal_slice(start), start_rpt_cycle=start,
+            proposed_protocol_code=history.executed_protocol_history[start // 100],
+        )
+        for history in histories.values()
+        for start in (200, 300, 400)
+        if start in history.qv_observations and start - 100 in history.qv_observations
+    ]
+    support_domain = ActionSupportDomain.from_histories(
+        [histories[cid].executed_protocol_history for cid in eligible_rpt200_ids],
+        ood_detector=MahalanobisOODDetector.fit(dev_features),
+    )
 
     by_policy_records: dict[str, list[PolicyEvaluationRecord]] = {}
+    by_policy_rejections: dict[str, list[dict[str, Any]]] = {}
     for cid in eligible_rpt200_ids:
         causal_200 = histories[cid].causal_slice(200)
         q200 = q01_series[cid][200]
         q100 = q01_series[cid].get(100)
         prior_fade_200 = (q100 - q200) if q100 is not None else None
-        t_fn = make_frozen_7de_transition(model=model, base_history=causal_200, base_start_cycle=200)
+        t_fn = make_frozen_7de_transition(
+            model=model, base_history=causal_200, base_start_cycle=200, support_domain=support_domain,
+        )
 
         def env_factory(
             q_init: float = q200,
@@ -2284,15 +2368,23 @@ def run_dev57_track_d_baseline_report(
         )
         for rec in (*comp.enumerated_policies, *comp.rule_baselines):
             by_policy_records.setdefault(rec.policy_id, []).append(rec)
+        for rejected in comp.rejected_policies:
+            by_policy_rejections.setdefault(rejected.policy_id, []).append({"cell_id": cid, **rejected.to_dict()})
 
     cohort_policies: list[dict[str, Any]] = []
-    for pid, recs in by_policy_records.items():
-        agg = _aggregate_policy_records(recs)
+    for pid in sorted(by_policy_records.keys() | by_policy_rejections.keys()):
+        recs = by_policy_records.get(pid, [])
+        rejected = by_policy_rejections.get(pid, [])
+        eligible = [record for record in recs if record.constraint_satisfied and record.steps_completed == 3]
+        agg = _aggregate_policy_records(eligible) if eligible else {"n_cells": 0, "mean_reward": None}
         agg.update(
             {
                 "policy_id": pid,
-                "policy_type": recs[0].policy_type,
-                "action_sequence_example": list(recs[0].action_sequence) if recs[0].policy_type == "enumerated" else None,
+                "policy_type": recs[0].policy_type if recs else rejected[0]["policy_type"],
+                "attempted_cells": len(eligible_rpt200_ids),
+                "action_support_rejected_cells": len(rejected),
+                "other_ineligible_cells": len(recs) - len(eligible),
+                "constraint_satisfaction_rate": len(eligible) / len(eligible_rpt200_ids),
                 "simulated_model_ranking_only": True,
                 "real_cell_lifetime_gain_verified": False,
             }
@@ -2301,8 +2393,9 @@ def run_dev57_track_d_baseline_report(
 
     # Mark cohort-level Pareto front across enumerated policies
     enum_agg = [p for p in cohort_policies if p["policy_type"] == "enumerated"]
+    comparable_policies = [p for p in enum_agg if p["n_cells"] == len(eligible_rpt200_ids)]
     pareto_cohort: list[dict[str, Any]] = []
-    for cand in enum_agg:
+    for cand in comparable_policies:
         dominated = any(
             (
                 other["policy_id"] != cand["policy_id"]
@@ -2315,7 +2408,7 @@ def run_dev57_track_d_baseline_report(
                     or other["mean_terminal_soh_lower_90"] > cand["mean_terminal_soh_lower_90"] + 1e-12
                 )
             )
-            for other in enum_agg
+            for other in comparable_policies
         )
         cand["pareto_optimal"] = not dominated
         if cand["pareto_optimal"]:
@@ -2323,16 +2416,16 @@ def run_dev57_track_d_baseline_report(
     pareto_cohort.sort(key=lambda item: item["mean_charge_time_proxy_min"])
 
     rule_agg = {p["policy_id"]: p for p in cohort_policies if p["policy_type"] == "rule_baseline"}
-    best_reward_cohort = max(enum_agg, key=lambda item: item["mean_reward"])
+    best_reward_cohort = max(comparable_policies, key=lambda item: item["mean_reward"], default=None)
 
     # Also evaluate health_aware_rule action distribution across the 57 dev cells
     ha_sequences: dict[str, int] = {}
-    for rec in by_policy_records["health_aware_rule"]:
+    for rec in by_policy_records.get("health_aware_rule", ()):
         seq_key = "".join(rec.action_sequence)
         ha_sequences[seq_key] = ha_sequences.get(seq_key, 0) + 1
 
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "track": "issue33_track_d_early_rul_and_control",
         "scope": "dev57_only",
         "dev_cells_only": True,
@@ -2371,12 +2464,14 @@ def run_dev57_track_d_baseline_report(
             "pareto_front": pareto_cohort,
             "rule_baselines": rule_agg,
             "health_aware_rule_sequence_counts": dict(sorted(ha_sequences.items())),
-            "all_enumerated_policies": sorted(enum_agg, key=lambda item: -item["mean_reward"]),
+            "all_enumerated_policies": enum_agg,
+            "support_rejections": by_policy_rejections,
         },
     }
 
     json_path = out_path / "baseline_comparison.json"
-    json_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    with json_path.open("x", encoding="utf-8") as handle:
+        handle.write(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
 
     # Write concise human-readable markdown summary
     lines = [
@@ -2430,33 +2525,29 @@ def run_dev57_track_d_baseline_report(
             "",
             "## 3. 同源反事实 M/D/H 决策基线对比（dev56，`RPT200 → RPT500`，仅模型模拟排序）",
             "",
-            "| 策略 | 类型 | 充电时间代理(min) | 预测 SOH@500 | 90% 下界 SOH_lb@500 | 预测总衰减(mAh) | 约束满足率 | 均值奖励 |",
-            "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| 策略 | 可选／尝试 | 支持域拒绝 | 其他约束未通过 |",
+            "| --- | ---: | ---: | ---: |",
         ]
     )
-    shown_ids = []
-    for p in (*rule_agg.values(), best_reward_cohort, *pareto_cohort):
-        if p["policy_id"] in shown_ids:
-            continue
-        shown_ids.append(p["policy_id"])
+    for p in (*rule_agg.values(), *enum_agg):
         lines.append(
-            f"| `{p['policy_id']}` | {p['policy_type']} | {p['mean_charge_time_proxy_min']:.1f} | "
-            f"{p['mean_terminal_soh_mean']*100:.2f}% | {p['mean_terminal_soh_lower_90']*100:.2f}% | "
-            f"{p['mean_total_fade_mah']:.1f} | {p['constraint_satisfaction_rate']*100:.1f}% | {p['mean_reward']:.3f} |"
+            f"| `{p['policy_id']}` | {p['n_cells']}/{p['attempted_cells']} | "
+            f"{p['action_support_rejected_cells']} | {p['other_ineligible_cells']} |"
         )
     lines.extend(
         [
             "",
             f"- `health_aware_rule` 在 {len(eligible_rpt200_ids)} 芯上的自适应序列分布：`{dict(sorted(ha_sequences.items()))}`。",
-            "- 以上排序完全基于冻结 `7D-E` v7 开环反事实代理与名义充电时间代理，**不宣称实芯寿命收益**；25°C 等温模型**不作为实芯热安全证明**。",
+            "- 队列级最优策略只从全部开发芯均可执行的候选中选择。策略评估范围是 25°C 等温代理预测。",
         ]
     )
-    (out_path / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with (out_path / "summary.md").open("x", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
     return report
 
 
 if __name__ == "__main__":
     _repo_root = Path(__file__).resolve().parents[2]
     _results_root = Path(os.environ.get("BETABATTERY_RESULTS_DIR", str(_repo_root / "results"))).expanduser().resolve()
-    default_out = _results_root / "CCCV" / "issue33_digital_twin" / "track_d_early_rul"
+    default_out = _results_root / "CCCV" / "issue33_digital_twin" / "round2" / "track_d_replay"
     run_dev57_track_d_baseline_report(output_dir=default_out)

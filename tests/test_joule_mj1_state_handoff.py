@@ -261,6 +261,14 @@ def test_multi_interval_propagation_regimes_and_500_cycle_domain():
     assert online_res.forecasts[3].cumulative_uncertainty_ah == pytest.approx(
         open_res.forecasts[3].cumulative_uncertainty_ah
     )
+    scenario = propagate_multi_interval_soh(
+        initial_q_ah=3.18, start_cycle=200, action_sequence=("D", "H", "M"),
+        initial_action_history=("D", "D"), transition_fn=stub_transition,
+        regime=PropagationRegime.HYPOTHETICAL_ONLINE_UNCERTAINTY,
+    )
+    assert scenario.forecasts[-1].q_mean_ah == open_res.forecasts[3].q_mean_ah
+    assert scenario.forecasts[-1].uncertainty_std_ah < open_res.forecasts[3].uncertainty_std_ah
+    assert scenario.forecasts[-1].transition_metadata["assimilation"]["real_observation_assimilated"] is False
     assert len(rpt_res.reset_ledger) == 2
     assert rpt_res.forecasts[1].real_observation_reset is True
     assert rpt_res.forecasts[1].q_mean_ah == pytest.approx(3.12)
@@ -279,7 +287,7 @@ def test_multi_interval_propagation_regimes_and_500_cycle_domain():
     )
     assert len(no_obs_rpt.reset_ledger) == 0
     assert all(fc.real_observation_reset is False for fc in no_obs_rpt.forecasts[1:])
-    assert no_obs_rpt.forecasts[-1].uncertainty_std_ah > 0.015
+    assert no_obs_rpt.forecasts[-1].uncertainty_std_ah == open_res.forecasts[3].uncertainty_std_ah
 
     # Check 500-cycle boundary & mandatory censoring warning at cycle 600 (index 4)
     for res in (open_res, rpt_res, online_res):
@@ -865,6 +873,18 @@ def test_bare_rpt_capacity_dict_requires_identity_and_executed_history_match():
             observed_rpt_capacities_ah={300: 3.12},
             real_observation_history=obs_cell1, execution_history=exec_cell2,
         )
+    env = TwinChargingControlEnv(transition_fn=stub_transition, regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE)
+    init = dict(initial_q_ah=3.18, start_cycle=200, initial_action_history=("D", "D"),
+                real_observation_history=obs_cell1, execution_history=obs_cell1)
+    with pytest.raises(ValueError, match="standalone nominal replay"):
+        env.reset(**init, observed_rpt_capacities_ah={300: 3.12})
+    env.reset(**init)
+    with pytest.raises(ValueError, match="action"):
+        env.step("H")
+    state, _, _, _, info = env.step("D")
+    assert state.current_q_ah == 3.12
+    assert state.belief_state.observation_history.as_of_cycle == 300
+    assert info["forecast"]["pre_assimilation_q_mean_ah"] == pytest.approx(3.13)
 
 
 def test_proxy_step_drops_stale_native_reference(monkeypatch):
@@ -903,8 +923,49 @@ def test_proxy_step_drops_stale_native_reference(monkeypatch):
     assert next_state.belief_state.physical_state_ref is None
     assert next_state.belief_state.checkpoint_ref is None
     assert next_state.belief_state.model_time_s is None
+    assert next_state.belief_state.counterfactual
+    assert next_state.belief_state.simulated_history.executed_protocol_history == ("D", "D", "D")
+    assert next_state.belief_state.prediction_uncertainty_ah == 0.010694
     # The known real observation anchor is preserved (the proxy never fabricates one).
     assert next_state.belief_state.observation_history is history
+
+
+def test_control_and_propagation_bind_real_updates_to_full_execution_prefix(monkeypatch):
+    from cccv_simulation.early_rul_control import make_frozen_7de_transition
+    from cccv_simulation.twin_observation import TwinBeliefState
+    from identification_7d.action_conditioned_degradation import ActionSupportDomain
+
+    _patch_frozen_transition_features(monkeypatch)
+    _patch_frozen_online_features(monkeypatch)
+    base = _synthetic_control_history(("D", "D"), 200, cell_id=1, trajectory_id="joule:1")
+    actual = _synthetic_control_history(("D", "D", "D", "M"), 360, cell_id=1, trajectory_id="joule:1")
+    support = ActionSupportDomain.from_histories([("D", "D", "D", "M"), ("D", "D", "H", "M")])
+    model = _OnlineFrozenModel()
+    transition = make_frozen_7de_transition(
+        model=model, base_history=base, base_start_cycle=200, support_domain=support,
+        observation_history=actual, execution_history=actual,
+    )
+    regime = PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50
+    predicted = propagate_multi_interval_soh(
+        initial_q_ah=3.2, start_cycle=200, action_sequence=("H", "M"),
+        initial_action_history=("D", "D"), transition_fn=transition, regime=regime,
+    )
+    # The second action matches, but the preceding H is from another trajectory.
+    assert [p.transition_metadata["stage1_source"] for p in predicted.forecasts[1:]] == ["7de_v7_k0"] * 2
+
+    env = TwinChargingControlEnv(transition_fn=transition, regime=regime)
+    foreign = TwinBeliefState(None, None, 200, None, cell_id=2, trajectory_id="joule:2")
+    env.reset(initial_q_ah=3.2, start_cycle=200, belief_state=foreign, initial_action_history=("D", "D"))
+    wrong_cell, _, _, _, info = env.step("D")
+    assert wrong_cell.belief_state.observation_history is None
+    assert info["forecast"]["transition_metadata"]["stage1_source"] == "7de_v7_k0"
+
+    live = TwinBeliefState(None, None, 200, None, cell_id=1, trajectory_id="joule:1", observation_history=base)
+    env.reset(initial_q_ah=3.2, start_cycle=200, belief_state=live, initial_action_history=("D", "D"))
+    same_cell, _, _, _, info = env.step("D")
+    assert same_cell.belief_state.observation_history.as_of_cycle == 250
+    assert same_cell.belief_state.model_time_s is None
+    assert info["forecast"]["transition_metadata"]["stage1_source"] == "7de_v7_k50_real_assimilation"
 
 
 def test_policy_enumeration_rejects_real_observation_bound_env(monkeypatch):
