@@ -1854,8 +1854,8 @@ class JouleMj1CCCVEngine:
     def _is_counterfactual_branch(self) -> bool:
         return bool(
             self.counterfactual_protocol_code is not None
-            or self._counterfactual_action_history
-            or self._counterfactual_planned_actions
+            or getattr(self, "_counterfactual_action_history", ())
+            or getattr(self, "_counterfactual_planned_actions", ())
             or self._state_provenance.get("is_counterfactual") is True
             or self._state_provenance.get("protocol_mode") == "counterfactual_cccv"
             or self._state_provenance.get("checkpoint_origin") == "counterfactual_simulated"
