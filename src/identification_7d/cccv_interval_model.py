@@ -17,6 +17,10 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 import numpy as np
+from cccv_simulation.twin_observation import (
+    ObservationSource, TwinObservationHistory, QVObsRecord,
+    load_joule_observation_history,
+)
 
 from identification_7d.prior import PARAMETER_ORDER, decode_li2025_7d
 
@@ -487,22 +491,51 @@ def extract_cccv_7dc_start_features(
     observations_dir = resolved_data_dir / "LG_MJ1" / "observations"
     retention_path = resolved_data_dir / "LG_MJ1" / "raw" / "retention" / "Retention.csv"
 
-    history, retention = _load_retention_prefix(
+    registered, retention = _load_retention_prefix(
         retention_path, cell_id=cell_id, start_rpt_cycle=start_rpt_cycle
     )
     stage_index = start_rpt_cycle // 100
-    current_protocol = history[stage_index]
-    previous_protocol = history[stage_index - 1]
+    current_protocol = registered[stage_index]
     if protocol_code is not None and protocol_code != current_protocol:
         raise ValueError(
             f"provided protocol {protocol_code!r} differs from registered protocol {current_protocol!r}"
         )
-    q_r, v_r, q_start_ah = _load_observation_qv(
-        observations_dir, cell_id=cell_id, rpt_cycle=start_rpt_cycle
-    )
-    q_p, v_p, q_previous_ah = _load_observation_qv(
-        observations_dir, cell_id=cell_id, rpt_cycle=start_rpt_cycle - 100
-    )
+    obs_history = load_joule_observation_history(cell_id=cell_id, as_of_cycle=start_rpt_cycle,
+        data_dir=resolved_data_dir, include_qv_cycles=(start_rpt_cycle - 100, start_rpt_cycle),
+        include_retention_through=start_rpt_cycle)
+    obs_history = TwinObservationHistory(tuple(registered[:stage_index]), obs_history.qv_observations,
+        obs_history.retention_1c_ah, obs_history.retention_1c_source, obs_history.missing_cycles,
+        obs_history.as_of_cycle)
+    return compute_cccv_7dc_start_features_from_history(
+        obs_history, start_rpt_cycle=start_rpt_cycle,
+        proposed_protocol_code=protocol_code or current_protocol)
+
+
+def compute_cccv_7dc_start_features_from_history(
+    history: TwinObservationHistory, *, start_rpt_cycle: int,
+    proposed_protocol_code: str,
+) -> dict[str, float]:
+    """Pure F_curated23 calculation over an explicit causal observation history."""
+    if isinstance(start_rpt_cycle, bool) or not isinstance(start_rpt_cycle, int):
+        raise ValueError("start_rpt_cycle must be an integer")
+    if start_rpt_cycle == 100:
+        raise ValueError("7D-C start features fail closed at RPT100: no preceding RPT exists")
+    if start_rpt_cycle not in (200, 300, 400):
+        raise ValueError("7D-C start features require a registered RPT200-400 start")
+    if len(proposed_protocol_code) != 1 or proposed_protocol_code not in "MDH":
+        raise ValueError("proposed_protocol_code must be M, D, or H")
+    if history.as_of_cycle < start_rpt_cycle:
+        raise ValueError("history ends before requested start RPT")
+    if start_rpt_cycle in history.missing_cycles or start_rpt_cycle - 100 in history.missing_cycles:
+        raise ValueError("required Q-V observation cycle is missing")
+    stage_index = start_rpt_cycle // 100
+    if len(history.executed_protocol_history) < stage_index:
+        raise ValueError("executed protocol history is incomplete before proposed action")
+    codes = history.executed_protocol_history
+    current_protocol = proposed_protocol_code
+    previous_protocol = codes[stage_index - 1]
+    q_r, v_r, q_start_ah = _qv_record_arrays(history.qv_observations[start_rpt_cycle])
+    q_p, v_p, q_previous_ah = _qv_record_arrays(history.qv_observations[start_rpt_cycle - 100])
     s_r = _single_qv_stats(q_r, v_r)
     s_p = _single_qv_stats(q_p, v_p)
     q_common_max = min(s_r["q_end"], s_p["q_end"])
@@ -515,13 +548,17 @@ def extract_cccv_7dc_start_features(
     prior_fade_mah = prior_fade_rate * NOMINAL_CAPACITY_AH * 1000.0
     sev_map = {"M": 0.0, "D": 1.0, "H": 2.0}
     sev_delta = sev_map[current_protocol] - sev_map[previous_protocol]
-    prior_history = history[:stage_index]
+    prior_history = codes[:stage_index]
     consecutive = 0
     for code in reversed(prior_history):
         if code != current_protocol:
             break
         consecutive += 1
 
+    retention = history.retention_1c_ah
+    needed = set(range(start_rpt_cycle - 100, start_rpt_cycle + 1))
+    if not needed.issubset(retention):
+        raise ValueError(f"1C retention observations are missing through RPT{start_rpt_cycle}")
     q1c_prev = retention[start_rpt_cycle - 100]
     q1c_30 = retention[start_rpt_cycle - 70]
     q1c_70 = retention[start_rpt_cycle - 30]
@@ -560,8 +597,17 @@ def extract_cccv_7dc_start_features(
     if tuple(features) != STAGE1_7DC_FEATURE_NAMES:
         raise RuntimeError("7D-C curated feature order changed")
     if not all(math.isfinite(value) for value in features.values()):
-        raise ValueError(f"7D-C start features contain non-finite values for cell {cell_id} @ RPT{start_rpt_cycle}")
+        raise ValueError(f"7D-C start features contain non-finite values @ RPT{start_rpt_cycle}")
     return features
+
+
+def _qv_record_arrays(record: QVObsRecord) -> tuple[np.ndarray, np.ndarray, float]:
+    if not record.available or record.source is ObservationSource.NONE:
+        raise ValueError(f"RPT{record.rpt_cycle} Q-V observation is unavailable")
+    if record.missing_mask is not None and bool(np.any(record.missing_mask)):
+        raise ValueError(f"RPT{record.rpt_cycle} Q-V observation contains missing channels")
+    qv = np.asarray(record.qv, dtype=np.float64)
+    return qv[:, 0] * NOMINAL_CAPACITY_AH, qv[:, 1] * 1.7 + 2.5, float(record.endpoint_capacity_ah)
 
 
 def _load_retention_through_cycle(
@@ -680,28 +726,62 @@ def extract_cccv_7de_online_features(
         raise ValueError("7D-E online features require start RPT 200, 300, or 400")
     if isinstance(horizon_k, bool) or not isinstance(horizon_k, int) or horizon_k <= 0:
         raise ValueError("horizon_k must be a positive integer")
-    curated = extract_cccv_7dc_start_features(
-        cell_id=cell_id, start_rpt_cycle=start_rpt_cycle, data_dir=data_dir
-    )
     root = Path(__file__).resolve().parents[2]
     resolved_data_dir = Path(
         data_dir or os.environ.get("BETABATTERY_DATA_DIR", root / "data")
     ).expanduser().resolve()
     retention_path = resolved_data_dir / "LG_MJ1" / "raw" / "retention" / "Retention.csv"
     max_cycle = start_rpt_cycle + horizon_k
-    history, retention, max_cycle_read = _load_retention_through_cycle(
+    protocols, retention, max_cycle_read = _load_retention_through_cycle(
         retention_path, cell_id=cell_id, max_cycle=max_cycle
     )
-    del history
     if max_cycle_read > start_rpt_cycle + horizon_k:
         raise AssertionError("7D-E online features read beyond their declared causal horizon")
-    start_capacity = _read_observed_capacity(
-        resolved_data_dir / "LG_MJ1" / "observations", cell_id=cell_id, rpt_cycle=start_rpt_cycle
-    )
-    if start_capacity is None:
-        raise ValueError(f"RPT{start_rpt_cycle} has no encodable 0.1C capacity for cell {cell_id}")
+    proposed = protocols[start_rpt_cycle // 100]
+    history = load_joule_observation_history(cell_id=cell_id, as_of_cycle=max_cycle,
+        data_dir=resolved_data_dir, include_qv_cycles=(start_rpt_cycle - 100, start_rpt_cycle),
+        include_retention_through=max_cycle)
+    history = TwinObservationHistory(tuple(protocols[:start_rpt_cycle // 100]),
+        history.qv_observations, history.retention_1c_ah, history.retention_1c_source,
+        history.missing_cycles, max_cycle)
+    return compute_cccv_7de_online_features_from_history(history,
+        start_rpt_cycle=start_rpt_cycle, proposed_protocol_code=proposed, horizon_k=horizon_k)
+
+
+def _require_real_history(history: TwinObservationHistory, cycles: Sequence[int]) -> None:
+    for cycle in cycles:
+        if cycle in history.missing_cycles:
+            raise ValueError(f"observation cycle {cycle} is missing")
+        record = history.qv_observations.get(cycle)
+        if record is not None and record.source is not ObservationSource.REAL:
+            raise ValueError(f"observation at cycle {cycle} is not a real observation")
+        if cycle in history.retention_1c_ah:
+            source = history.retention_1c_source.get(cycle)
+            if source != ObservationSource.REAL.value:
+                raise ValueError(f"retention at cycle {cycle} is not labelled as a real observation")
+
+
+def compute_cccv_7de_online_features_from_history(
+    history: TwinObservationHistory, *, start_rpt_cycle: int,
+    proposed_protocol_code: str, horizon_k: int,
+    require_real_observation: bool = True,
+) -> dict[str, float]:
+    if isinstance(start_rpt_cycle, bool) or not isinstance(start_rpt_cycle, int) or start_rpt_cycle not in (200, 300, 400):
+        raise ValueError("7D-E online features require start RPT 200, 300, or 400")
+    if isinstance(horizon_k, bool) or not isinstance(horizon_k, int) or horizon_k <= 0:
+        raise ValueError("horizon_k must be a positive integer")
+    if history.as_of_cycle < start_rpt_cycle + horizon_k:
+        raise ValueError("history ends before requested online horizon")
+    if require_real_observation:
+        _require_real_history(history, (start_rpt_cycle - 100, start_rpt_cycle, *range(start_rpt_cycle + 1, start_rpt_cycle + horizon_k + 1)))
+    curated = compute_cccv_7dc_start_features_from_history(history,
+        start_rpt_cycle=start_rpt_cycle, proposed_protocol_code=proposed_protocol_code)
+    needed = set(range(start_rpt_cycle - 80, start_rpt_cycle + horizon_k + 1))
+    if not needed.issubset(history.retention_1c_ah):
+        raise ValueError("1C retention observations are missing within requested online horizon")
     result = dict(curated)
-    result.update(_online_features_7de(retention, start_rpt_cycle, horizon_k, start_capacity))
+    result.update(_online_features_7de(history.retention_1c_ah, start_rpt_cycle, horizon_k,
+        float(history.qv_observations[start_rpt_cycle].endpoint_capacity_ah)))
     return result
 
 
@@ -776,17 +856,42 @@ def extract_cccv_7de_rpt100_features(
     resolved_data_dir = Path(
         data_dir or os.environ.get("BETABATTERY_DATA_DIR", root / "data")
     ).expanduser().resolve()
-    observations_dir = resolved_data_dir / "LG_MJ1" / "observations"
-    q100, v100, cap100 = _load_observation_qv(observations_dir, cell_id=cell_id, rpt_cycle=100)
     retention_path = resolved_data_dir / "LG_MJ1" / "raw" / "retention" / "Retention.csv"
     max_cycle = 100 + horizon_k
-    history, retention, max_cycle_read = _load_retention_through_cycle(
+    protocols, retention, max_cycle_read = _load_retention_through_cycle(
         retention_path, cell_id=cell_id, max_cycle=max_cycle
     )
     if max_cycle_read > 100 + horizon_k:
         raise AssertionError("RPT100 features read beyond their declared causal horizon")
-    features = _compute_rpt100_base_features_7de(q100, v100, cap100, history, retention)
-    features.update(_online_features_7de(retention, 100, horizon_k, cap100))
+    history = load_joule_observation_history(cell_id=cell_id, as_of_cycle=max_cycle,
+        data_dir=resolved_data_dir, include_qv_cycles=(100,), include_retention_through=max_cycle)
+    history = TwinObservationHistory(tuple(protocols[:1]), history.qv_observations,
+        history.retention_1c_ah, history.retention_1c_source, history.missing_cycles, max_cycle)
+    return compute_cccv_7de_rpt100_features_from_history(history,
+        proposed_protocol_code=protocols[1], horizon_k=horizon_k)
+
+
+def compute_cccv_7de_rpt100_features_from_history(
+    history: TwinObservationHistory, *, proposed_protocol_code: str,
+    horizon_k: int = 0, require_real_observation: bool = True,
+) -> dict[str, float]:
+    if isinstance(horizon_k, bool) or not isinstance(horizon_k, int) or horizon_k < 0:
+        raise ValueError("horizon_k must be a nonnegative integer")
+    if len(proposed_protocol_code) != 1 or proposed_protocol_code not in "MDH":
+        raise ValueError("proposed_protocol_code must be M, D, or H")
+    end = 100 + horizon_k
+    if history.as_of_cycle < end:
+        raise ValueError("history ends before requested RPT100 horizon")
+    if 100 in history.missing_cycles:
+        raise ValueError("RPT100 observation is missing")
+    if require_real_observation:
+        _require_real_history(history, (100, *range(1, end + 1)))
+    if not history.executed_protocol_history:
+        raise ValueError("RPT100 features require the executed 0->100 protocol")
+    q100, v100, cap100 = _qv_record_arrays(history.qv_observations[100])
+    features = _compute_rpt100_base_features_7de(q100, v100, cap100,
+        history.executed_protocol_history[0] + proposed_protocol_code, history.retention_1c_ah)
+    features.update(_online_features_7de(history.retention_1c_ah, 100, horizon_k, cap100))
     return features
 
 
@@ -4934,6 +5039,9 @@ __all__ = [
     "PARABOLIC_SEI_Q0_AH_7DE",
     "STAGE1_GBR_PARAMS",
     "cross_cell_constant_baseline",
+    "compute_cccv_7dc_start_features_from_history",
+    "compute_cccv_7de_online_features_from_history",
+    "compute_cccv_7de_rpt100_features_from_history",
     "dsei_log10_to_u",
     "extended_dsei_log10_to_u",
     "evaluate_7db_loo_folds",

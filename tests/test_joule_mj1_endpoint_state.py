@@ -3,6 +3,19 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from cccv_simulation.twin_observation import (
+    AssimilationHorizon, AssimilationMode, ObservationSource, QVObsRecord,
+    TwinActionPlan, TwinBeliefState, TwinObservationHistory,
+    assimilate_observation, build_transition_context,
+)
+from identification_7d.cccv_interval_model import (
+    compute_cccv_7dc_start_features_from_history,
+    compute_cccv_7de_online_features_from_history,
+    compute_cccv_7de_rpt100_features_from_history,
+    extract_cccv_7dc_start_features, extract_cccv_7de_online_features,
+    extract_cccv_7de_rpt100_features,
+)
+
 from cccv_simulation.endpoint_state import (
     EndpointStateMappingRequest,
     EndpointStateMappingResult,
@@ -257,6 +270,146 @@ def test_particle_projection_rejects_bounds_without_clipping(
             electrode_thickness_m=85e-6,
             particle_radius_m=7.5e-6,
         )
+
+
+def _real_cell14_history(as_of_cycle, qv_cycles, retention_through):
+    import os
+    from pathlib import Path
+    from cccv_simulation.twin_observation import load_joule_observation_history
+    data_dir = Path(os.environ.get("BETABATTERY_DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
+    return load_joule_observation_history(cell_id=14, as_of_cycle=as_of_cycle,
+        data_dir=data_dir, include_qv_cycles=qv_cycles, include_retention_through=retention_through)
+
+
+@pytest.mark.parametrize("start", [200, 300])
+def test_explicit_history_7dc_matches_legacy_adapter(start):
+    history = _real_cell14_history(start, (start - 100, start), start)
+    from pathlib import Path
+    import os
+    from identification_7d.cccv_interval_model import _load_retention_prefix
+    data_dir = Path(os.environ.get("BETABATTERY_DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
+    protocols, _ = _load_retention_prefix(data_dir / "LG_MJ1/raw/retention/Retention.csv",
+        cell_id=14, start_rpt_cycle=start)
+    history = TwinObservationHistory(tuple(protocols[:start // 100]), history.qv_observations,
+        history.retention_1c_ah, history.retention_1c_source, history.missing_cycles, start)
+    expected = extract_cccv_7dc_start_features(cell_id=14, start_rpt_cycle=start, data_dir=data_dir)
+    actual = compute_cccv_7dc_start_features_from_history(history,
+        start_rpt_cycle=start, proposed_protocol_code=protocols[start // 100])
+    assert tuple(actual) == tuple(expected)
+    assert actual == expected
+
+
+@pytest.mark.parametrize("horizon", [20, 50])
+def test_explicit_history_online_features_match_legacy_adapter(horizon):
+    start = 200
+    history = _real_cell14_history(start + horizon, (100, 200), start + horizon)
+    from pathlib import Path
+    import os
+    from identification_7d.cccv_interval_model import _load_retention_through_cycle
+    data_dir = Path(os.environ.get("BETABATTERY_DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
+    protocols, _, _ = _load_retention_through_cycle(data_dir / "LG_MJ1/raw/retention/Retention.csv",
+        cell_id=14, max_cycle=start + horizon)
+    history = TwinObservationHistory(tuple(protocols[:2]), history.qv_observations,
+        history.retention_1c_ah, history.retention_1c_source, history.missing_cycles, start + horizon)
+    expected = extract_cccv_7de_online_features(cell_id=14, start_rpt_cycle=start, horizon_k=horizon, data_dir=data_dir)
+    actual = compute_cccv_7de_online_features_from_history(history, start_rpt_cycle=start,
+        proposed_protocol_code=protocols[2], horizon_k=horizon)
+    assert tuple(actual) == tuple(expected)
+    assert actual == expected
+
+
+def test_rpt100_history_matches_adapter_and_uses_explicit_action():
+    history = _real_cell14_history(100, (100,), 100)
+    from pathlib import Path
+    import os
+    from identification_7d.cccv_interval_model import _load_retention_through_cycle
+    data_dir = Path(os.environ.get("BETABATTERY_DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
+    protocols, _, _ = _load_retention_through_cycle(data_dir / "LG_MJ1/raw/retention/Retention.csv",
+        cell_id=14, max_cycle=100)
+    history = TwinObservationHistory(tuple(protocols[:1]), history.qv_observations,
+        history.retention_1c_ah, history.retention_1c_source, history.missing_cycles, 100)
+    assert compute_cccv_7de_rpt100_features_from_history(history,
+        proposed_protocol_code=protocols[1]) == extract_cccv_7de_rpt100_features(cell_id=14, data_dir=data_dir)
+
+
+def test_causal_history_rejects_future_and_simulated_real_assimilation():
+    rec = QVObsRecord(np.ones((100, 2)), 3.0, 100, ObservationSource.SIMULATED)
+    with pytest.raises(ValueError, match="future"):
+        TwinObservationHistory((), {200: QVObsRecord(np.ones((100, 2)), 3.0, 200)}, {}, {}, frozenset(), 100)
+    history = TwinObservationHistory((), {100: rec}, {}, {}, frozenset(), 100)
+    state = TwinBeliefState(None, None, 100, 12.0, observation_history=history)
+    with pytest.raises(ValueError, match="simulated"):
+        assimilate_observation(state, history, horizon=AssimilationHorizon(0, 100))
+
+
+def test_future_history_changes_are_removed_by_causal_slice():
+    from dataclasses import replace
+    base = _real_cell14_history(300, (100, 200, 300), 300)
+    from pathlib import Path
+    import os
+    from identification_7d.cccv_interval_model import _load_retention_through_cycle
+    data_dir = Path(os.environ.get("BETABATTERY_DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
+    protocols, _, _ = _load_retention_through_cycle(data_dir / "LG_MJ1/raw/retention/Retention.csv",
+        cell_id=14, max_cycle=300)
+    baseline = TwinObservationHistory(tuple(protocols[:3]), base.qv_observations,
+        base.retention_1c_ah, base.retention_1c_source, base.missing_cycles, 300)
+    altered_qv = np.array(baseline.qv_observations[300].qv, copy=True)
+    altered_qv[:, 1] += 0.1
+    qv = dict(baseline.qv_observations)
+    qv[300] = QVObsRecord(altered_qv, 3.0, 300)
+    retention = dict(baseline.retention_1c_ah)
+    retention.update({cycle: value + 0.2 for cycle, value in retention.items() if cycle > 200})
+    altered = TwinObservationHistory((protocols[0], protocols[1], "H"), qv, retention,
+        baseline.retention_1c_source, baseline.missing_cycles, 300)
+    current_a = baseline.causal_slice(200)
+    current_b = altered.causal_slice(200)
+    assert compute_cccv_7dc_start_features_from_history(current_a,
+        start_rpt_cycle=200, proposed_protocol_code="D") == compute_cccv_7dc_start_features_from_history(
+            current_b, start_rpt_cycle=200, proposed_protocol_code="D")
+
+
+def test_counterfactual_protocol_is_explicit_and_simulated_features_fail_closed():
+    history = _real_cell14_history(201, (100, 200), 201)
+    from pathlib import Path
+    import os
+    from identification_7d.cccv_interval_model import _load_retention_prefix
+    data_dir = Path(os.environ.get("BETABATTERY_DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
+    protocols, _ = _load_retention_prefix(data_dir / "LG_MJ1/raw/retention/Retention.csv",
+        cell_id=14, start_rpt_cycle=200)
+    history = TwinObservationHistory(tuple(protocols[:2]), history.qv_observations,
+        history.retention_1c_ah, history.retention_1c_source, history.missing_cycles, 201)
+    mild = compute_cccv_7dc_start_features_from_history(history,
+        start_rpt_cycle=200, proposed_protocol_code="M")
+    harsh = compute_cccv_7dc_start_features_from_history(history,
+        start_rpt_cycle=200, proposed_protocol_code="H")
+    assert mild["is_protocol_H"] == 0.0 and harsh["is_protocol_H"] == 1.0
+    simulated_qv = dict(history.qv_observations)
+    record = simulated_qv[200]
+    simulated_qv[200] = QVObsRecord(record.qv, record.endpoint_capacity_ah, 200,
+        ObservationSource.SIMULATED)
+    retention_sources = dict(history.retention_1c_source)
+    retention_sources[200] = ObservationSource.SIMULATED.value
+    simulated = TwinObservationHistory(history.executed_protocol_history, simulated_qv,
+        history.retention_1c_ah, retention_sources, history.missing_cycles, 201)
+    with pytest.raises(ValueError, match="not a real"):
+        compute_cccv_7de_online_features_from_history(simulated,
+            start_rpt_cycle=200, proposed_protocol_code="D", horizon_k=1)
+
+
+def test_assimilation_keeps_physical_and_estimation_ledger_separate():
+    history = TwinObservationHistory((), {}, {}, {}, frozenset(), 0)
+    update = TwinObservationHistory((), {}, {}, {}, frozenset(), 0)
+    state = TwinBeliefState("physical", "checkpoint", 0, 123.0, observation_history=history)
+    updated = assimilate_observation(state, update,
+        assimilation_11d_lithium_delta_mol=1e-8,
+        assimilation_11d_capacity_delta_ah=0.002, m1_e0_ah=3.4)
+    assert state.observation_history is history
+    assert updated.ledger.physical_evolution_lithium_delta_mol == 0.0
+    assert updated.ledger.assimilation_11d_lithium_delta_mol == 1e-8
+    assert updated.ledger.assimilation_11d_capacity_delta_ah == 0.002
+    transition = build_transition_context(updated, TwinActionPlan(proposed_protocol_code="D"))
+    assert transition.assimilation_mode is AssimilationMode.AUTONOMOUS_OPEN_LOOP
+    assert transition.transition_context["proposed_protocol_code"] == "D"
 
 
 def test_particle_projection_requires_one_dimensional_radial_weights():
