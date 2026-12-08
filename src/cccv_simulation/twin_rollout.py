@@ -84,6 +84,7 @@ def _make_simulated_history(
 ) -> TwinObservationHistory:
     end_cycle = int(engine.last_accepted_cycle)
     simulated_actions = engine._counterfactual_action_history
+    # The engine logs one action per accepted simulated cycle, including after reload.
     prefix_end = min(source_engine.last_accepted_cycle, end_cycle - len(simulated_actions))
     nominal_history = source_engine.protocol_history
     actions = {
