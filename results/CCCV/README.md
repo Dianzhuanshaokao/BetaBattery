@@ -4,6 +4,8 @@
 
 [第三轮复算摘要](issue33_digital_twin/round3/summary.md)归档观测身份与时点验证、训练折支持域、递推与固定窗口模型对照、已归档物理轨迹与有效参数，以及 RPT200 单段策略和寿命里程碑。入口见[支持域](../../scripts/joule_mj1_support_diagnosis.py)、[健康状态](../../scripts/joule_mj1_health_transition_study.py)、[物理证据](../../scripts/joule_mj1_physics_evidence.py)和[单段策略](../../scripts/joule_mj1_short_horizon_study.py)。
 
+作业 `60492` 完成 `cell_8` RPT200→300 原生 M 续接，补齐同链同动作 J 与 E10、斜率、曲率和隔离 0.1C 量测的单芯诊断。 [补证与复现](issue33_digital_twin/round3/physics/native_forward/summary.md)
+
 ## Issue #33 第二轮整改复算
 
 开发集上下文、调用链验收、匹配观测预算的开环对照、策略支持域、分组区间校准与旧 DFN 逐圈 1C 配对集中归档在 [第二轮复算摘要](issue33_digital_twin/round2/summary.md)。第一轮原始报告保存在下列入口。历史 Track D 的 3.27 mAh 使用每段真实起点特征与 K50 Stage1 名义回放，评估预算与 RPT200 起点的连续 K0 前推不同。

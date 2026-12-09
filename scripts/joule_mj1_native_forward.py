@@ -225,7 +225,7 @@ def inventory_change(records):
     }
 
 
-def score(data, results, output):
+def score(data, results, output, *, score_path=None):
     """Score the accepted M run against the measured M path after simulation has ended."""
     from cccv_simulation.twin_observation import load_joule_observation_history
     from identification_7d.action_conditioned_degradation import evaluate_1c_cycle_trajectory
@@ -284,7 +284,8 @@ def score(data, results, output):
         "release_ready": False, "parameter_truth_available": False, "verdict_emitted": False,
         "exact_waveform_match": False,
     }
-    with (output / "scoring.json").open("x", encoding="utf-8") as handle:
+    destination = score_path if score_path is not None else output / "scoring.json"
+    with destination.open("x", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=2, allow_nan=False)
         handle.write("\n")
     print(json.dumps({"1c_rmse_mah": summary["1c_rmse_mah"], "J": summary["1c_shape"]["jump_J_mah"],
@@ -298,12 +299,15 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--preflight", action="store_true", help="restore and validate inputs without a DFN solve")
     mode.add_argument("--score", action="store_true", help="pair an accepted simulation with real M observations")
+    parser.add_argument("--score-output", type=Path, help="optional new output file for offline scoring")
     args = parser.parse_args()
+    if args.score_output is not None and not args.score:
+        parser.error("--score-output requires --score")
     if args.preflight:
         _, _, meta = prepare(args.data_dir, args.results_dir)
         print(json.dumps({key: meta[key] for key in ("cell_id", "source_job_id", "start_cycle", "rpt_reference", "archived_cycle_200_1c_ah")}, indent=2))
     elif args.score:
-        score(args.data_dir, args.results_dir, args.results_dir / OUTPUT)
+        score(args.data_dir, args.results_dir, args.results_dir / OUTPUT, score_path=args.score_output)
     elif os.environ.get("SLURM_JOB_PARTITION") == "CPUcompute" and os.environ.get("SLURM_CPUS_PER_TASK") == "1":
         run(args.data_dir, args.results_dir, args.results_dir / OUTPUT)
     else:
