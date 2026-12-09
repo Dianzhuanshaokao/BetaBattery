@@ -15,7 +15,6 @@ import argparse
 import json
 import math
 import os
-import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -42,6 +41,7 @@ from identification_7d.cccv_interval_model import (  # noqa: E402
 )
 
 ARCHIVED_1C = RESULTS / "CCCV/issue33_digital_twin/round2/archived_1c_pairs.json"
+WAVE7_INTERVALS = RESULTS / "CCCV/stage_a_wave7/dev15_dual_k20_k50_b0fix/intervals"
 ANCHOR_POOL_SUMMARY = RESULTS / "CCCV/stage_a_wave5/rpt100_stage2_anchor_pool/rpt100_pool_summary.json"
 ANCHOR_POOL_RUNS = RESULTS / "CCCV/stage_a_wave5/rpt100_stage2_anchor_pool/runs"
 EXTENDED_POOL = RESULTS / "CCCV/stage_a_wave3/seven_d_pool_extended_dsei"
@@ -78,7 +78,7 @@ def _load_split() -> dict[str, set[int]]:
 
 
 def _assert_dev_only(cells: set[int], split: dict[str, set[int]]) -> None:
-    forbidden = cells & (split["validation"] | split["test"])
+    forbidden = cells - split["development"]
     if forbidden:
         raise ValueError(f"refusing non-development cells: {sorted(forbidden)}")
 
@@ -93,6 +93,45 @@ def _obs_01c_endpoint(cell: int, rpt: int) -> float:
 # --------------------------------------------------------------------------- #
 # Part A — archived 1C paired trajectories
 # --------------------------------------------------------------------------- #
+def _read_health_and_inventory(cell: int, start: int, end: int, protocol: str) -> dict[str, Any]:
+    paths = sorted(WAVE7_INTERVALS.glob(f"*_cell_{cell}_rpt_{start}_{end}/cccv_interval_report.json"))
+    if len(paths) != 1:
+        raise ValueError(f"expected one native report for cell {cell} RPT{start}→{end}")
+    run = _json(paths[0])
+    if (run["cell_id"], run["start_rpt_cycle"], run["end_rpt_cycle"]) != (cell, start, end):
+        raise ValueError(f"interval identity mismatch in {paths[0]}")
+    probes = run["capacity_probes"]
+    if [probe["absolute_cycle"] for probe in probes] != list(range(start, end + 1)) or any(
+        probe["status"] != "completed" or probe["protocol_tag"] != "nominal_cccv_0p1c_capacity_probe"
+        or probe["main_state_isolated"] is not True or probe["branch_state_isolated"] is not True
+        for probe in probes
+    ):
+        raise ValueError(f"incomplete or non-isolated health probes in {paths[0]}")
+    capacity = [float(probe["capacity_ah"]) for probe in probes]
+    if not all(math.isfinite(q) and q > 0.0 for q in capacity):
+        raise ValueError(f"invalid health-probe capacities in {paths[0]}")
+    records = run["cycle_records"]
+    if [record["cycle_number"] for record in records] != list(range(start + 1, end + 1)) or any(
+        record["protocol_code"] != protocol or record["accepted_for_continuation"] is not True for record in records
+    ):
+        raise ValueError(f"mismatched accepted cycle history in {paths[0]}")
+    begin, finish = [record["dryout_observables"]["endpoint_values"] for record in (records[0], records[-1])]
+    pools = {
+        key: {"start": begin[key][0], "end": finish[key][-1], "change": finish[key][-1] - begin[key][0]}
+        for key in ("electrolyte_lithium_mol", "particle_lithium_mol")
+        if key in begin and key in finish
+    }
+    return {
+        "source": str(paths[0].relative_to(RESULTS)),
+        "isolated_capacity_probes_ah": capacity,
+        "simulated_probe_delta_q_ah": capacity[-1] - capacity[0],
+        "terminal_rpt_capacity_ah": run["terminal_rpt"]["q_pred_end_ah"],
+        "modeled_inventory_pools_mol": pools,
+        "modeled_loss_increments_mol": run["loss_increments_cumulative_mol"],
+        "max_abs_lithium_closure_residual_mol": max(abs(row["whole_cell_lithium_balance_residual_mol"]) for row in records),
+    }
+
+
 def analyze_1c_pairs(split: dict[str, set[int]]) -> dict[str, Any]:
     archive = _json(ARCHIVED_1C)
     pairs = archive["pairs"]
@@ -116,6 +155,8 @@ def analyze_1c_pairs(split: dict[str, set[int]]) -> dict[str, Any]:
         q01c_end = history.qv_observations[end].endpoint_capacity_ah
         q1c_start = history.retention_1c_ah[start]
         q1c_end = history.retention_1c_ah[end]
+        archived_health = _read_health_and_inventory(cell, start, end, protocol)
+        bias = float(np.mean([simulated - obs_ah[cycle] for cycle, simulated in sim_ah.items()]) * 1000.0)
 
         row = {
             "cell": cell,
@@ -124,7 +165,7 @@ def analyze_1c_pairs(split: dict[str, set[int]]) -> dict[str, Any]:
             "protocol": protocol,
             "capacity_rmse_mah": obs_shape["predicted_rmse_mah"],
             "capacity_mae_mah": obs_shape["predicted_mae_mah"],
-            "mean_bias_mah": p["mean_bias_mah"],
+            "mean_bias_mah": bias,
             "observed": {k: obs_shape[k] for k in SHAPE_KEYS},
             "simulated": {k: sim_shape[k] for k in SHAPE_KEYS},
             "absolute_shape_errors_mah": {
@@ -133,6 +174,10 @@ def analyze_1c_pairs(split: dict[str, set[int]]) -> dict[str, Any]:
             "health_gap_1c_minus_01c_start_mah": (q1c_start - q01c_start) * 1000.0,
             "health_gap_1c_minus_01c_end_mah": (q1c_end - q01c_end) * 1000.0,
             "health_fade_01c_obs_mah": (q01c_end - q01c_start) * 1000.0,
+            "observed_rpt_capacity_ah": [q01c_start, q01c_end],
+            "observed_jump_mah": obs_shape["jump_J_mah"],
+            "simulated_jump_mah": None,
+            "archived_health_and_inventory": archived_health,
             "one_c_per_cycle": True,
             "zero_point_one_c_boundary_only": True,
         }
@@ -207,13 +252,11 @@ def analyze_24_anchors(split: dict[str, set[int]]) -> dict[str, Any]:
         rec = summary["per_cell_span"][str(cid)]
         dq = [float(v) for v in rec["dq_sim_by_anchor_mAh"]]
         dq_obs = float(rec["dq_obs_mAh"])
-        # finite-difference local slopes (mAh per log10 unit), centred where possible
-        slopes = []
-        for i in range(len(anchors) - 1):
-            slopes.append((dq[i + 1] - dq[i]) / (anchors[i + 1] - anchors[i]))
+        slopes = (np.diff(dq) / np.diff(anchors)).tolist()
+        monotone = all(slope < 0.0 for slope in slopes)
+        in_span = min(dq) <= dq_obs <= max(dq)
         d_inv = None
-        if rec["obs_inside_anchor_span"]:
-            # dq is strictly decreasing in d_sei -> invert by interpolation
+        if monotone and in_span:
             d_inv = float(np.interp(-dq_obs, -np.asarray(dq), anchors))
         rows.append({
             "cell": cid,
@@ -221,8 +264,8 @@ def analyze_24_anchors(split: dict[str, set[int]]) -> dict[str, Any]:
             "anchors": anchors,
             "dq_sim_mah": dq,
             "dq_obs_mah": dq_obs,
-            "strictly_monotone": bool(rec["strictly_monotone_in_d_sei"]),
-            "obs_inside_anchor_span": bool(rec["obs_inside_anchor_span"]),
+            "strictly_monotone": monotone,
+            "obs_inside_anchor_span": in_span,
             "local_slopes_mah_per_log10": slopes,
             "inverse_d_sei_log10": d_inv,
         })
@@ -247,7 +290,7 @@ def analyze_24_anchors(split: dict[str, set[int]]) -> dict[str, Any]:
         "anchor_d_sei_log10": anchors,
         "all_strictly_monotone": all(r["strictly_monotone"] for r in rows),
         "all_obs_inside_span": all(r["obs_inside_anchor_span"] for r in rows),
-        "n_inverse_failures": sum(not r["obs_inside_anchor_span"] for r in rows),
+        "n_inverse_failures": sum(r["inverse_d_sei_log10"] is None for r in rows),
         "inverse_d_sei_log10_by_cell": {r["cell"]: r["inverse_d_sei_log10"] for r in rows},
         "by_protocol": by_protocol,
         "cells": rows,
@@ -401,22 +444,27 @@ def recommend_minimal_forward() -> dict[str, Any]:
         "next_m_cycle": prov["next_m_cycle"],
         "scope": prov["scope"],
         "proposed_action": "M",
-        "proposed_cycles": "201-300 (one nominal 100-cycle M interval from RPT200 native state)",
+        "proposed_cycles": "201-300 (counterfactual fork with M matching the cell's recorded action)",
         "objective": (
-            "obtain the same-lineage pre-boundary simulated 1C (cycle 200) plus 101 cycles of "
-            "simulated 1C to enable J (first-cycle jump) and full slope/curvature on one cell"
+            "reuse the recorded cycle-200 1C discharge and record cycles 201-300 on the M fork to score J, "
+            "E10 and curvature on the executed schedule. The existing H fork provides a same-state simulated comparison."
         ),
         "solver_budget": (
-            "single core, ~100 ageing cycles + terminal two-mode RPT; wall-time anchor from 24 "
-            "single-core RPT100->200 runs"
+            "one CPU core, with a requested one-hour cap for 100 ageing cycles, two isolated 0.1C probes "
+            "and the terminal two-mode RPT; the archived RPT100->200 timings are reference only"
         ),
+        "required_records": [
+            "accepted 1C net discharge per cycle, including the archived pre-RPT cycle 200",
+            "isolated 0.1C capacity at the common start and after cycle 201, terminal two-mode RPT capacity",
+            "fixed D_SEI and native handoff, modeled lithium pools, LLI/LAM increments and closure residuals",
+        ],
         "wall_time_anchor": wall_stats,
         "stop_conditions": [
             "completed_cycles == 100 and terminal two-mode RPT (0.1C/0.5C) completed",
             "continuous conservation pass within registered lithium/pore-volume tolerances",
             "M2 strict per-cycle capacity decrease preserved as a diagnostic (not a gate)",
         ],
-        "candidate_actions": ["M (nominal, matches checkpoint next_m_cycle=201)"],
+        "candidate_actions": ["M new branch", "H archived 60377 branch at the same native start"],
         "controls": [
             "read-only load of RPT200 native state; no re-run of job 60377",
             "development cell 8 only; validation/test not read",
@@ -461,22 +509,52 @@ def fig_paired_1c(out_dir: Path, part_a: dict[str, Any], qa: dict[str, Any]) -> 
     n = len(rows)
     ncols = 3
     nrows = math.ceil(n / ncols)
-    fig, axes = plt.subplots(nrows, ncols, figsize=(7.5, 2.2 * nrows), sharex=False, sharey=False)
+    fig, axes = plt.subplots(nrows, ncols, figsize=(7.2, 2.2 * nrows), sharex=True)
     axes = np.atleast_1d(axes).ravel()
     for ax, r in zip(axes, rows, strict=False):
         x = np.arange(1, 101)
-        ax.plot(x, r["obs_1c_mah"], color="#0F4D92", lw=1.0, label="observed")
-        ax.plot(x, r["sim_1c_mah"], color="#D17A27", lw=1.0, label="simulated")
-        ax.set_title(f"cell {r['cell']} · rpt{r['start_cycle']} · {r['protocol']}  "
+        ax.plot(x, r["obs_1c_mah"], color="#0F4D92", lw=1.0, label="Observed")
+        ax.plot(x, r["sim_1c_mah"], color="#D17A27", lw=1.0, label="Simulated")
+        ax.set_title(f"Cell {r['cell']} · RPT{r['start_cycle']} · {r['protocol']}  "
                      f"RMSE {r['capacity_rmse_mah']:.1f} mAh", fontsize=6)
+        ax.set_xticks([1, 50, 100])
         ax.tick_params(labelsize=6)
     for ax in axes[n:]:
         ax.set_visible(False)
     if rows:
-        axes[0].legend(fontsize=6, loc="best")
-    fig.supxlabel("cycle in interval", fontsize=7)
-    fig.supylabel("1C capacity (mAh)", fontsize=7)
+        fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", bbox_to_anchor=(0.5, 0.992), ncol=2)
+    fig.subplots_adjust(left=0.12, right=0.985, bottom=0.06, top=0.93, wspace=0.44, hspace=0.36)
+    fig.supxlabel("Cycle in interval", y=0.015, fontsize=7)
+    fig.supylabel("1C capacity (mAh)", x=0.018, fontsize=7)
     _save(fig, "fig_paired_1c_trajectories", out_dir, qa)
+
+
+def fig_health_probes(out_dir: Path, part_a: dict[str, Any], qa: dict[str, Any]) -> None:
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+
+    _setup_mpl()
+    colors = {"M": "#0F4D92", "D": "#D17A27", "H": "#2E8B57"}
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.45), sharex=True, sharey=True)
+    for axis, (protocol, color) in zip(axes, colors.items(), strict=True):
+        rows = [row for row in part_a["intervals"] if row["protocol"] == protocol]
+        for row in rows:
+            q = np.asarray(row["archived_health_and_inventory"]["isolated_capacity_probes_ah"])
+            axis.plot(np.arange(q.size), (q - q[0]) * 1000.0, color=color, alpha=0.72, lw=0.85)
+            axis.plot([0, 100], [0.0, row["health_fade_01c_obs_mah"]], ls="none", marker="o",
+                      markerfacecolor="white", markeredgecolor="0.2", markeredgewidth=0.75, ms=3.4)
+        axis.set_title(f"{protocol} · {len(rows)} intervals")
+        axis.set_xticks([0, 50, 100])
+        axis.set_xlim(-4, 104)
+    fig.legend(handles=[
+        Line2D([], [], color="0.35", lw=1.0, label="Isolated simulation probes"),
+        Line2D([], [], color="0.2", lw=0, marker="o", markerfacecolor="white", ms=4,
+               label="Measured RPT endpoints"),
+    ], loc="upper center", ncol=2)
+    fig.supxlabel("Cycle in interval", y=0.03)
+    fig.supylabel("0.1C capacity change (mAh)", x=0.02)
+    fig.subplots_adjust(left=0.105, right=0.985, bottom=0.17, top=0.8, wspace=0.19)
+    _save(fig, "fig_isolated_health_probes", out_dir, qa)
 
 
 def fig_24_anchors(out_dir: Path, part: dict[str, Any], qa: dict[str, Any]) -> None:
@@ -493,8 +571,8 @@ def fig_24_anchors(out_dir: Path, part: dict[str, Any], qa: dict[str, Any]) -> N
             ax.plot(r["inverse_d_sei_log10"], r["dq_obs_mah"], marker="x", ms=5,
                     color=colors[r["protocol"]], mew=1.2)
     ax.axvline(REGISTERED_LI2025_D_SEI_UPPER_LOG10, color="0.4", lw=0.6, ls=":")
-    ax.set_xlabel(r"$\log_{10}(D_{\mathrm{SEI}})$")
-    ax.set_ylabel("simulated fade (mAh)")
+    ax.set_xlabel(r"$\log_{10}(D_{\mathrm{SEI}})$", fontsize=8)
+    ax.set_ylabel("0.1C capacity change (mAh)")
     ax.set_title("Wave5 24-anchor registered pool", fontsize=7)
     ax.tick_params(labelsize=6)
     handles = [plt.Line2D([], [], color=c, marker="o", lw=0, label=f"{p} (n={sum(1 for r in part['cells'] if r['protocol']==p)})")
@@ -510,25 +588,17 @@ def fig_30_extended(out_dir: Path, part: dict[str, Any], qa: dict[str, Any]) -> 
     fig, ax = plt.subplots(figsize=(4.2, 3.2))
     colors = {"M": "#0F4D92", "D": "#D17A27", "H": "#2E8B57"}
     anchors = part["anchor_d_sei_log10"]
-    seen = set()
-    ymin, ymax = 0.0, -1e-9
     for r in part["contexts"]:
-        label = r["protocol"] if r["protocol"] not in seen else None
-        seen.add(r["protocol"])
         ax.plot(anchors, r["dq_sim_mah"], marker="o", ms=2.5, lw=0.7,
-                color=colors[r["protocol"]], alpha=0.55, label=label)
+                color=colors[r["protocol"]], alpha=0.55)
         ax.axhline(r["dq_obs_mah"], color=colors[r["protocol"]], lw=0.4, ls="--", alpha=0.35)
-        ymin = min(ymin, min(r["dq_sim_mah"]), r["dq_obs_mah"])
-        ymax = max(ymax, max(r["dq_sim_mah"]), r["dq_obs_mah"])
     ax.axvline(REGISTERED_LI2025_D_SEI_UPPER_LOG10, color="0.3", lw=0.8, ls=":")
-    ax.text(REGISTERED_LI2025_D_SEI_UPPER_LOG10, ymax, " registered prior upper",
-            fontsize=6, rotation=90, va="top", color="0.3")
-    ax.set_xlabel(r"$\log_{10}(D_{\mathrm{SEI}})$")
-    ax.set_ylabel("simulated 0.1C fade (mAh)")
-    ax.set_title("Wave3 extended 30-context 6-anchor pool", fontsize=7)
+    ax.set_xlabel(r"$\log_{10}(D_{\mathrm{SEI}})$", fontsize=8)
+    ax.set_ylabel("0.1C capacity change (mAh)")
     ax.tick_params(labelsize=6)
     handles = [plt.Line2D([], [], color=c, marker="o", lw=0, label=p) for p, c in colors.items()]
-    ax.legend(handles=handles, fontsize=6, loc="best")
+    handles.append(plt.Line2D([], [], color="0.3", lw=0.8, ls=":", label="Registered upper bound"))
+    ax.legend(handles=handles, fontsize=6, ncol=4, loc="lower center", bbox_to_anchor=(0.5, 1.015))
     _save(fig, "fig_extended_pool_30_fade_vs_dsei", out_dir, qa)
 
 
@@ -536,6 +606,8 @@ def fig_30_extended(out_dir: Path, part: dict[str, Any], qa: dict[str, Any]) -> 
 # main
 # --------------------------------------------------------------------------- #
 def main(output_dir: Path, skip_extended: bool = False) -> None:
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise FileExistsError(f"scientific output directory is not empty: {output_dir}")
     split = _load_split()
     qa: dict[str, Any] = {}
 
@@ -578,6 +650,7 @@ def main(output_dir: Path, skip_extended: bool = False) -> None:
         r["sim_1c_mah"] = [v * 1000.0 for v in p["simulated_normal_1c_ah"]]
 
     fig_paired_1c(out_dir, part_a, qa)
+    fig_health_probes(out_dir, part_a, qa)
     fig_24_anchors(out_dir, part_b1, qa)
     if not skip_extended:
         fig_30_extended(out_dir, part_b2, qa)
