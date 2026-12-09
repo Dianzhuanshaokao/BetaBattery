@@ -136,6 +136,17 @@ def _valid_counterfactual_action_entry(action: Any) -> bool:
     )
 
 
+def _valid_continuous_cycle_provenance(provenance: Mapping[str, Any]) -> bool:
+    action = provenance.get("continuous_action")
+    return (
+        provenance.get("protocol_code") == "CONTINUOUS"
+        and provenance.get("protocol_mode") == "counterfactual_cccv"
+        and provenance.get("is_counterfactual") is True
+        and isinstance(action, Mapping)
+        and _valid_counterfactual_action_entry(action)
+    )
+
+
 def _validate_observed_soc(observed, reference):
     if observed is None:
         return
@@ -244,6 +255,8 @@ def _incoming_state(
             or provenance.get("incoming_protocol_code") == "MSCC"
         ):
             raise ValueError("incoming counterfactual RPT requires a completed native CCCV state")
+        if provenance.get("protocol_code") == "CONTINUOUS" and not _valid_continuous_cycle_provenance(provenance):
+            raise ValueError("incoming continuous RPT requires explicit simulated C1/V1 provenance")
     elif incoming_protocol_mode == "nominal_cccv":
         expected_code = history_code[
             min(max(rpt_cycle // 100 - 1, 0), len(history_code) - 1)
@@ -503,6 +516,12 @@ def run_nominal_rpt(
             counterfactual_action_history, (str, bytes)
         ) or any(not _valid_counterfactual_action_entry(action) for action in counterfactual_action_history):
             raise ValueError("counterfactual_action_history must contain registered or explicit C1/V1 actions")
+        if (isinstance(starting_state_provenance, Mapping)
+            and starting_state_provenance.get("protocol_code") == "CONTINUOUS") and (
+            not counterfactual_action_history
+            or counterfactual_action_history[-1] != starting_state_provenance.get("continuous_action")
+        ):
+            raise ValueError("counterfactual RPT action history differs from the last executed C1/V1 action")
     plan = nominal_rpt_batch_plan(
         rpt_cycle,
         reference,
@@ -911,7 +930,10 @@ def cycle_step_list(protocol_code: str) -> list[dict[str, Any]]:
     """
     if protocol_code not in FIRST_CHARGE:
         raise ValueError(f"unknown Joule MJ1 protocol {protocol_code!r}; expected M, D or H")
-    first_c_rate, first_voltage_v = FIRST_CHARGE[protocol_code]
+    return _two_stage_cycle_steps(*FIRST_CHARGE[protocol_code])
+
+
+def _two_stage_cycle_steps(first_c_rate: float, first_voltage_v: float) -> list[dict[str, Any]]:
     return [
         _cc("CC1", "charge", first_c_rate, first_voltage_v),
         _cv("CV1", "charge", first_voltage_v, 0.1),
@@ -928,14 +950,7 @@ def continuous_action_cycle_step_list(
     """Build the six registered phases using the supplied C1/V1 coordinates."""
     if not isinstance(action, ContinuousCCCVAction):
         raise TypeError("action must be a ContinuousCCCVAction")
-    return [
-        _cc("CC1", "charge", action.c_rate, action.cutoff_voltage_v),
-        _cv("CV1", "charge", action.cutoff_voltage_v, 0.1),
-        _cc("CC2", "charge", 0.5, 4.2),
-        _cv("CV2", "charge", 4.2, 0.05),
-        _cc("discharge_CC", "discharge", 1.0, 2.5),
-        _cv("discharge_CV", "discharge", 2.5, 0.1),
-    ]
+    return _two_stage_cycle_steps(action.c_rate, action.cutoff_voltage_v)
 
 
 def cell_stage_list(

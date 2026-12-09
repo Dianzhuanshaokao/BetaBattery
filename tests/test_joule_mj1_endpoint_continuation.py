@@ -287,6 +287,7 @@ def test_counterfactual_rpt_input_accepts_explicit_native_action_provenance():
     provenance = {
         "cell_id": 8, "completed_cycle": 200, "completed_event": "m_cycle_complete",
         "protocol_code": "CONTINUOUS", "state_kind": "pybamm_solution",
+        "protocol_mode": "counterfactual_cccv", "is_counterfactual": True,
         "upstream_protocol_mode": "counterfactual_cccv", "incoming_protocol_code": "CONTINUOUS",
         "continuous_action": action.to_record(),
     }

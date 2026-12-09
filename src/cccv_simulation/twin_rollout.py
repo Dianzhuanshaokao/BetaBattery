@@ -271,6 +271,8 @@ def run_multi_interval_counterfactual_rollout(
     if checkpoint_dir is not None and rpt_reference is None:
         raise ValueError("native continuation checkpoints require a simulated RPT reference")
     base_belief, source_engine = _native_engine_and_belief(engine)
+    if any(not isinstance(action, str) for action in getattr(source_engine, "_counterfactual_action_history", ())):
+        raise ValueError("M/D/H observation rollout cannot represent continuous ancestry; use the native action interval")
     if rpt_reference is not None and rpt_reference.get("cell_id", source_engine.cell_id) != source_engine.cell_id:
         raise ValueError("simulated RPT reference belongs to another cell")
     sequence = sequence[:limit]

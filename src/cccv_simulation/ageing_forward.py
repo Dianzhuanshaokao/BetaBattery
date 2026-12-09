@@ -384,10 +384,13 @@ def _m_cycle_start_provenance(
             raise ValueError(f"RPT{previous_cycle} state has incomplete two-mode RPT counts")
         _provenance_text(value, "reference_id", f"RPT{previous_cycle} provenance")
     elif allow_counterfactual_transition:
+        from cccv_simulation.rpt_protocol import _valid_continuous_cycle_provenance
+
         if (
             previous_cycle != cycle_number - 1
             or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
-            or value.get("protocol_code") not in ("M", "D", "H", "CONTINUOUS")
+            or (value.get("protocol_code") not in ("M", "D", "H")
+                and not _valid_continuous_cycle_provenance(value))
         ):
             raise ValueError(f"cycle {cycle_number} must continue from the preceding completed counterfactual cycle")
     elif (
@@ -476,12 +479,15 @@ def _rpt_batch_start_provenance(
         return dict(value)
     if batch_index == 0:
         if incoming_protocol_mode == "counterfactual_cccv":
+            from cccv_simulation.rpt_protocol import _valid_continuous_cycle_provenance
+
             if (
                 value.get("completed_cycle") != cycle
                 or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
-                or value.get("protocol_code") not in ("M", "D", "H")
+                or (value.get("protocol_code") not in ("M", "D", "H")
+                    and not _valid_continuous_cycle_provenance(value))
             ):
-                raise ValueError(f"counterfactual RPT{cycle} batch 0 must start from a completed M/D/H cycle {cycle} state")
+                raise ValueError(f"counterfactual RPT{cycle} batch 0 requires a completed explicit CCCV cycle {cycle} state")
         elif (
             value.get("completed_cycle") != cycle
             or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT

@@ -22,6 +22,7 @@ from cccv_simulation.endpoint_initial_state import (
     prepare_post_rpt_state,
 )
 from cccv_simulation.rpt_protocol import (
+    _valid_counterfactual_action_entry,
     cell_stage_list,
     cycle_step_list,
     rebuild_boundary_and_handoff,
@@ -522,28 +523,6 @@ def validate_counterfactual_cccv_checkpoint_provenance(
             "beyond_registered_rpt500_domain": bool(rpt_cycle > 500)}
 
 
-def _valid_counterfactual_action_entry(action: Any) -> bool:
-    if isinstance(action, str):
-        return action in ("M", "D", "H")
-    if not isinstance(action, Mapping) or action.get("kind") != "continuous_cccv_action":
-        return False
-    from cccv_simulation.rpt_protocol import ContinuousCCCVAction
-
-    try:
-        candidate = ContinuousCCCVAction(
-            c_rate=action["c1_c_rate"],
-            cutoff_voltage_v=action["v1_cutoff_voltage_v"],
-            action_id=action["action_id"],
-            source=action["source"],
-        )
-    except (KeyError, TypeError, ValueError):
-        return False
-    return (
-        action.get("nominal_equivalent_code") == candidate.nominal_equivalent_code
-        and action.get("protocol_code") == "CONTINUOUS"
-    )
-
-
 def _jsonable(value: Any, *, omit_native: bool = True) -> Any:
     if is_dataclass(value):
         return _jsonable(asdict(value), omit_native=omit_native)
@@ -985,7 +964,7 @@ class JouleMj1CCCVEngine:
 
     @property
     def state_provenance(self) -> Mapping[str, Any]:
-        return dict(self._state_provenance)
+        return deepcopy(self._state_provenance)
 
     @property
     def model_time_s(self) -> float:
@@ -997,11 +976,11 @@ class JouleMj1CCCVEngine:
 
     def fork(self) -> "JouleMj1CCCVEngine":
         branch = copy(self)
-        branch._state_provenance = dict(self._state_provenance)
+        branch._state_provenance = deepcopy(self._state_provenance)
         branch._trajectory = deepcopy(self._trajectory)
         branch.seven_d_source = dict(self.seven_d_source)
-        branch._counterfactual_action_history = list(self._counterfactual_action_history)
-        branch._counterfactual_planned_actions = list(self._counterfactual_planned_actions)
+        branch._counterfactual_action_history = deepcopy(self._counterfactual_action_history)
+        branch._counterfactual_planned_actions = deepcopy(self._counterfactual_planned_actions)
         return branch
 
     def fork_counterfactual(
@@ -1045,7 +1024,7 @@ class JouleMj1CCCVEngine:
         branch._state_provenance = deepcopy(dict(self._state_provenance))
         branch.seven_d_source = deepcopy(self.seven_d_source)
         branch.counterfactual_protocol_code = None
-        branch._counterfactual_action_history = list(self._counterfactual_action_history)
+        branch._counterfactual_action_history = deepcopy(self._counterfactual_action_history)
         branch._counterfactual_planned_actions = list(actions)
         branch._terminal = False
         return branch
@@ -1131,6 +1110,8 @@ class JouleMj1CCCVEngine:
             raise TypeError("explicit_action must be a ContinuousCCCVAction")
         if explicit_action is not None and explicit_protocol_code is not None:
             raise ValueError("provide a nominal code or a continuous action, not both")
+        if explicit_action is not None and self.counterfactual_protocol_code is not None:
+            raise ValueError("continuous action conflicts with fixed counterfactual_protocol_code")
         branch_is_counterfactual = self._is_counterfactual_branch()
         if (branch_is_counterfactual and explicit_protocol_code is None
                 and explicit_action is None and self.counterfactual_protocol_code is None):
@@ -1975,7 +1956,7 @@ class JouleMj1CCCVEngine:
             "start_cycle": start_cycle, "end_cycle": self.last_accepted_cycle,
             "cycles_requested": cycles, "cycles_completed": completed,
             "model_time_delta_s": self.model_time_s - initial_time,
-            "cycle_records": records, "action_history": list(self._counterfactual_action_history),
+            "cycle_records": records, "action_history": deepcopy(self._counterfactual_action_history),
             "beyond_registered_rpt500_domain": self.last_accepted_cycle > 500,
             "simulated_model_prediction_only": True, "real_cell_policy_ranking_verified": False,
             "parameter_truth_available": False, "verdict_emitted": False,
@@ -2014,7 +1995,7 @@ class JouleMj1CCCVEngine:
             "cycles_completed": completed,
             "model_time_delta_s": self.model_time_s - initial_time,
             "cycle_records": records,
-            "action_history": list(self._counterfactual_action_history),
+            "action_history": deepcopy(self._counterfactual_action_history),
             "beyond_registered_rpt500_domain": self.last_accepted_cycle > 500,
             "simulated_model_prediction_only": True,
             "real_cell_policy_ranking_verified": False,

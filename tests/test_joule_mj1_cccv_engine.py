@@ -1566,6 +1566,35 @@ def test_continuous_action_failure_rolls_back_fork_without_touching_nominal_pare
     assert parent.mechanical_lam_increment_mol == parent_before[5]
 
 
+def test_continuous_cycle_can_start_rpt_batch_zero_only_with_explicit_provenance():
+    from cccv_simulation.ageing_forward import _rpt_batch_start_provenance
+    from cccv_simulation.rpt_protocol import ContinuousCCCVAction
+
+    batch = {"cell_id": 8, "rpt_cycle": 300, "batch_index": 0, "kind": "pulse_point", "mode_c_rate": 0.1}
+    provenance = {
+        "cell_id": 8, "completed_cycle": 300, "completed_event": "m_cycle_complete",
+        "protocol_code": "CONTINUOUS", "state_kind": "pybamm_solution", "source": "test",
+        "protocol_mode": "counterfactual_cccv", "is_counterfactual": True,
+        "continuous_action": ContinuousCCCVAction(1.5, 3.9, "A5").to_record(),
+    }
+    assert _rpt_batch_start_provenance(provenance, batch, incoming_protocol_mode="counterfactual_cccv") == provenance
+    with pytest.raises(ValueError, match="explicit CCCV"):
+        _rpt_batch_start_provenance({**provenance, "continuous_action": None}, batch,
+                                    incoming_protocol_mode="counterfactual_cccv")
+    with pytest.raises(ValueError, match="nominal RPT batch"):
+        _rpt_batch_start_provenance(provenance, batch, incoming_protocol_mode="nominal_cccv")
+
+
+def test_explicit_continuous_action_cannot_override_fixed_protocol():
+    from cccv_simulation.rpt_protocol import ContinuousCCCVAction
+
+    engine = _engine()
+    engine.counterfactual_protocol_code = "D"
+    with pytest.raises(ValueError, match="conflicts with fixed"):
+        engine.run_cycle(401, explicit_action=ContinuousCCCVAction(2.0, 3.95, "A2"))
+    assert engine.last_accepted_cycle == 400
+
+
 def test_terminal_export_gates_and_readonly_telemetry_exception(tmp_path):
     from dataclasses import replace
     from cccv_simulation.cccv_engine import JouleMj1CCCVEngine, _has_non_readonly_equation_overrides
