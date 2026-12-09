@@ -72,7 +72,7 @@ def load_cohort(data: Path):
     split = json.loads((ROOT / "configs/internal/sbi_0p1c_real_split.json").read_text())
     dev = sorted(split["cell_ids"]["development"])
     observations = data / "LG_MJ1/observations"
-    capacities, protocols, excluded = {}, {}, []
+    capacities, protocols, retention, excluded = {}, {}, {}, []
     for cell in dev:
         capacities[cell] = {
             cycle: _read_observed_capacity(observations, cell_id=cell, rpt_cycle=cycle) for cycle in RPTS
@@ -81,13 +81,14 @@ def load_cohort(data: Path):
         # on Q-V encodability, so an empty Q-V request still yields the 5 codes.
         history = load_joule_observation_history(cell_id=cell, as_of_cycle=500, data_dir=data, include_qv_cycles=())
         protocols[cell] = history.executed_protocol_history
+        retention[cell] = {cycle: history.retention_1c_ah[cycle] for cycle in (100, 200, 300, 400)}
         if any(capacities[cell][cycle] is None for cycle in RPTS):
             excluded.append({
                 "cell_id": cell,
                 "missing_encoded_capacity_cycles": [c for c in RPTS if capacities[cell][c] is None],
             })
     cohort = {cell: capacities[cell] for cell in dev if cell not in {e["cell_id"] for e in excluded}}
-    return dev, capacities, protocols, cohort, excluded
+    return dev, capacities, protocols, retention, cohort, excluded
 
 
 def build_intervals(dev, capacities, protocols):
@@ -149,6 +150,49 @@ def _rollout_recursive(start_q, prior_fade, actions, executed_prefix, fit, inclu
 
 def _direct_features(start_q, prior_fade, actions):
     return [start_q / NOMINAL_CAPACITY_AH, prior_fade, *map(_sev, actions)]
+
+
+def evaluate_polarization_ablation(rows, folds, retention, predictions):
+    """Test known 1C capacity gaps at the start of a single prediction interval."""
+    def features(row):
+        last, current = row["start"] - 100, row["start"]
+        retention_at_start = retention[row["cell"]]
+        gap = row["q_start"] - retention_at_start[current]
+        prior_gap = row["q_prev"] - retention_at_start[last]
+        base = _single_step_features(row["q_start"], row["q_prev"] - row["q_start"],
+                                     row["action"], row["executed_prefix"])
+        return [*base, gap, gap - prior_gap]
+
+    anchors = {row["cell"]: row for row in rows if row["start"] == 200}
+    controls = {row["cell"]: row["predictions"][RECURSIVE_ARMS[0]][300] for row in predictions}
+    scores = []
+    for fold in folds:
+        train_cells = set(fold["train_cells"])
+        fit_rows = [row for row in rows if row["cell"] in train_cells]
+        model = fit_ridge([features(row) for row in fit_rows], [row["fade_ah"] for row in fit_rows])
+
+        def signed_errors(cells):
+            selected = [anchors[cell] for cell in cells]
+            predicted_fades = predict_ridge(model, [features(row) for row in selected])
+            return [float((row["fade_ah"] - fade) * 1000.0)
+                    for row, fade in zip(selected, predicted_fades, strict=True)]
+
+        half_width = split_conformal_order_statistic(np.abs(signed_errors(fold["calibration_cells"])), COVERAGE)
+        for cell, error in zip(fold["test_cells"], signed_errors(fold["test_cells"]), strict=True):
+            scores.append({"cell": cell, "fold": fold["fold"], "error_mah": error, "half_width_mah": half_width,
+                           "base_error_mah": (controls[cell]["predicted_q_ah"] - anchors[cell]["q_end"]) * 1000.0,
+                           "base_half_width_mah": controls[cell]["half_width_ah"] * 1000.0})
+    errors = [row["error_mah"] for row in scores]
+    controls = [row["base_error_mah"] for row in scores]
+    differences = np.abs(errors) - np.abs(controls)
+    return {
+        "scope": "held-out RPT200 to RPT300, initial gaps from 0.1C RPT and 1C ageing capacities",
+        "base": _errors_summary(controls, [row["base_half_width_mah"] for row in scores], COVERAGE),
+        "with_initial_gaps": _errors_summary(errors, [row["half_width_mah"] for row in scores], COVERAGE),
+        "paired_mae_difference_mah": float(differences.mean()),
+        "improved_cells": int((differences < 0).sum()),
+        "per_cell": scores,
+    }
 
 
 def _errors_summary(errors_mah, half_widths_mah=None, coverage=None):
@@ -224,12 +268,17 @@ def main():
     parser.add_argument("--results-dir", type=Path, default=Path(os.environ.get("BETABATTERY_RESULTS_DIR", ROOT / "results")))
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--polarization-output", type=Path)
     args = parser.parse_args()
 
     if args.output.exists():
         parser.error(f"output already exists: {args.output}")
+    if args.polarization_output is not None and (
+        args.polarization_output.exists() or args.polarization_output.resolve() == args.output.resolve()
+    ):
+        parser.error("polarization output must be a distinct new file")
 
-    dev, capacities, protocols, cohort, excluded = load_cohort(args.data_dir)
+    dev, capacities, protocols, retention, cohort, excluded = load_cohort(args.data_dir)
     rows = build_intervals(dev, capacities, protocols)
     groups = np.asarray([row["cell"] for row in rows])
     cohort_cells = sorted(cohort.keys())
@@ -503,6 +552,11 @@ def main():
     with args.output.open("x", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, ensure_ascii=False, allow_nan=False)
         handle.write("\n")
+    if args.polarization_output is not None:
+        ablation = evaluate_polarization_ablation(rows, folds, retention, finite_predictions)
+        with args.polarization_output.open("x", encoding="utf-8") as handle:
+            json.dump(ablation, handle, indent=2, allow_nan=False)
+            handle.write("\n")
 
 
 if __name__ == "__main__":
