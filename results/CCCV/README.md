@@ -1,5 +1,9 @@
 # CCCV 与数字孪生结果索引
 
+## Issue #33 第三轮科学复算
+
+[第三轮复算摘要](issue33_digital_twin/round3/summary.md)归档观测身份与时点验证、RPT200 固定窗口的严格动作资格及寿命里程碑。复算入口为 [joule_mj1_short_horizon_study.py](../../scripts/joule_mj1_short_horizon_study.py)。
+
 ## Issue #33 第二轮整改复算
 
 开发集上下文、调用链验收、匹配观测预算的开环对照、策略支持域、分组区间校准与旧 DFN 逐圈 1C 配对集中归档在 [第二轮复算摘要](issue33_digital_twin/round2/summary.md)。第一轮原始报告保存在下列入口。历史 Track D 的 3.27 mAh 使用每段真实起点特征与 K50 Stage1 名义回放，评估预算与 RPT200 起点的连续 K0 前推不同。
