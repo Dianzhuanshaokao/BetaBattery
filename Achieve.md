@@ -33,6 +33,7 @@
 - 57 芯的完整五段协议各只出现一次。三段仅用完整前缀可保留 624/1,512 条，加上特征域后为 0/1,512。冻结 Q–V/1C 表示造成额外偏移，实际路径的事实特征域外为 33/168，递推为 118/168，只刷新诊断块的事后对照降至 51/168。[支持域诊断](results/CCCV/issue33_digital_twin/round3/summary.md#s1--严格支持域与候选窗口)
 - 归档 15 段 1C 实测与仿真按芯等权 RMSE **27.75 mAh**，E10 误差 **20.41 mAh**，配对图并列 1,515 个隔离 0.1C 模拟探针和实测 RPT 端点。有效 D_SEI 在既有固定上下文的采样锚点上可插值，跨状态和跨动作映射尚缺证据。J 仍无同链同动作配对。[物理证据与最小补证建议](results/CCCV/issue33_digital_twin/round3/summary.md#s3--现有物理轨迹及有效-d_sei)
 - 相同 RPT200 起点和观测预算下，56 芯中 48 芯可在严格门内比较 M/D/H 单段动作，51 芯至少有一个动作，5 芯弃权。80% 和 85% SOH 在该固定窗口无新增越阈。可行性结论限开发集单段代理和事实动作评分，尚缺实芯反事实、安全性与完整 RUL 证据。[单段与删失复算](results/CCCV/issue33_digital_twin/round3/summary.md#s4--rpt200-单段控制代理)
+- R/S4 与 S1/S2 已独立复核，判定均为 `PASS_WITH_CAVEATS`。离线入口和物理图表均有复算记录。 [第三轮实验摘要](results/CCCV/issue33_digital_twin/round3/summary.md)
 
 ## 尚未满足的阶段条件
 
