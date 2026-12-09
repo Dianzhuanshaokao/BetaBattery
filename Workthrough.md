@@ -8,5 +8,5 @@ Issue #33 第四轮从 `feat/digital-twin @ a624c62` 接续。两个主切片优
 - **恢复位置**　R4-C 在 `~/.t3/worktrees/BetaBattery/t3-4917c6f2-fb360fa4bc3e50d8`，分支 `feat/continuous-action-study`。R4-B 在 `~/.t3/worktrees/BetaBattery/t3-aef4310f-f79ee2ff344df2ef`，分支 `feat/rpt-boundary-study`。R4-A 初始隔离路径为 `~/.t3/worktrees/BetaBattery/t3-4c3cf53e-2b4259753bde6153`，分支 `t3/4c3cf53e`。原作业与恢复命令以结果目录断点为准。
 - **R4-R 当前代理状态**　第二段起传入与决策圈号一致的代理信念，清除未推进的原生引用。定向回归 29 项通过，名义回放、多段策略账本与删失结果均与第二轮相同。
 - **R4-P 状态与参数敏感性**　`DONE`。`60495 COMPLETED/0:0`，单核 8:06，8/8 十圈轨迹完成。A5 在各配对中节省约 42 分钟/圈，健康损失差的方向随 D_SEI 翻转。具名 D 对同起点连续 D 的首圈净容量和六步时长差均为 0。 [60495 作业](results/CCCV/issue33_digital_twin/round4/sensitivity_submission.md)
-- **A5 百圈与原生 RPT**　`RUNNING`，作业 `60498`。固定 `cell_8` 的 60377 RPT200 后态和 7D；复用 `60492` 的 M 百圈终点。A5 百圈、完整 RPT300 保存重载及同动作 301 圈为本次新增。 [60498 作业断点](results/CCCV/issue33_digital_twin/round4/a5_rpt300_submission.md)
-- **主控 `WAITING_EVENT`**　等待 A/B 恢复任务及 60498 终态，随后复核和集成。额度数值无工具读数。 [两项原会话恢复记录](results/CCCV/issue33_digital_twin/round4/recovery_summary.md) · [第四轮科学工件](results/CCCV/issue33_digital_twin/round4/summary.md)
+- **A5 百圈与原生 RPT**　`DONE`。`60498 COMPLETED/0:0`，单核 10:41，A5 百圈、完整 38 批/144 步 RPT300、重载一致及第 301 圈通过。同源 M 存档对照的纯模拟时长差 42.34 分钟/圈，0.1C 末端差 −0.940 mAh。 [60498 报告](results/CCCV/issue33_digital_twin/round4/a5_rpt300/run_report.json)
+- **主控 `WAITING_EVENT`**　独立配对物理作业已结束，A/B 原会话继续各自未完成部分，收到结果后集成并做跨家族复核。相关集成回归 119 项通过。 [两项原会话恢复记录](results/CCCV/issue33_digital_twin/round4/recovery_summary.md) · [第四轮科学工件](results/CCCV/issue33_digital_twin/round4/summary.md)
