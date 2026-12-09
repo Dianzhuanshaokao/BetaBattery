@@ -1595,6 +1595,26 @@ def test_explicit_continuous_action_cannot_override_fixed_protocol():
     assert engine.last_accepted_cycle == 400
 
 
+def test_full_nominal_rpt_tail_requires_explicit_research_actions():
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+
+    existing = _engine()
+    provenance = {**existing.state_provenance, "scope": "full_nominal_rpt",
+                  "conditioned_prefix_not_simulated": False,
+                  "expected_step_count": 144, "completed_step_count": 144,
+                  "expected_batch_count": 38, "completed_batch_count": 38}
+    keys = ("candidate", "state", "boundary", "mechanical_lam_increment_mol", "model_time_s", "protocol_history",
+            "solver_factory", "var_pts", "amount_tolerance_mol", "volume_tolerance_m3", "ec_partial_molar_volume_m3_mol")
+    inputs = {key: getattr(existing, key) for key in keys}
+    inputs.update(state_provenance=provenance, pending_handoff=existing._pending_handoff)
+    with pytest.raises(ValueError, match="conditioned"):
+        JouleMj1CCCVEngine(**inputs)
+    research = JouleMj1CCCVEngine(**inputs, research_full_nominal_rpt_tail=True)
+    assert research.state_provenance["scope"] == "full_nominal_rpt"
+    with pytest.raises(ValueError, match="explicit protocol_code"):
+        research.run_cycle(401)
+
+
 def test_terminal_export_gates_and_readonly_telemetry_exception(tmp_path):
     from dataclasses import replace
     from cccv_simulation.cccv_engine import JouleMj1CCCVEngine, _has_non_readonly_equation_overrides

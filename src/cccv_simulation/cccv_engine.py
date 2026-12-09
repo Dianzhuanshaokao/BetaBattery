@@ -15,7 +15,7 @@ from typing import Any, Literal
 
 import numpy as np
 
-from cccv_simulation.ageing_forward import _contains_counterfactual_marker
+from cccv_simulation.ageing_forward import _contains_counterfactual_marker, _m_cycle_start_provenance
 from cccv_simulation.endpoint_initial_state import (
     PostRPTPreparedState,
     compute_0p1c_qv_summary,
@@ -610,6 +610,7 @@ class JouleMj1CCCVEngine:
         equation_diagnostic: Any | None = None,
         seven_d_source: Mapping[str, Any] | None = None,
         counterfactual_protocol_code: Literal["M", "D", "H"] | None = None,
+        research_full_nominal_rpt_tail: bool = False,
     ) -> None:
         if state is None:
             raise ValueError("CCCV engine requires the native post-RPT PyBaMM state")
@@ -625,6 +626,8 @@ class JouleMj1CCCVEngine:
             "M", "D", "H"
         ):
             raise ValueError("counterfactual_protocol_code must be None, 'M', 'D', or 'H'")
+        if type(research_full_nominal_rpt_tail) is not bool:
+            raise TypeError("research_full_nominal_rpt_tail must be a bool")
         is_counterfactual_state = _contains_counterfactual_marker(state_provenance)
         self._starting_rpt_cycle = state_provenance.get("rpt_cycle")
         if isinstance(self._starting_rpt_cycle, bool) or not isinstance(self._starting_rpt_cycle, int):
@@ -635,7 +638,14 @@ class JouleMj1CCCVEngine:
         ):
             raise ValueError("CCCV continuation requires an RPT100-400 start")
         expected_event = f"rpt{self._starting_rpt_cycle}_two_mode_protocol_complete"
-        if is_counterfactual_state:
+        if research_full_nominal_rpt_tail:
+            if is_counterfactual_state or state_provenance.get("scope") != "full_nominal_rpt":
+                raise ValueError("research nominal tail requires a completed full nominal RPT")
+            _m_cycle_start_provenance(
+                state_provenance, self._starting_rpt_cycle + 1,
+                cell_id=state_provenance.get("cell_id"), history_code=protocol_history,
+            )
+        elif is_counterfactual_state:
             if (state_provenance.get("completed_event") != expected_event
                     or state_provenance.get("full_rpt_protocol_complete") is not True
                     or state_provenance.get("next_m_cycle") != self._starting_rpt_cycle + 1
@@ -686,6 +696,7 @@ class JouleMj1CCCVEngine:
         self.cell_id = cell_id
         self.protocol_history = protocol_history
         self.counterfactual_protocol_code = counterfactual_protocol_code
+        self._research_full_nominal_rpt_tail = research_full_nominal_rpt_tail
         self.boundary = boundary
         self._pending_handoff = pending_handoff
         self.mechanical_lam_increment_mol = lam
@@ -1898,6 +1909,7 @@ class JouleMj1CCCVEngine:
     def _is_counterfactual_branch(self) -> bool:
         return bool(
             self.counterfactual_protocol_code is not None
+            or getattr(self, "_research_full_nominal_rpt_tail", False)
             or getattr(self, "_counterfactual_action_history", ())
             or getattr(self, "_counterfactual_planned_actions", ())
             or _contains_counterfactual_marker(self._state_provenance)
