@@ -10,11 +10,25 @@
 ## 数字孪生 API 与证据边界
 
 - 观测、信念状态和动作合同见 [twin_observation.py](src/cccv_simulation/twin_observation.py)：`TwinObservationHistory`、`TwinBeliefState`、`TwinActionPlan`，以及 `assimilate_observation()`、`build_transition_context()`。`ObservationSource` 区分实测、模拟和无观测；真实同化只接收有实测来源的 Q–V/retention，并按 `as_of_cycle` 截断未来信息。
-- 原生 CCCV 续接和反事实分叉见 [cccv_engine.py](src/cccv_simulation/cccv_engine.py)。名义协议仍由实际历史校验；反事实分支必须显式指定 M/D/H 动作，模拟 RPT/检查点带 `counterfactual_simulated` 来源标记，不能作为实芯名义历史续接。区间入口见 [CCCV CLI](scripts/joule_mj1_cccv_interval.py)。
+- 原生 CCCV 续接和反事实分叉见 [cccv_engine.py](src/cccv_simulation/cccv_engine.py)。名义协议由实际历史校验。反事实分支支持显式 M/D/H 或二维 C1/V1，模拟 RPT 和检查点带 `counterfactual_simulated` 来源标记。区间入口见 [CCCV CLI](scripts/joule_mj1_cccv_interval.py)。
 - 数字孪生原生前推通过 `build_transition_context()` 和 `execute_native_transition()` 接通。候选动作单独传入，真实观测锚点、模拟动作历史及物理库存账本随分支保留。真实同化核对同芯、同轨迹和已执行的观测窗口。[原生前推入口](src/cccv_simulation/twin_rollout.py) · [观测校验](src/cccv_simulation/twin_observation.py)
 - `TwinChargingControlEnv` 的代理前推保留真实锚点和模拟前缀，释放旧的原生引用。策略枚举使用自主预测，按照完整动作前缀及已配置的特征域过滤候选。真实在线 K20/K50 与定期 RPT 更新使用结构化观测及执行记录，历史名义回放和假设性不确定度各有独立模式。[控制入口](src/cccv_simulation/early_rul_control.py)
 - 动作支持域按已执行的完整前缀核验。未知动作会拒绝，前缀零样本或缺计数时要求保守回退，缺少回退校准器时拒绝预测。[退化预测与轨迹评分](src/identification_7d/action_conditioned_degradation.py)
 - A–E 交付范围、评分口径和待核验项见 [Issue #33 阶段验收索引](results/CCCV/README.md#issue-33-数字孪生阶段证据)。完整运行记录存放在本机 `results/CCCV/issue33_digital_twin/`（该目录按项目约定不进入 Git）。
+
+### 连续 CCCV 数值研究入口
+
+从已校验的原生 `engine` 分叉，每圈输入第一段 CC 的倍率 C1 和第一段截止电压 V1。相同六步构造覆盖具名 M/D/H 与连续坐标，第二段充电和名义放电沿用登记协议。返回逐圈事件、原生账本和模拟时间。 [动作与 RPT 合同](src/cccv_simulation/rpt_protocol.py)
+
+```python
+from cccv_simulation.rpt_protocol import ContinuousCCCVAction
+
+action = ContinuousCCCVAction(c_rate=1.5, cutoff_voltage_v=3.9, action_id="A5")
+branch = engine.fork_continuous_actions([action])
+result = branch.run_continuous_action_interval([action])
+```
+
+连续动作记入原生模拟历史。已有 M/D/H 观测回放、真实数据门控及 7D-E 保持其登记输入。对于到达 RPT 的数值分支，使用 `run_simulated_rpt` 保存带动作历史的原生检查点，再以 `from_counterfactual_checkpoint` 重载。实跑证据与限界见[第四轮科学索引](results/CCCV/issue33_digital_twin/round4/summary.md)。
 
 ## 环境与运行
 
