@@ -7,7 +7,7 @@ numerical job, infer a hidden initial state, or claim measured event timing.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 import json
 import math
@@ -40,6 +40,61 @@ _NEGATIVE_JTOT_ATOL_A_M2 = 1e-10
 _BASE_ATOL = 1e-12
 
 
+@dataclass(frozen=True)
+class ContinuousCCCVAction:
+    """An explicitly supplied first-stage C-rate and CC/CV voltage cutoff.
+
+    This action has its own identity and never falls back to a nearby M/D/H
+    code. ``nominal_equivalent_code`` is populated only for exact registered
+    coordinate equality and is metadata, not the action used by the solver.
+    """
+
+    c_rate: float
+    cutoff_voltage_v: float
+    action_id: str
+    source: str = "explicit_continuous_c1_v1"
+
+    def __post_init__(self) -> None:
+        for name in ("c_rate", "cutoff_voltage_v"):
+            value = getattr(self, name)
+            if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
+                raise ValueError(f"{name} must be a finite real number")
+            if not math.isfinite(float(value)):
+                raise ValueError(f"{name} must be a finite real number")
+        if float(self.c_rate) <= 0.0:
+            raise ValueError("c_rate must be positive")
+        if not 2.5 < float(self.cutoff_voltage_v) <= 4.2:
+            raise ValueError("cutoff_voltage_v must be above 2.5 V and at most 4.2 V")
+        if not isinstance(self.action_id, str) or not self.action_id.strip():
+            raise ValueError("action_id must be a nonempty string")
+        if not isinstance(self.source, str) or not self.source.strip():
+            raise ValueError("source must be a nonempty string")
+        object.__setattr__(self, "c_rate", float(self.c_rate))
+        object.__setattr__(self, "cutoff_voltage_v", float(self.cutoff_voltage_v))
+
+    @property
+    def nominal_equivalent_code(self) -> str | None:
+        return next(
+            (
+                code
+                for code, pair in FIRST_CHARGE.items()
+                if (self.c_rate, self.cutoff_voltage_v) == pair
+            ),
+            None,
+        )
+
+    def to_record(self) -> dict[str, Any]:
+        return {
+            "kind": "continuous_cccv_action",
+            "protocol_code": "CONTINUOUS",
+            "action_id": self.action_id,
+            "c1_c_rate": self.c_rate,
+            "v1_cutoff_voltage_v": self.cutoff_voltage_v,
+            "source": self.source,
+            "nominal_equivalent_code": self.nominal_equivalent_code,
+        }
+
+
 def load_nominal_rpt_method_contract(path=None):
     path = Path(path or PROJECT_ROOT / "configs/internal/joule_mj1_rpt_protocol.json")
     contract = json.loads(path.read_text(encoding="utf-8"))
@@ -59,6 +114,26 @@ def _require_method(contract):
     if any((contract.get(k) is not v if isinstance(v, bool) else contract.get(k) != v)
            for k, v in expected.items()):
         raise ValueError("nominal RPT method differs from the approved contract")
+
+
+def _valid_counterfactual_action_entry(action: Any) -> bool:
+    if isinstance(action, str):
+        return action in ("M", "D", "H")
+    if not isinstance(action, Mapping) or action.get("kind") != "continuous_cccv_action":
+        return False
+    try:
+        candidate = ContinuousCCCVAction(
+            c_rate=action["c1_c_rate"],
+            cutoff_voltage_v=action["v1_cutoff_voltage_v"],
+            action_id=action["action_id"],
+            source=action["source"],
+        )
+    except (KeyError, TypeError, ValueError):
+        return False
+    return (
+        action.get("protocol_code") == "CONTINUOUS"
+        and action.get("nominal_equivalent_code") == candidate.nominal_equivalent_code
+    )
 
 
 def _validate_observed_soc(observed, reference):
@@ -164,7 +239,7 @@ def _incoming_state(
             or provenance.get("completed_cycle") != rpt_cycle
             or provenance.get("completed_event") != "m_cycle_complete"
             or provenance.get("state_kind") != "pybamm_solution"
-            or provenance.get("protocol_code") not in ("M", "D", "H")
+            or provenance.get("protocol_code") not in ("M", "D", "H", "CONTINUOUS")
             or provenance.get("upstream_protocol_mode") not in ("nominal_cccv", "counterfactual_cccv")
             or provenance.get("incoming_protocol_code") == "MSCC"
         ):
@@ -372,7 +447,7 @@ def run_nominal_rpt(
     m1_reference_capacity_ah: float | None = None,
     m1_reference_source: str | None = None,
     m1_only: bool = False,
-    counterfactual_action_history: Sequence[str] | None = None,
+    counterfactual_action_history: Sequence[Any] | None = None,
     allow_beyond_rpt500: bool = False,
 ):
     """Execute every required batch once; only whole success releases a next M.
@@ -426,8 +501,8 @@ def run_nominal_rpt(
             raise ValueError("beyond-RPT500 counterfactual RPT requires an explicit stopping/action history")
         if not isinstance(counterfactual_action_history, Sequence) or isinstance(
             counterfactual_action_history, (str, bytes)
-        ) or any(code not in ("M", "D", "H") for code in counterfactual_action_history):
-            raise ValueError("counterfactual_action_history must be an explicit M/D/H sequence")
+        ) or any(not _valid_counterfactual_action_entry(action) for action in counterfactual_action_history):
+            raise ValueError("counterfactual_action_history must contain registered or explicit C1/V1 actions")
     plan = nominal_rpt_batch_plan(
         rpt_cycle,
         reference,
@@ -840,6 +915,22 @@ def cycle_step_list(protocol_code: str) -> list[dict[str, Any]]:
     return [
         _cc("CC1", "charge", first_c_rate, first_voltage_v),
         _cv("CV1", "charge", first_voltage_v, 0.1),
+        _cc("CC2", "charge", 0.5, 4.2),
+        _cv("CV2", "charge", 4.2, 0.05),
+        _cc("discharge_CC", "discharge", 1.0, 2.5),
+        _cv("discharge_CV", "discharge", 2.5, 0.1),
+    ]
+
+
+def continuous_action_cycle_step_list(
+    action: ContinuousCCCVAction,
+) -> list[dict[str, Any]]:
+    """Build the six registered phases using the supplied C1/V1 coordinates."""
+    if not isinstance(action, ContinuousCCCVAction):
+        raise TypeError("action must be a ContinuousCCCVAction")
+    return [
+        _cc("CC1", "charge", action.c_rate, action.cutoff_voltage_v),
+        _cv("CV1", "charge", action.cutoff_voltage_v, 0.1),
         _cc("CC2", "charge", 0.5, 4.2),
         _cv("CV2", "charge", 4.2, 0.05),
         _cc("discharge_CC", "discharge", 1.0, 2.5),

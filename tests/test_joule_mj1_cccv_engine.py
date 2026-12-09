@@ -1441,6 +1441,131 @@ def test_counterfactual_rejection_rolls_back_all_engine_state():
     assert engine.mechanical_lam_increment_mol == before[5]
 
 
+def test_continuous_c1_v1_action_keeps_exact_coordinates_and_nominal_equivalents():
+    from cccv_simulation.rpt_protocol import (
+        ContinuousCCCVAction,
+        continuous_action_cycle_step_list,
+        cycle_step_list,
+    )
+
+    for code, c_rate, voltage_v in (("M", 0.5, 3.8), ("D", 2.0, 3.9), ("H", 2.0, 4.0)):
+        action = ContinuousCCCVAction(c_rate, voltage_v, f"{code}_equivalent")
+        assert action.nominal_equivalent_code == code
+        assert continuous_action_cycle_step_list(action) == cycle_step_list(code)
+
+    candidates = (
+        ("A1", 2.0, 3.925), ("A2", 2.0, 3.950), ("A3", 2.0, 3.975),
+        ("A4", 1.25, 3.85), ("A5", 1.5, 3.90),
+    )
+    for action_id, c_rate, voltage_v in candidates:
+        action = ContinuousCCCVAction(c_rate, voltage_v, action_id)
+        assert action.nominal_equivalent_code is None
+        specs = continuous_action_cycle_step_list(action)
+        assert specs[0]["c_rate"] == c_rate
+        assert specs[0]["until_voltage_v"] == voltage_v
+        assert specs[1]["voltage_v"] == voltage_v
+        assert action.to_record()["protocol_code"] == "CONTINUOUS"
+
+
+def test_continuous_action_reaches_existing_dfn_cycle_runner_without_mdh_mapping():
+    from cccv_simulation.ageing_forward import JouleMj1SevenDForward
+    from cccv_simulation.rpt_protocol import ContinuousCCCVAction, continuous_action_cycle_step_list
+
+    class FakeModel:
+        options = {}
+
+    class FakeSolution:
+        t = [0.0]
+        all_models = [FakeModel()]
+
+    runner = object.__new__(JouleMj1SevenDForward)
+    runner.pybamm = SimpleNamespace(Solution=FakeSolution, EmptySolution=type(None))
+    runner.model = FakeModel()
+    captured = {}
+    runner._run = lambda **kwargs: captured.update(kwargs) or kwargs
+    action = ContinuousCCCVAction(2.0, 3.925, "A1")
+    starting_provenance = {
+        "cell_id": 8,
+        "completed_cycle": 200,
+        "rpt_cycle": 200,
+        "completed_event": "rpt200_two_mode_protocol_complete",
+        "full_rpt_protocol_complete": True,
+        "completed_mode_rates": [0.1, 0.5],
+        "next_m_cycle": 201,
+        "scope": "counterfactual_simulated",
+        "state_kind": "pybamm_solution",
+        "protocol_mode": "counterfactual_cccv",
+        "is_counterfactual": True,
+        "source": "test simulated RPT200",
+    }
+
+    runner.run_m_cycle(
+        cycle_number=201,
+        starting_solution=FakeSolution(),
+        starting_state_provenance=starting_provenance,
+        cell_id=8,
+        protocol_code="CONTINUOUS",
+        history_code="DMMHD",
+        allow_counterfactual_transition=True,
+        continuous_action=action,
+    )
+
+    assert captured["protocol_code"] == "CONTINUOUS"
+    assert captured["specs"] == continuous_action_cycle_step_list(action)
+    assert captured["specs"][0]["c_rate"] == 2.0
+    assert captured["specs"][0]["until_voltage_v"] == 3.925
+    assert captured["specs"][1]["voltage_v"] == 3.925
+    assert captured["completion_provenance"]["protocol_code"] == "CONTINUOUS"
+    assert captured["completion_provenance"]["continuous_action"] == action.to_record()
+
+
+def test_continuous_action_failure_rolls_back_fork_without_touching_nominal_parent():
+    from cccv_simulation.rpt_protocol import ContinuousCCCVAction
+
+    calls = []
+
+    class RejectingForward:
+        def run_coupled_m_cycle(self, **kwargs):
+            calls.append(kwargs)
+            return {
+                "status": "cycle_boundary_rejected",
+                "accepted_for_continuation": False,
+                "forward": {"failure_traceback": "continuous action rejected"},
+            }
+
+    action = ContinuousCCCVAction(2.0, 3.925, "A1")
+    parent = _engine(lambda **_kwargs: RejectingForward())
+    parent_before = (
+        parent.state,
+        parent.state_provenance,
+        parent.model_time_s,
+        parent.boundary,
+        parent._pending_handoff,
+        parent.mechanical_lam_increment_mol,
+    )
+    branch = parent.fork_continuous_actions([action])
+    branch_before = branch.state
+    result = branch.run_cycle(401, explicit_action=action)
+
+    assert result["status"] == "cycle_boundary_rejected"
+    assert result["accepted_for_continuation"] is False
+    assert result["protocol_code"] == "CONTINUOUS"
+    assert result["nominal_history_matched"] is False
+    assert result["continuous_action"]["c1_c_rate"] == 2.0
+    assert result["continuous_action"]["v1_cutoff_voltage_v"] == 3.925
+    assert calls[0]["protocol_code"] == "CONTINUOUS"
+    assert calls[0]["continuous_action"] is action
+    assert branch.state is branch_before
+    assert branch.last_accepted_cycle == 400
+    assert branch._counterfactual_action_history == []
+    assert parent.state is parent_before[0]
+    assert parent.state_provenance == parent_before[1]
+    assert parent.model_time_s == parent_before[2]
+    assert parent.boundary is parent_before[3]
+    assert parent._pending_handoff is parent_before[4]
+    assert parent.mechanical_lam_increment_mol == parent_before[5]
+
+
 def test_terminal_export_gates_and_readonly_telemetry_exception(tmp_path):
     from dataclasses import replace
     from cccv_simulation.cccv_engine import JouleMj1CCCVEngine, _has_non_readonly_equation_overrides

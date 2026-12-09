@@ -387,7 +387,7 @@ def _m_cycle_start_provenance(
         if (
             previous_cycle != cycle_number - 1
             or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
-            or value.get("protocol_code") not in ("M", "D", "H")
+            or value.get("protocol_code") not in ("M", "D", "H", "CONTINUOUS")
         ):
             raise ValueError(f"cycle {cycle_number} must continue from the preceding completed counterfactual cycle")
     elif (
@@ -774,8 +774,9 @@ class JouleMj1SevenDForward:
         protocol_code: str = "M",
         history_code: str = PROTOCOL_CODE,
         allow_counterfactual_transition: bool = False,
+        continuous_action=None,
     ) -> dict[str, Any]:
-        """Run one nominal 100-cycle ageing code (M/D/H) in a cell interval."""
+        """Run one registered M/D/H cycle or an explicitly marked C1/V1 cycle."""
         if allow_counterfactual_transition:
             if isinstance(cycle_number, bool) or not isinstance(cycle_number, int) or cycle_number < 1:
                 raise ValueError("cycle_number must be a positive integer")
@@ -790,11 +791,24 @@ class JouleMj1SevenDForward:
             allow_counterfactual_transition=allow_counterfactual_transition,
         )
 
-        from cccv_simulation.rpt_protocol import cycle_step_list
+        from cccv_simulation.rpt_protocol import (
+            ContinuousCCCVAction,
+            continuous_action_cycle_step_list,
+            cycle_step_list,
+        )
 
-        if protocol_code not in ("M", "D", "H"):
-            raise ValueError("protocol_code must be M, D or H")
-        specs = cycle_step_list(protocol_code)
+        if continuous_action is None:
+            if protocol_code not in ("M", "D", "H"):
+                raise ValueError("protocol_code must be M, D or H")
+            specs = cycle_step_list(protocol_code)
+        else:
+            if not allow_counterfactual_transition:
+                raise ValueError("continuous actions require an explicit counterfactual transition")
+            if not isinstance(continuous_action, ContinuousCCCVAction):
+                raise TypeError("continuous_action must be a ContinuousCCCVAction")
+            if protocol_code != "CONTINUOUS":
+                raise ValueError("continuous actions use the independent CONTINUOUS protocol identity")
+            specs = continuous_action_cycle_step_list(continuous_action)
         phases = tuple(spec["phase"] for spec in specs)
         if phases != _M_CYCLE_PHASES:
             raise RuntimeError("published cycle phase contract changed")
@@ -808,6 +822,8 @@ class JouleMj1SevenDForward:
         }
         if allow_counterfactual_transition:
             completion.update(is_counterfactual=True, protocol_mode="counterfactual_cccv")
+        if continuous_action is not None:
+            completion["continuous_action"] = continuous_action.to_record()
         return self._run(
             key="m_cycle",
             phase="ageing_cycle",

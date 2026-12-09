@@ -180,8 +180,11 @@ def test_counterfactual_checkpoint_roundtrip_and_nominal_rejection(tmp_path, mon
         validate_nominal_cccv_checkpoint_provenance,
     )
     from cccv_simulation.endpoint_state import save_endpoint_checkpoint
+    from cccv_simulation.rpt_protocol import ContinuousCCCVAction
 
     engine, candidate = _counterfactual_checkpoint_engine()
+    continuous_action = ContinuousCCCVAction(2.0, 3.925, "A1")
+    action_history = ["M", continuous_action.to_record()]
     provenance = {
         "cell_id": 8, "rpt_cycle": 200, "completed_cycle": 200,
         "completed_event": "rpt200_two_mode_protocol_complete",
@@ -190,7 +193,7 @@ def test_counterfactual_checkpoint_roundtrip_and_nominal_rejection(tmp_path, mon
         "protocol_mode": "counterfactual_cccv", "is_counterfactual": True,
         "checkpoint_origin": "counterfactual_simulated", "nominal_history_matched": False,
         "upstream_protocol_mode": "counterfactual_cccv",
-        "counterfactual_action_history": ["M", "D"],
+        "counterfactual_action_history": action_history,
     }
     path = save_endpoint_checkpoint(tmp_path, {
         "cell_id": 8, "rpt_cycle": 200,
@@ -203,7 +206,7 @@ def test_counterfactual_checkpoint_roundtrip_and_nominal_rejection(tmp_path, mon
     })
     metadata = json.loads(path.read_text())
     assert validate_counterfactual_cccv_checkpoint_provenance(
-        metadata, cell_id=8, rpt_cycle=200, expected_action_history=("M", "D"),
+        metadata, cell_id=8, rpt_cycle=200, expected_action_history=action_history,
     )["status"] == "accepted"
     with pytest.raises(ValueError, match="counterfactual"):
         validate_nominal_cccv_checkpoint_provenance(
@@ -219,27 +222,29 @@ def test_counterfactual_checkpoint_roundtrip_and_nominal_rejection(tmp_path, mon
     restored = JouleMj1CCCVEngine.from_counterfactual_checkpoint(
         path, candidate=candidate, protocol_history="DMMMM", solver_factory=lambda: None,
         var_pts={"x": 1}, amount_tolerance_mol=1e-10, volume_tolerance_m3=1e-12,
-        ec_partial_molar_volume_m3_mol=1e-5, expected_action_history=("M", "D"),
+        ec_partial_molar_volume_m3_mol=1e-5, expected_action_history=action_history,
     )
     assert restored.model_time_s == 987.0
     assert restored.mechanical_lam_increment_mol == 4e-9
     assert restored.sei_reference_thickness_m == 5e-9
     assert restored.last_accepted_cycle == 200
-    assert restored._counterfactual_action_history == ["M", "D"]
+    assert restored._counterfactual_action_history == action_history
     assert restored.state == {"native": [2]}
 
     from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
-    def fake_cycle(self, cycle_number, *, explicit_protocol_code=None):
-        self._state = {"cycle": cycle_number, "action": explicit_protocol_code}
+    def fake_cycle(self, cycle_number, *, explicit_protocol_code=None, explicit_action=None):
+        action_code = "CONTINUOUS" if explicit_action is not None else explicit_protocol_code
+        history_entry = explicit_action.to_record() if explicit_action is not None else explicit_protocol_code
+        self._state = {"cycle": cycle_number, "action": history_entry}
         self._state_provenance = {
             **dict(self._state_provenance), "completed_cycle": cycle_number,
-            "protocol_code": explicit_protocol_code, "completed_event": "m_cycle_complete",
+            "protocol_code": action_code, "completed_event": "m_cycle_complete",
         }
         self._model_time_s += 20.0
         self.mechanical_lam_increment_mol += 2e-12
-        self._counterfactual_action_history.append(explicit_protocol_code)
+        self._counterfactual_action_history.append(history_entry)
         record = {"status": "completed", "accepted_for_continuation": True,
-                  "cycle_number": cycle_number, "protocol_code": explicit_protocol_code}
+                  "cycle_number": cycle_number, "protocol_code": action_code}
         self._trajectory.append(record)
         return record
     monkeypatch.setattr(JouleMj1CCCVEngine, "run_cycle", fake_cycle)
@@ -248,6 +253,8 @@ def test_counterfactual_checkpoint_roundtrip_and_nominal_rejection(tmp_path, mon
         var_pts={"x": 1}, amount_tolerance_mol=1e-10, volume_tolerance_m3=1e-12,
         ec_partial_molar_volume_m3_mol=1e-5,
     )
+    restored.run_continuous_action_interval([continuous_action])
+    reloaded.run_continuous_action_interval([continuous_action])
     restored.run_counterfactual_interval(cycles=2, protocol_code="H")
     reloaded.run_counterfactual_interval(cycles=2, protocol_code="H")
     assert restored.state == reloaded.state
@@ -274,11 +281,14 @@ def test_counterfactual_rollout_requires_explicit_domain_and_stops_at_limit():
 
 def test_counterfactual_rpt_input_accepts_explicit_native_action_provenance():
     from cccv_simulation.rpt_protocol import _incoming_state
+    from cccv_simulation.rpt_protocol import ContinuousCCCVAction
 
+    action = ContinuousCCCVAction(2.0, 3.925, "A1")
     provenance = {
         "cell_id": 8, "completed_cycle": 200, "completed_event": "m_cycle_complete",
-        "protocol_code": "H", "state_kind": "pybamm_solution",
-        "upstream_protocol_mode": "counterfactual_cccv", "incoming_protocol_code": "H",
+        "protocol_code": "CONTINUOUS", "state_kind": "pybamm_solution",
+        "upstream_protocol_mode": "counterfactual_cccv", "incoming_protocol_code": "CONTINUOUS",
+        "continuous_action": action.to_record(),
     }
     _incoming_state(
         200, False, object(), provenance, cell_id=8, history_code="DMMMM",
@@ -293,18 +303,21 @@ def test_counterfactual_rpt_input_accepts_explicit_native_action_provenance():
 
 def test_simulated_rpt_checkpoint_can_reload_and_failed_rpt_does_not_mutate(tmp_path, monkeypatch):
     from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    from cccv_simulation.rpt_protocol import ContinuousCCCVAction
     import cccv_simulation.rpt_protocol as rpt_module
 
     engine, candidate = _counterfactual_checkpoint_engine()
+    continuous_action = ContinuousCCCVAction(2.0, 3.925, "A1")
+    action_history = ["M", continuous_action.to_record()]
     engine._state_provenance.update(
         completed_cycle=200, rpt_cycle=200, completed_event="m_cycle_complete",
-        protocol_code="H", upstream_protocol_mode="counterfactual_cccv",
+        protocol_code="CONTINUOUS", upstream_protocol_mode="counterfactual_cccv",
         protocol_mode="counterfactual_cccv", is_counterfactual=True,
-        nominal_history_matched=False,
+        nominal_history_matched=False, continuous_action=continuous_action.to_record(),
     )
     engine._model_time_s = 400.0
-    engine._counterfactual_action_history = ["M", "H"]
-    before_rpt = engine.fork_counterfactual(protocol_code="H")
+    engine._counterfactual_action_history = list(action_history)
+    before_rpt = engine.fork_continuous_actions([continuous_action])
 
     def fake_rpt(**kwargs):
         return {
@@ -318,7 +331,7 @@ def test_simulated_rpt_checkpoint_can_reload_and_failed_rpt_does_not_mutate(tmp_
                 "state_kind": "pybamm_solution", "protocol_mode": "counterfactual_cccv",
                 "is_counterfactual": True, "checkpoint_origin": "counterfactual_simulated",
                 "nominal_history_matched": False, "upstream_protocol_mode": "counterfactual_cccv",
-                "counterfactual_action_history": ["M", "H"],
+                "counterfactual_action_history": action_history,
                 "beyond_registered_rpt500_domain": False,
             },
             "final_boundary": kwargs["boundary"], "final_handoff": kwargs["handoff"],
@@ -340,7 +353,7 @@ def test_simulated_rpt_checkpoint_can_reload_and_failed_rpt_does_not_mutate(tmp_
     assert restored.state == {"native": "rpt200"}
     assert restored.model_time_s == 450.0
     assert restored.mechanical_lam_increment_mol == 6e-9
-    assert restored.state_provenance["counterfactual_action_history"] == ["M", "H"]
+    assert restored.state_provenance["counterfactual_action_history"] == action_history
     assert state_before is not engine.state
     with pytest.raises(ValueError, match="already completed"):
         engine.run_simulated_rpt(rpt_cycle=200, reference={"cell_id": 8, "protocol_code": "DMMMM"})

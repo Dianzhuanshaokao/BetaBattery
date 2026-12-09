@@ -488,7 +488,7 @@ def validate_nominal_cccv_checkpoint_provenance(
 
 def validate_counterfactual_cccv_checkpoint_provenance(
     checkpoint: Mapping[str, Any], *, cell_id: int, rpt_cycle: int,
-    expected_action_history: Sequence[str] | None = None,
+    expected_action_history: Sequence[Any] | None = None,
 ) -> dict[str, Any]:
     """Validate a native checkpoint explicitly produced by simulated CCCV/RPT."""
     if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
@@ -509,7 +509,7 @@ def validate_counterfactual_cccv_checkpoint_provenance(
         raise ValueError("counterfactual checkpoint identity or native RPT provenance is invalid")
     history = provenance.get("counterfactual_action_history")
     if (not isinstance(history, Sequence) or isinstance(history, (str, bytes))
-            or not history or any(code not in ("M", "D", "H") for code in history)):
+            or not history or any(not _valid_counterfactual_action_entry(action) for action in history)):
         raise ValueError("counterfactual checkpoint has no valid explicit action history")
     if rpt_cycle > 500 and provenance.get("beyond_registered_rpt500_domain") is not True:
         raise ValueError("beyond-RPT500 checkpoint is missing its explicit domain marker")
@@ -520,6 +520,28 @@ def validate_counterfactual_cccv_checkpoint_provenance(
     return {"status": "accepted", "cell_id": cell_id, "rpt_cycle": rpt_cycle,
             "counterfactual_action_history": list(history),
             "beyond_registered_rpt500_domain": bool(rpt_cycle > 500)}
+
+
+def _valid_counterfactual_action_entry(action: Any) -> bool:
+    if isinstance(action, str):
+        return action in ("M", "D", "H")
+    if not isinstance(action, Mapping) or action.get("kind") != "continuous_cccv_action":
+        return False
+    from cccv_simulation.rpt_protocol import ContinuousCCCVAction
+
+    try:
+        candidate = ContinuousCCCVAction(
+            c_rate=action["c1_c_rate"],
+            cutoff_voltage_v=action["v1_cutoff_voltage_v"],
+            action_id=action["action_id"],
+            source=action["source"],
+        )
+    except (KeyError, TypeError, ValueError):
+        return False
+    return (
+        action.get("nominal_equivalent_code") == candidate.nominal_equivalent_code
+        and action.get("protocol_code") == "CONTINUOUS"
+    )
 
 
 def _jsonable(value: Any, *, omit_native: bool = True) -> Any:
@@ -701,10 +723,10 @@ class JouleMj1CCCVEngine:
         self.progress_callback = progress_callback
         self.equation_diagnostic = equation_diagnostic
         self.seven_d_source = dict(seven_d_source or {})
-        self._counterfactual_action_history = list(
+        self._counterfactual_action_history: list[Any] = list(
             state_provenance.get("counterfactual_action_history", ())
         ) if is_counterfactual_state else []
-        self._counterfactual_planned_actions: list[str] = []
+        self._counterfactual_planned_actions: list[Any] = []
         self.sei_reference_thickness_m = float(
             parameter_values["Initial SEI thickness [m]"]
         )
@@ -923,7 +945,7 @@ class JouleMj1CCCVEngine:
         cls, checkpoint_path: str | Path, *, candidate: Any, protocol_history: str,
         solver_factory: Callable[[], Any], var_pts: Mapping[str, int],
         amount_tolerance_mol: float, volume_tolerance_m3: float,
-        ec_partial_molar_volume_m3_mol: float, expected_action_history: Sequence[str] | None = None,
+        ec_partial_molar_volume_m3_mol: float, expected_action_history: Sequence[Any] | None = None,
         max_step_duration: str | float = "48 hours", forward_factory=None,
         progress_callback=None, equation_diagnostic=None,
     ) -> "JouleMj1CCCVEngine":
@@ -991,6 +1013,19 @@ class JouleMj1CCCVEngine:
         actions = [protocol_code] if protocol_code is not None else list(action_sequence or ())
         if not actions or any(code not in ("M", "D", "H") for code in actions):
             raise ValueError("counterfactual actions must be a nonempty M/D/H sequence")
+        return self._fork_counterfactual_plan(actions)
+
+    def fork_continuous_actions(
+        self, action_sequence: Sequence[Any],
+    ) -> "JouleMj1CCCVEngine":
+        from cccv_simulation.rpt_protocol import ContinuousCCCVAction
+
+        actions = list(action_sequence)
+        if not actions or any(not isinstance(action, ContinuousCCCVAction) for action in actions):
+            raise ValueError("continuous action sequence must be nonempty and contain only C1/V1 actions")
+        return self._fork_counterfactual_plan([action.to_record() for action in actions])
+
+    def _fork_counterfactual_plan(self, actions: Sequence[Any]) -> "JouleMj1CCCVEngine":
         try:
             branch = deepcopy(self)
         except Exception:
@@ -1080,23 +1115,36 @@ class JouleMj1CCCVEngine:
             raise ValueError(f"cycle {cycle_number} is outside the registered nominal M/D/H stages")
         return str(block[0]["protocol_code"])
 
-    def run_cycle(self, cycle_number: int, *, explicit_protocol_code: str | None = None) -> dict[str, Any]:
+    def run_cycle(
+        self, cycle_number: int, *, explicit_protocol_code: str | None = None,
+        explicit_action: Any | None = None,
+    ) -> dict[str, Any]:
+        from cccv_simulation.rpt_protocol import ContinuousCCCVAction
+
         if self._terminal:
             raise RuntimeError("cannot continue a CCCV engine after terminal RPT")
         if cycle_number != self.last_accepted_cycle + 1:
             raise ValueError(
                 f"cycle {cycle_number} must immediately follow accepted cycle {self.last_accepted_cycle}"
             )
+        if explicit_action is not None and not isinstance(explicit_action, ContinuousCCCVAction):
+            raise TypeError("explicit_action must be a ContinuousCCCVAction")
+        if explicit_action is not None and explicit_protocol_code is not None:
+            raise ValueError("provide a nominal code or a continuous action, not both")
         branch_is_counterfactual = self._is_counterfactual_branch()
-        if branch_is_counterfactual and explicit_protocol_code is None and self.counterfactual_protocol_code is None:
+        if (branch_is_counterfactual and explicit_protocol_code is None
+                and explicit_action is None and self.counterfactual_protocol_code is None):
             raise ValueError(
-                "counterfactual branch requires an explicit protocol_code and cannot execute as a nominal cycle"
+                "counterfactual branch requires an explicit protocol_code or C1/V1 action"
             )
-        code = self._cycle_code(cycle_number, explicit_protocol_code)
+        code = "CONTINUOUS" if explicit_action is not None else self._cycle_code(
+            cycle_number, explicit_protocol_code
+        )
         is_counterfactual = bool(
             branch_is_counterfactual
             or self.counterfactual_protocol_code is not None
             or explicit_protocol_code is not None
+            or explicit_action is not None
         )
         nominal_history_matched = False if is_counterfactual else True
         snapshot = self._snapshot()
@@ -1112,6 +1160,8 @@ class JouleMj1CCCVEngine:
             "accepted_for_continuation": False,
             "last_accepted_cycle_before": self.last_accepted_cycle,
         }
+        if explicit_action is not None:
+            record["continuous_action"] = explicit_action.to_record()
         try:
             runner = self._make_forward()
             coupled_kwargs = dict(
@@ -1125,6 +1175,8 @@ class JouleMj1CCCVEngine:
                 cell_id=self.cell_id,
                 history_code=self.protocol_history,
             )
+            if explicit_action is not None:
+                coupled_kwargs["continuous_action"] = explicit_action
             if is_counterfactual and isinstance(runner, JouleMj1WettedDomainForward):
                 coupled_kwargs["allow_counterfactual_transition"] = True
             coupled = runner.run_coupled_m_cycle(**coupled_kwargs)
@@ -1217,8 +1269,11 @@ class JouleMj1CCCVEngine:
             )
             provenance["incoming_protocol_code"] = code
             provenance["protocol_history"] = (
-                None if explicit_protocol_code is not None else self.protocol_history
+                None if explicit_protocol_code is not None or explicit_action is not None
+                else self.protocol_history
             )
+            if explicit_action is not None:
+                provenance["continuous_action"] = explicit_action.to_record()
             provenance["is_counterfactual"] = is_counterfactual
             provenance["nominal_history_matched"] = nominal_history_matched
             if is_counterfactual:
@@ -1252,7 +1307,9 @@ class JouleMj1CCCVEngine:
             record["forward"] = _compact_forward(forward_record)
             self._trajectory.append(record)
             if is_counterfactual:
-                self._counterfactual_action_history.append(code)
+                self._counterfactual_action_history.append(
+                    explicit_action.to_record() if explicit_action is not None else code
+                )
             return record
         except Exception as exc:
             record.update(
@@ -1922,6 +1979,47 @@ class JouleMj1CCCVEngine:
             "beyond_registered_rpt500_domain": self.last_accepted_cycle > 500,
             "simulated_model_prediction_only": True, "real_cell_policy_ranking_verified": False,
             "parameter_truth_available": False, "verdict_emitted": False,
+        }
+
+    def run_continuous_action_interval(
+        self, action_sequence: Sequence[Any], *, allow_beyond_rpt500: bool = False,
+    ) -> dict[str, Any]:
+        from cccv_simulation.rpt_protocol import ContinuousCCCVAction
+
+        actions = list(action_sequence)
+        if not actions or any(not isinstance(action, ContinuousCCCVAction) for action in actions):
+            raise ValueError("continuous action interval requires a nonempty explicit C1/V1 sequence")
+        if type(allow_beyond_rpt500) is not bool:
+            raise TypeError("allow_beyond_rpt500 must be a bool")
+        start_cycle, initial_time = self.last_accepted_cycle, self.model_time_s
+        if start_cycle + len(actions) > 500 and not allow_beyond_rpt500:
+            raise ValueError("continuous action interval exceeds RPT500; set allow_beyond_rpt500=True")
+        records = []
+        for offset, action in enumerate(actions, start=1):
+            record = self.run_cycle(start_cycle + offset, explicit_action=action)
+            record["cycle_index"] = offset
+            records.append(record)
+            if record.get("status") != "completed" or record.get("accepted_for_continuation") is not True:
+                break
+        completed = sum(
+            record.get("status") == "completed"
+            and record.get("accepted_for_continuation") is True
+            for record in records
+        )
+        return {
+            "status": "completed" if completed == len(actions) else "cycle_failed",
+            "start_cycle": start_cycle,
+            "end_cycle": self.last_accepted_cycle,
+            "cycles_requested": len(actions),
+            "cycles_completed": completed,
+            "model_time_delta_s": self.model_time_s - initial_time,
+            "cycle_records": records,
+            "action_history": list(self._counterfactual_action_history),
+            "beyond_registered_rpt500_domain": self.last_accepted_cycle > 500,
+            "simulated_model_prediction_only": True,
+            "real_cell_policy_ranking_verified": False,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
         }
 
     def run_simulated_rpt(
