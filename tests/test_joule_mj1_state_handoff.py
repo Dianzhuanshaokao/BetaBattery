@@ -892,11 +892,25 @@ def test_bare_rpt_capacity_dict_requires_identity_and_executed_history_match():
             observed_rpt_capacities_ah={300: 3.12}, real_observation_history=obs_cell1,
             execution_history=obs_cell1, initial_belief=replace(initial, cell_id=2, trajectory_id="joule:2"),
         )
+    # The independently anchored trajectory also binds its measured start capacity.
+    anchor = _synthetic_control_history(("D", "D"), 200, cell_id=1, trajectory_id="joule:1",
+                                        qv_capacity_overrides={200: 3.18})
+    measured_initial = replace(initial, observation_history=anchor)
+    with pytest.raises(ValueError, match="initial_q_ah differs"):
+        propagate_multi_interval_soh(
+            initial_q_ah=3.25, start_cycle=200, action_sequence=("D",),
+            initial_action_history=("D", "D"), transition_fn=stub_transition,
+            regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
+            real_observation_history=obs_cell1, execution_history=obs_cell1,
+            initial_belief=measured_initial,
+        )
     env = TwinChargingControlEnv(transition_fn=stub_transition, regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE)
     init = dict(initial_q_ah=3.18, start_cycle=200, initial_action_history=("D", "D"), belief_state=initial,
                 real_observation_history=obs_cell1, execution_history=obs_cell1)
     with pytest.raises(ValueError, match="standalone nominal replay"):
         env.reset(**init, observed_rpt_capacities_ah={300: 3.12})
+    with pytest.raises(ValueError, match="initial_q_ah differs"):
+        env.reset(**{**init, "initial_q_ah": 3.25, "belief_state": measured_initial})
     env.reset(**init)
     with pytest.raises(ValueError, match="action"):
         env.step("H")

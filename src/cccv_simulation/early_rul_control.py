@@ -26,6 +26,7 @@ from typing import Any, Callable, Mapping, Sequence
 import numpy as np
 
 from cccv_simulation.twin_observation import (
+    ObservationSource,
     TwinBeliefState,
     TwinObservationHistory,
     load_joule_observation_history,
@@ -806,6 +807,18 @@ def _propagate_single_step(
     return forecast, next_var, predicted_fade, reset_entry
 
 
+def _validate_observed_rpt_anchor(belief: TwinBeliefState, q_ah: float) -> None:
+    history = belief.observation_history
+    if history is None:
+        return
+    observed = history.qv_observations.get(belief.current_cycle)
+    if (
+        observed is not None and observed.available and observed.source is ObservationSource.REAL
+        and not math.isclose(q_ah, float(observed.endpoint_capacity_ah), rel_tol=0.0, abs_tol=1e-9)
+    ):
+        raise ValueError("initial_q_ah differs from the initial belief's observed RPT capacity")
+
+
 def propagate_multi_interval_soh(
     *,
     initial_q_ah: float,
@@ -869,6 +882,8 @@ def propagate_multi_interval_soh(
         initial_belief._validate_native_reference()
         if initial_belief.current_cycle != start_cycle:
             raise ValueError("initial_belief current_cycle differs from start_cycle")
+        if regime_enum in (PropagationRegime.NOMINAL_K50_STAGE1_REPLAY, PropagationRegime.PERIODIC_REAL_RPT_UPDATE):
+            _validate_observed_rpt_anchor(initial_belief, q0)
     soh_def = SOHDefinition(soh_definition)
     z_score = _confidence_z_score(confidence_level)
     ctx = MappingProxyType(dict(context or {}))
@@ -1180,6 +1195,8 @@ class TwinChargingControlEnv:
         else:
             if belief_state.current_cycle != start_cycle:
                 raise ValueError("control start_cycle differs from the supplied belief")
+            if self.regime is PropagationRegime.PERIODIC_REAL_RPT_UPDATE:
+                _validate_observed_rpt_anchor(belief_state, q0)
             known_history = belief_state.simulated_history or belief_state.observation_history
             if known_history is not None:
                 known_prefix = known_history.executed_protocol_history
