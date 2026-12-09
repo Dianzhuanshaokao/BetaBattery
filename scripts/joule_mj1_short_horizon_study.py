@@ -164,18 +164,62 @@ def evaluate(data: Path, results: Path):
     }
 
 
+def assess_milestones(report, data: Path):
+    """Score first recorded threshold passage in the 200–300 cycle window."""
+    observations = data / "LG_MJ1/observations"
+    evaluation = {threshold: [] for threshold in (0.80, 0.85, 0.90)}
+    for row in report["rows"]:
+        previous, start, end = (
+            _read_observed_capacity(observations, cell_id=row["cell_id"], rpt_cycle=cycle)
+            for cycle in (100, 200, 300)
+        )
+        actual = row["candidates"][row["actual_action"]]
+        for threshold, entries in evaluation.items():
+            limit = threshold * NOMINAL_CAPACITY_AH
+            if min(previous, start) <= limit:
+                continue
+            interval = actual["interval_fade_ah"]
+            predicted = None
+            if interval is not None:
+                lower_q, upper_q = start - interval[1], start - interval[0]
+                if upper_q <= limit:
+                    predicted = True
+                elif lower_q > limit:
+                    predicted = False
+            entries.append((end <= limit, predicted))
+    return {
+        f"{threshold:.2f}": {
+            "expected_cohort": report["expected_cells"],
+            "eligible_at_rpt200": len(entries),
+            "interval_censored_crossings_by_rpt300": sum(event for event, _ in entries),
+            "right_censored_at_rpt300": sum(not event for event, _ in entries),
+            "with_directional_prediction": sum(predicted is not None for _, predicted in entries),
+            "correct_directional_predictions": sum(event == predicted for event, predicted in entries),
+        }
+        for threshold, entries in evaluation.items()
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("BETABATTERY_DATA_DIR", ROOT / "data")))
     parser.add_argument("--results-dir", type=Path, default=Path(os.environ.get("BETABATTERY_RESULTS_DIR", ROOT / "results")))
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--milestones-output", type=Path)
     args = parser.parse_args()
-    if args.output.exists():
+    outputs = [args.output] if args.milestones_output is None else [args.output, args.milestones_output]
+    if len({path.resolve() for path in outputs}) != len(outputs):
+        parser.error("short-horizon and milestone outputs must be different files")
+    if any(path.exists() for path in outputs):
         parser.error("output already exists")
     report = evaluate(args.data_dir, args.results_dir)
     with args.output.open("x", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, ensure_ascii=False, allow_nan=False)
         handle.write("\n")
+    if args.milestones_output is not None:
+        with args.milestones_output.open("x", encoding="utf-8") as handle:
+            json.dump(assess_milestones(report, args.data_dir), handle, indent=2, allow_nan=False)
+            handle.write("\n")
 
 
 if __name__ == "__main__":
