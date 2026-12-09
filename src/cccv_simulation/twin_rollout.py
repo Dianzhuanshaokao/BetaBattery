@@ -146,8 +146,8 @@ def _belief_for_native_branch(
         # A new action path has no inherited statistical support or calibrated uncertainty.
         "parameter_support": _parameter_conditioning_record(engine, caller_supplied=parameter_conditioned),
         "prediction_uncertainty_ah": None,
-        "ledger": replace(ledger, physical_evolution_lithium_delta_mol=
-                          ledger.physical_evolution_lithium_delta_mol + math.fsum(residuals)),
+        "ledger": replace(ledger, whole_cell_lithium_closure_residual_mol=
+                          ledger.whole_cell_lithium_closure_residual_mol + math.fsum(residuals)),
         "d_sei_log10": float(engine.log10_7d_parameters[0]),
     }
     if base_belief is not None:

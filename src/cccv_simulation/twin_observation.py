@@ -214,10 +214,17 @@ class TwinActionPlan:
 
 @dataclass(frozen=True)
 class InventoryAdjustmentLedger:
-    physical_evolution_lithium_delta_mol: float = 0.0
+    """Numerical whole-cell closure and physically separate 11D assimilation accounting."""
+
+    whole_cell_lithium_closure_residual_mol: float = 0.0
     assimilation_11d_lithium_delta_mol: float = 0.0
     assimilation_11d_capacity_delta_ah: float = 0.0
     m1_e0_ah: float | None = None
+
+    @property
+    def physical_evolution_lithium_delta_mol(self) -> float:
+        """Legacy read-only alias for numerical closure, not lithium-pool transfer."""
+        return self.whole_cell_lithium_closure_residual_mol
 
 
 @dataclass(frozen=True)

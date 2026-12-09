@@ -1,5 +1,6 @@
 """Preserve physical state when PyBaMM concatenates restored histories."""
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -25,6 +26,7 @@ from cccv_simulation.early_rul_control import (
     propagate_multi_interval_soh,
 )
 from cccv_simulation.state_transfer import cache_physical_state
+from cccv_simulation.twin_observation import TwinBeliefState
 
 
 @pytest.mark.parametrize("reference", [0, 7])
@@ -245,6 +247,7 @@ def test_multi_interval_propagation_regimes_and_500_cycle_domain():
         observed_rpt_capacities_ah={300: 3.12, 400: 3.05},
         real_observation_history=real_obs,
         execution_history=real_obs,
+        initial_belief=TwinBeliefState(None, None, 200, None, cell_id=7, trajectory_id="joule:7"),
     )
     online_res = propagate_multi_interval_soh(
         initial_q_ah=3.18,
@@ -314,7 +317,7 @@ def test_control_env_safety_constraints_and_unforgeable_disclaimers():
 
     def transition(step: IntervalStepInput) -> IntervalStepPrediction:
         fade = {"M": 0.04, "D": 0.06, "H": 0.14}[step.action.code]
-        return IntervalStepPrediction(fade, 0.012)
+        return IntervalStepPrediction(fade, 0.012, metadata={"decision_eligible": True})
 
     constraints = TwinSafetyConstraints(min_soh_lower_bound=0.84, max_single_interval_fade_ah=0.20)
     env = TwinChargingControlEnv(
@@ -353,7 +356,7 @@ def test_control_env_safety_constraints_and_unforgeable_disclaimers():
 def test_enumerate_mdh_policies_reproducibility_and_pareto_front():
     def transition(step: IntervalStepInput) -> IntervalStepPrediction:
         fade = {"M": 0.035, "D": 0.050, "H": 0.080}[step.action.code]
-        return IntervalStepPrediction(fade, 0.008)
+        return IntervalStepPrediction(fade, 0.008, metadata={"decision_eligible": True})
 
     safety = TwinSafetyConstraints(min_soh_lower_bound=0.80, max_cycle_horizon=500)
     reward_spec = TwinRewardSpec(charge_speed_weight=1.0, fade_penalty_weight=25.0)
@@ -755,7 +758,7 @@ def test_online_real_assimilation_rejects_cross_cell_observation(monkeypatch):
     result = propagate_multi_interval_soh(
         initial_q_ah=3.2, start_cycle=200, action_sequence=("D",),
         initial_action_history=("D", "D"), transition_fn=transition,
-        regime=PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50,
+        regime=PropagationRegime.NOMINAL_K50_STAGE1_REPLAY,
     )
     metadata = result.forecasts[-1].transition_metadata
     assert metadata["assimilation"]["real_observation_assimilated"] is False
@@ -780,7 +783,7 @@ def test_online_real_assimilation_rejects_cross_action_observation(monkeypatch):
     result = propagate_multi_interval_soh(
         initial_q_ah=3.2, start_cycle=200, action_sequence=("D",),
         initial_action_history=("D", "D"), transition_fn=transition,
-        regime=PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50,
+        regime=PropagationRegime.NOMINAL_K50_STAGE1_REPLAY,
     )
     metadata = result.forecasts[-1].transition_metadata
     assert metadata["assimilation"]["real_observation_assimilated"] is False
@@ -806,7 +809,7 @@ def test_online_real_assimilation_uses_validated_k_window_and_is_causal(monkeypa
         result = propagate_multi_interval_soh(
             initial_q_ah=3.2, start_cycle=200, action_sequence=("D",),
             initial_action_history=("D", "D"), transition_fn=transition,
-            regime=PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50,
+            regime=PropagationRegime.NOMINAL_K50_STAGE1_REPLAY,
         )
         return result, model
 
@@ -817,7 +820,8 @@ def test_online_real_assimilation_uses_validated_k_window_and_is_causal(monkeypa
     meta_a = res_a.forecasts[-1].transition_metadata
     assert meta_a["assimilation"]["real_observation_assimilated"] is True
     assert meta_a["assimilation"]["horizon_k"] == 50
-    assert meta_a["stage1_source"] == "7de_v7_k50_real_assimilation"
+    assert meta_a["stage1_source"] == "7de_v7_k50_nominal_replay"
+    assert (meta_a["decision_cycle"], meta_a["issued_at_cycle"], meta_a["target_cycle"]) == (200, 250, 300)
     assert all(call[2] == 50 for call in model_a.calls)
 
     # A different real K-checkpoint retention value moves the propagated mean.
@@ -852,6 +856,7 @@ def test_bare_rpt_capacity_dict_requires_identity_and_executed_history_match():
     # A counterfactual branch (M) injecting a nominal D observation is refused.
     obs_d = _synthetic_control_history(("D", "D", "D"), 300, cell_id=1, trajectory_id="joule:1",
                                        qv_capacity_overrides={300: 3.12})
+    initial = TwinBeliefState(None, None, 200, None, cell_id=1, trajectory_id="joule:1")
     with pytest.raises(ValueError, match="action"):
         propagate_multi_interval_soh(
             initial_q_ah=3.18, start_cycle=200, action_sequence=("M",),
@@ -859,6 +864,7 @@ def test_bare_rpt_capacity_dict_requires_identity_and_executed_history_match():
             regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
             observed_rpt_capacities_ah={300: 3.12},
             real_observation_history=obs_d, execution_history=obs_d,
+            initial_belief=initial,
         )
 
     # An execution log from another cell is refused.
@@ -872,9 +878,19 @@ def test_bare_rpt_capacity_dict_requires_identity_and_executed_history_match():
             regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
             observed_rpt_capacities_ah={300: 3.12},
             real_observation_history=obs_cell1, execution_history=exec_cell2,
+            initial_belief=initial,
+        )
+    # Both supplied logs can agree with each other and still belong to the wrong initial cell.
+    with pytest.raises(ValueError, match="cell identity"):
+        propagate_multi_interval_soh(
+            initial_q_ah=3.18, start_cycle=200, action_sequence=("D",),
+            initial_action_history=("D", "D"), transition_fn=stub_transition,
+            regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
+            observed_rpt_capacities_ah={300: 3.12}, real_observation_history=obs_cell1,
+            execution_history=obs_cell1, initial_belief=replace(initial, cell_id=2, trajectory_id="joule:2"),
         )
     env = TwinChargingControlEnv(transition_fn=stub_transition, regime=PropagationRegime.PERIODIC_REAL_RPT_UPDATE)
-    init = dict(initial_q_ah=3.18, start_cycle=200, initial_action_history=("D", "D"),
+    init = dict(initial_q_ah=3.18, start_cycle=200, initial_action_history=("D", "D"), belief_state=initial,
                 real_observation_history=obs_cell1, execution_history=obs_cell1)
     with pytest.raises(ValueError, match="standalone nominal replay"):
         env.reset(**init, observed_rpt_capacities_ah={300: 3.12})
@@ -885,6 +901,8 @@ def test_bare_rpt_capacity_dict_requires_identity_and_executed_history_match():
     assert state.current_q_ah == 3.12
     assert state.belief_state.observation_history.as_of_cycle == 300
     assert info["forecast"]["pre_assimilation_q_mean_ah"] == pytest.approx(3.13)
+    assert info["predicted_fade_ah"] == pytest.approx(0.05)
+    assert info["reset_entry"]["assimilation_residual_ah"] == pytest.approx(-0.01)
 
 
 def test_proxy_step_drops_stale_native_reference(monkeypatch):
@@ -950,7 +968,7 @@ def test_control_and_propagation_bind_real_updates_to_full_execution_prefix(monk
     regime = PropagationRegime.ONLINE_CAUSAL_ASSIMILATION_K20_K50
     predicted = propagate_multi_interval_soh(
         initial_q_ah=3.2, start_cycle=200, action_sequence=("H", "M"),
-        initial_action_history=("D", "D"), transition_fn=transition, regime=regime,
+        initial_action_history=("D", "D"), transition_fn=transition, regime=PropagationRegime.NOMINAL_K50_STAGE1_REPLAY,
     )
     # The second action matches, but the preceding H is from another trajectory.
     assert [p.transition_metadata["stage1_source"] for p in predicted.forecasts[1:]] == ["7de_v7_k0"] * 2
@@ -965,9 +983,21 @@ def test_control_and_propagation_bind_real_updates_to_full_execution_prefix(monk
     live = TwinBeliefState(None, None, 200, None, cell_id=1, trajectory_id="joule:1", observation_history=base)
     env.reset(initial_q_ah=3.2, start_cycle=200, belief_state=live, initial_action_history=("D", "D"))
     same_cell, _, _, _, info = env.step("D")
-    assert same_cell.belief_state.observation_history.as_of_cycle == 250
+    assert same_cell.belief_state.observation_history.as_of_cycle == 200
     assert same_cell.belief_state.model_time_s is None
-    assert info["forecast"]["transition_metadata"]["stage1_source"] == "7de_v7_k50_real_assimilation"
+    meta = info["forecast"]["transition_metadata"]
+    assert (meta["decision_cycle"], meta["issued_at_cycle"], meta["target_cycle"]) == (200, 200, 300)
+    assert meta["stage1_source"] == "7de_v7_k0"
+
+    arrived = replace(live, current_cycle=250, observation_history=actual.causal_slice(250))
+    issue = IntervalStepInput(3.2, TwinControlAction.from_value("D"), 200, 300, 1, regime, ("D", "D"),
+                              belief_state=arrived, issued_at_cycle=250)
+    updated = transition(issue)
+    assert updated.metadata["stage1_source"] == "7de_v7_k50_real_assimilation"
+    assert updated.accepted_observation_history.as_of_cycle == 250
+    assert updated.metadata["decision_eligible"] is False
+    assert transition(replace(issue, belief_state=live)).accepted_observation_history is None
+    assert transition(replace(issue, issued_at_cycle=200)).accepted_observation_history is None
 
 
 def test_policy_enumeration_rejects_real_observation_bound_env(monkeypatch):
@@ -989,3 +1019,20 @@ def test_policy_enumeration_rejects_real_observation_bound_env(monkeypatch):
     env.reset(initial_q_ah=3.2, start_cycle=200, horizon_intervals=1, initial_action_history=("D", "D"))
     with pytest.raises(ValueError, match="open-loop"):
         enumerate_mdh_policies(lambda: (env, env._state), horizon_intervals=1)
+
+
+@pytest.mark.parametrize("output", [0.01, (0.01, 0.002), IntervalStepPrediction(0.01, 0.002)])
+def test_unqualified_transition_is_diagnostic_only(output):
+    def factory():
+        env = TwinChargingControlEnv(transition_fn=lambda step: output)
+        state, _ = env.reset(initial_q_ah=3.2, start_cycle=200, initial_action_history=("D", "D"))
+        return env, state
+
+    report = enumerate_mdh_policies(factory, horizon_intervals=1)
+    assert report.best_reward_policy is None
+    assert len(report.rejected_policies) == 7
+    diagnostic = propagate_multi_interval_soh(
+        initial_q_ah=3.2, start_cycle=200, initial_action_history=("D", "D"),
+        action_sequence=("D",), transition_fn=lambda step: output,
+    )
+    assert diagnostic.forecasts[-1].q_mean_ah == pytest.approx(3.19)

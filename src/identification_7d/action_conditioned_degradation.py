@@ -730,7 +730,10 @@ class ActionConditionedDegradationPredictor:
             "assimilation_regime": regime,
             "fallback_applied": fallback,
             "prediction_domain": "out_of_domain_proxy" if fallback else "in_action_support",
-            "decision_eligible": not fallback,
+            "decision_eligible": not fallback and horizon_k == 0,
+            "decision_cycle": start_rpt_cycle,
+            "issued_at_cycle": start_rpt_cycle + horizon_k,
+            "target_cycle": start_rpt_cycle + 100,
             "metadata": self.metadata(),
         }
 
