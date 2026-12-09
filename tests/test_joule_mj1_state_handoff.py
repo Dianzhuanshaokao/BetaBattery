@@ -911,6 +911,9 @@ def test_bare_rpt_capacity_dict_requires_identity_and_executed_history_match():
         env.reset(**init, observed_rpt_capacities_ah={300: 3.12})
     with pytest.raises(ValueError, match="initial_q_ah differs"):
         env.reset(**{**init, "initial_q_ah": 3.25, "belief_state": measured_initial})
+    replay_env = TwinChargingControlEnv(transition_fn=stub_transition, regime=PropagationRegime.NOMINAL_K50_STAGE1_REPLAY)
+    with pytest.raises(ValueError, match="initial_q_ah differs"):
+        replay_env.reset(**{**init, "initial_q_ah": 3.25, "belief_state": measured_initial})
     env.reset(**init)
     with pytest.raises(ValueError, match="action"):
         env.step("H")

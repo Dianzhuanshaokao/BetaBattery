@@ -1172,7 +1172,8 @@ class TwinChargingControlEnv:
             raise ValueError("initial_uncertainty_std_ah must be finite and nonnegative")
         if observed_rpt_capacities_ah is not None:
             raise ValueError("bare RPT capacities are restricted to standalone nominal replay")
-        if (real_observation_history is not None or execution_history is not None) and (
+        if (self.regime is PropagationRegime.NOMINAL_K50_STAGE1_REPLAY
+            or real_observation_history is not None or execution_history is not None) and (
             belief_state is None or belief_state.cell_id is None or belief_state.trajectory_id is None
         ):
             raise ValueError("control observation updates require an independently identified initial belief_state")
@@ -1195,7 +1196,7 @@ class TwinChargingControlEnv:
         else:
             if belief_state.current_cycle != start_cycle:
                 raise ValueError("control start_cycle differs from the supplied belief")
-            if self.regime is PropagationRegime.PERIODIC_REAL_RPT_UPDATE:
+            if self.regime in (PropagationRegime.NOMINAL_K50_STAGE1_REPLAY, PropagationRegime.PERIODIC_REAL_RPT_UPDATE):
                 _validate_observed_rpt_anchor(belief_state, q0)
             known_history = belief_state.simulated_history or belief_state.observation_history
             if known_history is not None:
@@ -2299,6 +2300,7 @@ def run_dev57_track_d_baseline_report(
                     predicted_fade_ah=max(1e-4, -float(pred_k50["predicted_delta_q_obs_ah"])),
                     interval_uncertainty_std_ah=DEFAULT_INTERVAL_STD_AH_BY_K[50],
                     regime_adjusted=True,
+                    metadata={"stage1_source": "7de_v7_k50_nominal_replay", "decision_eligible": False},
                 )
             return t_k0(step)
 
