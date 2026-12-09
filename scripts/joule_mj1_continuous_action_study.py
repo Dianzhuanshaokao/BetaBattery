@@ -348,7 +348,7 @@ def _load_measured_m_stage(data_dir: Path) -> dict[str, Any]:
         include_qv_cycles=(100, 200),
         include_retention_through=210,
     )
-    if tuple(history.executed_protocol_history) != ("D", "M", "M"):
+    if tuple(history.executed_protocol_history) != ("D", "M"):
         raise ValueError("measured cell_8 history through cycle 210 differs from the DMMHD source prefix")
     measured = {cycle: float(history.retention_1c_ah[cycle]) for cycle in range(201, 211)}
     if any(history.executed_action_by_cycle.get(cycle) != "M" for cycle in range(201, 211)):
@@ -369,7 +369,9 @@ def _score_nominal_m(records: Sequence[Mapping[str, Any]], measured: Mapping[str
         int(row["cycle_number"]): float(row["one_c_net_discharge_capacity_ah"])
         for row in records
         if row.get("action", {}).get("action_id") == "M"
-        and row.get("stage") == "stage2"
+        and row.get("stage") in ("stage1", "stage2")
+        and row.get("cycle_number") is not None
+        and 201 <= int(row.get("cycle_number", -1)) <= 210
         and row.get("one_c_net_discharge_capacity_ah") is not None
     }
     observed = {int(cycle): float(value) for cycle, value in measured["measured_1c_discharge_capacity_ah_by_cycle"].items()}
@@ -951,6 +953,148 @@ def inspect_study(results_dir: Path) -> None:
             print(path.read_text(encoding="utf-8"), end="")
 
 
+def score_existing_study(data_dir: Path, results_dir: Path) -> None:
+    """Finish reporting from persisted cycle records without running any model cycles."""
+    output = results_dir / OUTPUT_RELATIVE
+    manifest_path, report_path, evidence_path = (
+        output / "study_manifest.json",
+        output / "run_report.json",
+        output / "cycle_evidence.jsonl",
+    )
+    if not all(path.is_file() for path in (manifest_path, report_path, evidence_path)):
+        raise FileNotFoundError("offline scoring requires the existing R4-C manifest, report and cycle evidence")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if report.get("stage") != "nominal_m_validation" or report.get("status") != "failed":
+        raise ValueError("offline scoring repair applies only to the preserved R4-C final history-check failure")
+    records = [json.loads(line) for line in evidence_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    stage1_rows = {row["action"]["action_id"]: row for row in records if row.get("stage") == "stage1"}
+    if len(stage1_rows) != 8 or report.get("stage1_attempted") != 8:
+        raise ValueError("the frozen eight-row stage1 denominator is incomplete")
+    selected = list(report.get("stage2_selected") or [])
+    stage2_rows = {
+        action_id: [
+            row for row in records
+            if row.get("stage") == "stage2" and row.get("stage2_action_id") == action_id
+        ]
+        for action_id in selected
+    }
+    if report.get("stage2_attempted") != len(selected):
+        raise ValueError("stage2 attempt count differs from the frozen selected actions")
+
+    measured_m = _load_measured_m_stage(data_dir)
+    nominal_score = _score_nominal_m(records, measured_m)
+    original_failure = report.get("failure_location")
+    recovery = {
+        "status": "resolved_offline",
+        "no_simulation_rerun": True,
+        "original_stage": "nominal_m_validation",
+        "original_exception": (original_failure or {}).get("exception"),
+        "cause": "the observation loader returns only fully observed 100-cycle protocol blocks by 210; the valid prefix is D,M, while the per-cycle action map confirms M for cycles 201-210",
+        "validation": {
+            "protocol_prefix_as_of_210": ["D", "M"],
+            "cycle_201_through_210_action": "M",
+            "as_of_cycle": 210,
+            "future_observations_read": False,
+            "candidate_selection_reused": True,
+        },
+    }
+    summary_status = "simulation_completed_scoring_recovered_offline"
+    summary = {
+        "study_id": "R4-C",
+        "status": summary_status,
+        "hpc_job_id": report.get("slurm_job_id"),
+        "hpc_job_exit_code": 1,
+        "hpc_job_exit_note": "all requested simulations and probes completed; the process exited nonzero in the final measured-history assertion",
+        "model_identity": manifest["model_identity"],
+        "source": manifest["source"],
+        "action_design": manifest["action_parameters"],
+        "design_hull_C_rate_V": manifest["action_parameters"]["convex_hull_vertices_C_rate_V"],
+        "screening_reference": manifest["screening_reference"],
+        "stage1": {
+            "expected_action_count": 8,
+            "attempted_action_count": report["stage1_attempted"],
+            "completed_action_count": report["stage1_completed"],
+            "failed_or_diagnostic_failed_action_count": report["stage1_failed"],
+            "failure_denominator_preserved": True,
+            "actions": stage1_rows,
+        },
+        "stage2": {
+            "selected_action_ids": selected,
+            "attempted_action_count": report["stage2_attempted"],
+            "completed_action_count": report["stage2_completed"],
+            "failed_action_count": report["stage2_failed"],
+            "cycles_completed_from_rpt200": {
+                action_id: len(rows) + 1 for action_id, rows in stage2_rows.items()
+            },
+            "cycle_records_after_cycle201": stage2_rows,
+            "terminal_0p1c_probes": report.get("stage2_terminal_probes", {}),
+            "checkpoint_export": "not eligible at cycle 210; legal simulated checkpoints remain complete simulated RPT endpoints only",
+        },
+        "nominal_real_m_validation": {
+            "measured": measured_m,
+            "score": nominal_score,
+            "selection_used_real_observations": False,
+        },
+        "parent_isolated_runtime_assertion": {
+            "status": "not_reached_before_original_scoring_exception",
+            "engine_fork_regression": "passed in test_joule_mj1_cccv_engine.py",
+        },
+        "scoring_recovery": recovery,
+        "evidence_path": str(evidence_path),
+        "simulated_model_prediction_only": True,
+        "release_ready": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "exact_waveform_match": False,
+    }
+    _write_json(output / "summary.json", summary)
+    report.update(
+        status=summary_status,
+        simulation_status="completed",
+        scoring_status="recovered_offline",
+        stage="complete_scoring_recovery",
+        failure_location=original_failure,
+        scoring_recovery=recovery,
+        summary_path=str(output / "summary.json"),
+        parent_isolated=None,
+    )
+    _write_json(report_path, report)
+    checkpoint_path = output / "study_checkpoint.json"
+    checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+    checkpoint.update(
+        status=summary_status,
+        stage="complete_scoring_recovery",
+        failure_location=original_failure,
+        scoring_recovery=recovery,
+        next_command=(
+            f"PYTHONPATH=src:. {os.environ.get('BETABATTERY_PYTHON', sys.executable)} "
+            f"scripts/joule_mj1_continuous_action_study.py --inspect --results-dir {results_dir}"
+        ),
+    )
+    checkpoint.setdefault("hpc", {})["terminal_exit_code"] = 1
+    checkpoint.setdefault("hpc", {})["terminal_state"] = "FAILED after all simulations; final observation-prefix assertion was repaired offline"
+    checkpoint.setdefault("outputs", {})["summary_path"] = str(output / "summary.json")
+    _write_json(checkpoint_path, checkpoint)
+    print(json.dumps({
+        "status": summary_status,
+        "stage1": {
+            "expected": 8,
+            "attempted": report["stage1_attempted"],
+            "completed": report["stage1_completed"],
+            "failed": report["stage1_failed"],
+        },
+        "stage2": {
+            "selected": selected,
+            "completed": report["stage2_completed"],
+            "failed": report["stage2_failed"],
+        },
+        "nominal_m_1c_score": nominal_score,
+        "summary_path": str(output / "summary.json"),
+        "simulation_rerun": False,
+    }, ensure_ascii=False, indent=2, allow_nan=False))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("BETABATTERY_DATA_DIR", ROOT / "data")))
@@ -958,6 +1102,7 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--preflight", action="store_true", help="validate and print the frozen inputs without a DFN cycle")
     mode.add_argument("--inspect", action="store_true", help="print the existing study state without re-running it")
+    mode.add_argument("--score-existing", action="store_true", help="score persisted cycle evidence only; never runs a DFN cycle")
     args = parser.parse_args()
     data_dir, results_dir = args.data_dir.expanduser().resolve(), args.results_dir.expanduser().resolve()
     if args.preflight:
@@ -973,6 +1118,8 @@ def main() -> None:
         }, ensure_ascii=False, indent=2, allow_nan=False))
     elif args.inspect:
         inspect_study(results_dir)
+    elif args.score_existing:
+        score_existing_study(data_dir, results_dir)
     else:
         run_study(data_dir, results_dir)
 
