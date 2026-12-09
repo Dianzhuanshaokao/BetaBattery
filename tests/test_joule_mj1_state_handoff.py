@@ -468,6 +468,34 @@ class _FrozenTransitionModel:
         return {"predicted_delta_q_obs_ah": -0.02}
 
 
+def test_multi_interval_propagation_passes_current_proxy_belief():
+    observation = _synthetic_control_history(("M", "M"), 200, cell_id=1, trajectory_id="joule:1")
+    physical = SimpleNamespace(last_accepted_cycle=200, model_time_s=123.0)
+    initial = TwinBeliefState(physical, None, 200, 123.0, observation_history=observation,
+                              cell_id=1, trajectory_id="joule:1")
+    calls = []
+
+    def transition(step):
+        calls.append(step)
+        return IntervalStepPrediction(0.02, 0.01)
+
+    propagate_multi_interval_soh(
+        initial_q_ah=3.2, start_cycle=200, initial_action_history=("M", "M"),
+        action_sequence=("D", "H"), initial_belief=initial, transition_fn=transition,
+    )
+
+    first, second = calls
+    assert first.belief_state is initial
+    assert second.belief_state.current_cycle == second.start_cycle == 300
+    assert second.belief_state.physical_state_ref is None
+    assert second.belief_state.model_time_s is None
+    assert second.belief_state.counterfactual
+    assert second.belief_state.observation_history is observation
+    assert second.belief_state.simulated_history.executed_protocol_history == ("M", "M", "D")
+    assert second.belief_state.prediction_uncertainty_ah == pytest.approx(0.01)
+    assert initial.current_cycle == 200 and initial.physical_state_ref is physical
+
+
 def test_frozen_transition_uses_absolute_prefix_and_matches_env_and_propagate(monkeypatch):
     from cccv_simulation.early_rul_control import make_frozen_7de_transition
     from identification_7d.action_conditioned_degradation import ActionSupportDomain

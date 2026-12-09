@@ -819,6 +819,34 @@ def _validate_observed_rpt_anchor(belief: TwinBeliefState, q_ah: float) -> None:
         raise ValueError("initial_q_ah differs from the initial belief's observed RPT capacity")
 
 
+def _advance_proxy_belief(
+    belief: TwinBeliefState, forecast: MultiIntervalSOHForecast, executed_actions: tuple[str, ...],
+    *, nominal_replay: bool = False,
+) -> TwinBeliefState:
+    accepted_history = forecast.accepted_observation_history
+    # A nominal replay may defer an observed update. Each later window still
+    # checks identity and the full executed prefix before using any real data.
+    return replace(
+        belief,
+        physical_state_ref=None,
+        checkpoint_ref=None,
+        current_cycle=forecast.cycle,
+        model_time_s=None,
+        observation_history=accepted_history or belief.observation_history,
+        counterfactual=belief.counterfactual or (not nominal_replay and accepted_history is None),
+        simulated_history=TwinObservationHistory(
+            executed_actions, {}, {}, {}, frozenset(), forecast.cycle,
+            cell_id=belief.cell_id, trajectory_id=belief.trajectory_id,
+        ),
+        prediction_uncertainty_ah=forecast.uncertainty_std_ah,
+        parameter_support={"status": "native_anchor_only"} if (
+            belief.eleven_d_coordinates or belief.seven_d_log10
+        ) else {},
+        parameter_truth_available=False,
+        verdict_emitted=False,
+    )
+
+
 def propagate_multi_interval_soh(
     *,
     initial_q_ah: float,
@@ -929,6 +957,10 @@ def propagate_multi_interval_soh(
     cum_var = init_std**2
     curr_q = q0
     curr_cycle = start_cycle
+    current_belief = initial_belief
+    nominal_replay = regime_enum in (
+        PropagationRegime.NOMINAL_K50_STAGE1_REPLAY, PropagationRegime.PERIODIC_REAL_RPT_UPDATE,
+    )
     prior_fade = initial_prior_fade_ah
 
     for idx, act in enumerate(actions, start=1):
@@ -955,11 +987,13 @@ def propagate_multi_interval_soh(
             context=ctx,
             real_observation_history=real_observation_history,
             execution_history=execution_history,
-            belief_state=initial_belief,
+            belief_state=current_belief,
         )
         if reset_entry is not None and reset_entry["observed_interval_fade_ah"] is not None:
             prior_fade = reset_entry["observed_interval_fade_ah"]
         executed.append(act.code)
+        if current_belief is not None and idx < len(actions):
+            current_belief = _advance_proxy_belief(current_belief, fc, tuple(executed), nominal_replay=nominal_replay)
         forecasts.append(fc)
         curr_q = fc.q_mean_ah
         curr_cycle = fc.cycle
@@ -1331,30 +1365,7 @@ class TwinChargingControlEnv:
             violation_count=len(violations) + (1 if exceeds_horizon else 0),
         )
 
-        # A proxy step only produces a prediction summary: it does not run a native
-        # solve, so it must not carry forward a physical_state_ref / checkpoint_ref
-        # (or its cumulative native model time) that the proxy did not advance.
-        prior_belief = state.belief_state
-        accepted_history = forecast.accepted_observation_history
-        next_belief = replace(
-            prior_belief,
-            physical_state_ref=None,
-            checkpoint_ref=None,
-            current_cycle=forecast.cycle,
-            model_time_s=None,
-            observation_history=accepted_history or prior_belief.observation_history,
-            counterfactual=prior_belief.counterfactual or accepted_history is None,
-            simulated_history=TwinObservationHistory(
-                new_actions, {}, {}, {}, frozenset(), forecast.cycle,
-                cell_id=prior_belief.cell_id, trajectory_id=prior_belief.trajectory_id,
-            ),
-            prediction_uncertainty_ah=forecast.uncertainty_std_ah,
-            parameter_support={"status": "native_anchor_only"} if (
-                prior_belief.eleven_d_coordinates or prior_belief.seven_d_log10
-            ) else {},
-            parameter_truth_available=False,
-            verdict_emitted=False,
-        )
+        next_belief = _advance_proxy_belief(state.belief_state, forecast, new_actions)
         next_state = TwinControlState(
             belief_state=next_belief,
             current_cycle=forecast.cycle,
