@@ -22,32 +22,30 @@ Per fold it emits three pieces of evidence, none of which re-opens the hard gate
    true node and true action (posterior diagnosis only). The *recursive* features
    hold the RPT200 Q-V / 1C fine features frozen and only update protocol /
    cycle / prior-fade state while chaining the prior fade through the frozen
-   7D-E ``predict_stage1_only`` (the same construction as
-   ``early_rul_control.make_frozen_7de_transition``). Their divergence separates
-   real-feature drift from frozen-anchor drift.
+   Stage1 K0 refit on each training fold. Held-out diagnostic ablations refresh
+   the Q-V/1C feature block or the prior-fade inputs separately for scoring
+   feature distance. Neither ablation feeds future data into a forecast.
 
 3. **RPT200 root three-segment enumeration** over all 27 ``M/D/H``^3 candidate
    sequences with no real future input: first-reject segment under
    exact-only / OOD-only / joint predicates, per-1/2/3-segment full-path
    selectable rate, and the dominant Mahalanobis feature.
 
-Interpretation guide (evidence only; the hard gate is not lowered):
-  * structural single-sample: a candidate path whose exact prefix multiplicity is 1;
-  * frozen-anchor drift: recursive OOD diverges from factual OOD at RPT300/400;
-  * wrong scale: distances far above ``reject_multiplier * threshold`` (severe_ood)
-    concentrated in one feature (often ``start_rpt_cycle`` or a fade proxy);
-  * absolutely non-generalizable: factual AND recursive both OOD at the root.
+RPT100 uses its P1 feature schema and a separate training-fold detector. No
+fresh Q-V state is available for an autonomous trajectory into RPT100.
 """
 
 from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
 
 import numpy as np
+from sklearn.ensemble import ExtraTreesRegressor
 from sklearn.model_selection import GroupKFold
 
 from cccv_simulation.twin_observation import load_joule_observation_history
@@ -58,9 +56,11 @@ from identification_7d.action_conditioned_degradation import (
 )
 from identification_7d.cccv_interval_model import (
     NOMINAL_CAPACITY_AH,
+    RPT100_BASE_FEATURE_NAMES_7DE,
     STAGE1_7DC_FEATURE_NAMES,
     _read_observed_capacity,
     compute_cccv_7dc_start_features_from_history,
+    compute_cccv_7de_rpt100_features_from_history,
     load_cccv_interval_7d_model,
 )
 
@@ -68,6 +68,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RPTS = (100, 200, 300, 400, 500)
 SEV_MAP = {"M": 0.0, "D": 1.0, "H": 2.0}
 REJECT_MULTIPLIER = 2.0  # ActionSupportDomain default: > multiplier*threshold is a hard reject
+FADE_FEATURES = ("prior_fade_rate", "prev_H_prior_fade", "sev_delta_prior_fade")
+DIAGNOSTIC_FEATURES = tuple(name for name in STAGE1_7DC_FEATURE_NAMES if name.startswith(("qv_", "r1c_")))
 
 
 def _matrix(features):
@@ -89,6 +91,10 @@ def _load_cohort(data: Path):
         )
         protocols[cell] = history.executed_protocol_history
         factual[cell] = {}
+        if capacities[100] is not None:
+            factual[cell][100] = compute_cccv_7de_rpt100_features_from_history(
+                history.causal_slice(100), proposed_protocol_code=protocols[cell][1],
+            )
         for start in (200, 300, 400):
             if all(capacities[cycle] is not None for cycle in (start - 100, start, start + 100)):
                 action = history.executed_protocol_history[start // 100]
@@ -166,8 +172,8 @@ def _recursive_features(anchor, *, action, start_rpt_cycle, prev_proto, prior_fa
     return feats
 
 
-def _recursive_nodes(base_history, frozen, seq):
-    """Frozen RPT200 anchor recursion for a 3-action sequence; no real future input."""
+def _recursive_nodes(base_history, predict_delta, seq):
+    """Frozen RPT200 anchor recursion for a 3-action sequence."""
     anchor = compute_cccv_7dc_start_features_from_history(base_history, start_rpt_cycle=200, proposed_protocol_code="M")
     q0 = float(base_history.qv_observations[200].endpoint_capacity_ah)
     prior_fade = float(base_history.qv_observations[100].endpoint_capacity_ah) - q0
@@ -184,7 +190,7 @@ def _recursive_nodes(base_history, frozen, seq):
                 anchor, action=action, start_rpt_cycle=start,
                 prev_proto=full_prefix[-1], prior_fade_ah=prior_fade, full_prefix=tuple(full_prefix),
             )
-        delta = float(frozen.predict_stage1_only(feats, start_rpt_cycle=start, horizon_k=0)["predicted_delta_q_obs_ah"])
+        delta = predict_delta(feats)
         fade = max(1e-4, -delta)
         q -= fade
         nodes.append({"start_rpt_cycle": start, "action": action, "features": feats,
@@ -229,27 +235,25 @@ def _exact_first_reject(domain, base_prefix, seq):
     history = list(base_prefix)
     for i, action in enumerate(seq):
         start = 200 + 100 * i
-        key = f"RPT{start}_stage{start // 100}_to_{start // 100 + 1}"
-        from_action = history[-1]
-        transition_count = int(domain.transition_matrices.get(key, {}).get(from_action, {}).get(action, 0))
-        full_prefix = tuple(history) + (action,)
-        prefix_count = int(domain.prefix_support_counts.get(len(full_prefix), {}).get(full_prefix, 0))
+        support = domain.assess_action_and_feature_support(history, action, start)
+        transition_count = support["transition_count"]
+        prefix_count = support["prefix_count"]
         if transition_count == 0 or prefix_count == 0:
             reason = "zero_transition" if transition_count == 0 else "zero_prefix"
             if transition_count == 0 and prefix_count == 0:
                 reason = "zero_transition_and_prefix"
-            return i + 1, reason, transition_count, prefix_count
+            return i + 1, reason
         history.append(action)
-    return None, None, None, None
+    return None, None
 
 
-def _candidate_enumeration(base_history, codes, domain, detector, frozen):
+def _candidate_enumeration(base_history, domain, detector, predict_delta):
     base_prefix = tuple(base_history.executed_protocol_history)
     sequences = [(a, b, c) for a in LEGAL_ACTIONS for b in LEGAL_ACTIONS for c in LEGAL_ACTIONS]
     rows = []
     for seq in sequences:
-        nodes = _recursive_nodes(base_history, frozen, seq)
-        exact_seg, exact_reason, _, _ = _exact_first_reject(domain, base_prefix, seq)
+        nodes = _recursive_nodes(base_history, predict_delta, seq)
+        exact_seg, exact_reason = _exact_first_reject(domain, base_prefix, seq)
         ood_seg, joint_seg, joint_reason, dominant = None, None, None, None
         for i, node in enumerate(nodes):
             ood = _ood(detector, node["features"])
@@ -257,9 +261,10 @@ def _candidate_enumeration(base_history, codes, domain, detector, frozen):
             ood_here = ood["is_ood"]
             if ood_seg is None and ood_here:
                 ood_seg = i + 1
-                dominant = ood["dominant_feature"]
             if joint_seg is None and (exact_here or ood_here):
                 joint_seg = i + 1
+                if ood_here:
+                    dominant = ood["dominant_feature"]
                 joint_reason = exact_reason if exact_here else "ood"
                 if exact_here and ood_here:
                     joint_reason = "exact_and_ood"
@@ -286,17 +291,36 @@ def _selectable_rates(rows, predicate_key):
 
 def evaluate(data: Path, results: Path):
     features, groups, target, anchors, exclusions, protocols, factual = _load_cohort(data)
-    frozen = load_cccv_interval_7d_model(
+    params = dict(load_cccv_interval_7d_model(
         results / "CCCV/stage_a_wave7/model_7de_v7_fit/joule_mj1_cccv_interval_model.json"
-    )
+    ).stage1_k0_selected_params)
+    params["n_jobs"] = 1
     x = _matrix(features)
-    folds, paired_rows, cell_rows = [], [], []
+    prior = x[:, STAGE1_7DC_FEATURE_NAMES.index("prior_fade_rate")] * NOMINAL_CAPACITY_AH
+    entire_design = Counter("".join(sequence) for sequence in protocols.values())
+    folds, cell_rows = [], []
     for fold, (outer_train, test) in enumerate(GroupKFold(5).split(x, target, groups), start=1):
         calibration = sorted(set(groups[outer_train]) & anchors.keys())[::4]
         train = outer_train[~np.isin(groups[outer_train], calibration)]
         heldout = sorted(set(groups[test]) & anchors.keys())
         train_cells = sorted(set(groups[train]))
+        assert not (set(train_cells) & set(calibration + heldout))
+        assert not (set(calibration) & set(heldout))
+        model = ExtraTreesRegressor(**params).fit(x[train], target[train] + prior[train])
+
+        @lru_cache(maxsize=4096)
+        def predict_residual(vector):
+            return float(model.predict(np.asarray([vector]))[0])
+
+        def predict_delta(row):
+            vector = tuple(row[name] for name in STAGE1_7DC_FEATURE_NAMES)
+            return predict_residual(vector) - row["prior_fade_rate"] * NOMINAL_CAPACITY_AH
+
         detector = MahalanobisOODDetector.fit([features[i] for i in train], feature_names=STAGE1_7DC_FEATURE_NAMES)
+        p1_detector = MahalanobisOODDetector.fit(
+            [factual[cell][100] for cell in train_cells if 100 in factual[cell]],
+            feature_names=RPT100_BASE_FEATURE_NAMES_7DE,
+        )
         domain = ActionSupportDomain.from_histories([protocols[c] for c in train_cells], ood_detector=detector)
         support = _support_diagnostics(domain, [protocols[c] for c in train_cells], train_cells)
         folds.append({
@@ -310,21 +334,28 @@ def evaluate(data: Path, results: Path):
             base = anchors[cell]
             codes = protocols[cell]
             seq = tuple(codes[2:5])
-            nodes = _recursive_nodes(base, frozen, seq)
+            nodes = _recursive_nodes(base, predict_delta, seq)
             paired = []
-            for start in (200, 300, 400):
+            for i, node in enumerate(nodes):
+                start = node["start_rpt_cycle"]
                 fact = factual[cell][start]
-                rec = next(n["features"] for n in nodes if n["start_rpt_cycle"] == start)
+                rec = node["features"]
+                prefix = codes[:start // 100]
+                complete = domain.assess_action_and_feature_support(prefix, seq[i], start)
                 paired.append({
                     "rpt": start,
+                    "factual_prefix_count": complete["prefix_count"],
                     "factual": _ood(detector, fact),
                     "recursive": _ood(detector, rec),
+                    "refresh_diagnostics_only": _ood(detector, {**rec, **{key: fact[key] for key in DIAGNOSTIC_FEATURES}}),
+                    "refresh_fade_only": _ood(detector, {**rec, **{key: fact[key] for key in FADE_FEATURES}}),
                 })
-            enum_rows = _candidate_enumeration(base, codes, domain, detector, frozen)
+            enum_rows = _candidate_enumeration(base, domain, detector, predict_delta)
             cell_rows.append({
                 "cell_id": int(cell),
                 "fold": fold,
                 "factual_prefix": "".join(seq),
+                "p1_rpt100_factual": _ood(p1_detector, factual[cell][100]),
                 "paired_ood": paired,
                 "candidate_summary": {
                     "selectable_rate": {
@@ -351,13 +382,14 @@ def evaluate(data: Path, results: Path):
         "scored_cells": len(anchors),
         "excluded": exclusions,
         "scope": (
-            "RPT100-400 action/prefix support + RPT200-400 feature OOD; fixed original "
+            "RPT100-400 action/prefix support + causal factual and recursive feature OOD; fixed original "
             "ActionSupportDomain gate (transition + full-prefix + Mahalanobis 0.90 quantile), no threshold tuning"
         ),
         "observation_budget": (
             "factual features use real Q-V/1C retention at RPT200/300/400 for posterior diagnosis only; "
-            "recursive features hold RPT200 Q-V/1C fine features frozen and chain prior fade through frozen 7D-E"
+            "recursive features hold RPT200 Q-V/1C features frozen and chain prior fade through training-fold Stage1"
         ),
+        "design_full_path_counts": dict(sorted(entire_design.items())),
         "folds": folds,
         "rows": cell_rows,
         "summary": _summarize(cell_rows, folds),
@@ -383,9 +415,22 @@ def _summarize(cell_rows, folds):
             for s in row["candidate_sequences"]:
                 segs.append(s[predicate_key])
         counts = Counter(segs)
+        horizon_counts = {}
+        for steps in (1, 2, 3):
+            surviving = [
+                {candidate["sequence"][:steps] for candidate in row["candidate_sequences"]
+                 if candidate[predicate_key] is None or candidate[predicate_key] > steps}
+                for row in cell_rows
+            ]
+            horizon_counts[steps] = {
+                "attempted_paths": n_cells * 3**steps,
+                "selectable_paths": sum(len(paths) for paths in surviving),
+                "cells_with_selectable_path": sum(bool(paths) for paths in surviving),
+            }
         return {
             "first_reject_segment_counts": {str(k): int(v) for k, v in sorted(counts.items(), key=lambda kv: (kv[0] is None, kv[0]))},
             "survive_all_count": int(counts[None]),
+            "distinct_candidate_prefixes_by_horizon": horizon_counts,
             "selectable_rate": {
                 "1_segment": sum(1 for seg in segs if seg is None or seg > 1) / n_seq,
                 "2_segment": sum(1 for seg in segs if seg is None or seg > 2) / n_seq,
@@ -404,11 +449,15 @@ def _summarize(cell_rows, folds):
             )
             paired_divergence[f"rpt{node['rpt']}"][key] += 1
 
-    distance_scale = {"factual": defaultdict(int), "recursive": defaultdict(int)}
+    sides = ("factual", "recursive", "refresh_diagnostics_only", "refresh_fade_only")
+    distance_scale = {side: defaultdict(int) for side in sides}
+    paired_by_rpt = {rpt: {side: Counter() for side in sides} for rpt in (200, 300, 400)}
     for row in cell_rows:
         for node in row["paired_ood"]:
-            for side in ("factual", "recursive"):
-                distance_scale[side][node[side]["severity"]] += 1
+            for side in sides:
+                severity = node[side]["severity"]
+                distance_scale[side][severity] += 1
+                paired_by_rpt[node["rpt"]][side][severity] += 1
 
     # single-sample structural prefix inventory (union across folds, len_3..len_5)
     single_sample = Counter()
@@ -435,6 +484,16 @@ def _summarize(cell_rows, folds):
         "paired_distance_scale": {
             side: dict(counts) for side, counts in distance_scale.items()
         },
+        "paired_ood_by_rpt": paired_by_rpt,
+        "p1_rpt100_factual_ood": {
+            "counts": dict(Counter(row["p1_rpt100_factual"]["severity"] for row in cell_rows)),
+            "recursive_status": "unavailable_without_fresh_qv_anchor",
+            "scope": "P1 feature schema, separate training-fold detector",
+        },
+        "factual_full_prefix_support_by_rpt": {
+            rpt: sum(node["factual_prefix_count"] > 0 for row in cell_rows for node in row["paired_ood"] if node["rpt"] == rpt)
+            for rpt in (200, 300, 400)
+        },
         "single_sample_prefix_inventory": {
             "distinct_single_sample_prefixes": len(single_sample),
             "prefixes": dict(single_sample.most_common(40)),
@@ -442,12 +501,9 @@ def _summarize(cell_rows, folds):
         "interpretation_notes": [
             "structural single-sample: a candidate prefix whose train-fold multiplicity is exactly 1 "
             "(see single_sample_prefix_inventory); not necessarily zero support, but no replication.",
-            "frozen-anchor drift: recursive OOD diverges from factual OOD at RPT300/400 "
-            "(see paired_factual_vs_recursive_ood_divergence); the anchor recursion, not the cell, leaves support.",
-            "wrong scale: severe_ood distances far above reject_multiplier*threshold concentrated in one feature "
-            "(see paired_distance_scale and each node's dominant_feature); flags a mis-scaled feature, not a model failure.",
-            "absolutely non-generalizable: factual AND recursive both OOD at the RPT200 root.",
-            "no hard gate is lowered; this is posterior diagnosis only.",
+            "Refresh ablations are posterior input substitutions for scoring distance. They do not update the rollout.",
+            "Correlated Mahalanobis contributions are descriptive. Severe OOD alone cannot diagnose detector misspecification or action response.",
+            "The production gate is unchanged.",
         ],
     }
 

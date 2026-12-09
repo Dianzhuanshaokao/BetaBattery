@@ -2,7 +2,7 @@
 
 ## Issue #33 第三轮科学复算
 
-[第三轮复算摘要](issue33_digital_twin/round3/summary.md)归档观测身份与时点验证、RPT200 固定窗口的严格动作资格及寿命里程碑。复算入口为 [joule_mj1_short_horizon_study.py](../../scripts/joule_mj1_short_horizon_study.py)。
+[第三轮复算摘要](issue33_digital_twin/round3/summary.md)归档观测身份与时点验证、训练折支持域、递推与固定窗口模型对照，以及 RPT200 的严格动作资格及寿命里程碑。入口见[支持域](../../scripts/joule_mj1_support_diagnosis.py)、[健康状态](../../scripts/joule_mj1_health_transition_study.py)和[单段策略](../../scripts/joule_mj1_short_horizon_study.py)。
 
 ## Issue #33 第二轮整改复算
 
