@@ -759,6 +759,7 @@ def test_online_real_assimilation_rejects_cross_cell_observation(monkeypatch):
         initial_q_ah=3.2, start_cycle=200, action_sequence=("D",),
         initial_action_history=("D", "D"), transition_fn=transition,
         regime=PropagationRegime.NOMINAL_K50_STAGE1_REPLAY,
+        initial_belief=TwinBeliefState(None, None, 200, None, cell_id=1, trajectory_id="joule:1"),
     )
     metadata = result.forecasts[-1].transition_metadata
     assert metadata["assimilation"]["real_observation_assimilated"] is False
@@ -784,6 +785,7 @@ def test_online_real_assimilation_rejects_cross_action_observation(monkeypatch):
         initial_q_ah=3.2, start_cycle=200, action_sequence=("D",),
         initial_action_history=("D", "D"), transition_fn=transition,
         regime=PropagationRegime.NOMINAL_K50_STAGE1_REPLAY,
+        initial_belief=TwinBeliefState(None, None, 200, None, cell_id=1, trajectory_id="joule:1"),
     )
     metadata = result.forecasts[-1].transition_metadata
     assert metadata["assimilation"]["real_observation_assimilated"] is False
@@ -810,6 +812,7 @@ def test_online_real_assimilation_uses_validated_k_window_and_is_causal(monkeypa
             initial_q_ah=3.2, start_cycle=200, action_sequence=("D",),
             initial_action_history=("D", "D"), transition_fn=transition,
             regime=PropagationRegime.NOMINAL_K50_STAGE1_REPLAY,
+            initial_belief=TwinBeliefState(None, None, 200, None, cell_id=1, trajectory_id="joule:1"),
         )
         return result, model
 
@@ -969,6 +972,7 @@ def test_control_and_propagation_bind_real_updates_to_full_execution_prefix(monk
     predicted = propagate_multi_interval_soh(
         initial_q_ah=3.2, start_cycle=200, action_sequence=("H", "M"),
         initial_action_history=("D", "D"), transition_fn=transition, regime=PropagationRegime.NOMINAL_K50_STAGE1_REPLAY,
+        initial_belief=TwinBeliefState(None, None, 200, None, cell_id=1, trajectory_id="joule:1"),
     )
     # The second action matches, but the preceding H is from another trajectory.
     assert [p.transition_metadata["stage1_source"] for p in predicted.forecasts[1:]] == ["7de_v7_k0"] * 2

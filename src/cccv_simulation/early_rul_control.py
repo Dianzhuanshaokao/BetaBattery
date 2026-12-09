@@ -860,7 +860,9 @@ def propagate_multi_interval_soh(
     regime_enum = PropagationRegime(regime)
     if observed_rpt_capacities_ah is not None and regime_enum is not PropagationRegime.PERIODIC_REAL_RPT_UPDATE:
         raise ValueError("bare RPT capacities require the periodic nominal replay mode")
-    if any(item is not None for item in (real_observation_history, execution_history, observed_rpt_capacities_ah)):
+    if regime_enum is PropagationRegime.NOMINAL_K50_STAGE1_REPLAY or any(
+        item is not None for item in (real_observation_history, execution_history, observed_rpt_capacities_ah)
+    ):
         if initial_belief is None or initial_belief.cell_id is None or initial_belief.trajectory_id is None:
             raise ValueError("real_observation_history or RPT replay requires an independently identified initial_belief")
     if initial_belief is not None:
@@ -1984,8 +1986,8 @@ def make_frozen_7de_transition(
         ):
             return None
         belief = step.belief_state
-        if belief is not None and (
-            belief.counterfactual or belief.cell_id != base_history.cell_id
+        if (
+            belief is None or belief.counterfactual or belief.cell_id != base_history.cell_id
             or belief.trajectory_id != base_history.trajectory_id
         ):
             return None
@@ -2323,7 +2325,7 @@ def run_dev57_track_d_baseline_report(
                 initial_belief=TwinBeliefState(
                     None, None, 200, None, cell_id=cid, trajectory_id=causal_200.trajectory_id,
                     observation_history=causal_200,
-                ) if obs_rpts else None,
+                ) if regime is not PropagationRegime.FULLY_OPEN_LOOP_K0 else None,
             )
             z90 = _confidence_z_score(0.90)
             for fc in prop.forecasts:
