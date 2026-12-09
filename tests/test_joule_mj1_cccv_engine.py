@@ -1600,7 +1600,7 @@ def test_full_nominal_rpt_tail_requires_explicit_research_actions():
 
     existing = _engine()
     provenance = {**existing.state_provenance, "scope": "full_nominal_rpt",
-                  "conditioned_prefix_not_simulated": False,
+                  "conditioned_prefix_not_simulated": False, "source_matched": False, "reference_id": "test",
                   "expected_step_count": 144, "completed_step_count": 144,
                   "expected_batch_count": 38, "completed_batch_count": 38}
     keys = ("candidate", "state", "boundary", "mechanical_lam_increment_mol", "model_time_s", "protocol_history",
