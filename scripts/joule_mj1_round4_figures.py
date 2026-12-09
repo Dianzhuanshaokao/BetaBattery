@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 import json
 from pathlib import Path
 
@@ -64,14 +65,61 @@ def action_response(summary):
     return fig
 
 
+def sensitivity_response(summary, arms):
+    phases = ("CC1", "CV1", "CC2", "CV2")
+    grouped = defaultdict(dict)
+    for arm in arms:
+        if arm["status"] == "completed" and arm["accepted_cycles"] == 10:
+            grouped[(arm["state"], arm["log10_d_sei"])][arm["action"]] = arm
+    baseline = {}
+    for action in ("M", "A5"):
+        start = summary["stage1"]["actions"][action]
+        short = summary["stage2"]["cycle_records_after_cycle201"][action]
+        baseline[action] = {"mean_charge_minutes": np.mean([sum(row["phase_duration_s"][p] for p in phases)
+                                                                   for row in (start, *short)]) / 60.0,
+                            "health_loss_mah": -summary["stage2"]["terminal_0p1c_probes"][action]["delta_mAh"]}
+    grouped[("cell8_rpt200", -17.54)] = baseline
+    labels, fade, time = [], [], []
+    for (state, diffusivity), pair in sorted(grouped.items()):
+        if set(pair) != {"M", "A5"}:
+            continue
+        cell, rpt = state.split("_")
+        labels.append(f"{cell.replace('cell', 'Cell ')} · {rpt.upper()} · {diffusivity:.2f}")
+        fade.append(pair["A5"]["health_loss_mah"] - pair["M"]["health_loss_mah"])
+        time.append(pair["M"]["mean_charge_minutes"] - pair["A5"]["mean_charge_minutes"])
+
+    mpl.rcParams.update({"font.family": "DejaVu Sans", "font.size": 8, "svg.fonttype": "none", "pdf.fonttype": 42,
+                        "axes.spines.right": False, "axes.spines.top": False})
+    fig, axes = plt.subplots(1, 2, sharey=True, figsize=(7.35, 2.5))
+    for ax, panel in zip(axes, ("a", "b"), strict=True):
+        ax.annotate(panel, (0, 1), xycoords="axes fraction", xytext=(-14, 9), textcoords="offset points",
+                    fontweight="bold", fontsize=9, clip_on=False)
+        ax.grid(axis="y", alpha=0.18, linewidth=0.6)
+        ax.set_axisbelow(True)
+    axes[0].axvline(0, color="#a6adb4", linewidth=0.8)
+    axes[0].scatter(fade, labels, c="#16736e", s=24, zorder=3)
+    axes[1].scatter(time, labels, c="#516078", s=24, zorder=3)
+    axes[0].set(xlabel="A5 minus M health loss (mAh)", xlim=(-.055, .123))
+    axes[1].set(xlabel="A5 charge time saved (min/cycle)", xlim=(41.6, 42.88))
+    axes[0].invert_yaxis()
+    fig.subplots_adjust(left=.30, right=.978, bottom=.25, top=.88, wspace=.30)
+    return fig
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("summary", type=Path)
     parser.add_argument("output", type=Path, help="new output stem")
+    parser.add_argument("--sensitivity-arms", type=Path, help="plot ten-cycle sensitivity comparisons")
     args = parser.parse_args()
     if any(args.output.with_suffix(suffix).exists() for suffix in (".pdf", ".svg", ".png")):
         parser.error("figure output already exists")
-    fig = action_response(json.loads(args.summary.read_text()))
+    summary = json.loads(args.summary.read_text())
+    if args.sensitivity_arms is None:
+        fig = action_response(summary)
+    else:
+        with args.sensitivity_arms.open() as handle:
+            fig = sensitivity_response(summary, map(json.loads, handle))
     for suffix in (".pdf", ".svg", ".png"):
         fig.savefig(args.output.with_suffix(suffix), dpi=300, bbox_inches="tight")
     plt.close(fig)
