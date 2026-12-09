@@ -7,21 +7,25 @@ import json
 import math
 import os
 from pathlib import Path
+import signal
 import traceback
 import warnings
 
 import numpy as np
 
 from cccv_simulation.ageing_forward import _m_cycle_start_provenance
-from cccv_simulation.cccv_engine import JouleMj1CCCVEngine, validate_nominal_cccv_checkpoint_provenance
+from cccv_simulation.cccv_engine import JouleMj1CCCVEngine, _compact_rpt, validate_nominal_cccv_checkpoint_provenance
 from cccv_simulation.endpoint_state import load_endpoint_checkpoint
+from cccv_simulation.rpt_protocol import load_nominal_rpt_method_contract, nominal_rpt_batch_plan
 from cccv_simulation.spatial_average import corrected_spatial_averages
 from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
 from identification_11d.endpoint_sbi import decode_endpoint_11d_candidate
 from identification_7d.fixed_parameters import build_endpoint_fixed_parameter_candidate
 from identification_7d.prior import apply_li2025_7d_parameters
-from scripts.joule_mj1_continuous_action_study import FIRST_FOUR_PHASES, _probe_is_accepted, action_design
-from scripts.joule_mj1_native_forward import check_conservation, inventory_change, net_discharge_1c, prepare
+from scripts.joule_mj1_continuous_action_study import FIRST_FOUR_PHASES, _probe_is_accepted, _write_json, action_design
+from scripts.joule_mj1_native_forward import (
+    check_conservation, inventory_change, net_discharge_1c, prepare, rpt_discharge_capacities, save_last_accepted,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 STUDY = Path("CCCV/issue33_digital_twin/round4")
@@ -181,9 +185,104 @@ def run(data, results, output):
         raise RuntimeError("one or more sensitivity arms failed; consult arms.jsonl")
 
 
+def run_a5_to_rpt300(data, results, output):
+    """Follow the selected fixed A5 protocol through a native RPT and reload."""
+    output.mkdir(parents=True, exist_ok=False)
+    m_run = results / C8_RPT300.parents[1]
+    archived_m = json.loads((m_run / "run_report.json").read_text())
+    initial, reference, input_meta = prepare(data, results)
+    if Path(archived_m["source_checkpoint"]).resolve() != Path(input_meta["source_checkpoint"]).resolve():
+        raise ValueError("the archived M arm has a different native start")
+    if archived_m["seven_d_log10"] != input_meta["seven_d_log10"] or archived_m["rpt_reference"] != input_meta["rpt_reference"]:
+        raise ValueError("the archived M arm uses a different 7D vector or RPT reference")
+    initial.forward_factory = ResearchForward
+    parent = initial._snapshot()
+    action = next(point for point in action_design() if point.action_id == "A5")
+    branch = initial.fork_continuous_actions([action] * 100)
+    report = {"job_id": os.environ["SLURM_JOB_ID"], "status": "running", "stage": "ageing",
+              "action": action.to_record(), "input": input_meta, "reused_M_job": archived_m["slurm_job_id"],
+              "exact_waveform_match": False, "parameter_truth_available": False, "verdict_emitted": False,
+              "release_ready": False, "real_cell_lifetime_gain_verified": False}
+
+    def interrupt(signum, _frame):
+        raise KeyboardInterrupt(f"Slurm signal {signum}")
+
+    signal.signal(signal.SIGUSR1, interrupt)
+    signal.signal(signal.SIGTERM, interrupt)
+    _write_json(output / "run_report.json", report)
+    records = []
+    try:
+        with corrected_spatial_averages(), (output / "cycles.jsonl").open("x", encoding="utf-8") as log:
+            for cycle in range(201, 301):
+                row = branch.run_cycle(cycle, explicit_action=action)
+                log.write(json.dumps(row, allow_nan=False) + "\n")
+                log.flush()
+                net_discharge_1c(row)
+                check_conservation(row, branch)
+                records.append(row)
+            report.update(stage="simulated_rpt300", accepted_cycles=len(records), pre_rpt_0p1c_probe_ah=_capacity(branch))
+            _write_json(output / "run_report.json", report)
+            rpt, checkpoint = branch.run_simulated_rpt(
+                rpt_cycle=300, reference=reference, method_contract=load_nominal_rpt_method_contract(),
+                checkpoint_dir=output / "rpt_300",
+            )
+            r = rpt["rpt"]
+            report["rpt300"] = {**rpt, "rpt": _compact_rpt(r)}
+            expected = nominal_rpt_batch_plan(300, reference)
+            if (rpt["status"] != "completed" or not checkpoint or r["full_rpt_protocol_complete"] is not True
+                or r["accepted_batch_count"] != expected["batch_count"] or r["completed_step_count"] != expected["step_count"]):
+                raise RuntimeError(f"simulated continuous RPT failed: {rpt['status']}")
+            for batch in r["batches"]:
+                check_conservation(batch, branch)
+            report["rpt300"]["net_discharge_ah_by_c_rate"] = rpt_discharge_capacities(r, 300)
+            report["stage"] = "reload_and_continue"
+            _write_json(output / "run_report.json", report)
+            settings = {key: getattr(branch, key) for key in (
+                "candidate", "protocol_history", "solver_factory", "var_pts", "amount_tolerance_mol",
+                "volume_tolerance_m3", "ec_partial_molar_volume_m3_mol", "max_step_duration", "equation_diagnostic",
+                "forward_factory",
+            )}
+            reloaded = JouleMj1CCCVEngine.from_counterfactual_checkpoint(
+                checkpoint, expected_action_history=["M"] * 100 + [action.to_record()] * 100, **settings,
+            )
+            if (not np.array_equal(reloaded.state.all_ys[-1][:, -1], branch.state.all_ys[-1][:, -1])
+                or reloaded.model_time_s != branch.model_time_s or reloaded.boundary != branch.boundary):
+                raise ValueError("the continuous checkpoint changed the reloaded RPT300 state")
+            after = reloaded.run_cycle(301, explicit_action=action)
+            _write_json(output / "reloaded_cycle_301.json", after)
+            net_discharge_1c(after)
+            check_conservation(after, reloaded)
+            if initial._snapshot() != parent:
+                raise RuntimeError("A5 rollout changed the source state")
+
+        m_records = [json.loads(line) for line in (m_run / "cycle_records.jsonl").read_text().splitlines()]
+        if [row["cycle_number"] for row in m_records] != list(range(201, 301)):
+            raise ValueError("archived M arm is missing matched cycles")
+        def mean_charge_minutes(rows):
+            return math.fsum(step["end_time_s"] - step["start_time_s"] for row in rows
+                             for step in row["forward"]["step_results"] if step["phase"] in FIRST_FOUR_PHASES) / len(rows) / 60.0
+
+        report.update(status="completed", stage="paired_simulation", parent_isolated=True,
+                      reload_native_equals_live=True, reloaded_completed_cycle=301,
+                      mean_charge_minutes={"M": mean_charge_minutes(m_records), "A5": mean_charge_minutes(records)},
+                      rpt300_0p1c_ah={"M": archived_m["rpt_300"]["capacity_0p1c_ah"],
+                                      "A5": report["rpt300"]["net_discharge_ah_by_c_rate"]["0.1"]},
+                      end_1c_ah={"M": net_discharge_1c(m_records[-1]), "A5": net_discharge_1c(records[-1])},
+                      ageing_inventory=inventory_change(records), rpt_inventory=inventory_change(r["batches"]))
+    except BaseException:
+        report.update(status="failed", traceback=traceback.format_exc(), accepted_cycles=len(records),
+                      last_accepted_cycle=branch.last_accepted_cycle)
+        _write_json(output / "run_report.json", report)
+        report["last_accepted_snapshot"] = save_last_accepted(branch, output)
+        raise
+    finally:
+        _write_json(output / "run_report.json", report)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preflight", action="store_true")
+    parser.add_argument("--long-a5", action="store_true", help="paired A5 RPT300 experiment using the archived M arm")
     parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("BETABATTERY_DATA_DIR", ROOT / "data")))
     parser.add_argument("--results-dir", type=Path, default=Path(os.environ.get("BETABATTERY_RESULTS_DIR", ROOT / "results")))
     args = parser.parse_args()
@@ -191,7 +290,10 @@ def main():
         for key, engine, path, ds in _design(native_states(args.data_dir, args.results_dir)):
             print(key, engine.last_accepted_cycle, engine.log10_7d_parameters, ds, path)
     elif os.environ.get("SLURM_JOB_PARTITION") == "CPUcompute" and os.environ.get("SLURM_CPUS_PER_TASK") == "1":
-        run(args.data_dir, args.results_dir, args.results_dir / STUDY / "sensitivity")
+        if args.long_a5:
+            run_a5_to_rpt300(args.data_dir, args.results_dir, args.results_dir / STUDY / "a5_rpt300")
+        else:
+            run(args.data_dir, args.results_dir, args.results_dir / STUDY / "sensitivity")
     else:
         parser.error("use a one-core CPUcompute allocation for new solves")
 
