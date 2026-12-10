@@ -184,6 +184,7 @@ workflow(
     resumeAfter: [],
   },
   Effect.fn(function* (p, run) {
+    if (p.dryRun) return yield* stop("dryRun is not implemented in V2.1; use blockedPath=true for a model-free durable check");
     const maxRounds = p.maxRounds ?? Number.MAX_SAFE_INTEGER;
     const storeKey = (suffix: string) => `betabattery/team-v21/${run.id}/${suffix}`;
     const address = issueAddress(p);
