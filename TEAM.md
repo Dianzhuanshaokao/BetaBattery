@@ -1,91 +1,74 @@
 # 团队宪章（TEAM.md）
 
-> `~/.config/agent-team/TEAM.md` 定义通用协作流程。本文件定义 BetaBattery 的席位、额度、交接和复核规则。各家全局指令指向这两份宪章。项目执行约束见 [AGENTS.md](AGENTS.md)。
+> `~/.config/agent-team/TEAM.md` 定义通用协作流程。本文件定义 BetaBattery 的席位、额度、交接和复核规则。项目执行约束见 [AGENTS.md](AGENTS.md)。持久工作流的可执行策略以 `workflows/model-policy.ts` 为唯一事实源；本文件与其冲突时，先停下由用户裁决。
 
 ## 1. 席位与角色
 
-| 席位 | 分工 |
-|---|---|
-| Codex Plus | GPT-6.2 Sol Extra High 担任 **Lead A**，负责复杂数值决策和关键复核。GPT-6-Luna Max 担任日常执行第一优先级。Astra 可用于同家族独立复核。 |
-| Claude（`claudeAgent`） | Claude Opus 5.5 High 担任日常执行第二优先级及跨家族复核席位。 |
-| Gemini Pro（Antigravity） | Argon 担任 **Lead B**，负责 issue 攻坚和关键决策。Gemini 4 Hydrogen High 担任日常执行第三优先级，Neon 负责文档和文案。 |
-| Claude Code CLI → DeepSeek-V4（`deepseek-flash`） | 担任备用 **Builder**，在授权范围内执行，按第 6 节降级接任主控。 |
-| Grok Bot | 备用。 |
-| 用户本人 | 担任 **Dispatcher**，确定目标、授权范围和资源，裁决需要用户决定的事项。 |
+只允许以下五个席位，禁止其他 provider/model/reasoning 档位（包括 Low 工具代理）：
 
-### 子智能体委派配置与优先级（强约束）
+| 席位 | provider instance | model | options |
+|---|---|---|---|
+| GPT-6.2 Sol Extra High（**Advisor**，可任 **Leader 替补**） | `codex` | `gpt-6.2-sol` | `reasoningEffort=xhigh` |
+| Gemini 4 Neon High（**默认 Leader**） | `antigravity` | `gemini-4-neon` | `thought_level=high` |
+| GPT-6 Luna Max（Worker 最高优先级） | `codex` | `gpt-6-luna` | `reasoningEffort=max` |
+| Gemini 4 Hydrogen High（Worker 第二优先级） | `antigravity` | `gemini-4-hydrogen` | `thought_level=high` |
+| DeepSeek-V4-Flash High（Worker 第三优先级、本实现席位） | `claudeAgent` | `deepseek-v4-flash` | `effort=high` |
 
-- **允许配置与精确参数**（调用 `delegate_task` 时必须显式传入对应 `target`，严禁漏设或错设推理档位）：
+- **主 Leader** 默认 Neon High；需要替补时用 Sol xhigh。**Advisor** 为 Sol xhigh，仅提供建议，不派发、不写仓库；Leader 必须批判性评估并把有证据的争议派给 Worker。
+- **Worker 严格优先级**：Luna Max > Hydrogen High > DeepSeek Flash High。Leader 决定实际并发；允许同家族并行，不得为“凑家族”降级。
+- **复核模型必须不同于当前 Leader 模型**；优先独立于被审 Worker，但不额外增加刚性的全家族限制。复核者在独立线程只读，不改文件。
+- 每次模型调用或续接前，必须用支持的 `t3_thread_configure` / `t3_thread_read` 核验实时目录与线程当前 model options；不匹配即失败关闭，不得静默使用默认值。仅凭目录存在不得宣称可用。
+- 所有非推理任务用纯代码完成；不新增其他 LLM 代理。
 
-| 优先级 | 子智能体档位 | `providerInstanceId` | `model` | `options` |
-|---|---|---|---|---|
-| 1（最高） | **GPT-6-Luna Max** | `codex` | `gpt-6-luna` | `{"reasoningEffort": "max"}` |
-| 2 | **Claude Opus 5.5 High** | `claudeAgent` | `claude-opus-5-5` | `{"effort": "high"}` |
-| 3 | **Gemini 4 Hydrogen High** | `antigravity` | `gemini-4-hydrogen` | `{"thought_level": "high"}` |
+## 2. 交接与闭环
 
-- **严格优先顺序**：**GPT-6-Luna Max > Claude Opus 5.5 High > Gemini 4 Hydrogen High**。仅当更高优先级档位撞限、不可用，或跨家族复核须避开被审工作执行家族时，才顺延选用下一优先级。
-- **允许同家族并发**：支持同时向同一家族并发派发多个子任务（例如同时并发多个 GPT-6-Luna Max）；不得为了“凑齐不同家族”而降级选用低优先级模型。跨家族复核仍须遵守第 3 节的异家族要求。
-- **零容错派发核验**：每次调起子智能体前必须逐项核对 `providerInstanceId`、`model` 与 `options`（特别是 `gpt-6-luna` 必须为 `reasoningEffort: "max"`，严禁误用 `high` 或缺省 `medium`），禁止再次出现错误委托。
+- 每次移交使用七字段简报：① 角色 ② 目标 ③ 背景（含链接）④ 相关文件 ⑤ 约束（禁碰清单）⑥ 验收命令与标准 ⑦ 汇报格式。交接链 ≤3 跳。
+- 同一任务仅有一个 **Active Leader**，独占任务定义、派发、集成和交付。Worker 只在独立 worktree 写自己的切片，同一检出同一时间只有一个写者。
+- 闭环顺序：Leader 计划 → 派 Worker → Worker 回传证据（提交、实跑测试、工件、未完成项）→ 复核者按 pinned commit 只读复核 → Leader 与 Advisor 讨论 → Leader 派针对性后续任务。重复直到 **issue 实际关闭且当前轮验证完成、所有写入与复核已集成**。
+- 证据更新要及时回复到 issue，不能只留到最终汇报；完成、失败、阻塞和复核结论均按稳定 round/comment id 去重，恢复时不重复评论或推送。
+- 科学结论由 Leader 决定，禁止由代码或工作流推断“通过”。不得关闭 #33，除非用户另行明确授权且验收标准满足。
+- 最终推送是闭环后的一次显式非强制 `git push` 到授权任务分支；推送前核对提交祖先、工作树干净、无未提交/无关改动。禁止 force push、合并/release、推送未完成研究分支。
 
-## 2. 交接简报模板（七字段，每次移交必填）
+## 3. 决策与审查
 
-① 角色 ② 目标 ③ 背景（含项目链接） ④ 相关文件 ⑤ 约束（禁碰清单） ⑥ 验收标准 ⑦ 汇报格式
-
-> 简报须独立成文，包含接手所需的上下文和证据链接。
-
-- Worker 回传用一屏写清结果、实际验收命令与输出、证据位置、下一步和阻塞。完整日志留在原处。
-- 委派按用户授权范围执行，默认 1–3 个 Worker、单层委派。简单任务由主控处理，只有可独立验收的实质切片才委派。并行写入按第 5 节隔离。[授权范围](AGENTS.md#7-执行)
-- 阶段交接在 `Workthrough.md` 记录当前负责人、已完成证据和下一项。额度切换沿用已授权范围和已有交付，不重开已完成工作。
-- 模型切换后继承团队授权、角色和在途任务，先核对派工状态，再委派剩余的实质切片。
-- 交接链 ≤3 跳；更深拆分由 Active Leader 直接派给平级 Worker。
-- Antigravity（agy）团队会话由用户启动。启动后可在授权范围内向 Codex 或 DeepSeek 委派，也可调用原生子代理。其他席位禁止程序化委派到 agy。
-- 同一任务仅有一个 **Active Leader**，独占任务定义、委派、集成和交付。默认由 Gemini / Lead B 主控；复杂数值任务可在阶段边界切换至 Codex / Lead A。切换不改变目标、范围或预算。
-- Reviewer 只读，无独立派发权、需求扩张权或团队级否决权。主控接收结果后自动集成并决定下一项已授权工作，不等待用户逐轮发送 continue。
-- 需异步执行的独立切片用 T3 委托。有依赖的连续步骤由同一 Worker 完成准备、执行和核对。
-- T3 的 `delegate_task` 与原生子代理调用分开提交。委派使用父会话可用的权限，主控在派发前确认子会话能执行所需操作。
-
-## 3. 决策、审查与停止条件
-
-- 每轮结果或审查完成后，Active Leader 直接集成并衔接下一项已授权工作；阶段结束、Worker 返回和验证通过都不是总体停止条件。
-- 审查只覆盖本次改动和已确认验收条件。实质阻断项须说明错误、位置、证据、影响和最小修复。P0/P1 缺陷须修复或隔离受影响路径；P2/P3 建议不阻断。默认一轮审查，只有出现实质发现时再复核一次；到此上限由 Active Leader 决定局部交付或隔离，不把未解决缺陷标成通过。
-- 只有总体目标完成、用户明确暂停、额度/权限/资源耗尽、实际外部阻塞、必须新增科学决策，或既有授权内没有有效下一步时才停止。需用户决定时，用中文说明证据、影响、选项和推荐，并列明可继续的独立工作。
-- 超出已授权的目标、范围或资源，改变封存数据边界或冻结验收标准，涉及不可逆操作，或需要签认的合并发布时，先提交用户裁决。该门槛只限制对应操作，其余已授权工作继续推进。
-
-- 跨家族复核在 Codex、Gemini 和 Claude Code／DeepSeek 席位之间进行，由不同于被审工作执行席位的家族负责。
-- 审查只读，每轮说明要回答的具体问题。复用已有验证，只补会影响本次决定的核查。结论明确后直接衔接下一步。
-- 关键合并前，由符合跨家族要求且额度可用的 Argon 或 GPT-6.2 Sol 做终审。两席均无法满足条件时，记录该合并的阻塞并继续其他已授权工作。
-- 审查期间，主会话不编辑被审的 checkout（等审查返回再动）；审查者是盲审（无会话历史，只凭简报）。
+- 复核只覆盖本轮改动和已确认验收条件；实质阻断项须给错误、位置、证据、影响和最小修复。P0/P1 修复或隔离；P2/P3 不阻断。
+- 默认一轮复核；出现实质发现可再复核一次，由 Leader 决定局部交付或隔离，不把未解决缺陷标为通过。
+- 复核线程与执行线程分开；复核者只读。审查期间主会话不编辑被审 checkout。
+- 跨家族复核优先，但“复核模型不同于当前 Leader”是硬约束，独立于 Worker 是软偏好。
+- 超出授权范围、科学/资源取舍、需签认的合并发布、关单，先交用户裁决；其余已授权工作继续。
 
 ## 4. 进度单一事实源
 
-- `Workthrough.md` 留一屏当前任务、负责人、已决定的下一步和真正的阻塞，阶段或决定变化时覆盖旧状态。
-- `Achieve.md` 留已经交付的成果、验证范围和限制，详细数值用结果链接。
-- 开工读现行任务和相关成果。汇报只写这次完成了什么、接下来做什么、哪件事要裁决。
+- `Workthrough.md` 保留一屏当前任务、Active Leader、已决定的下一步和真正阻塞，阶段或决定变化时覆盖旧状态。
+- Worker 启动及关键步骤保存断点：稳定任务标识、T3 线程、模型、worktree/分支/提交、修改位置、实跑测试、工件、Slurm 作业号、下一条命令、阻塞。Leader 索引写 `Workthrough.md`，细节留在交接/结果。
+- `Achieve.md` 只留已交付成果、验证范围和限制；详细数值用结果链接。
+- 恢复时先读 `Workthrough.md`、`Achieve.md` 和任务断点，不重新探索空白上下文。
 
 ## 5. Worktree 规则
 
-- 每个检出同一时间只有一个写者。独立的并行写入切片各用一个 worktree，完成后合并并清理。
-- 手工管理的 worktree 放在项目根的 `worktrees/<任务名>/`，由 `.gitignore` 忽略，分支名采用与工具无关的任务名。T3 委派需要隔离时用 `delegate_task` 的 `isolation: "worktree"`，由工具从父检出的已提交基线准备检出并管理路径。交接时记录实际检出路径和基线。
-- 科学输出统一写入主工作树的 `results/`，运行时通过项目路径参数或 `BETABATTERY_RESULTS_DIR` 指向该目录。
+- 手工 worktree 放项目根 `worktrees/<任务名>/`（gitignored）；T3 委派用工具管理的隔离检出。每个检出同一时间只有一个写者。
+- 并行写入切片各用一个 worktree，完成后合并清理。交接记录实际路径和基线提交。
+- 科学输出统一写入主工作树 `results/`，运行时用项目路径参数或 `BETABATTERY_RESULTS_DIR` 指向。
+- 本工作流实现使用独立 worktree 与 `feat/t3-team-workflow` 分支；不得改动 `feat/digital-twin` 科学检出。
 
 ## 6. 额度轮换与撞限后备
 
-- 同时有周额度和 5 小时窗口（5h）的档位，先查对应周额度，再查 5h 窗口，两者都有余量时可用。Gemini 主周额度适用于 Hydrogen 和 Neon。Argon 有独立周额度，用于 issue 攻坚和关键决策。
-- 日常执行严格按 **GPT-6-Luna Max > Claude Opus 5.5 High > Gemini 4 Hydrogen High** 的优先级顺延切换，允许同家族并发委托；高优先级档位撞限或不可用时再切到下一优先级，三档均不可用时由 DeepSeek-V4 在既有预算内提供后备。
-- Lead B 额度耗尽后，由 Codex / Lead A 接任 **Active Leader**，沿用原授权、未完成事项和已交付结果；席位身份不随任务接任改变。
-- Lead A 因额度无法继续主控时，由 DeepSeek-V4 在既有授权和资源范围内降级接手，仅处理维持推进所需的决定。架构级变更交用户裁决。席位恢复后按第 2 节明确交接，接任前由当前主控继续负责。
+- 有额度读数时核对周额度和滚动窗口；读数不足时保守并发，优先保留 Leader 决策/接续/集成余量。
+- **Worker 明确额度失败**：保留同一 T3 线程与同一 worktree，按 Worker 优先级顺序在同一对话内切换模型；不得新建线程替代，不得立即用受限模型重试。切换须经 `t3_thread_configure` 并读回核验线程身份与 model。所有 Worker 席均不可用则 park durable wait。
+- **Leader/Advisor 额度**：已知重置 ≤5 小时（含 5）用 durable sleep 等待；>5 小时按用户周额度路由启发式（不宣称真实额度分类）切换允许的替补模型并保留线程。未知重置/时区不猜测，等待外部信号。
+- Advisor 的 Sol 周额度受限时，用 Neon High 作为显式后备并记录该操作选择；二者都不可用则等待。Leader 与 Advisor 同为 Sol 时使用不同线程，不宣称为跨模型独立；后备与 Leader 同模型时只标注“建议”不标注“独立”。
+- Worker 迁移仅因实际额度失败触发；普通失败 HOLD 等证据，不迁移。重试有界；T3 引擎内建的一次重试无法关闭，须在交付中说明。
 
-## 7. 轮询与等待纪律
+## 7. 等待与 Slurm 桥
 
-- 优先用 Slurm 终态或 T3 完成通知。固定依赖用 `afterok`。需要结果才能决定下一步时，由完成通知触发主控按第 3 节接续，不等待人工发送 continue。
-- Slurm 轮询只作后备。间隔至少 10 分钟，每回合只查一次，有终态或阻塞变化再记录。T3 委派按工具返回的完成通知机制等待。
-- 定时唤醒不可靠（Antigravity 实测）：agy 内部定时器/计划任务在重启或睡眠后会静默失效（社区证实转 CANCELED），headless 模式还会挂起等待计时器；禁止依赖 agy 内部定时唤醒——跨会话等待用 Slurm 依赖、T3 完成通知或条件等待。需用户批准的 fork 只阻止创建该并行会话，不阻止其他已授权工作。
-- 长任务隔离：长时间运行的命令放进独立 worktree/后台任务（用 `/fork` 须先获人类批准——它产生并行会话并消耗额外配额），不要用轮询污染主会话历史。
-- /goal 用法：钉终点时写一条可打印的 done 命令，不设重复计时器——完成通知会自动唤醒编排者，这是 T3 原生的等待机制，优先于轮询。
+- 不用主会话高频轮询。等待用 T3 完成通知、durable `wait`/`sleep`、Slurm 终态或受支持的完成等待；`/goal` 仅用于开放研究，不作为主主动轮询。
+- HPC 与模型会话解耦；提交即记录作业号、脚本/配置、起点检查点、输出、依赖、评分命令和失败恢复位置。
+- 外部 Slurm 桥只接受已记录的现有 job id，核验终态（优先 `sacct`；本地 Slurm 支持且全局配置允许时用 `squeue --wait` 等普通等待），然后 signal T3；**不提交、不取消作业**。无法核验本地命令时失败关闭并记录限制。
+- `squeue --wait` 仅在本地 `squeue --help`/man 确认支持且不违反全局配置时使用；不支持则沿用全局批准的等待方式。本实现任务不做任何 HPC 操作。
 
-## 8. 测试文件与仓库体积纪律
+## 8. 测试与仓库体积纪律
 
-- 优先扩展既有测试文件：新增用例优先并入现有 tests/ 文件，不按 issue/任务新建平行测试文件。
-- 一次性验证脚本放 scratch/（gitignored），验证后删除；不进入 Git。
-- 禁止时间戳/副本命名（new/final/tmp/old）；正式测试只放 tests/ 的既有结构。
-- 阶段收尾时清理过期/被替代的测试；删除前核对归属与依赖（遵循项目 AGENTS.md §6.4）。
+- 优先扩展既有测试；本次工作流策略测试放 `tests/test_t3_team_workflows.ts`，用 `node --test`，不依赖真实模型或集群。
+- 一次性脚本放 `scratch/`（gitignored），用后删除；禁止时间戳/副本命名。
+- 大数组/raw/日志/环境/scratch 不入 Git；部署生成物写入 `~/.t3/workflows`，不提交。
+- 工作流实现保持最小：`workflows/README.md`、`model-policy.ts`、`team-loop.ts`、`research-team.ts`、`slurm-bridge.ts`、`deploy.mjs`。

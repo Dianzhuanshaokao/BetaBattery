@@ -1,0 +1,135 @@
+# T3 durable team workflow (V2)
+
+Manual-only, five-seat closed loop for BetaBattery. It coordinates T3 threads; it does not
+run science, submit Slurm jobs, configure models by itself, read issues by itself, or push.
+Those actions remain explicit controller gates with evidence. No triggers, no fallback models.
+
+## Files
+
+| File | Role |
+|---|---|
+| `model-policy.ts` | **Single source of truth** for the five seats, worker priority, quota thresholds, advisor rules, reviewer check, final-push gate. Pure functions. |
+| `team-loop.ts` | Pure validation of worker evidence, review evidence, issue state, repo state, round transitions, push request. |
+| `research-team.ts` | T3 durable workflow `betabattery-team-v2`; manual-only, `resumeAfter: []`. |
+| `slurm-bridge.ts` | Pure planner/parser for an **existing** Slurm job id; never submits or cancels. |
+| `deploy.mjs` | Inlines the three workflow modules into one self-contained file under `~/.t3/workflows`, refusing to overwrite a different file. |
+
+## Allowed seats (exact)
+
+| Seat id | instanceId | model | options |
+|---|---|---|---|
+| `solXhigh` | `codex` | `gpt-6.2-sol` | `reasoningEffort=xhigh` |
+| `neonHigh` | `antigravity` | `gemini-4-neon` | `thought_level=high` |
+| `lunaMax` | `codex` | `gpt-6-luna` | `reasoningEffort=max` |
+| `hydrogenHigh` | `antigravity` | `gemini-4-hydrogen` | `thought_level=high` |
+| `deepseekFlashHigh` | `claudeAgent` | `deepseek-v4-flash` | `effort=high` |
+
+Default Leader `neonHigh`; replacement `solXhigh`; Advisor `solXhigh` (fallback `neonHigh`).
+Worker order `lunaMax > hydrogenHigh > deepseekFlashHigh`. Reviewer model must differ from the
+current Leader model. Invalid/missing options fail closed.
+
+## Deploy
+
+```sh
+node workflows/deploy.mjs --check   # build + node --check, print hashes, write nothing
+node workflows/deploy.mjs           # write ~/.t3/workflows/betabattery-team-v2.ts
+```
+
+The deployed file is generated because every top-level `.ts` in `~/.t3/workflows` is loaded as a
+workflow definition; helper modules there would be rejected. A manifest with source/output
+SHA-256 is written next to it. Existing smoke workflows are never overwritten.
+
+## Manual start (do not run in this task)
+
+```sh
+t3 workflow start betabattery-team-v2 --key <task>-<round> --input '<payload JSON>'
+```
+
+`dryRun: true` performs policy self-checks with no agent, wait or model call. Real mode requires
+the controller gates below.
+
+## Runtime boundaries (verified locally)
+
+- **Model configuration is not available inside `agent.try`.** Continuation accepts only
+  `{thread, brief, timeout}`; changing a thread's model requires the T3 connector
+  `t3_thread_configure` (the `t3 thread` CLI in v0.1.15 has no configure subcommand). The
+  workflow therefore waits for a verification event after the controller configures each thread.
+  It never claims to migrate a model automatically.
+- **Issue state is read by the connector** (`read_issue`, `comment_on_issue`, `set_issue_state`).
+  The workflow accepts only `source: "connector:read_issue"` and never a model claim. Direct
+  in-workflow issue access was not verified, so it is not used.
+- **Git operations and the final push are controller actions.** The workflow emits a
+  `finalPushRequest` (`force:false`, stable key); the controller verifies clean tree/ancestry and
+  performs exactly one non-force push. It never pushes before closure, authorization and review.
+- **`squeue --wait`** is used only if the controller has confirmed local support; terminal state
+  always comes from `sacct`. Neither command is executed by the workflow.
+
+## Controller gates (signal with `t3 workflow signal`)
+
+All verification events must be produced by `t3_thread_configure`/`t3_thread_read` or a
+connector read, not by the model. Shape:
+
+```json
+{"threadId":"...","worktree":"/abs/path","modelSelection":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]},"checkedAt":"2026-12-10T12:00:00Z","source":"t3_thread_configure:read"}
+```
+
+| Wait name | Payload |
+|---|---|
+| `verify/leader/<round>` | verification event for the Leader thread (seat `neonHigh`/`solXhigh`) |
+| `leader-plan/<round>` | answer from the Leader agent (JSON plan) — not a signal |
+| `verify/worker/<round>/<i>` | verification event for that worker seat/thread/worktree |
+| `worker-evidence/<round>` | `{"workers":[{"seat","threadId","worktree","commitSha","tests":[{"command","exitCode"}],"changedFiles":[],"note":""}]}` from real worktrees/tests |
+| `integration/<round>` | `{"commitSha":"<40 hex>","threadId":"optional"}` after Leader integrates writes |
+| `verify/reviewer/<round>` | verification event for the separate read-only reviewer thread |
+| `verify/advisor/<round>` | verification event for the Advisor thread |
+| `issue-state/<round>` | `{"source":"connector:read_issue","key":"...","state":"open|closed","observedAt":"ISO","url":"..."}` |
+| `final-authorization` | `{"authorized":true,"issueKey":"...","commitSha":"<40 hex>","branch":"feat/t3-team-workflow"}` |
+| `repo-verified` | `{"branch":"...","headSha":"<40 hex>","clean":true,"ancestryOk":true,"uncommitted":0}` |
+
+Worker quota handling is a controller loop: keep the same thread and worktree, verify actual
+quota failure, configure the next allowed worker model with `t3_thread_configure`, read it back,
+then resume with a new agent step. Do not retry the blocked model and do not create a replacement
+thread. Leader/Advisor quota rules are encoded in `model-policy.ts` (≤5h durable sleep, >5h routing
+heuristic switch, unknown reset waits; Advisor Sol-blocked falls back to Neon High and is labelled
+non-independent when it matches the Leader model).
+
+## Slurm bridge
+
+```ts
+terminalVerificationPlan(jobId, {sacct: true, squeueWait: false})
+// => ["sacct","-n","-P","-j",jobId,"--format=JobIDRaw,State,ExitCode"]
+parseSacctOutput(stdout)      // terminal only from COMPLETED/FAILED/CANCELLED/TIMEOUT/...
+bridgeSignalPayload({...})   // throws for non-terminal state
+signalCommand({runId, waitName, payload})
+```
+
+No submission, cancellation or high-frequency polling is implemented. If `sacct` or local
+`squeue --wait` support cannot be verified, the bridge fails closed and the documented global
+wait rule applies.
+
+## Remaining gaps (explicit, not invented)
+
+- **No in-workflow model migration.** `agent.try` continuation cannot set a model. On a
+  worker/leader/advisor failure the workflow stops with the exact thread and reason; the
+  controller applies `model-policy.ts` (same thread, same worktree, verified configure read)
+  and starts the next round or a resumed run. It never silently retries with the blocked model
+  and never opens a replacement thread.
+- **Leader/Advisor quota decisions are encoded but not auto-executed.** The controller selects
+  durable sleep vs. routing-heuristic switch from the policy; the workflow itself has no
+  scheduler that can reconfigure a thread.
+- **Issue read, git integration, repo checks and push are controller actions.** The workflow only
+  validates their evidence. Direct issue access from the workflow was not verified locally.
+- **No real Slurm or model execution is performed by the tests.** The bridge is a planner/parser;
+  terminal verification must be run by the controller against an existing job id.
+
+## Tests
+
+```sh
+node --test tests/test_t3_team_workflows.ts
+```
+
+Covers exact seat enforcement (including rejected Low/xhigh mismatches), worker priority and
+no-paid-fallback, 5h threshold and unknown reset, Leader/Advisor switches, same thread/worktree
+invariants, Leader-selected concurrency, reviewer differing from Leader, evidence/issue/push
+gates, idempotency, bounded retries, and Slurm terminal verification. No real model, quota,
+network, HPC, issue or workflow execution.
