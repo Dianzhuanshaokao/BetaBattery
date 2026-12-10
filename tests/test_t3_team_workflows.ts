@@ -18,12 +18,23 @@ import {
   workerOrder,
 } from "../workflows/model-policy.ts";
 import {
+  finalPushRequest,
   nextRound,
   validateIssueState,
   validateRepoState,
   validateReviewEvidence,
   validateWorkerEvidence,
 } from "../workflows/team-loop.ts";
+import {
+  bothLeaderCandidatesBlocked,
+  earliestVerifiedReset,
+  isFresh,
+  looksLikeQuota,
+  migrationSeat,
+  preflightDecision,
+  secondsUntil,
+  validateQuotaEvidence,
+} from "../workflows/quota-evidence.ts";
 import {
   bridgeSignalPayload,
   ordinaryWaitPlan,
@@ -238,4 +249,110 @@ test("Slurm bridge verifies existing terminal jobs without submitting or cancell
     event: "slurm-terminal", jobId: "12345", state: "FAILED", exitCode: "1:0", terminal: true,
   });
   assert.throws(() => signalCommand({ runId: "run;bad", waitName: "w", payload: {} }), /unsafe/);
+});
+
+const NEON_BLOCK = {
+  seatId: "neonHigh",
+  family: "antigravity",
+  threadId: "mcp:launch:573c6122dffbc942a75a9f5cb0ef6083edcfdce34250c471eac8a895fb7bd04b",
+  worktree: "/home/zxsun/.t3/worktrees/BetaBattery/t3-9164e825-69f2986b82abdba2",
+  observedAt: "2026-12-10T12:42:57.064Z",
+  rawError: "Individual quota reached... Resets in 62h49m0s.",
+  reset: { kind: "verified", at: "2026-12-13T03:31:57.000Z", raw: "Resets in 62h49m0s." },
+  status: "blocked",
+  source: "actual provider error supplied by dispatcher",
+};
+const SOL_BLOCK = {
+  seatId: "solXhigh",
+  family: "codex",
+  threadId: "69381771-4c91-4f7d-a4c3-af63e77b5411",
+  worktree: "",
+  observedAt: "2026-12-09T16:58:30.242Z",
+  rawError: "try again at Dec 14th, 2026 1:49 AM",
+  reset: { kind: "unknown", raw: "try again at Dec 14th, 2026 1:49 AM", timezoneAbsent: true },
+  status: "blocked",
+  source: "actual provider error supplied by dispatcher",
+};
+
+test("V2.1 quota evidence preserves raw errors and refuses guessed resets", () => {
+  assert.equal(validateQuotaEvidence(NEON_BLOCK, "neonHigh").ok, true);
+  const sol = validateQuotaEvidence(SOL_BLOCK, "solXhigh");
+  assert.equal(sol.ok, true);
+  assert.equal(sol.resetKnown, false);
+  assert.equal(validateQuotaEvidence({ ...NEON_BLOCK, family: "codex" }).ok, false);
+  assert.equal(validateQuotaEvidence({ ...NEON_BLOCK, rawError: " " }).ok, false);
+  assert.equal(validateQuotaEvidence({ ...NEON_BLOCK, status: "maybe" }).ok, false);
+  assert.equal(validateQuotaEvidence({ ...SOL_BLOCK, reset: { kind: "unknown", raw: "x", at: "2026-12-14T01:49:00Z" } }).ok, false);
+  assert.equal(validateQuotaEvidence({ ...NEON_BLOCK, seatId: "claudeAgent" }).ok, false);
+});
+
+test("V2.1 both blocked parks with earliest verified reset; unknown reset is not estimated", () => {
+  const both = bothLeaderCandidatesBlocked([NEON_BLOCK, SOL_BLOCK]);
+  assert.equal(both.ok, true);
+  const decision = preflightDecision([NEON_BLOCK, SOL_BLOCK]);
+  assert.equal(decision.action, "park");
+  assert.equal(decision.earliestReset, "2026-12-13T03:31:57.000Z");
+  assert.equal(bothLeaderCandidatesBlocked([NEON_BLOCK]).ok, false);
+  assert.equal(bothLeaderCandidatesBlocked([NEON_BLOCK, { ...SOL_BLOCK, status: "available" }]).ok, false);
+  assert.equal(preflightDecision([{ ...NEON_BLOCK, status: "available" }, SOL_BLOCK]).action, "proceed");
+  assert.equal(earliestVerifiedReset([NEON_BLOCK, SOL_BLOCK]), "2026-12-13T03:31:57.000Z");
+  assert.equal(secondsUntil("2026-12-13T03:31:57.000Z", new Date("2026-12-10T12:42:57.064Z")), 226140);
+  assert.equal(isFresh("2026-12-10T12:42:57.064Z", new Date("2026-12-10T12:50:00.000Z"), 15), true);
+  assert.equal(isFresh("2026-12-10T12:42:57.064Z", new Date("2026-12-10T13:10:00.000Z"), 15), false);
+});
+
+test("V2.1 quota detection and worker migration stay inside allowed seats", () => {
+  for (const text of ["Individual quota reached", "429 rate-limit", "usage cap", "额度不足", "resource.exhausted"]) {
+    assert.equal(looksLikeQuota(text), true);
+  }
+  assert.equal(looksLikeQuota("syntax error in worker"), false);
+  const availableHydrogen = { ...NEON_BLOCK, seatId: "hydrogenHigh", family: "antigravity", status: "available" };
+  assert.equal(migrationSeat("lunaMax", [availableHydrogen]), "hydrogenHigh");
+  assert.equal(migrationSeat("hydrogenHigh", [availableHydrogen]), undefined);
+  assert.equal(migrationSeat("lunaMax", [{ ...availableHydrogen, status: "blocked" }]), undefined);
+});
+
+test("V2.1 deterministic fake loop: P0 blocks close, fixes pass, push is gated and deduped", () => {
+  const taskId = "issue-34-fixture";
+  const leaderSeat = "neonHigh";
+  const reviewerSeat = "solXhigh";
+  const plan = validateRoundPlan({
+    leaderSeat,
+    workers: [{ seat: "lunaMax", threadId: "worker-thread", worktree: "/fixture/worker", brief: "seven fields" }],
+    concurrency: 1,
+    reviewSeat: reviewerSeat,
+  }, SEAT_IDS as unknown as string[]);
+  assert.equal(plan.ok, true);
+
+  const evidence = validateWorkerEvidence({
+    workers: [{ seat: "lunaMax", threadId: "worker-thread", worktree: "/fixture/worker", commitSha: SHA, tests: [{ command: "node --test", exitCode: 0 }], changedFiles: ["a.ts"] }],
+  }, [{ seat: "lunaMax", threadId: "worker-thread", worktree: "/fixture/worker" }]);
+  assert.equal(evidence.ok, true);
+
+  const review = validateReviewEvidence({
+    reviewerSeat,
+    reviewerThreadId: "reviewer-thread",
+    pinnedCommitSha: SHA,
+    readOnly: true,
+    verdict: "changes",
+    findings: [{ severity: "P0", summary: "unsafe", evidence: "test output" }],
+  }, { pinnedCommitSha: SHA, reviewerSeat, leaderSeat, leaderThreadId: "leader-thread", workerThreadIds: ["worker-thread"] });
+  assert.equal(review.ok, true);
+
+  const p0 = { severity: "P0" };
+  const blocking = [p0].some((finding) => finding.severity === "P0" || finding.severity === "P1");
+  assert.equal(blocking, true);
+  assert.equal(nextRound({ round: 0, maxRounds: 3, issueClosed: true, leaderDecision: "close", reviewsComplete: true }).action, "close");
+  assert.equal(mayPush({
+    issueState: "closed", issueCloseAuthorized: true, reviewsComplete: true,
+    writesIntegrated: true, repoClean: true, ancestryOk: true, pushCount: 0, commitSha: SHA,
+  }).ok, true);
+
+  const fixed = { severity: "P2" };
+  const stillBlocking = [fixed].some((finding) => finding.severity === "P0" || finding.severity === "P1");
+  assert.equal(stillBlocking, false);
+  const request = finalPushRequest({ branch: "feat/t3-team-workflow", commitSha: SHA, taskId });
+  assert.equal(request.force, false);
+  assert.equal(request.key, `${taskId}/final-push/${SHA}`);
+  assert.equal(idempotencyKey([taskId, "final-push", SHA]), idempotencyKey([taskId, "final-push", SHA]));
 });

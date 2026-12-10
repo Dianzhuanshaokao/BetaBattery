@@ -107,6 +107,39 @@ No submission, cancellation or high-frequency polling is implemented. If `sacct`
 `squeue --wait` support cannot be verified, the bridge fails closed and the documented global
 wait rule applies.
 
+## V2.1 (`betabattery-team-v21`)
+
+V2 remains deployed unchanged. V2.1 adds `quota-evidence.ts` and
+`research-team-v21.ts`; deploy it with:
+
+```sh
+node workflows/deploy.mjs --variant=v21 --check
+node workflows/deploy.mjs --variant=v21
+```
+
+- **Preflight before every agent call**: a fresh `preflight/<label>` event must name the exact
+  seat, threadId, worktree, raw provider error, explicit verified/unknown reset and be ≤15 min old.
+  No seat is assumed available from a catalog.
+- **Blocked path** (`blockedPath: true`): requires both `neonHigh` and `solXhigh` blocked with raw
+  errors; stores preflight, roles, threads and worktrees; consumes the existing Slurm terminal
+  proof; posts one deduped issue comment (native `T3.issues.comment`, otherwise a stored request +
+  `issue-comment-receipt`), then waits on `quota-ready` until the earliest **verified** reset. On
+  timeout it waits for fresh `quota-evidence-recheck`; it never assumes restoration. No agent is
+  called while blocked.
+- **Same-thread recovery**: a quota failure waits on `recovery/<round>/<index>` with a different
+  allowed worker's available evidence plus a configure/readback verification of the SAME thread and
+  worktree, then makes one bounded retry. Generic failures wait for thread-activity evidence.
+- **Review**: pinned commit, reviewer model differs from current leader; P0/P1 stays blocking and
+  prevents close/push. Advisor is called before the first plan and after review; `nextTasks` is
+  persisted and passed to the next round.
+- **Closure/push**: issue state comes from a real `T3.issues.read`, never a model claim. Final
+  authorization must name the exact last reviewed commit; `repo-verified` must match it; a final
+  `push-receipt` (non-force, remote SHA equal) is required before the run completes. No fixed
+  three-round stop; a `round-checkpoint/<n>` pause is used for long loops.
+
+V2.1 payload adds `issueProjectId/tracker/host/scope`, `preflight`, `blockedPath`, optional
+`previousRunId`, `slurmJob`, `maxRounds`. See the start command in the run report.
+
 ## Remaining gaps (explicit, not invented)
 
 - **No in-workflow model migration.** `agent.try` continuation cannot set a model. On a
@@ -133,3 +166,11 @@ no-paid-fallback, 5h threshold and unknown reset, Leader/Advisor switches, same 
 invariants, Leader-selected concurrency, reviewer differing from Leader, evidence/issue/push
 gates, idempotency, bounded retries, and Slurm terminal verification. No real model, quota,
 network, HPC, issue or workflow execution.
+
+## Actual blocked-path run (2026-12-10)
+
+- Workflow `betabattery-team-v21`, run `052e599e1e17cfbc59b27b708a1e7555`, key `issue34-v21-blocked-1`.
+- Preflight parked with both leader candidates blocked; earliest **verified** reset `2026-12-13T03:31:57.000Z`; Sol raw text kept as unknown.
+- Existing Slurm job `61411` terminal proof (`COMPLETED`, `0:0`) was signaled, not re-run.
+- Native `T3.issues.comment` posted one deduped #34 status comment: https://github.com/Dianzhuanshaokao/BetaBattery/issues/34#issuecomment-7586632920 (comment id `7586632920`); readback via `gh` confirmed.
+- Run is **waiting** on `quota-ready`, not stopped/completed, with no agent call. Next signal is a fresh quota-evidence array after a real reset; `quota-evidence-recheck` is the timeout fallback.

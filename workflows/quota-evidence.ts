@@ -1,0 +1,161 @@
+// Persistent quota evidence shared by the V2.1 workflow and its tests.
+// Pure functions: no imports, no I/O, no secret or token handling.
+
+export type QuotaStatus = "blocked" | "available";
+
+export type QuotaReset =
+  | { kind: "verified"; at: string; raw: string }
+  | { kind: "unknown"; raw: string; timezoneAbsent?: boolean };
+
+export interface QuotaEvidence {
+  seatId: string;
+  family: string;
+  threadId: string;
+  worktree?: string;
+  observedAt: string;
+  rawError: string;
+  reset: QuotaReset;
+  status: QuotaStatus;
+  source: string;
+  modelSelection?: { instanceId: string; model: string; options?: { id: string; value: string }[] };
+}
+
+export interface QuotaValidation {
+  ok: boolean;
+  error?: string;
+  seatId?: string;
+  blocked?: boolean;
+  resetKnown?: boolean;
+  resetAt?: string;
+}
+
+const FAMILIES: Record<string, string> = {
+  solXhigh: "codex",
+  neonHigh: "antigravity",
+  lunaMax: "codex",
+  hydrogenHigh: "antigravity",
+  deepseekFlashHigh: "claudeAgent",
+};
+
+const LEADERS = new Set(["neonHigh", "solXhigh"]);
+const WORKERS = new Set(["lunaMax", "hydrogenHigh", "deepseekFlashHigh"]);
+
+export function isLeaderSeat(seatId: string): boolean {
+  return LEADERS.has(seatId);
+}
+
+export function isWorkerSeat(seatId: string): boolean {
+  return WORKERS.has(seatId);
+}
+
+export function validateQuotaEvidence(event: unknown, expectedSeat?: string): QuotaValidation {
+  if (!event || typeof event !== "object") return { ok: false, error: "quota evidence is missing" };
+  const value = event as QuotaEvidence;
+  if (typeof value.seatId !== "string" || FAMILIES[value.seatId] === undefined) {
+    return { ok: false, error: "seatId is not one of the five allowed seats" };
+  }
+  if (expectedSeat !== undefined && value.seatId !== expectedSeat) {
+    return { ok: false, error: `quota seat changed: ${value.seatId} != ${expectedSeat}` };
+  }
+  if (value.family !== FAMILIES[value.seatId]) return { ok: false, error: "family does not match the seat" };
+  if (typeof value.threadId !== "string" || value.threadId.trim() === "") return { ok: false, error: "threadId is missing" };
+  if (value.worktree !== undefined && (typeof value.worktree !== "string" || (!value.worktree.startsWith("/") && value.worktree !== ""))) {
+    return { ok: false, error: "worktree must be absolute or empty when unknown" };
+  }
+  if (typeof value.observedAt !== "string" || Number.isNaN(Date.parse(value.observedAt))) {
+    return { ok: false, error: "observedAt must be an ISO timestamp" };
+  }
+  if (typeof value.rawError !== "string" || value.rawError.trim() === "") return { ok: false, error: "raw provider error is required" };
+  if (typeof value.source !== "string" || value.source.trim() === "") return { ok: false, error: "evidence source is required" };
+  if (value.status !== "blocked" && value.status !== "available") return { ok: false, error: "status must be blocked or available" };
+  if (!value.reset || typeof value.reset !== "object") return { ok: false, error: "reset evidence is required" };
+  if (value.reset.kind === "verified") {
+    if (typeof value.reset.at !== "string" || Number.isNaN(Date.parse(value.reset.at))) {
+      return { ok: false, error: "verified reset at must be an ISO timestamp" };
+    }
+    if (typeof value.reset.raw !== "string" || value.reset.raw.trim() === "") return { ok: false, error: "verified reset raw text is required" };
+    return { ok: true, seatId: value.seatId, blocked: value.status === "blocked", resetKnown: true, resetAt: value.reset.at };
+  }
+  if (value.reset.kind === "unknown") {
+    if (typeof value.reset.raw !== "string" || value.reset.raw.trim() === "") return { ok: false, error: "unknown reset must preserve raw text" };
+    if ("at" in value.reset) return { ok: false, error: "unknown reset must not contain a guessed timestamp" };
+    return { ok: true, seatId: value.seatId, blocked: value.status === "blocked", resetKnown: false };
+  }
+  return { ok: false, error: "reset kind must be verified or unknown" };
+}
+
+export function bothLeaderCandidatesBlocked(events: readonly unknown[]): { ok: boolean; error?: string; evidence?: QuotaEvidence[] } {
+  const seen = new Map<string, QuotaEvidence>();
+  for (const event of events) {
+    const checked = validateQuotaEvidence(event);
+    if (!checked.ok) return { ok: false, error: checked.error };
+    const value = event as QuotaEvidence;
+    if (seen.has(value.seatId)) return { ok: false, error: `duplicate quota evidence for ${value.seatId}` };
+    seen.set(value.seatId, value);
+  }
+  for (const seat of LEADERS) {
+    const value = seen.get(seat);
+    if (value === undefined) return { ok: false, error: `missing quota evidence for leader candidate ${seat}` };
+    if (value.status !== "blocked") return { ok: false, error: `${seat} is not blocked; do not park the loop` };
+  }
+  return { ok: true, evidence: [...seen.values()] };
+}
+
+export function availableLeader(events: readonly unknown[]): string | undefined {
+  for (const event of events) {
+    const checked = validateQuotaEvidence(event);
+    if (!checked.ok) continue;
+    const value = event as QuotaEvidence;
+    if (LEADERS.has(value.seatId) && value.status === "available") return value.seatId;
+  }
+  return undefined;
+}
+
+export function earliestVerifiedReset(events: readonly unknown[]): string | undefined {
+  let earliest: string | undefined;
+  for (const event of events) {
+    const value = event as QuotaEvidence;
+    if (!value || !value.reset || value.reset.kind !== "verified") continue;
+    if (earliest === undefined || Date.parse(value.reset.at) < Date.parse(earliest)) earliest = value.reset.at;
+  }
+  return earliest;
+}
+
+export function secondsUntil(iso: string, now: Date): number | undefined {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return undefined;
+  return Math.max(0, Math.ceil((at - now.getTime()) / 1000));
+}
+
+export function isFresh(observedAt: string, now: Date, maxMinutes: number): boolean {
+  const at = Date.parse(observedAt);
+  if (Number.isNaN(at)) return false;
+  return now.getTime() - at >= 0 && now.getTime() - at <= maxMinutes * 60_000;
+}
+
+export function looksLikeQuota(reason: string): boolean {
+  return /usage limit|quota|rate.?limit|429|usage.?cap|resource\.exhausted|额度|individual quota/i.test(String(reason));
+}
+
+export function preflightDecision(events: readonly unknown[]): { action: "proceed" | "park"; seat?: string; earliestReset?: string; error?: string } {
+  const blocked = bothLeaderCandidatesBlocked(events);
+  if (blocked.ok) {
+    return { action: "park", earliestReset: earliestVerifiedReset(events) };
+  }
+  const available = availableLeader(events);
+  if (available !== undefined) return { action: "proceed", seat: available };
+  return { action: "park", error: blocked.error };
+}
+
+export function migrationSeat(failedSeat: string, events: readonly unknown[]): string | undefined {
+  const order = ["lunaMax", "hydrogenHigh", "deepseekFlashHigh"];
+  for (const seat of order) {
+    if (seat === failedSeat) continue;
+    const match = events.find((event) => {
+      const checked = validateQuotaEvidence(event);
+      return checked.ok && (event as QuotaEvidence).seatId === seat && (event as QuotaEvidence).status === "available";
+    });
+    if (match !== undefined) return seat;
+  }
+  return undefined;
+}

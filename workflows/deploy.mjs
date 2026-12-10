@@ -10,12 +10,24 @@ import { spawnSync } from "node:child_process";
 import { stripTypeScriptTypes } from "node:module";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const sources = ["model-policy.ts", "team-loop.ts", "research-team.ts"];
-const targetName = "betabattery-team-v2.ts";
+const variants = {
+  v2: { targetName: "betabattery-team-v2.ts", sources: ["model-policy.ts", "team-loop.ts", "research-team.ts"] },
+  v21: { targetName: "betabattery-team-v21.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "research-team-v21.ts"] },
+};
+const variantArg = process.argv.find((arg) => arg.startsWith("--variant="));
+const variantKey = variantArg === undefined ? "v2" : variantArg.slice("--variant=".length);
+const variant = variants[variantKey];
+if (variant === undefined) {
+  console.error(`unknown variant ${variantKey}; use --variant=v2 or --variant=v21`);
+  process.exit(2);
+}
+const sources = variant.sources;
+const targetName = variant.targetName;
+const manifestName = targetName.replace(/\.ts$/, ".manifest.json");
 const t3Home = process.env.T3CODE_HOME || process.env.T3_HOME || join(process.env.HOME || "", ".t3");
 const targetDir = join(t3Home, "workflows");
 const target = join(targetDir, targetName);
-const manifestPath = join(targetDir, "betabattery-team-v2.manifest.json");
+const manifestPath = join(targetDir, manifestName);
 const checkOnly = process.argv.includes("--check");
 
 function sha256(text) {
@@ -64,7 +76,7 @@ const banner = [
 const output = banner + parts.join("\n");
 const outputHash = sha256(output);
 
-const tempCheck = join(here, ".betabattery-team-v2.check.mjs");
+const tempCheck = join(here, `.${targetName}.check.mjs`);
 const stripped = stripTypeScriptTypes(output);
 writeFileSync(tempCheck, stripped, "utf8");
 const check = spawnSync(process.execPath, ["--check", tempCheck], { encoding: "utf8" });
