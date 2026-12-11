@@ -2,8 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ADVISOR,
+  ADVISOR_API,
+  API_SEATS,
   SEATS,
   SEAT_IDS,
+  leaderOrder,
+  paidCallAllowed,
   advisorPlan,
   identifySeat,
   idempotencyKey,
@@ -26,6 +30,7 @@ import {
   validateWorkerEvidence,
 } from "../workflows/team-loop.ts";
 import {
+  availableLeader,
   bothLeaderCandidatesBlocked,
   earliestVerifiedReset,
   isFresh,
@@ -46,14 +51,20 @@ import {
 
 const SHA = "a".repeat(40);
 
-test("exactly five allowed seats and no silent defaults", () => {
-  assert.deepEqual(SEAT_IDS, ["solXhigh", "neonHigh", "lunaMax", "hydrogenHigh", "deepseekFlashHigh"]);
+test("exactly seven execution seats for five model/effort combinations", () => {
+  assert.deepEqual(SEAT_IDS, ["neonHigh", "solXhigh", "solApiXhigh", "lunaMax", "lunaApiMax", "hydrogenHigh", "deepseekFlashHigh"]);
+  assert.deepEqual(API_SEATS, ["solApiXhigh", "lunaApiMax"]);
   for (const id of SEAT_IDS) {
     assert.equal(identifySeat({ instanceId: SEATS[id].instanceId, model: SEATS[id].model, options: SEATS[id].options }), id);
   }
   assert.equal(identifySeat({ instanceId: "claudeAgent", model: "deepseek-v4-flash", options: [{ id: "effort", value: "low" }] }), undefined);
   assert.equal(identifySeat({ instanceId: "codex", model: "gpt-6-luna", options: [{ id: "reasoningEffort", value: "high" }] }), undefined);
   assert.equal(identifySeat({ instanceId: "codex", model: "gpt-6.2-sol", options: [{ id: "reasoningEffort", value: "high" }] }), undefined);
+  assert.equal(identifySeat({ instanceId: "codex_2", model: "gpt-6.2-sol", options: [{ id: "reasoningEffort", value: "xhigh" }] }), "solApiXhigh");
+  assert.equal(identifySeat({ instanceId: "codex_2", model: "gpt-6-luna", options: [{ id: "reasoningEffort", value: "max" }, { id: "serviceTier", value: "default" }] }), "lunaApiMax");
+  assert.equal(identifySeat({ instanceId: "codex_2", model: "gpt-6-luna", options: [{ id: "reasoningEffort", value: "max" }, { id: "serviceTier", value: "priority" }] }), undefined);
+  assert.equal(identifySeat({ instanceId: "codex_2", model: "gpt-6-luna", options: [{ id: "reasoningEffort", value: "max" }, { id: "serviceTier", value: "ultrafast" }] }), undefined);
+  assert.equal(identifySeat({ instanceId: "codex_2", model: "gpt-6-luna", options: [{ id: "reasoningEffort", value: "high" }] }), undefined);
   assert.equal(identifySeat({ instanceId: "antigravity", model: "gemini-4-hydrogen", options: [{ id: "thought_level", value: "high" }, { id: "extra", value: "x" }] }), undefined);
 });
 
@@ -355,4 +366,61 @@ test("V2.1 deterministic fake loop: P0 blocks close, fixes pass, push is gated a
   assert.equal(request.force, false);
   assert.equal(request.key, `${taskId}/final-push/${SHA}`);
   assert.equal(idempotencyKey([taskId, "final-push", SHA]), idempotencyKey([taskId, "final-push", SHA]));
+});
+
+test("V2.2 paid API seats require explicit run budget and exact effort", () => {
+  assert.equal(paidCallAllowed({ seatId: "lunaApiMax", paidRunEnabled: false, allowance: 4, used: 0 }).ok, false);
+  assert.equal(paidCallAllowed({ seatId: "lunaApiMax", paidRunEnabled: true, allowance: 0, used: 0 }).ok, false);
+  assert.equal(paidCallAllowed({ seatId: "lunaApiMax", paidRunEnabled: true, allowance: 2, used: 1 }).ok, true);
+  assert.equal(paidCallAllowed({ seatId: "lunaApiMax", paidRunEnabled: true, allowance: 2, used: 2 }).ok, false);
+  assert.deepEqual(paidCallAllowed({ seatId: "lunaMax", paidRunEnabled: false, allowance: 0, used: 99 }), { ok: true, paid: false, remaining: 0 });
+  assert.deepEqual(leaderOrder({ paidRunEnabled: false }), ["neonHigh", "solXhigh"]);
+  assert.deepEqual(leaderOrder({ paidRunEnabled: true }), ["neonHigh", "solXhigh", "solApiXhigh"]);
+});
+
+test("V2.2 third leader needs paid opt-in and real API availability evidence", () => {
+  const blockedSub = [NEON_BLOCK, SOL_BLOCK];
+  const apiAvailable = {
+    ...NEON_BLOCK,
+    seatId: "solApiXhigh",
+    instanceId: "codex_2",
+    family: "codex",
+    threadId: "api-thread",
+    status: "available",
+  };
+  assert.equal(preflightDecision(blockedSub, { paidRunEnabled: true }).action, "park");
+  assert.equal(preflightDecision([...blockedSub, apiAvailable], { paidRunEnabled: false }).action, "park");
+  const allowed = preflightDecision([...blockedSub, apiAvailable], { paidRunEnabled: true });
+  assert.equal(allowed.action, "proceed");
+  assert.equal(allowed.seat, "solApiXhigh");
+  assert.equal(preflightDecision([...blockedSub, { ...apiAvailable, status: "blocked" }], { paidRunEnabled: true }).action, "park");
+  assert.equal(preflightDecision([...blockedSub, { ...apiAvailable, instanceId: "codex" }], { paidRunEnabled: true }).action, "park");
+});
+
+test("V2.2 subscription and API pools do not block each other", () => {
+  const apiAvailable = { ...NEON_BLOCK, seatId: "solApiXhigh", instanceId: "codex_2", family: "codex", status: "available" };
+  assert.equal(availableLeader([SOL_BLOCK, apiAvailable], { paidRunEnabled: true }), "solApiXhigh");
+  assert.equal(availableLeader([NEON_BLOCK, SOL_BLOCK], { paidRunEnabled: true }), undefined);
+  assert.equal(availableLeader([{ ...NEON_BLOCK, status: "available" }, SOL_BLOCK], { paidRunEnabled: true }), "neonHigh");
+});
+
+test("V2.2 worker API route is optional and reviewer same model is not distinct", () => {
+  assert.deepEqual(workerOrder(["lunaMax", "lunaApiMax", "hydrogenHigh"], { paidRunEnabled: false }), ["lunaMax", "hydrogenHigh"]);
+  assert.deepEqual(workerOrder(["lunaMax", "lunaApiMax", "hydrogenHigh"], { paidRunEnabled: true }), ["lunaMax", "lunaApiMax", "hydrogenHigh"]);
+  assert.equal(migrationSeat("lunaMax", [{ ...NEON_BLOCK, seatId: "lunaApiMax", instanceId: "codex_2", family: "codex", status: "available" }], { paidRunEnabled: false }), undefined);
+  assert.equal(migrationSeat("lunaMax", [{ ...NEON_BLOCK, seatId: "lunaApiMax", instanceId: "codex_2", family: "codex", status: "available" }], { paidRunEnabled: true }), "lunaApiMax");
+  assert.equal(reviewerAllowed("solApiXhigh", "solXhigh").ok, false);
+  assert.match(reviewerAllowed("solApiXhigh", "solXhigh").error ?? "", /model must differ/);
+  assert.equal(reviewerAllowed("lunaApiMax", "solXhigh").ok, true);
+  assert.equal(reviewerAllowed("solApiXhigh", "neonHigh").ok, true);
+});
+
+test("V2.2 advisor API fallback needs paid opt-in and availability; otherwise Neon fallback", () => {
+  const blocked = { solWeeklyBlocked: true, neonAvailable: true, leaderSeat: "neonHigh" as const };
+  assert.equal(advisorPlan({ ...blocked, paidRunEnabled: false, apiSolAvailable: true }).seatId, "neonHigh");
+  assert.equal(advisorPlan({ ...blocked, paidRunEnabled: true, apiSolAvailable: true }).seatId, ADVISOR_API);
+  assert.equal(advisorPlan({ ...blocked, paidRunEnabled: true, apiSolAvailable: false }).seatId, "neonHigh");
+  assert.equal(advisorPlan({ ...blocked, paidRunEnabled: false, apiSolAvailable: false }).seatId, "neonHigh");
+  assert.equal(advisorPlan({ ...blocked, neonAvailable: false, paidRunEnabled: true, apiSolAvailable: true }).seatId, ADVISOR_API);
+  assert.equal(advisorPlan({ ...blocked, neonAvailable: false, paidRunEnabled: true, apiSolAvailable: false }).action, "park");
 });

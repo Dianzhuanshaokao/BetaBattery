@@ -4,19 +4,27 @@
 
 ## 1. 席位与角色
 
-只允许以下五个席位，禁止其他 provider/model/reasoning 档位（包括 Low 工具代理）：
+只允许以下七个执行席位、五个 model/effort 组合，禁止其他 provider/model/reasoning 档位（包括 Low 工具代理）：
 
-| 席位 | provider instance | model | options |
-|---|---|---|---|
-| GPT-6.2 Sol Extra High（**Advisor**，可任 **Leader 替补**） | `codex` | `gpt-6.2-sol` | `reasoningEffort=xhigh` |
-| Gemini 4 Neon High（**默认 Leader**） | `antigravity` | `gemini-4-neon` | `thought_level=high` |
-| GPT-6 Luna Max（Worker 最高优先级） | `codex` | `gpt-6-luna` | `reasoningEffort=max` |
-| Gemini 4 Hydrogen High（Worker 第二优先级） | `antigravity` | `gemini-4-hydrogen` | `thought_level=high` |
-| DeepSeek-V4-Flash High（Worker 第三优先级、本实现席位） | `claudeAgent` | `deepseek-v4-flash` | `effort=high` |
+| 席位 | provider instance | model | options | 计费池 |
+|---|---|---|---|---|
+| GPT-6.2 Sol Extra High（Advisor，第二 Leader） | `codex` | `gpt-6.2-sol` | `reasoningEffort=xhigh` | 订阅 |
+| GPT-6.2 Sol Extra High API（第三 Leader/Advisor 后备） | `codex_2` | `gpt-6.2-sol` | `reasoningEffort=xhigh`；可省或显式 `serviceTier=default` | API |
+| Gemini 4 Neon High（默认 Leader） | `antigravity` | `gemini-4-neon` | `thought_level=high` | 托管 |
+| GPT-6 Luna Max（Worker 最高优先级） | `codex` | `gpt-6-luna` | `reasoningEffort=max` | 订阅 |
+| GPT-6 Luna Max API（最高优先级替代路线） | `codex_2` | `gpt-6-luna` | `reasoningEffort=max`；可省或显式 `serviceTier=default` | API |
+| Gemini 4 Hydrogen High（Worker 第二优先级） | `antigravity` | `gemini-4-hydrogen` | `thought_level=high` | 托管 |
+| DeepSeek-V4-Flash High（Worker 第三优先级、本实现席位） | `claudeAgent` | `deepseek-v4-flash` | `effort=high` | 托管 |
+
+- **Leader 顺序**：`neonHigh > solXhigh > solApiXhigh`。仅 `neonHigh` 与订阅 Sol 都阻塞、API 路线有真实 available 证据且 run 已显式开启 paid 预算时，才允许第三 API Leader。
+- **Worker 顺序**：订阅 Luna > API Luna（仅当 Leader 在 run 内显式选择并开启 paid 预算）> Hydrogen > DeepSeek；API 路线是同一最高优先级的替代，不是强制付费后备。paid 关闭时保持 Luna > Hydrogen > DeepSeek。
+- **Paid 规则**：run-scoped 显式 `paidRun` + 有界 `paidCallAllowance`；无预算默认拒绝 paid 启动并显示待授权，不按 USD 计量、不宣称可计量真实费用。仪表默认 `serviceTier=default`，拒绝 `priority`/`ultrafast` 及其他 effort。API 存在不等同 available。
+- **计费池隔离**：`codex` 订阅阻塞不得推断 `codex_2` 阻塞，反之亦然；每个 API 调用前需独立 evidence 与预算检查。
+- **复核独立性**：按实际 model 判断，`solApiXhigh` 与 `solXhigh` 是同一 model，不能互为“独立复核”。
 
 - **主 Leader** 默认 Neon High；需要替补时用 Sol xhigh。**Advisor** 为 Sol xhigh，仅提供建议，不派发、不写仓库；Leader 必须批判性评估并把有证据的争议派给 Worker。
 - **Worker 严格优先级**：Luna Max > Hydrogen High > DeepSeek Flash High。Leader 决定实际并发；允许同家族并行，不得为“凑家族”降级。
-- **复核模型必须不同于当前 Leader 模型**；优先独立于被审 Worker，但不额外增加刚性的全家族限制。复核者在独立线程只读，不改文件。
+- **复核模型必须不同于当前 Leader 模型**（不是仅 instance 不同）；优先独立于被审 Worker，但不额外增加刚性的全家族限制。复核者在独立线程只读，不改文件。
 - 每次模型调用或续接前，必须用支持的 `t3_thread_configure` / `t3_thread_read` 核验实时目录与线程当前 model options；不匹配即失败关闭，不得静默使用默认值。仅凭目录存在不得宣称可用。
 - 所有非推理任务用纯代码完成；不新增其他 LLM 代理。
 
@@ -55,7 +63,7 @@
 
 - 有额度读数时核对周额度和滚动窗口；读数不足时保守并发，优先保留 Leader 决策/接续/集成余量。
 - **Worker 明确额度失败**：保留同一 T3 线程与同一 worktree，按 Worker 优先级顺序在同一对话内切换模型；不得新建线程替代，不得立即用受限模型重试。切换须经 `t3_thread_configure` 并读回核验线程身份与 model。所有 Worker 席均不可用则 park durable wait。
-- **Leader/Advisor 额度**：已知重置 ≤5 小时（含 5）用 durable sleep 等待；>5 小时按用户周额度路由启发式（不宣称真实额度分类）切换允许的替补模型并保留线程。未知重置/时区不猜测，等待外部信号。
+- **Leader/Advisor 额度**：已知重置 ≤5 小时（含 5）用 durable sleep 等待；>5 小时按用户周额度路由启发式（不宣称真实额度分类）切换允许的替补模型并保留线程。未知重置/时区不猜测，等待外部信号。订阅 Sol 长阻塞且 paid 已开启、API Sol 有真实 available 证据时才允许 API Sol；否则保留 Neon 后备。
 - Advisor 的 Sol 周额度受限时，用 Neon High 作为显式后备并记录该操作选择；二者都不可用则等待。Leader 与 Advisor 同为 Sol 时使用不同线程，不宣称为跨模型独立；后备与 Leader 同模型时只标注“建议”不标注“独立”。
 - Worker 迁移仅因实际额度失败触发；普通失败 HOLD 等证据，不迁移。重试有界；T3 引擎内建的一次重试无法关闭，须在交付中说明。
 

@@ -13,12 +13,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const variants = {
   v2: { targetName: "betabattery-team-v2.ts", sources: ["model-policy.ts", "team-loop.ts", "research-team.ts"] },
   v21: { targetName: "betabattery-team-v21.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "research-team-v21.ts"] },
+  v22: { targetName: "betabattery-team-v22.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "research-team-v22.ts"] },
 };
 const variantArg = process.argv.find((arg) => arg.startsWith("--variant="));
 const variantKey = variantArg === undefined ? "v2" : variantArg.slice("--variant=".length);
 const variant = variants[variantKey];
 if (variant === undefined) {
-  console.error(`unknown variant ${variantKey}; use --variant=v2 or --variant=v21`);
+  console.error(`unknown variant ${variantKey}; use --variant=v2, v21 or v22`);
   process.exit(2);
 }
 const sources = variant.sources;

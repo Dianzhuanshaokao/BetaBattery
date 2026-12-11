@@ -10,6 +10,7 @@ export type QuotaReset =
 export interface QuotaEvidence {
   seatId: string;
   family: string;
+  instanceId?: string;
   threadId: string;
   worktree?: string;
   observedAt: string;
@@ -31,14 +32,30 @@ export interface QuotaValidation {
 
 const FAMILIES: Record<string, string> = {
   solXhigh: "codex",
+  solApiXhigh: "codex",
   neonHigh: "antigravity",
   lunaMax: "codex",
+  lunaApiMax: "codex",
   hydrogenHigh: "antigravity",
   deepseekFlashHigh: "claudeAgent",
 };
 
-const LEADERS = new Set(["neonHigh", "solXhigh"]);
-const WORKERS = new Set(["lunaMax", "hydrogenHigh", "deepseekFlashHigh"]);
+const INSTANCES: Record<string, string> = {
+  solXhigh: "codex",
+  solApiXhigh: "codex_2",
+  neonHigh: "antigravity",
+  lunaMax: "codex",
+  lunaApiMax: "codex_2",
+  hydrogenHigh: "antigravity",
+  deepseekFlashHigh: "claudeAgent",
+};
+
+const LEADERS = new Set(["neonHigh", "solXhigh", "solApiXhigh"]);
+const SUBSCRIPTION_LEADERS = ["neonHigh", "solXhigh"];
+const WORKERS = new Set(["lunaMax", "lunaApiMax", "hydrogenHigh", "deepseekFlashHigh"]);
+const API_EVIDENCE_SEATS = new Set(["solApiXhigh", "lunaApiMax"]);
+const LEADER_EVIDENCE_PRIORITY = ["neonHigh", "solXhigh", "solApiXhigh"];
+const WORKER_EVIDENCE_PRIORITY = ["lunaMax", "lunaApiMax", "hydrogenHigh", "deepseekFlashHigh"];
 
 export function isLeaderSeat(seatId: string): boolean {
   return LEADERS.has(seatId);
@@ -58,6 +75,9 @@ export function validateQuotaEvidence(event: unknown, expectedSeat?: string): Qu
     return { ok: false, error: `quota seat changed: ${value.seatId} != ${expectedSeat}` };
   }
   if (value.family !== FAMILIES[value.seatId]) return { ok: false, error: "family does not match the seat" };
+  if (value.instanceId !== undefined && value.instanceId !== INSTANCES[value.seatId]) {
+    return { ok: false, error: "instanceId does not match the seat's billing pool" };
+  }
   if (typeof value.threadId !== "string" || value.threadId.trim() === "") return { ok: false, error: "threadId is missing" };
   if (value.worktree !== undefined && (typeof value.worktree !== "string" || (!value.worktree.startsWith("/") && value.worktree !== ""))) {
     return { ok: false, error: "worktree must be absolute or empty when unknown" };
@@ -93,7 +113,7 @@ export function bothLeaderCandidatesBlocked(events: readonly unknown[]): { ok: b
     if (seen.has(value.seatId)) return { ok: false, error: `duplicate quota evidence for ${value.seatId}` };
     seen.set(value.seatId, value);
   }
-  for (const seat of LEADERS) {
+  for (const seat of SUBSCRIPTION_LEADERS) {
     const value = seen.get(seat);
     if (value === undefined) return { ok: false, error: `missing quota evidence for leader candidate ${seat}` };
     if (value.status !== "blocked") return { ok: false, error: `${seat} is not blocked; do not park the loop` };
@@ -101,12 +121,18 @@ export function bothLeaderCandidatesBlocked(events: readonly unknown[]): { ok: b
   return { ok: true, evidence: [...seen.values()] };
 }
 
-export function availableLeader(events: readonly unknown[]): string | undefined {
-  for (const event of events) {
-    const checked = validateQuotaEvidence(event);
-    if (!checked.ok) continue;
-    const value = event as QuotaEvidence;
-    if (LEADERS.has(value.seatId) && value.status === "available") return value.seatId;
+export function isApiEvidenceSeat(seatId: string): boolean {
+  return API_EVIDENCE_SEATS.has(seatId);
+}
+
+export function availableLeader(events: readonly unknown[], options: { paidRunEnabled?: boolean } = {}): string | undefined {
+  const allowed = LEADER_EVIDENCE_PRIORITY.filter((seat) => seat !== "solApiXhigh" || options.paidRunEnabled === true);
+  for (const seat of allowed) {
+    const value = events.find((event) => {
+      const checked = validateQuotaEvidence(event);
+      return checked.ok && (event as QuotaEvidence).seatId === seat && (event as QuotaEvidence).status === "available";
+    });
+    if (value !== undefined) return seat;
   }
   return undefined;
 }
@@ -137,20 +163,25 @@ export function looksLikeQuota(reason: string): boolean {
   return /usage limit|quota|rate.?limit|429|usage.?cap|resource\.exhausted|额度|individual quota/i.test(String(reason));
 }
 
-export function preflightDecision(events: readonly unknown[]): { action: "proceed" | "park"; seat?: string; earliestReset?: string; error?: string } {
-  const blocked = bothLeaderCandidatesBlocked(events);
-  if (blocked.ok) {
-    return { action: "park", earliestReset: earliestVerifiedReset(events) };
-  }
-  const available = availableLeader(events);
+export function preflightDecision(
+  events: readonly unknown[],
+  options: { paidRunEnabled?: boolean } = {},
+): { action: "proceed" | "park"; seat?: string; earliestReset?: string; error?: string } {
+  const available = availableLeader(events, options);
   if (available !== undefined) return { action: "proceed", seat: available };
-  return { action: "park", error: blocked.error };
+  const blocked = bothLeaderCandidatesBlocked(events);
+  if (blocked.ok) return { action: "park", earliestReset: earliestVerifiedReset(events) };
+  return { action: "park", error: blocked.error ?? "no leader route has real available evidence" };
 }
 
-export function migrationSeat(failedSeat: string, events: readonly unknown[]): string | undefined {
-  const order = ["lunaMax", "hydrogenHigh", "deepseekFlashHigh"];
+export function migrationSeat(
+  failedSeat: string,
+  events: readonly unknown[],
+  options: { paidRunEnabled?: boolean } = {},
+): string | undefined {
+  const order = WORKER_EVIDENCE_PRIORITY.filter((seat) => seat !== "lunaApiMax" || options.paidRunEnabled === true);
   for (const seat of order) {
-    if (seat === failedSeat) continue;
+    if (seat === failedSeat || !WORKERS.has(seat)) continue;
     const match = events.find((event) => {
       const checked = validateQuotaEvidence(event);
       return checked.ok && (event as QuotaEvidence).seatId === seat && (event as QuotaEvidence).status === "available";

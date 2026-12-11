@@ -1,8 +1,10 @@
-// Single source of truth for the five allowed T3 team seats.
+// Single source of truth for the allowed T3 team seats.
+// Five model/effort combinations across seven execution seats (two API-billed codex_2 routes).
 // Pure data/functions: no imports, no I/O, safe to inline into the deployed workflow.
 
-export type SeatId = "solXhigh" | "neonHigh" | "lunaMax" | "hydrogenHigh" | "deepseekFlashHigh";
+export type SeatId = "solXhigh" | "solApiXhigh" | "neonHigh" | "lunaMax" | "lunaApiMax" | "hydrogenHigh" | "deepseekFlashHigh";
 export type Family = "codex" | "antigravity" | "claudeAgent";
+export type BillingPool = "subscription" | "api" | "managed";
 
 export interface ModelOption {
   id: string;
@@ -16,6 +18,7 @@ export interface Seat {
   model: string;
   options: ModelOption[];
   family: Family;
+  billingPool: BillingPool;
 }
 
 export interface ModelSelection {
@@ -55,11 +58,21 @@ export type QuotaDecision =
 export const SEATS: Record<SeatId, Seat> = {
   solXhigh: {
     seatId: "solXhigh",
-    label: "GPT-6.2 Sol Extra High",
+    label: "GPT-6.2 Sol Extra High (subscription)",
     instanceId: "codex",
     model: "gpt-6.2-sol",
     options: [{ id: "reasoningEffort", value: "xhigh" }],
     family: "codex",
+    billingPool: "subscription",
+  },
+  solApiXhigh: {
+    seatId: "solApiXhigh",
+    label: "GPT-6.2 Sol Extra High (API-billed codex_2)",
+    instanceId: "codex_2",
+    model: "gpt-6.2-sol",
+    options: [{ id: "reasoningEffort", value: "xhigh" }],
+    family: "codex",
+    billingPool: "api",
   },
   neonHigh: {
     seatId: "neonHigh",
@@ -68,14 +81,25 @@ export const SEATS: Record<SeatId, Seat> = {
     model: "gemini-4-neon",
     options: [{ id: "thought_level", value: "high" }],
     family: "antigravity",
+    billingPool: "managed",
   },
   lunaMax: {
     seatId: "lunaMax",
-    label: "GPT-6 Luna Max",
+    label: "GPT-6 Luna Max (subscription)",
     instanceId: "codex",
     model: "gpt-6-luna",
     options: [{ id: "reasoningEffort", value: "max" }],
     family: "codex",
+    billingPool: "subscription",
+  },
+  lunaApiMax: {
+    seatId: "lunaApiMax",
+    label: "GPT-6 Luna Max (API-billed codex_2)",
+    instanceId: "codex_2",
+    model: "gpt-6-luna",
+    options: [{ id: "reasoningEffort", value: "max" }],
+    family: "codex",
+    billingPool: "api",
   },
   hydrogenHigh: {
     seatId: "hydrogenHigh",
@@ -84,6 +108,7 @@ export const SEATS: Record<SeatId, Seat> = {
     model: "gemini-4-hydrogen",
     options: [{ id: "thought_level", value: "high" }],
     family: "antigravity",
+    billingPool: "managed",
   },
   deepseekFlashHigh: {
     seatId: "deepseekFlashHigh",
@@ -92,17 +117,20 @@ export const SEATS: Record<SeatId, Seat> = {
     model: "deepseek-v4-flash",
     options: [{ id: "effort", value: "high" }],
     family: "claudeAgent",
+    billingPool: "managed",
   },
 };
 
-export const SEAT_IDS: SeatId[] = ["solXhigh", "neonHigh", "lunaMax", "hydrogenHigh", "deepseekFlashHigh"];
+export const SEAT_IDS: SeatId[] = ["neonHigh", "solXhigh", "solApiXhigh", "lunaMax", "lunaApiMax", "hydrogenHigh", "deepseekFlashHigh"];
 export const DEFAULT_LEADER: SeatId = "neonHigh";
 export const LEADER_REPLACEMENT: SeatId = "solXhigh";
 export const ADVISOR: SeatId = "solXhigh";
+export const ADVISOR_API: SeatId = "solApiXhigh";
 export const ADVISOR_FALLBACK: SeatId = "neonHigh";
-export const WORKER_PRIORITY: SeatId[] = ["lunaMax", "hydrogenHigh", "deepseekFlashHigh"];
-export const LEADER_ORDER: SeatId[] = ["neonHigh", "solXhigh"];
+export const WORKER_PRIORITY: SeatId[] = ["lunaMax", "lunaApiMax", "hydrogenHigh", "deepseekFlashHigh"];
+export const LEADER_ORDER: SeatId[] = ["neonHigh", "solXhigh", "solApiXhigh"];
 export const MAX_ROUNDS = 3;
+export const API_SEATS: SeatId[] = ["solApiXhigh", "lunaApiMax"];
 
 export function seatById(id: string): Seat | undefined {
   return (SEATS as Record<string, Seat>)[id];
@@ -148,23 +176,60 @@ function sameOptions(a: ModelOption[], b: ModelOption[]): boolean {
   return left.every((option, index) => option.id === right[index].id && option.value === right[index].value);
 }
 
+function requiredOptionsMatch(seat: Seat, options: ModelOption[]): boolean {
+  const required = seat.options.every((option) => options.some((given) => given.id === option.id && given.value === option.value));
+  if (!required) return false;
+  const allowedIds = new Set(seat.options.map((option) => option.id));
+  if (seat.billingPool === "api") allowedIds.add("serviceTier");
+  if (!options.every((option) => allowedIds.has(option.id))) return false;
+  return options.filter((option) => option.id === "serviceTier").every((option) => option.value === "default");
+}
+
 export function identifySeat(selection: ModelSelection): SeatId | undefined {
   if (!selection || typeof selection.instanceId !== "string" || typeof selection.model !== "string") return undefined;
   const options = normalizeOptions(selection.options);
   if (options === undefined) return undefined;
   for (const id of SEAT_IDS) {
     const seat = SEATS[id];
-    if (seat.instanceId === selection.instanceId && seat.model === selection.model && sameOptions(seat.options, options)) {
+    if (seat.instanceId === selection.instanceId && seat.model === selection.model && requiredOptionsMatch(seat, options)) {
       return id;
     }
   }
   return undefined;
 }
 
+export function isApiSeat(seatId: string): boolean {
+  const seat = seatById(seatId);
+  return seat !== undefined && seat.billingPool === "api";
+}
+
+export function billingPoolOf(seatId: string): BillingPool | undefined {
+  return seatById(seatId)?.billingPool;
+}
+
+export function paidCallAllowed(input: {
+  seatId: string;
+  paidRunEnabled: boolean;
+  allowance?: number | null;
+  used?: number | null;
+}): { ok: boolean; paid: boolean; remaining?: number; error?: string } {
+  const seat = seatById(input.seatId);
+  if (seat === undefined) return { ok: false, paid: false, error: "seat is not allowed" };
+  if (seat.billingPool !== "api") return { ok: true, paid: false, remaining: 0 };
+  if (input.paidRunEnabled !== true) return { ok: false, paid: true, error: "paid run is not enabled; no API-billed launch" };
+  if (!Number.isInteger(input.allowance) || (input.allowance as number) < 1) {
+    return { ok: false, paid: true, error: "no bounded paid call allowance; paid launch denied" };
+  }
+  const used = input.used ?? 0;
+  if (!Number.isInteger(used) || used < 0) return { ok: false, paid: true, error: "paid usage counter is invalid" };
+  if (used >= (input.allowance as number)) return { ok: false, paid: true, error: "paid call allowance exhausted" };
+  return { ok: true, paid: true, remaining: (input.allowance as number) - used };
+}
+
 export function verifySeatSelection(selection: unknown): VerificationResult {
   if (!selection || typeof selection !== "object") return { ok: false, error: "model selection is missing" };
   const seatId = identifySeat(selection as ModelSelection);
-  if (seatId === undefined) return { ok: false, error: "provider/model/options are not one of the five allowed seats" };
+  if (seatId === undefined) return { ok: false, error: "provider/model/options are not one of the allowed execution seats" };
   return { ok: true, seatId };
 }
 
@@ -194,15 +259,23 @@ export function verifyThreadEvent(
   return model;
 }
 
-export function workerOrder(available: readonly string[]): SeatId[] {
+export function workerOrder(available: readonly string[], options: { paidRunEnabled?: boolean } = {}): SeatId[] {
   const set = new Set(available);
-  return WORKER_PRIORITY.filter((id) => set.has(id));
+  return WORKER_PRIORITY.filter((id) => set.has(id) && (id !== "lunaApiMax" || options.paidRunEnabled === true));
 }
 
-export function workerMigration(failedSeat: string, available: readonly string[]): { action: "switch" | "park"; seatId?: SeatId; reason?: string } {
-  const candidates = workerOrder(available).filter((id) => id !== failedSeat);
+export function workerMigration(
+  failedSeat: string,
+  available: readonly string[],
+  options: { paidRunEnabled?: boolean } = {},
+): { action: "switch" | "park"; seatId?: SeatId; reason?: string } {
+  const candidates = workerOrder(available, options).filter((id) => id !== failedSeat);
   if (candidates.length === 0) return { action: "park", reason: "no allowed worker seat is available; park durable wait" };
   return { action: "switch", seatId: candidates[0] };
+}
+
+export function leaderOrder(options: { paidRunEnabled?: boolean } = {}): SeatId[] {
+  return LEADER_ORDER.filter((id) => id !== "solApiXhigh" || options.paidRunEnabled === true);
 }
 
 export function quotaDecision(failure: QuotaFailure): QuotaDecision {
@@ -220,14 +293,18 @@ export function quotaDecision(failure: QuotaFailure): QuotaDecision {
   return { action: "switch-model", reason: "over 5h: weekly-limit routing heuristic, not a quota classification" };
 }
 
-export function leaderReplacement(currentLeader: SeatId): SeatId | undefined {
-  return LEADER_ORDER.find((id) => id !== currentLeader);
+export function leaderReplacement(currentLeader: SeatId, options: { paidRunEnabled?: boolean } = {}): SeatId | undefined {
+  return leaderOrder(options).find((id) => id !== currentLeader);
 }
 
-export function leaderQuotaDecision(currentLeader: SeatId, failure: QuotaFailure): QuotaDecision & { replacement?: SeatId } {
+export function leaderQuotaDecision(
+  currentLeader: SeatId,
+  failure: QuotaFailure,
+  options: { paidRunEnabled?: boolean } = {},
+): QuotaDecision & { replacement?: SeatId } {
   const decision = quotaDecision(failure);
   if (decision.action === "switch-model") {
-    const replacement = leaderReplacement(currentLeader);
+    const replacement = leaderReplacement(currentLeader, options);
     if (replacement === undefined) return { action: "park", reason: "no allowed leader replacement; park durable wait" };
     return { ...decision, replacement };
   }
@@ -238,14 +315,26 @@ export function advisorPlan(input: {
   solWeeklyBlocked: boolean;
   neonAvailable: boolean;
   leaderSeat: SeatId;
-}): { action: "use" | "park"; seatId?: SeatId; fallbackUsed?: boolean; independent?: boolean; reason?: string } {
+  apiSolAvailable?: boolean;
+  paidRunEnabled?: boolean;
+}): { action: "use" | "park"; seatId?: SeatId; fallbackUsed?: boolean; apiFallback?: boolean; independent?: boolean; reason?: string } {
   const leader = SEATS[input.leaderSeat];
   if (!input.solWeeklyBlocked) {
     return {
       action: "use",
       seatId: ADVISOR,
       fallbackUsed: false,
+      apiFallback: false,
       independent: SEATS[ADVISOR].model !== leader.model,
+    };
+  }
+  if (input.paidRunEnabled === true && input.apiSolAvailable === true) {
+    return {
+      action: "use",
+      seatId: ADVISOR_API,
+      fallbackUsed: true,
+      apiFallback: true,
+      independent: SEATS[ADVISOR_API].model !== leader.model,
     };
   }
   if (input.neonAvailable) {
@@ -253,10 +342,11 @@ export function advisorPlan(input: {
       action: "use",
       seatId: ADVISOR_FALLBACK,
       fallbackUsed: true,
+      apiFallback: false,
       independent: SEATS[ADVISOR_FALLBACK].model !== leader.model,
     };
   }
-  return { action: "park", reason: "advisor Sol weekly-blocked and Neon unavailable; park durable wait" };
+  return { action: "park", reason: "advisor subscription Sol weekly-blocked, paid API not enabled/available, and Neon unavailable; park durable wait" };
 }
 
 export function reviewerAllowed(reviewerSeat: string, leaderSeat: string): { ok: boolean; error?: string } {
@@ -281,25 +371,32 @@ export interface RoundPlan {
   reviewSeat: SeatId;
 }
 
-export function validateRoundPlan(plan: unknown, availableSeats: readonly string[]): { ok: boolean; value?: RoundPlan; error?: string } {
+export function validateRoundPlan(
+  plan: unknown,
+  availableSeats: readonly string[],
+  options: { paidRunEnabled?: boolean } = {},
+): { ok: boolean; value?: RoundPlan; error?: string } {
   if (!plan || typeof plan !== "object") return { ok: false, error: "round plan is missing" };
   const candidate = plan as Partial<RoundPlan>;
-  if (!isSeatId(candidate.leaderSeat) || !LEADER_ORDER.includes(candidate.leaderSeat)) {
-    return { ok: false, error: "leaderSeat must be neonHigh or solXhigh" };
+  if (!isSeatId(candidate.leaderSeat) || !leaderOrder(options).includes(candidate.leaderSeat)) {
+    return { ok: false, error: "leaderSeat must be neonHigh, solXhigh, or paid-enabled solApiXhigh" };
   }
   if (!isSeatId(candidate.reviewSeat) || !availableSeats.includes(candidate.reviewSeat)) {
     return { ok: false, error: "reviewSeat is not an available allowed seat" };
   }
+  if (isApiSeat(candidate.reviewSeat) && options.paidRunEnabled !== true) {
+    return { ok: false, error: "reviewSeat requires a paid-enabled run with a bounded allowance" };
+  }
   const review = reviewerAllowed(candidate.reviewSeat, candidate.leaderSeat);
   if (!review.ok) return { ok: false, error: review.error };
-  if (!Array.isArray(candidate.workers) || candidate.workers.length < 1 || candidate.workers.length > 3) {
-    return { ok: false, error: "workers must contain 1-3 independent slices" };
+  if (!Array.isArray(candidate.workers) || candidate.workers.length < 1) {
+    return { ok: false, error: "workers must contain at least one independent slice" };
   }
   const threads = new Set<string>();
   const workers: WorkerPlan[] = [];
   for (const worker of candidate.workers) {
-    if (!worker || !isSeatId(worker.seat) || !WORKER_PRIORITY.includes(worker.seat)) {
-      return { ok: false, error: "worker seat is not an allowed worker seat" };
+    if (!worker || !isSeatId(worker.seat) || !workerOrder(availableSeats, options).includes(worker.seat)) {
+      return { ok: false, error: "worker seat is not an allowed/available worker seat for this run" };
     }
     if (!availableSeats.includes(worker.seat)) return { ok: false, error: `worker seat ${worker.seat} is unavailable` };
     if (typeof worker.threadId !== "string" || worker.threadId.trim() === "") return { ok: false, error: "worker threadId is missing" };

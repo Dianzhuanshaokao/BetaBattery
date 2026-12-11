@@ -140,6 +140,41 @@ node workflows/deploy.mjs --variant=v21
 V2.1 payload adds `issueProjectId/tracker/host/scope`, `preflight`, `blockedPath`, optional
 `previousRunId`, `slurmJob`, `maxRounds`. See the start command in the run report.
 
+## V2.2 (`betabattery-team-v22`)
+
+Adds the API-billed `codex_2` seats without changing V2/V2.1 deployments:
+
+| Seat | instance | model | options | pool |
+|---|---|---|---|---|
+| `solXhigh` | `codex` | `gpt-6.2-sol` | `reasoningEffort=xhigh` | subscription |
+| `solApiXhigh` | `codex_2` | `gpt-6.2-sol` | `reasoningEffort=xhigh` (+ optional `serviceTier=default`) | API |
+| `neonHigh` | `antigravity` | `gemini-4-neon` | `thought_level=high` | managed |
+| `lunaMax` | `codex` | `gpt-6-luna` | `reasoningEffort=max` | subscription |
+| `lunaApiMax` | `codex_2` | `gpt-6-luna` | `reasoningEffort=max` (+ optional `serviceTier=default`) | API |
+| `hydrogenHigh` | `antigravity` | `gemini-4-hydrogen` | `thought_level=high` | managed |
+| `deepseekFlashHigh` | `claudeAgent` | `deepseek-v4-flash` | `effort=high` | managed |
+
+- Leader order `neonHigh > solXhigh > solApiXhigh`; the API leader requires both subscription
+  routes blocked, real `available` API evidence, `paidRun:true` and a bounded
+  `paidCallAllowance`. API existence alone is never availability.
+- Workers `lunaMax > lunaApiMax (paid opt-in) > hydrogenHigh > deepseekFlashHigh`; when paid is
+  disabled the API route is omitted, not treated as a mandatory fallback.
+- Every API agent call is wrapped by `paid-check/<name>` and `paid-record/<name>`; no allowance
+  means fail closed. Costs are call-bounded, not USD-metered. Engine built-in retry still exists.
+- Reviewer distinctness is by **model**, so `solApiXhigh` vs `solXhigh` is not independent.
+- `paidRun`/`paidCallAllowance` are payload fields; no automatic spend and no default paid launch.
+
+```sh
+node workflows/deploy.mjs --variant=v22 --check
+node workflows/deploy.mjs --variant=v22
+```
+
+Dry run (no agent/wait/issue):
+
+```sh
+t3 workflow start betabattery-team-v22 --key <smoke-key> --input '<payload with dryRun:true>'
+```
+
 ## Remaining gaps (explicit, not invented)
 
 - **No in-workflow model migration.** `agent.try` continuation cannot set a model. On a
@@ -174,3 +209,14 @@ network, HPC, issue or workflow execution.
 - Existing Slurm job `61411` terminal proof (`COMPLETED`, `0:0`) was signaled, not re-run.
 - Native `T3.issues.comment` posted one deduped #34 status comment: https://github.com/Dianzhuanshaokao/BetaBattery/issues/34#issuecomment-7586632920 (comment id `7586632920`); readback via `gh` confirmed.
 - Run is **waiting** on `quota-ready`, not stopped/completed, with no agent call. Next signal is a fresh quota-evidence array after a real reset; `quota-evidence-recheck` is the timeout fallback.
+
+## Actual V2.2 model-free validation (2026-12-11)
+
+- Workflow `betabattery-team-v22`, run `ee3d2a5dcfb15ada708e4399f2684f1e`, key `v22-dry-20261211-1`.
+- `dryRun:true`: **completed** with no agent, wait, issue comment or paid call.
+- Checks all true: API disabled rejected, budget required, allowed within allowance, exhausted
+  rejected, `codex_2` seat recognized, `serviceTier=default` accepted, `priority` rejected, third
+  Leader only with paid opt-in + real evidence, no API evidence means park, Sol API vs Sol
+  subscription not distinct for review, worker API route requires paid.
+- The V2.1 blocked run `052e599e1e17cfbc59b27b708a1e7555` remains waiting on `quota-ready`; it
+  cannot read V2.2 and must not be signaled with fake availability.
