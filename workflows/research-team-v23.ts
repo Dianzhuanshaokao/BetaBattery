@@ -31,6 +31,7 @@ import {
 import {
   closureAllowed,
   freshnessDecision,
+  paidStateMalformed,
   parsePaidState,
   reservePaidState,
   validateResumeProvenance,
@@ -70,6 +71,11 @@ const ResumeSchema = Schema.Struct({
   leaderThreadId: Schema.String,
   advisorThreadId: Schema.String,
   consumedPaidCalls: Schema.Number,
+  priorEvidence: Schema.optional(Schema.Struct({
+    advisorInitial: Schema.String,
+    leaderPlan: Schema.String,
+    workerResult: Schema.String,
+  })),
   provenanceSource: Schema.String,
   provenanceCheckedAt: Schema.String,
 });
@@ -139,9 +145,26 @@ workflow(
   },
   Effect.fn(function* (p, run) {
     const storeKey = (suffix: string) => `betabattery/team-v23/${run.id}/${suffix}`;
+    const unwrapStore = (value: unknown): string | undefined => {
+      if (value && typeof value === "object" && "_tag" in (value as Record<string, unknown>)) {
+        const option = value as { _tag?: string; value?: unknown };
+        return option._tag === "Some" && typeof option.value === "string" ? option.value : undefined;
+      }
+      return typeof value === "string" ? value : undefined;
+    };
     const address = issueAddress(p);
     const allowance = p.paidCallAllowance;
-    const initialPaidUsed = p.mode === "resume-review" ? p.priorConsumedPaidCalls : 0;
+    const KNOWN_34 = {
+      priorRunId: "2f2909b440de32c0ff21ebb7789a7e8b",
+      commit: "b03e0750eb20595732faa404fb6765a4aed12176",
+      consumedPaidCalls: 3,
+      projectId: "29c182c4-e92e-45d4-b010-6ba96e5d64ed",
+      scope: "Dianzhuanshaokao/BetaBattery",
+      tracker: "github",
+      host: "github.com",
+      branch: "feat/t3-team-workflow",
+    };
+    const initialPaidUsed = (p.mode === "resume-review" || p.mode === "runtime-test") ? p.priorConsumedPaidCalls : 0;
 
     if (p.dryRun) {
       const checks = yield* step("dry/policy", {
@@ -181,7 +204,7 @@ workflow(
       }, Effect.succeed({ dryRun: true, taskId: p.taskId, detail: checks.detail }));
     }
 
-    if (p.mode !== "resume-review" && p.mode !== "normal") return yield* stop("mode must be resume-review or normal");
+    if (p.mode !== "resume-review" && p.mode !== "normal" && p.mode !== "runtime-test") return yield* stop("mode must be resume-review, normal or runtime-test");
     if (p.mode === "resume-review" && p.issueKey !== "34") return yield* stop("resume-review is limited to #34 in this build");
     if (p.paidRun && (!Number.isInteger(allowance) || allowance < 1)) return yield* stop("paidRun requires a bounded paidCallAllowance");
 
@@ -227,7 +250,7 @@ workflow(
       }, Effect.gen(function* () {
         const current = yield* store.entry(stateKey, Schema.String).get;
         const updated = yield* store.entry(stateKey, Schema.String).update((raw) =>
-          reservePaidState(raw, label, allowance, initialPaidUsed).stateJson);
+          reservePaidState(unwrapStore(raw), label, allowance, initialPaidUsed).stateJson);
         const state = parsePaidState(Option.isNone(updated) ? undefined : updated.value, initialPaidUsed);
         const reserved = state.calls[label] === true;
         return {
@@ -279,7 +302,81 @@ workflow(
       return receipt.value.commentId;
     };
 
-    const finishFromCommit = function* (reviewedCommit: string, workerThreadIds: string[]) {
+    if (p.mode === "runtime-test") {
+      const fresh = yield* step("rt/freshness", {
+        returns: Schema.Struct({ fresh: Schema.Boolean, ageMinutes: Schema.optional(Schema.Number), reason: Schema.optional(Schema.String) }),
+      }, Effect.sync(() => freshnessDecision("2026-12-11T10:00:00.000Z", "2026-12-11T10:30:00.000Z", 60)));
+      const rtReserve = function* (stepName: string, label: string, keyName = "paid-state") {
+        return yield* step(`rt/reserve/${stepName}`, {
+          returns: Schema.Struct({ reserved: Schema.Boolean, used: Schema.Number, reason: Schema.optional(Schema.String) }),
+        }, Effect.gen(function* () {
+          const key = storeKey(keyName);
+          const current = yield* store.entry(key, Schema.String).get;
+          const wasMalformed = paidStateMalformed(Option.isNone(current) ? undefined : current.value);
+          const updated = yield* store.entry(key, Schema.String).update((raw) =>
+            reservePaidState(unwrapStore(raw), label, allowance, 3).stateJson);
+          const state = parsePaidState(Option.isNone(updated) ? undefined : updated.value, 3);
+          const reserved = state.calls[label] === true;
+          return {
+            reserved,
+            used: state.used,
+            reason: reserved ? undefined
+              : (wasMalformed ? "malformed paid state; fail closed"
+                : (state.used >= allowance ? "paid call allowance exhausted" : "reservation denied")),
+          };
+        }));
+      };
+      yield* store.entry(storeKey("paid-malformed"), Schema.String).set("{malformed");
+      const malformed = yield* rtReserve("malformed", "malformed/0", "paid-malformed");
+      const first = yield* rtReserve("first", "advisor-review/0");
+      const duplicate = yield* rtReserve("duplicate", "advisor-review/0");
+      const second = yield* rtReserve("second", "leader-decision/0");
+      const extra = yield* rtReserve("extra", "extra/0");
+      const lockKey = storeKey("rt-lock");
+      const lockFirst = yield* step("rt/lock-first", { returns: Schema.String }, Effect.gen(function* () {
+        yield* store.entry(lockKey, Schema.String).set("run-a");
+        return "run-a";
+      }));
+      const lockSecond = yield* step("rt/lock-second", { returns: Schema.Struct({ owner: Schema.String, ok: Schema.Boolean }) }, Effect.gen(function* () {
+        const updated = yield* store.entry(lockKey, Schema.String).update((value) => unwrapStore(value) ?? "run-b");
+        const owner = Option.isNone(updated) ? "" : updated.value;
+        return { owner, ok: owner === "run-b" };
+      }));
+      const wake = yield* wait("rt/wake", { returns: Schema.Struct({ nowIso: Schema.String }), timeout: "1 hour" });
+      if (Option.isNone(wake)) return yield* stop("Runtime replay wake signal expired");
+      const later = freshnessDecision("2026-12-11T10:00:00.000Z", wake.value.nowIso, 60);
+      const guard = closureAllowed({
+        decision: "close", approved: true, blocking: false, authorized: true, issueState: "closed",
+        reviewedCommit: "b".repeat(40), authCommit: "b".repeat(40), branchOk: true,
+      });
+      const results = {
+        freshAccepted: fresh.fresh === true,
+        replayStaysFresh: fresh.fresh === true,
+        laterStale: later.fresh === false,
+        malformedDenied: malformed.reserved === false && /malformed/.test(malformed.reason ?? ""),
+        firstUsed: first.used,
+        duplicateUsed: duplicate.used,
+        secondUsed: second.used,
+        extraDenied: extra.reserved === false,
+        lockDeniedSecond: lockSecond.ok === false && lockSecond.owner === lockFirst,
+        closureGuard: guard.ok === true,
+      };
+      const ok = results.freshAccepted && results.replayStaysFresh && results.laterStale
+        && results.malformedDenied && results.firstUsed === 4 && results.duplicateUsed === 4
+        && results.secondUsed === 5 && results.extraDenied && results.lockDeniedSecond && results.closureGuard;
+      if (!ok) return yield* stop(`V2.3 runtime-test failed: ${JSON.stringify(results)}`);
+      return yield* step("rt/finish", {
+        returns: Schema.Struct({ runtimeTest: Schema.Boolean, detail: Schema.String }),
+      }, Effect.succeed({ runtimeTest: true, detail: JSON.stringify(results) }));
+    }
+
+    const finishFromCommit = function* (reviewedCommit: string, workerThreadIds: string[], priorEvidence: string) {
+      const reviewerCheck = reviewerAllowed(p.reviewer.seat, leaderSeat);
+      if (!reviewerCheck.ok) return yield* stop(`Reviewer rejected before call: ${reviewerCheck.error}`);
+      if (isApiSeat(p.reviewer.seat)) return yield* stop("Reviewer must be the unpaid DeepSeek High seat in this #34 resume");
+      if (p.reviewer.threadId === p.leader.threadId || p.reviewer.threadId === p.advisor.threadId || workerThreadIds.includes(p.reviewer.threadId)) {
+        return yield* stop("Reviewer must use a separate thread");
+      }
       yield* verifySeat(`reviewer`, p.reviewer.seat, p.reviewer.threadId, p.reviewer.worktree);
       yield* requireAvailable(`reviewer`, p.reviewer.seat, p.reviewer.threadId, p.reviewer.worktree);
       const reviewReply = yield* agentCall(
@@ -336,6 +433,8 @@ workflow(
         p.advisor.threadId,
         [
           "You are the Advisor. Do not dispatch, edit, or claim science passed.",
+          `Task ${p.taskId}; issue #${p.issueKey}; reviewed SHA ${reviewedCommit}.`,
+          `Prior checkpoint evidence: ${priorEvidence}`,
           `Review at ${reviewedCommit}: ${JSON.stringify(reviewRaw)}`,
           `Blocking findings: ${blocking}. Give the Leader the smallest targeted fix or say no further work.`,
         ].join("\n"),
@@ -352,9 +451,11 @@ workflow(
         p.leader.threadId,
         [
           "You are the Active Leader. Decide from evidence, review and advisor note.",
+          `Task ${p.taskId}; issue #${p.issueKey}; reviewed SHA ${reviewedCommit}.`,
+          `Prior checkpoint evidence: ${priorEvidence}`,
           `Advisor: ${String(advice.value)}`, `Review: ${JSON.stringify(reviewRaw)}`, `Blocking: ${blocking}.`,
           'Return only JSON: {"decision":"continue|close","nextTasks":["..."]}',
-          "Close only when the real issue is closed and no P0/P1 remains. Do not infer a science pass.",
+          "If the reviewed #34 test meets acceptance, recommend decision close (request authorization; issue is currently open and workflow will close only after approval). Otherwise continue and give concrete nextTasks. Never close it yourself. Judge the bounded API+Slurm test, not a science result.",
         ].join("\n"),
         "30 minutes",
       );
@@ -392,6 +493,13 @@ workflow(
       if (auth.value.commitSha !== reviewedCommit) return yield* stop("Closure authorization must name the exact reviewed commit");
       if (auth.value.branch !== p.branch) return yield* stop("Closure authorization branch mismatch");
 
+      const repo = yield* wait("repo-verified", {
+        returns: Schema.Struct({ branch: Schema.String, headSha: Schema.String, clean: Schema.Boolean, ancestryOk: Schema.Boolean, uncommitted: Schema.Number }),
+        timeout: GATE_TIMEOUT,
+      });
+      if (Option.isNone(repo)) return yield* stop("Repo verification expired");
+      const repoCheck = validateRepoState(repo.value, { branch: p.branch, commitSha: reviewedCommit });
+      if (!repoCheck.ok) return yield* stop(`Repo verification rejected: ${repoCheck.error}`);
       const before = yield* issueRead("closure-before");
       if (!before.ok) return yield* stop(`Issue read failed before close: ${before.error}`);
       const closed = yield* step("issue-close", {
@@ -422,13 +530,6 @@ workflow(
         `Review approved; no P0/P1; branch \`${p.branch}\`.`,
       ].join("\n"));
 
-      const repo = yield* wait("repo-verified", {
-        returns: Schema.Struct({ branch: Schema.String, headSha: Schema.String, clean: Schema.Boolean, ancestryOk: Schema.Boolean, uncommitted: Schema.Number }),
-        timeout: GATE_TIMEOUT,
-      });
-      if (Option.isNone(repo)) return yield* stop("Repo verification expired");
-      const repoCheck = validateRepoState(repo.value, { branch: p.branch, commitSha: reviewedCommit });
-      if (!repoCheck.ok) return yield* stop(`Repo verification rejected: ${repoCheck.error}`);
       const request = finalPushRequest({ branch: p.branch, commitSha: reviewedCommit, taskId: p.taskId });
       yield* step("record-push-request", { returns: Schema.String }, Effect.gen(function* () {
         yield* store.entry(storeKey("push-key"), Schema.String).set(request.key);
@@ -457,13 +558,46 @@ workflow(
       if (resumeWorker === undefined || resumeWorker.seat !== resume.value.worker.seat || resumeWorker.worktree !== resume.value.worker.worktree) {
         return yield* stop("Resume worker identity does not match the payload roster");
       }
-      if (resume.value.integratedCommitSha !== p.baseSha) return yield* stop("baseSha must equal the prior integrated commit");
-      if (p.previousRunId === undefined) return yield* stop("previousRunId is required for resume-review");
+      if (p.previousRunId !== KNOWN_34.priorRunId) return yield* stop("previousRunId is not the known #34 checkpoint");
+      if (p.issueProjectId !== KNOWN_34.projectId || p.issueScope !== KNOWN_34.scope
+        || p.issueTracker !== KNOWN_34.tracker || p.issueHost !== KNOWN_34.host
+        || p.branch !== KNOWN_34.branch) {
+        return yield* stop("Resume scope/project/tracker/branch does not match the known #34 checkpoint");
+      }
+      if (resume.value.integratedCommitSha !== KNOWN_34.commit || p.baseSha !== KNOWN_34.commit) {
+        return yield* stop("Resume commit is not the known #34 integrated commit");
+      }
+      if (resume.value.consumedPaidCalls !== KNOWN_34.consumedPaidCalls
+        || p.priorConsumedPaidCalls !== resume.value.consumedPaidCalls) {
+        return yield* stop("Consumed paid calls must be exactly 3 and match provenance");
+      }
+      const prior = resume.value.priorEvidence;
+      if (prior === undefined || [prior.advisorInitial, prior.leaderPlan, prior.workerResult].some((text) => text.trim() === "")) {
+        return yield* stop("priorEvidence (advisorInitial, leaderPlan, workerResult) is required for resume-review");
+      }
+      const lockKey = `betabattery/team-v23/issue-34/resume-lock/${KNOWN_34.priorRunId}/${KNOWN_34.commit}`;
+      const lock = yield* step("resume-lock", {
+        returns: Schema.Struct({ ok: Schema.Boolean, owner: Schema.optional(Schema.String) }),
+      }, Effect.gen(function* () {
+        const current = yield* store.entry(lockKey, Schema.String).get;
+        if (!Option.isNone(current)) return { ok: current.value === run.id, owner: current.value };
+        const updated = yield* store.entry(lockKey, Schema.String).update((value) => unwrapStore(value) ?? run.id);
+        const owner = Option.isNone(updated) ? undefined : updated.value;
+        return { ok: owner === run.id, owner };
+      }));
+      if (!lock.ok) return yield* stop(`Duplicate resume already claimed by run ${lock.owner ?? "unknown"}`);
       yield* step("save-resume", { returns: Schema.String }, Effect.gen(function* () {
         yield* store.entry(storeKey("resume"), Schema.String).set(JSON.stringify({ previousRunId: p.previousRunId, ...resume.value }));
         return p.previousRunId;
       }));
-      return yield* finishFromCommit(resume.value.integratedCommitSha, [resume.value.worker.threadId]);
+      return yield* finishFromCommit(
+        resume.value.integratedCommitSha,
+        [resume.value.worker.threadId],
+        JSON.stringify(resume.value.priorEvidence ?? {
+          note: "provenance checkpoint only; prior evidence not supplied",
+          provenanceSource: resume.value.provenanceSource,
+        }),
+      );
     }
 
     const decision = preflightDecision(p.preflight, { paidRunEnabled: p.paidRun && allowance > 0 });
@@ -527,6 +661,10 @@ workflow(
     if (!evidenceCheck.ok) return yield* stop(`Worker evidence rejected: ${evidenceCheck.error}`);
     const integration = yield* wait("integration/0", { returns: Schema.Struct({ commitSha: Schema.String }), timeout: GATE_TIMEOUT });
     if (Option.isNone(integration) || !/^[0-9a-f]{40}$/.test(integration.value.commitSha)) return yield* stop("Integration commit is missing");
-    return yield* finishFromCommit(integration.value.commitSha, plan.value.workers.map((w) => w.threadId));
+    return yield* finishFromCommit(
+      integration.value.commitSha,
+      plan.value.workers.map((w) => w.threadId),
+      JSON.stringify({ note: "normal path: current round evidence precedes review" }),
+    );
   }),
 );

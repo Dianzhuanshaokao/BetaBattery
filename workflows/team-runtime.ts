@@ -13,6 +13,7 @@ export interface ResumeProvenance {
   leaderThreadId: string;
   advisorThreadId: string;
   consumedPaidCalls: number;
+  priorEvidence?: { advisorInitial: string; leaderPlan: string; workerResult: string };
   provenanceSource: string;
   provenanceCheckedAt: string;
 }
@@ -26,8 +27,8 @@ export interface ResumeValidation {
 const SHA = /^[0-9a-f]{40}$/;
 const WORKER_SEATS = new Set(["lunaMax", "lunaApiMax", "hydrogenHigh", "deepseekFlashHigh"]);
 
-export function parsePaidState(raw: string | undefined, initialUsed: number): PaidState {
-  if (raw === undefined || raw.trim() === "") return { used: initialUsed, calls: {} };
+export function parsePaidState(raw: unknown, initialUsed: number): PaidState {
+  if (typeof raw !== "string" || raw.trim() === "") return { used: initialUsed, calls: {} };
   try {
     const parsed = JSON.parse(raw) as PaidState;
     if (!Number.isInteger(parsed.used) || parsed.used < 0 || !parsed.calls || typeof parsed.calls !== "object") {
@@ -39,12 +40,27 @@ export function parsePaidState(raw: string | undefined, initialUsed: number): Pa
   }
 }
 
+export function paidStateMalformed(raw: unknown): boolean {
+  if (raw === undefined) return false;
+  if (typeof raw !== "string") return true;
+  if (raw.trim() === "") return false;
+  try {
+    const parsed = JSON.parse(raw) as PaidState;
+    return !(Number.isInteger(parsed.used) && parsed.used >= 0 && parsed.calls && typeof parsed.calls === "object");
+  } catch {
+    return true;
+  }
+}
+
 export function reservePaidState(
-  raw: string | undefined,
+  raw: unknown,
   label: string,
   allowance: number,
   initialUsed: number,
 ): { stateJson: string; reserved: boolean; used: number; reason?: string } {
+  if (paidStateMalformed(raw)) {
+    return { stateJson: typeof raw === "string" ? raw : JSON.stringify(state), reserved: false, used: initialUsed, reason: "malformed paid state; fail closed" };
+  }
   const state = parsePaidState(raw, initialUsed);
   if (typeof label !== "string" || label.trim() === "") {
     return { stateJson: JSON.stringify(state), reserved: false, used: state.used, reason: "reservation label is missing" };

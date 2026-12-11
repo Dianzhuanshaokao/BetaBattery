@@ -184,20 +184,31 @@ name; if its evidence is stale it waits for `preflight/<gate>/refresh/1` (bounde
 of stopping.
 
 - **Atomic paid reservation**: one store key holds `{used, calls}`; `store.entry(...).update`
-  performs the read-modify-write in a store transaction. Reservation is idempotent per call label,
-  so replay/engine retry cannot double-count. V2.3 counts prior consumed calls from the resume
-  checkpoint (3 of 5 for #34); reviewer DeepSeek High is unpaid.
-- **Resume-at-review** (`mode:"resume-review"`): requires exact provenance from V2.2 run
-  `2f2909b...`/commit `b03e075...`/worker identity and `previousRunId`; limited to #34. It skips
+  performs the read-modify-write in a store transaction. The update callback receives an `Option`,
+  so V2.3 unwraps it before parsing and fails closed on malformed state. Reservation is idempotent
+  per call label, so replay/engine retry cannot double-count. V2.3 starts from the resume checkpoint
+  (3 of 5 for #34); reviewer DeepSeek High is unpaid.
+- **Resume-at-review** (`mode:"resume-review"`, **experimental/resume-only**): requires the exact
+  known #34 checkpoint (`previousRunId 2f2909b...`, commit `b03e075...`, project/scope/branch,
+  consumed=3, matching provenance, and non-empty prior advisor/leader/worker evidence). A stable
+  store lock rejects a second competing resume for the same checkpoint. It skips
   advisor-initial/leader-plan/worker, enters at `verify/reviewer`, then review → post-review
-  advisor → leader decision → closure authorization → native `issues.setState` + readback →
-  deduped review/closure comments → `repo-verified` → `push-receipt`.
-- **Closure order**: leader decision first; close only with approve + no P0/P1 + explicit
-  `closure-authorization` naming the exact reviewed commit and branch; verify closed via
-  `issues.read`; no push on reject.
+  advisor → leader decision → `closure-authorization` → **`repo-verified` before issue close** →
+  native `issues.setState` + `issues.read` → deduped review/closure comments → `push-receipt`.
+  V2.2 remains the general multi-round workflow; V2.3 normal mode is not claimed as a complete
+  replacement.
+- **Closure order**: leader decision first (prompt asks for a recommendation, not an action); close
+  only with approve + no P0/P1 + explicit `closure-authorization` naming the exact reviewed commit
+  and branch; verify repo clean/ancestry **before** close; verify closed via `issues.read`; no push
+  on reject. The decision/advisor prompts receive task, issue, reviewed SHA and the prior checkpoint
+  evidence.
 - Deploy: `node workflows/deploy.mjs --variant=v23`.
 - Actual model-free dry run: run `20bdbfb8e44e38c68a544a159cd64de3` completed; replay accepted,
   new gate stale, budget atomic, provenance valid/limited, closure gate, seven seats all true.
+- Actual store/freshness runtime test: run `b8effeb57f147b17457bf66eba868711` completed after
+  `rt/wake` with an artificial later timestamp; persisted freshness stayed accepted, a later new
+  decision was stale, real `store.entry.update` reservations went 4 → 4 (duplicate) → 5, extra was
+  denied, malformed state failed closed, and the resume lock rejected the second owner.
 
 Resume gates for a live #34 continuation: `verify/reviewer`, `preflight/reviewer`,
 `verify/advisor-review`, `preflight/advisor-review`, `verify/leader-decision`,

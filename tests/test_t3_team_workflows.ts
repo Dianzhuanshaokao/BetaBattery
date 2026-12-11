@@ -428,6 +428,7 @@ test("V2.2 advisor API fallback needs paid opt-in and availability; otherwise Ne
 import {
   closureAllowed,
   freshnessDecision,
+  paidStateMalformed,
   reservePaidState,
   validateResumeProvenance,
 } from "../workflows/team-runtime.ts";
@@ -502,4 +503,12 @@ test("V2.3 closure requires decision, approval, no blocker, authorization, close
   assert.equal(closureAllowed({ ...base, issueState: "open" }).ok, false);
   assert.equal(closureAllowed({ ...base, authCommit: "c".repeat(40) }).ok, false);
   assert.equal(closureAllowed({ ...base, branchOk: false }).ok, false);
+});
+
+test("V2.3 malformed paid state fails closed without reservation", () => {
+  assert.equal(paidStateMalformed("{not-json"), true);
+  const malformed = reservePaidState("{not-json", "advisor-review/0", 5, 3);
+  assert.equal(malformed.reserved, false);
+  assert.match(malformed.reason ?? "", /malformed/);
+  assert.equal(paidStateMalformed(JSON.stringify({ used: 3, calls: {} })), false);
 });

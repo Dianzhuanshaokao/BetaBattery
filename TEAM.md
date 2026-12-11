@@ -33,7 +33,7 @@
 - 每次移交使用七字段简报：① 角色 ② 目标 ③ 背景（含链接）④ 相关文件 ⑤ 约束（禁碰清单）⑥ 验收命令与标准 ⑦ 汇报格式。交接链 ≤3 跳。
 - 同一任务仅有一个 **Active Leader**，独占任务定义、派发、集成和交付。Worker 只在独立 worktree 写自己的切片，同一检出同一时间只有一个写者。
 - 闭环顺序：Leader 计划 → 派 Worker → Worker 回传证据（提交、实跑测试、工件、未完成项）→ 复核者按 pinned commit 只读复核 → Leader 与 Advisor 讨论 → Leader 派针对性后续任务。重复直到 **issue 实际关闭且当前轮验证完成、所有写入与复核已集成**。
-- V2.3 允许 **#34 有限 resume-at-review**：必须从真实 V2.2 run/commit/worker 身份恢复，携带已消耗 paid 调用数，跳过已完成的 advisor-initial/leader-plan/worker，不得用于其他科学绕过；时间新鲜度只在具名持久步骤内判定，重放不回退已完成门。
+- V2.3 允许 **#34 有限 resume-at-review（实验性）**：必须从已知真实 V2.2 run/commit/worker 身份与完整 prior evidence 恢复，携带已消耗 paid 调用数，跳过已完成的 advisor-initial/leader-plan/worker，不得用于其他科学绕过；同一 checkpoint 只允许一个 resume 锁。时间新鲜度只在具名持久步骤内判定，重放不回退已完成门。V2.2 仍是通用多轮路径，V2.3 normal 模式不宣称已完成替代。
 - 证据更新要及时回复到 issue，不能只留到最终汇报；完成、失败、阻塞和复核结论均按稳定 round/comment id 去重，恢复时不重复评论或推送。
 - 科学结论由 Leader 决定，禁止由代码或工作流推断“通过”。不得关闭 #33，除非用户另行明确授权且验收标准满足。
 - 最终推送是闭环后的一次显式非强制 `git push` 到授权任务分支；推送前核对提交祖先、工作树干净、无未提交/无关改动。禁止 force push、合并/release、推送未完成研究分支。
