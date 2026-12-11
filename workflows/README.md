@@ -175,6 +175,36 @@ Dry run (no agent/wait/issue):
 t3 workflow start betabattery-team-v22 --key <smoke-key> --input '<payload with dryRun:true>'
 ```
 
+## V2.3 (`betabattery-team-v23`)
+
+V2.3 fixes the real V2.2 replay defect: freshness is now evaluated only inside a
+per-gate persisted step (`freshness/<gate>`), so a completed accepted gate is replayed from its
+stored decision and is never invalidated by later wall-clock time. A **new** call uses a new gate
+name; if its evidence is stale it waits for `preflight/<gate>/refresh/1` (bounded, unique) instead
+of stopping.
+
+- **Atomic paid reservation**: one store key holds `{used, calls}`; `store.entry(...).update`
+  performs the read-modify-write in a store transaction. Reservation is idempotent per call label,
+  so replay/engine retry cannot double-count. V2.3 counts prior consumed calls from the resume
+  checkpoint (3 of 5 for #34); reviewer DeepSeek High is unpaid.
+- **Resume-at-review** (`mode:"resume-review"`): requires exact provenance from V2.2 run
+  `2f2909b...`/commit `b03e075...`/worker identity and `previousRunId`; limited to #34. It skips
+  advisor-initial/leader-plan/worker, enters at `verify/reviewer`, then review → post-review
+  advisor → leader decision → closure authorization → native `issues.setState` + readback →
+  deduped review/closure comments → `repo-verified` → `push-receipt`.
+- **Closure order**: leader decision first; close only with approve + no P0/P1 + explicit
+  `closure-authorization` naming the exact reviewed commit and branch; verify closed via
+  `issues.read`; no push on reject.
+- Deploy: `node workflows/deploy.mjs --variant=v23`.
+- Actual model-free dry run: run `20bdbfb8e44e38c68a544a159cd64de3` completed; replay accepted,
+  new gate stale, budget atomic, provenance valid/limited, closure gate, seven seats all true.
+
+Resume gates for a live #34 continuation: `verify/reviewer`, `preflight/reviewer`,
+`verify/advisor-review`, `preflight/advisor-review`, `verify/leader-decision`,
+`preflight/leader-decision`, `closure-authorization`, `repo-verified`, `push-receipt` (plus
+`preflight/<gate>/refresh/1` only if stale). Reviewer thread/worktree must be real and separate;
+listener/payload identities must match the prior V2.2 worker/leader/advisor threads.
+
 ## Remaining gaps (explicit, not invented)
 
 - **No in-workflow model migration.** `agent.try` continuation cannot set a model. On a

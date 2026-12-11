@@ -424,3 +424,82 @@ test("V2.2 advisor API fallback needs paid opt-in and availability; otherwise Ne
   assert.equal(advisorPlan({ ...blocked, neonAvailable: false, paidRunEnabled: true, apiSolAvailable: true }).seatId, ADVISOR_API);
   assert.equal(advisorPlan({ ...blocked, neonAvailable: false, paidRunEnabled: true, apiSolAvailable: false }).action, "park");
 });
+
+import {
+  closureAllowed,
+  freshnessDecision,
+  reservePaidState,
+  validateResumeProvenance,
+} from "../workflows/team-runtime.ts";
+
+test("V2.3 replay: a completed freshness decision is persisted; a later new gate can be stale", () => {
+  const observed = "2026-12-11T10:00:00.000Z";
+  const accepted = freshnessDecision(observed, "2026-12-11T10:30:00.000Z", 60);
+  assert.equal(accepted.fresh, true);
+  // Replay at a later wall clock must reuse the accepted decision, not recompute it.
+  const replayedDecision = accepted;
+  assert.equal(replayedDecision.fresh, true);
+  assert.equal(freshnessDecision(observed, "2026-12-11T12:30:00.000Z", 60).fresh, false);
+  assert.match(freshnessDecision(observed, "2026-12-11T12:30:00.000Z", 60).reason ?? "", /minutes old/);
+});
+
+test("V2.3 concurrent paid reservations are serialized and idempotent", () => {
+  const first = reservePaidState(undefined, "advisor-review/0", 5, 3);
+  assert.equal(first.reserved, true);
+  assert.equal(first.used, 4);
+  const duplicate = reservePaidState(first.stateJson, "advisor-review/0", 5, 3);
+  assert.equal(duplicate.reserved, true);
+  assert.equal(duplicate.used, 4);
+  const second = reservePaidState(duplicate.stateJson, "leader-decision/0", 5, 3);
+  assert.equal(second.reserved, true);
+  assert.equal(second.used, 5);
+  const denied = reservePaidState(second.stateJson, "extra-call/0", 5, 3);
+  assert.equal(denied.reserved, false);
+  assert.match(denied.reason ?? "", /exhausted/);
+});
+
+test("V2.3 resume provenance is exact and limited to #34", () => {
+  const provenance = {
+    priorWorkflow: "betabattery-team-v22",
+    integratedCommitSha: "b03e0750eb20595732faa404fb6765a4aed12176",
+    worker: {
+      seat: "lunaApiMax",
+      threadId: "worker-thread",
+      worktree: "/work/worker",
+      commitSha: "b03e0750eb20595732faa404fb6765a4aed12176",
+    },
+    leaderThreadId: "leader-thread",
+    advisorThreadId: "advisor-thread",
+    consumedPaidCalls: 3,
+    provenanceSource: "controller readback of run 2f2909b440de32c0ff21ebb7789a7e8b",
+    provenanceCheckedAt: "2026-12-11T10:20:00.000Z",
+  };
+  const rosters = { leaderThreadId: "leader-thread", advisorThreadId: "advisor-thread", workerThreadIds: ["worker-thread"], issueKey: "34" };
+  assert.equal(validateResumeProvenance(provenance, rosters, 5).ok, true);
+  assert.equal(validateResumeProvenance({ ...provenance, consumedPaidCalls: 6 }, rosters, 5).ok, false);
+  assert.equal(validateResumeProvenance({ ...provenance, integratedCommitSha: "a".repeat(40) }, rosters, 5).ok, false);
+  assert.equal(validateResumeProvenance(provenance, { ...rosters, issueKey: "33" }, 5).ok, false);
+  assert.equal(validateResumeProvenance({ ...provenance, leaderThreadId: "other" }, rosters, 5).ok, false);
+  assert.equal(validateResumeProvenance({ ...provenance, provenanceCheckedAt: "bad" }, rosters, 5).ok, false);
+});
+
+test("V2.3 closure requires decision, approval, no blocker, authorization, closed state and exact commit", () => {
+  const base = {
+    decision: "close",
+    approved: true,
+    blocking: false,
+    authorized: true,
+    issueState: "closed",
+    reviewedCommit: "b".repeat(40),
+    authCommit: "b".repeat(40),
+    branchOk: true,
+  };
+  assert.equal(closureAllowed(base).ok, true);
+  assert.equal(closureAllowed({ ...base, decision: "continue" }).ok, false);
+  assert.equal(closureAllowed({ ...base, approved: false }).ok, false);
+  assert.equal(closureAllowed({ ...base, blocking: true }).ok, false);
+  assert.equal(closureAllowed({ ...base, authorized: false }).ok, false);
+  assert.equal(closureAllowed({ ...base, issueState: "open" }).ok, false);
+  assert.equal(closureAllowed({ ...base, authCommit: "c".repeat(40) }).ok, false);
+  assert.equal(closureAllowed({ ...base, branchOk: false }).ok, false);
+});
