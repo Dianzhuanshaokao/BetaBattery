@@ -1,6 +1,6 @@
 // Manual-only V2.3: replay-safe freshness, atomic paid reservations, and a
 // bounded #34 resume-at-review path. No triggers, no hidden endpoints.
-const { workflow, step, wait, store, stop, within, agent, issues } = T3;
+const { workflow, step, wait, sleep, store, stop, within, agent, issues } = T3;
 
 import {
   SEAT_IDS,
@@ -28,6 +28,7 @@ import {
   preflightDecision,
   validateQuotaEvidence,
 } from "./quota-evidence.ts";
+import { validateExternalClosureReceipt } from "./finalize-policy.ts";
 import {
   closureAllowed,
   freshnessDecision,
@@ -81,6 +82,15 @@ const ResumeSchema = Schema.Struct({
 });
 const CommentSchema = Schema.Struct({ ok: Schema.Boolean, error: Schema.optional(Schema.String) });
 const CommentReceiptSchema = Schema.Struct({ posted: Schema.Boolean, marker: Schema.String, commentId: Schema.String, url: Schema.String });
+const ExternalClosureSchema = Schema.Struct({
+  closed: Schema.Boolean,
+  issueKey: Schema.String,
+  commitSha: Schema.String,
+  closedBy: Schema.String,
+  closedAt: Schema.String,
+  url: Schema.optional(Schema.String),
+  source: Schema.String,
+});
 const PushReceiptSchema = Schema.Struct({ pushed: Schema.Boolean, branch: Schema.String, commitSha: Schema.String, remoteSha: Schema.String, force: Schema.Boolean });
 
 const GATE_TIMEOUT = "30 minutes";
@@ -510,8 +520,24 @@ workflow(
           onSuccess: () => ({ ok: true }),
         });
       }));
-      if (!closed.ok) return yield* stop(`Could not close issue: ${closed.error}`);
-      const after = yield* issueRead("closure-after");
+      if (!closed.ok) {
+        yield* store.entry(storeKey("native-close-error"), Schema.String).set(String(closed.error ?? "unknown"));
+        const receipt = yield* wait("external-closure-receipt", { returns: ExternalClosureSchema, timeout: ISSUE_TIMEOUT });
+        if (Option.isNone(receipt)) return yield* stop("External closure receipt expired; #34 remains open");
+        const valid = validateExternalClosureReceipt(receipt.value);
+        if (!valid.ok) return yield* stop(`External closure receipt rejected: ${valid.error}`);
+      }
+      let after = yield* issueRead("closure-after");
+      if (!after.ok || after.state !== "closed") {
+        const ready = yield* wait("closure-readback", {
+          returns: Schema.Struct({ ready: Schema.Boolean, state: Schema.String }),
+          timeout: ISSUE_TIMEOUT,
+        });
+        if (Option.isNone(ready) || ready.value.ready !== true || ready.value.state !== "closed") {
+          return yield* stop("Native issue read did not confirm closure; no bypass");
+        }
+        after = yield* issueRead("closure-after-2");
+      }
       if (!after.ok || after.state !== "closed") return yield* stop(`Issue did not verify as closed: ${after.error ?? after.state}`);
       const closure = closureAllowed({
         decision: String(decision.decision),

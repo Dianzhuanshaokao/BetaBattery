@@ -512,3 +512,74 @@ test("V2.3 malformed paid state fails closed without reservation", () => {
   assert.match(malformed.reason ?? "", /malformed/);
   assert.equal(paidStateMalformed(JSON.stringify({ used: 3, calls: {} })), false);
 });
+
+import {
+  finalizerCommentBody,
+  validateExternalClosureReceipt,
+  validateFinalizerClaim,
+} from "../workflows/finalize-policy.ts";
+
+test("V2.3 finalizer accepts only the exact stopped #34 checkpoint", () => {
+  const claim = {
+    priorRunId: "f96310395a40a01bf18152d42fd4f42b",
+    reviewedCommit: "b03e0750eb20595732faa404fb6765a4aed12176",
+    issueProjectId: "29c182c4-e92e-45d4-b010-6ba96e5d64ed",
+    issueTracker: "github",
+    issueHost: "github.com",
+    issueScope: "Dianzhuanshaokao/BetaBattery",
+    issueKey: "34",
+    branch: "feat/t3-team-workflow",
+    consumedPaidCalls: 5,
+    priorDecision: "close",
+    reviewVerdict: "approve",
+    reviewCommitSha: "b03e0750eb20595732faa404fb6765a4aed12176",
+    reviewBlocking: false,
+    closureAuthorized: true,
+    provenanceSource: "controller readback",
+    provenanceCheckedAt: "2026-12-11T13:14:00.000Z",
+  };
+  assert.equal(validateFinalizerClaim(claim).ok, true);
+  assert.equal(validateFinalizerClaim({ ...claim, consumedPaidCalls: 4 }).ok, false);
+  assert.equal(validateFinalizerClaim({ ...claim, issueKey: "33" }).ok, false);
+  assert.equal(validateFinalizerClaim({ ...claim, reviewedCommit: "a".repeat(40) }).ok, false);
+  assert.equal(validateFinalizerClaim({ ...claim, reviewVerdict: "changes" }).ok, false);
+  assert.equal(validateFinalizerClaim({ ...claim, reviewBlocking: true }).ok, false);
+  assert.equal(validateFinalizerClaim({ ...claim, closureAuthorized: false }).ok, false);
+  assert.equal(validateFinalizerClaim({ ...claim, branch: "main" }).ok, false);
+});
+
+test("V2.3 external closure receipt is exact and source-bound", () => {
+  const receipt = {
+    closed: true,
+    issueKey: "34",
+    commitSha: "b03e0750eb20595732faa404fb6765a4aed12176",
+    closedBy: "Dianzhuanshaokao",
+    closedAt: "2026-12-11T14:00:00.000Z",
+    source: "github-connector",
+  };
+  assert.equal(validateExternalClosureReceipt(receipt).ok, true);
+  assert.equal(validateExternalClosureReceipt({ ...receipt, closed: false }).ok, false);
+  assert.equal(validateExternalClosureReceipt({ ...receipt, commitSha: "a".repeat(40) }).ok, false);
+  assert.equal(validateExternalClosureReceipt({ ...receipt, source: "model-claim" }).ok, false);
+  assert.equal(validateExternalClosureReceipt({ ...receipt, closedAt: "bad" }).ok, false);
+});
+
+test("V2.3 final comment carries bounded receipts and uncertainty", () => {
+  const claim = {
+    priorRunId: "f96310395a40a01bf18152d42fd4f42b",
+    reviewedCommit: "b03e0750eb20595732faa404fb6765a4aed12176",
+    issueProjectId: "29c182c4-e92e-45d4-b010-6ba96e5d64ed",
+    issueTracker: "github", issueHost: "github.com",
+    issueScope: "Dianzhuanshaokao/BetaBattery", issueKey: "34",
+    branch: "feat/t3-team-workflow", consumedPaidCalls: 5,
+    priorDecision: "close", reviewVerdict: "approve",
+    reviewCommitSha: "b03e0750eb20595732faa404fb6765a4aed12176",
+    reviewBlocking: false, closureAuthorized: true,
+    provenanceSource: "controller", provenanceCheckedAt: "2026-12-11T13:14:00.000Z",
+  };
+  const body = finalizerCommentBody(claim, "external authorized closure");
+  for (const text of ["24 passed", "61411", "62h49m0s", "timezone absent", "5 formal calls", "approve", "V2.3 initially stopped"]) {
+    assert.match(body, new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+  assert.match(body, /<!-- t3-team-v23:issue-34:final-close:1 -->/);
+});

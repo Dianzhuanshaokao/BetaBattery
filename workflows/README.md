@@ -216,6 +216,29 @@ Resume gates for a live #34 continuation: `verify/reviewer`, `preflight/reviewer
 `preflight/<gate>/refresh/1` only if stale). Reviewer thread/worktree must be real and separate;
 listener/payload identities must match the prior V2.2 worker/leader/advisor threads.
 
+## #34 finalizer (`betabattery-issue34-finalize`)
+
+The real V2.3 run `f96310395a40a01bf18152d42fd4f42b` stopped only at native
+`issues.setState` with `WorkflowForgeError: Could not change issue's state`. Review was approve
+(one P3), advisor and leader recommended close, paid 5/5, `closure-authorization` and
+`repo-verified` had completed. The finalizer is a compact manual-only fallback:
+
+- No agent/model calls. Accepts only the exact claim: prior run `f96310395…`, reviewed
+  `b03e075…`, #34/project/scope/branch, consumed=5, approve/no P0-P1, closure authorized.
+- Stable finalizer lock rejects a duplicate run; stable comment marker
+  `<!-- t3-team-v23:issue-34:final-close:1 -->` dedupes.
+- Reads the native issue. If open, attempts native close once; on
+  `WorkflowForgeError`/permission failure it records the error and waits for
+  `external-closure-receipt` from the authorized GitHub connector, then confirms with native
+  `issues.read` (bounded 30 s/60 s retries + `closure-readback`; no bypass).
+- Posts the deduped final comment with 24/24 tests, quota raw text/uncertain reset, Slurm 61411,
+  5 formal calls plus probes, independent review, V2.3 stop and this fallback.
+- Requires `repo-verified` for the exact SHA and `push-receipt` (non-force, remote SHA equal)
+  before completion. It never pushes.
+
+Deploy: `node workflows/deploy.mjs --variant=finalize`. The patched V2.3 close path also waits on
+`external-closure-receipt` instead of stopping on native close failure.
+
 ## Remaining gaps (explicit, not invented)
 
 - **No in-workflow model migration.** `agent.try` continuation cannot set a model. On a
