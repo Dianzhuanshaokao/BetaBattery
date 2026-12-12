@@ -96,3 +96,18 @@ export function finalizerCommentBody(claim: FinalizerClaim, closeVia: string): s
     "This comment records a bounded workflow test, not a scientific result.",
   ].join("\n");
 }
+
+export function validateExternalClosureReceiptFor(
+  input: unknown,
+  expected: { issueKey: string; commitSha: string },
+): { ok: boolean; error?: string } {
+  if (!input || typeof input !== "object") return { ok: false, error: "external closure receipt is missing" };
+  const v = input as ExternalClosureReceipt;
+  if (v.closed !== true) return { ok: false, error: "external receipt does not confirm closed" };
+  if (v.issueKey !== expected.issueKey) return { ok: false, error: "external receipt issue key mismatch" };
+  if (v.commitSha !== expected.commitSha) return { ok: false, error: "external receipt commit mismatch" };
+  if (typeof v.closedBy !== "string" || v.closedBy.trim() === "") return { ok: false, error: "external receipt closedBy is missing" };
+  if (typeof v.closedAt !== "string" || Number.isNaN(Date.parse(v.closedAt))) return { ok: false, error: "external receipt closedAt is invalid" };
+  if (v.source !== "github-connector") return { ok: false, error: "external receipt must come from the authorized GitHub connector" };
+  return { ok: true };
+}

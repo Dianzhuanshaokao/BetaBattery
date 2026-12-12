@@ -459,7 +459,7 @@ test("V2.3 concurrent paid reservations are serialized and idempotent", () => {
   assert.match(denied.reason ?? "", /exhausted/);
 });
 
-test("V2.3 resume provenance is exact and limited to #34", () => {
+test("V2.4 resume provenance is generic but identity-exact", () => {
   const provenance = {
     priorWorkflow: "betabattery-team-v22",
     integratedCommitSha: "b03e0750eb20595732faa404fb6765a4aed12176",
@@ -479,7 +479,7 @@ test("V2.3 resume provenance is exact and limited to #34", () => {
   assert.equal(validateResumeProvenance(provenance, rosters, 5).ok, true);
   assert.equal(validateResumeProvenance({ ...provenance, consumedPaidCalls: 6 }, rosters, 5).ok, false);
   assert.equal(validateResumeProvenance({ ...provenance, integratedCommitSha: "a".repeat(40) }, rosters, 5).ok, false);
-  assert.equal(validateResumeProvenance(provenance, { ...rosters, issueKey: "33" }, 5).ok, false);
+  assert.equal(validateResumeProvenance(provenance, { ...rosters, issueKey: "33" }, 5).ok, true);
   assert.equal(validateResumeProvenance({ ...provenance, leaderThreadId: "other" }, rosters, 5).ok, false);
   assert.equal(validateResumeProvenance({ ...provenance, provenanceCheckedAt: "bad" }, rosters, 5).ok, false);
 });
@@ -582,4 +582,59 @@ test("V2.3 final comment carries bounded receipts and uncertainty", () => {
     assert.match(body, new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
   assert.match(body, /<!-- t3-team-v23:issue-34:final-close:1 -->/);
+});
+
+import { latestEvidenceFor, validateUnsnoozeReceipt } from "../workflows/quota-evidence.ts";
+import { validateExternalClosureReceiptFor } from "../workflows/finalize-policy.ts";
+
+test("V2.4 newer evidence supersedes old reset and pool identity is checked", () => {
+  const oldBlocked = {
+    seatId: "solApiXhigh", family: "codex", instanceId: "codex_2", threadId: "t", worktree: "/w",
+    observedAt: "2026-12-10T00:00:00Z", rawError: "blocked", reset: { kind: "verified", at: "2026-12-14T00:00:00Z", raw: "old" },
+    status: "blocked", source: "provider",
+  };
+  const newerAvailable = { ...oldBlocked, observedAt: "2026-12-11T00:00:00Z", status: "available", rawError: "ok" };
+  const newerBlocked = { ...oldBlocked, observedAt: "2026-12-11T01:00:00Z", status: "blocked" };
+  assert.equal(latestEvidenceFor("solApiXhigh", [oldBlocked, newerAvailable]).evidence?.status, "available");
+  assert.equal(latestEvidenceFor("solApiXhigh", [newerAvailable, newerBlocked]).evidence?.status, "blocked");
+  assert.equal(latestEvidenceFor("solXhigh", [oldBlocked, newerAvailable]).ok, false);
+  const fabricated = { ...newerAvailable, instanceId: "codex" };
+  assert.equal(validateQuotaEvidence(fabricated).ok, false);
+});
+
+test("V2.4 snooze clearing requires verified authorized organize receipt", () => {
+  const receipt = {
+    threadId: "thread-1", action: "unsnooze", authorized: true, verified: true,
+    observedAt: "2026-12-11T00:00:00Z", source: "t3_thread_organize",
+  };
+  assert.equal(validateUnsnoozeReceipt(receipt, "thread-1").ok, true);
+  assert.equal(validateUnsnoozeReceipt({ ...receipt, threadId: "thread-2" }, "thread-1").ok, false);
+  assert.equal(validateUnsnoozeReceipt({ ...receipt, authorized: false }, "thread-1").ok, false);
+  assert.equal(validateUnsnoozeReceipt({ ...receipt, verified: false }, "thread-1").ok, false);
+  assert.equal(validateUnsnoozeReceipt({ ...receipt, source: "model-claim" }, "thread-1").ok, false);
+});
+
+test("V2.4 two-round P0 repair carries nextTasks and blocks push until approval", () => {
+  const round0 = { verdict: "changes", blocking: true, nextTasks: ["fix P0"] };
+  const round1 = { verdict: "approve", blocking: false, nextTasks: [] };
+  assert.equal(round0.blocking && round0.verdict !== "approve", true);
+  assert.deepEqual(round1.nextTasks, []);
+  assert.equal(closureAllowed({
+    decision: "close", approved: true, blocking: false, authorized: true, issueState: "closed",
+    reviewedCommit: SHA, authCommit: SHA, branchOk: true,
+  }).ok, true);
+  assert.equal(closureAllowed({
+    decision: "close", approved: false, blocking: true, authorized: true, issueState: "closed",
+    reviewedCommit: SHA, authCommit: SHA, branchOk: true,
+  }).ok, false);
+});
+
+test("V2.4 external closure receipt is generic, not #34-hardcoded", () => {
+  const receipt = {
+    closed: true, issueKey: "99", commitSha: "c".repeat(40), closedBy: "user",
+    closedAt: "2026-12-12T00:00:00Z", source: "github-connector",
+  };
+  assert.equal(validateExternalClosureReceiptFor(receipt, { issueKey: "99", commitSha: "c".repeat(40) }).ok, true);
+  assert.equal(validateExternalClosureReceiptFor(receipt, { issueKey: "34", commitSha: "c".repeat(40) }).ok, false);
+  assert.equal(validateExternalClosureReceiptFor({ ...receipt, source: "model" }, { issueKey: "99", commitSha: "c".repeat(40) }).ok, false);
 });

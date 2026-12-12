@@ -33,6 +33,7 @@
 - 每次移交使用七字段简报：① 角色 ② 目标 ③ 背景（含链接）④ 相关文件 ⑤ 约束（禁碰清单）⑥ 验收命令与标准 ⑦ 汇报格式。交接链 ≤3 跳。
 - 同一任务仅有一个 **Active Leader**，独占任务定义、派发、集成和交付。Worker 只在独立 worktree 写自己的切片，同一检出同一时间只有一个写者。
 - 闭环顺序：Leader 计划 → 派 Worker → Worker 回传证据（提交、实跑测试、工件、未完成项）→ 复核者按 pinned commit 只读复核 → Leader 与 Advisor 讨论 → Leader 派针对性后续任务。重复直到 **issue 实际关闭且当前轮验证完成、所有写入与复核已集成**。
+- V2.4 为通用引擎：按 seat 只认最新 `observedAt` 证据（同一实例的较新可用覆盖旧阻塞/旧未来重置，较新失败覆盖旧成功），不凭时间戳推断恢复；跨 `codex`/`codex_2` 池隔离。线程 snooze 仅在有 `t3_thread_organize` 的 authorized+verified readback 后解除，不擅动 #33 或其他线程。原生关闭使用 `issues.read` 返回的实际 closed state 名（如 `Done`），无明确名称则等授权外部回执。
 - 原生 issue close 权限失败时，V2.3 允许 **#34 专用 finalizer** 继承已完成的 approve/close/authorization 与 repo proof，等待已授权 GitHub connector 的外部关闭回执，再用原生 `issues.read` 确认；无模型调用、无权限绕过、最终 push 仍须精确 SHA 与远端回执。
 - V2.3 允许 **#34 有限 resume-at-review（实验性）**：必须从已知真实 V2.2 run/commit/worker 身份与完整 prior evidence 恢复，携带已消耗 paid 调用数，跳过已完成的 advisor-initial/leader-plan/worker，不得用于其他科学绕过；同一 checkpoint 只允许一个 resume 锁。时间新鲜度只在具名持久步骤内判定，重放不回退已完成门。V2.2 仍是通用多轮路径，V2.3 normal 模式不宣称已完成替代。
 - 证据更新要及时回复到 issue，不能只留到最终汇报；完成、失败、阻塞和复核结论均按稳定 round/comment id 去重，恢复时不重复评论或推送。

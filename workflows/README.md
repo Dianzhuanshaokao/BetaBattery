@@ -239,6 +239,42 @@ The real V2.3 run `f96310395a40a01bf18152d42fd4f42b` stopped only at native
 Deploy: `node workflows/deploy.mjs --variant=finalize`. The patched V2.3 close path also waits on
 `external-closure-receipt` instead of stopping on native close failure.
 
+## V2.4 (`betabattery-team-v24`, general)
+
+V2.4 merges the V2.2 multi-round loop with V2.3 replay/paid safety and the finalizer's external
+closure path. No #34 run/commit/scope is hardcoded in the V2.4 source.
+
+- **Freshness replay**: every gate evaluates time only in `freshness/<gate>` persisted steps; a new
+  call uses a new gate, and stale evidence waits for `preflight/<gate>/refresh/1`.
+- **Evidence precedence**: for each seat, only the newest `observedAt` evidence counts. A newer
+  verified `available` supersedes an older blocked/future reset; a newer failure supersedes an
+  older success. Pool identity (`codex` vs `codex_2`) is checked; old evidence never grants
+  availability by timestamp alone.
+- **Paid budget**: one store key (`{used,calls}`) via `store.entry.update`, idempotent per call
+  label, across all rounds. No paid call without `paidRun` + bounded allowance.
+- **Snooze/config**: same-thread recovery can require an `unsnooze/<thread>` receipt from
+  `t3_thread_organize` (`action=unsnooze`, authorized, verified, readback). Model configuration
+  remains a controller action; the workflow never claims automatic model switching.
+- **Cycle**: initial advisor → Leader plan (roster/concurrency/7-field briefs, pendingTasks and
+  prior evidence) → workers (independent threads/worktrees; quota recovery same thread) → evidence
+  + integration receipt → separate reviewer (model differs Leader) → post-review advisor → Leader
+  decision → nextTasks into the next round. No artificial three-round stop (checkpoint every 3).
+- **Closure/push**: explicit `closure-authorization`; native `issues.read` includes the actual
+  `states` list, and native close uses the actual closed state name (observed #34: `Done`), not a
+  literal `closed`. If no documented closed state or native close fails, wait for an authorized
+  `external-closure-receipt`, then confirm via native read. `repo-verified` and `push-receipt`
+  (non-force, exact remote SHA) precede completion.
+- **Model-free modes**: `mode:"fixture"` runs the two-round/evidence/replay/budget checks and waits
+  on `fixture/wake`; `mode:"issue-probe"` reads an issue without mutation.
+
+Deploy: `node workflows/deploy.mjs --variant=v24`.
+
+Actual T3 checks: fixture run `c64de2175258756db39917bc0258b938` completed (newer available wins,
+newer blocked wins, freshness accepted, later decision stale, P0 blocks, reviewer distinct, paid
+disabled denied; store reservations 1 → 2 → deny). Read-only probe run
+`b9b8cced61330332d12480632be77289` returned #34 `state={category:"closed",name:"Done"}` and closed
+states `[Done, Not planned, Duplicate]` with `viewerPermissions.setState=true`.
+
 ## Remaining gaps (explicit, not invented)
 
 - **No in-workflow model migration.** `agent.try` continuation cannot set a model. On a

@@ -125,16 +125,42 @@ export function isApiEvidenceSeat(seatId: string): boolean {
   return API_EVIDENCE_SEATS.has(seatId);
 }
 
+export function latestEvidenceFor(seatId: string, events: readonly unknown[]): { ok: boolean; evidence?: QuotaEvidence; error?: string } {
+  let latest: QuotaEvidence | undefined;
+  for (const event of events) {
+    const checked = validateQuotaEvidence(event);
+    if (!checked.ok) continue;
+    const value = event as QuotaEvidence;
+    if (value.seatId !== seatId) continue;
+    if (latest === undefined || Date.parse(value.observedAt) > Date.parse(latest.observedAt)) {
+      latest = value;
+    } else if (Date.parse(value.observedAt) === Date.parse(latest.observedAt) && value.status !== latest.status) {
+      return { ok: false, error: `conflicting evidence at the same timestamp for ${seatId}` };
+    }
+  }
+  if (latest === undefined) return { ok: false, error: `no evidence for ${seatId}` };
+  return { ok: true, evidence: latest };
+}
+
 export function availableLeader(events: readonly unknown[], options: { paidRunEnabled?: boolean } = {}): string | undefined {
   const allowed = LEADER_EVIDENCE_PRIORITY.filter((seat) => seat !== "solApiXhigh" || options.paidRunEnabled === true);
   for (const seat of allowed) {
-    const value = events.find((event) => {
-      const checked = validateQuotaEvidence(event);
-      return checked.ok && (event as QuotaEvidence).seatId === seat && (event as QuotaEvidence).status === "available";
-    });
-    if (value !== undefined) return seat;
+    const latest = latestEvidenceFor(seat, events);
+    if (latest.ok && latest.evidence?.status === "available") return seat;
   }
   return undefined;
+}
+
+export function validateUnsnoozeReceipt(input: unknown, expectedThreadId: string): { ok: boolean; error?: string } {
+  if (!input || typeof input !== "object") return { ok: false, error: "unsnooze receipt is missing" };
+  const value = input as { threadId?: unknown; action?: unknown; authorized?: unknown; verified?: unknown; observedAt?: unknown; source?: unknown };
+  if (value.threadId !== expectedThreadId) return { ok: false, error: "unsnooze thread mismatch" };
+  if (value.action !== "unsnooze") return { ok: false, error: "action must be unsnooze" };
+  if (value.authorized !== true) return { ok: false, error: "unsnooze is not authorized" };
+  if (value.verified !== true) return { ok: false, error: "unsnooze is not verified" };
+  if (typeof value.observedAt !== "string" || Number.isNaN(Date.parse(value.observedAt))) return { ok: false, error: "unsnooze observedAt invalid" };
+  if (value.source !== "t3_thread_organize") return { ok: false, error: "unsnooze source must be t3_thread_organize" };
+  return { ok: true };
 }
 
 export function earliestVerifiedReset(events: readonly unknown[]): string | undefined {
@@ -182,11 +208,8 @@ export function migrationSeat(
   const order = WORKER_EVIDENCE_PRIORITY.filter((seat) => seat !== "lunaApiMax" || options.paidRunEnabled === true);
   for (const seat of order) {
     if (seat === failedSeat || !WORKERS.has(seat)) continue;
-    const match = events.find((event) => {
-      const checked = validateQuotaEvidence(event);
-      return checked.ok && (event as QuotaEvidence).seatId === seat && (event as QuotaEvidence).status === "available";
-    });
-    if (match !== undefined) return seat;
+    const latest = latestEvidenceFor(seat, events);
+    if (latest.ok && latest.evidence?.status === "available") return seat;
   }
   return undefined;
 }

@@ -100,8 +100,9 @@ export function validateResumeProvenance(
 ): ResumeValidation {
   if (!input || typeof input !== "object") return { ok: false, error: "resume provenance is missing" };
   const value = input as ResumeProvenance;
-  if (rosters.issueKey !== "34") return { ok: false, error: "resume-review is limited to #34 in this build" };
-  if (value.priorWorkflow !== "betabattery-team-v22") return { ok: false, error: "resume provenance must come from betabattery-team-v22" };
+  if (typeof value.priorWorkflow !== "string" || value.priorWorkflow.trim() === "") {
+    return { ok: false, error: "prior workflow is required" };
+  }
   if (!SHA.test(value.integratedCommitSha)) return { ok: false, error: "integrated commit must be a full SHA" };
   if (!value.worker || !WORKER_SEATS.has(value.worker.seat)) return { ok: false, error: "resume worker seat is not allowed" };
   if (!SHA.test(value.worker.commitSha) || value.worker.commitSha !== value.integratedCommitSha) {
@@ -140,5 +141,30 @@ export function closureAllowed(input: {
   if (input.issueState !== "closed") return { ok: false, error: "issue is not actually closed" };
   if (input.reviewedCommit !== input.authCommit) return { ok: false, error: "closure commit differs from the reviewed commit" };
   if (!input.branchOk) return { ok: false, error: "branch mismatch" };
+  return { ok: true };
+}
+
+export interface ExternalClosureReceipt {
+  closed: boolean;
+  issueKey: string;
+  commitSha: string;
+  closedBy: string;
+  closedAt: string;
+  url?: string;
+  source: string;
+}
+
+export function validateExternalClosureReceiptFor(
+  input: unknown,
+  expected: { issueKey: string; commitSha: string },
+): { ok: boolean; error?: string } {
+  if (!input || typeof input !== "object") return { ok: false, error: "external closure receipt is missing" };
+  const v = input as ExternalClosureReceipt;
+  if (v.closed !== true) return { ok: false, error: "external receipt does not confirm closed" };
+  if (v.issueKey !== expected.issueKey) return { ok: false, error: "external receipt issue key mismatch" };
+  if (v.commitSha !== expected.commitSha) return { ok: false, error: "external receipt commit mismatch" };
+  if (typeof v.closedBy !== "string" || v.closedBy.trim() === "") return { ok: false, error: "external receipt closedBy is missing" };
+  if (typeof v.closedAt !== "string" || Number.isNaN(Date.parse(v.closedAt))) return { ok: false, error: "external receipt closedAt is invalid" };
+  if (v.source !== "github-connector") return { ok: false, error: "external receipt must come from the authorized GitHub connector" };
   return { ok: true };
 }
