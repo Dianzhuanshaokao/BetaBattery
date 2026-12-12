@@ -275,6 +275,38 @@ disabled denied; store reservations 1 → 2 → deny). Read-only probe run
 `b9b8cced61330332d12480632be77289` returned #34 `state={category:"closed",name:"Done"}` and closed
 states `[Done, Not planned, Duplicate]` with `viewerPermissions.setState=true`.
 
+## V2.4.1 (`betabattery-team-v241`, safe repair)
+
+V2.4.1 keeps V2.4 intact and fixes the audited gate flaws:
+
+- Worker recovery now requires a **different allowed worker seat**, verifies the readback with
+  `seatId == preflight.seatId`, same thread and worktree, fresh availability (persisted
+  `recovery-freshness` step), correct paid-pool gate, and unique recovery/unsnooze gate names.
+  The active roster seat is updated for worker evidence and later plans; successful workers are
+  never restarted.
+- Generic worker failure requires raw `source` evidence and an actual validated retry; `resolved`
+  alone is not success. Otherwise the run holds.
+- Blocked/stale preflight awaits `preflight/<gate>/park` instead of terminating on historical
+  blocked evidence. Latest evidence is persisted per seat/instance; older evidence and same-time
+  conflicts are rejected with `Date.parse`, and older errors cannot override newer success.
+- Plan prompts include the actual issue detail; initial advisor advice is persisted and read back
+  before the Leader's new call. Reviewer must equal the plan's `reviewSeat`, differ in actual model
+  from the Leader, and use a distinct thread/worktree.
+- Resume lock is scoped by issue scope/key/prior run/commit, not `taskId`; provenance must match
+  the supplied prior identity and consumed count.
+- Native close is **after** `repo-verified` clean/exact SHA and authorization; only the completed
+  closed state is used (`Done`), never `Not planned`/`Duplicate`. Issue scope/key is checked.
+- Added `controller-actions.ts`: durable request envelope, receipt validation, and a dry-run-safe
+  `git push` plan. Local T3 v0.1.15 still has **no `t3 thread configure`** (`t3 thread --help`
+  shows only list/start/send/show); the documented CLI configure in newer docs requires a T3
+  upgrade, which was not performed. Controller must use the supported MCP
+  `t3_thread_configure`/`t3_thread_read` and signal the readback receipts.
+
+Deploy: `node workflows/deploy.mjs --variant=v241`.
+
+Actual model-free fixture: run `ffaba2f71151929dab3d98d14d677298` completed; newer available/blocked,
+freshness, P0, reviewer distinct and paid-disabled checks true; store reservations 1 → 2 → deny.
+
 ## Remaining gaps (explicit, not invented)
 
 - **No in-workflow model migration.** `agent.try` continuation cannot set a model. On a

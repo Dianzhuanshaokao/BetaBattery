@@ -638,3 +638,44 @@ test("V2.4 external closure receipt is generic, not #34-hardcoded", () => {
   assert.equal(validateExternalClosureReceiptFor(receipt, { issueKey: "34", commitSha: "c".repeat(40) }).ok, false);
   assert.equal(validateExternalClosureReceiptFor({ ...receipt, source: "model" }, { issueKey: "99", commitSha: "c".repeat(40) }).ok, false);
 });
+
+import { buildActionRequest, gitPushPlan, validateActionReceipt } from "../workflows/controller-actions.ts";
+
+test("V2.4.1 controller action envelope requires receipts and safe push plan", () => {
+  const built = buildActionRequest({
+    kind: "thread-configure", requestKey: "cfg/thread-1/1", issueKey: "34", threadId: "thread-1",
+    payload: { instanceId: "codex", model: "gpt-6.2-sol", reasoningEffort: "xhigh" },
+    createdAt: "2026-12-12T00:00:00Z",
+  });
+  assert.equal(built.ok, true);
+  if (!built.request) return;
+  assert.equal(validateActionReceipt({
+    requestKey: built.request.requestKey, kind: "thread-configure", ok: true, observedAt: "2026-12-12T00:01:00Z",
+  }, built.request).ok, true);
+  assert.equal(validateActionReceipt({
+    requestKey: "other", kind: "thread-configure", ok: true, observedAt: "2026-12-12T00:01:00Z",
+  }, built.request).ok, false);
+  assert.equal(buildActionRequest({ ...built.request, kind: "unsnooze", requestKey: "bad key" }).ok, false);
+
+  const push = gitPushPlan({
+    branch: "feat/t3-team-workflow-v24", baseSha: "a".repeat(40), headSha: "b".repeat(40),
+    clean: true, ancestryOk: true, issueClosed: true,
+  });
+  assert.equal(push.ok, true);
+  assert.deepEqual(push.command, ["git", "push", "origin", "HEAD:refs/heads/feat/t3-team-workflow-v24"]);
+  assert.equal(gitPushPlan({ branch: "x", baseSha: "a".repeat(40), headSha: "b".repeat(40), clean: true, ancestryOk: true, issueClosed: false }).ok, false);
+  assert.equal(gitPushPlan({ branch: "x", baseSha: "a".repeat(40), headSha: "b".repeat(40), clean: true, ancestryOk: true, issueClosed: true, force: true }).ok, false);
+});
+
+test("V2.4.1 recovery verification must name the recovered seat and same identity", () => {
+  const worker = { seat: "lunaMax", threadId: "w1", worktree: "/w1" };
+  const event = {
+    threadId: "w1", worktree: "/w1",
+    modelSelection: { instanceId: "codex", model: "gpt-6-luna", options: [{ id: "reasoningEffort", value: "max" }] },
+    checkedAt: "2026-12-12T00:00:00Z", source: "t3_thread_configure:read",
+  };
+  assert.equal(verifyThreadEvent(event, { seatId: "lunaMax", threadId: "w1", worktree: "/w1" }).ok, true);
+  assert.equal(verifyThreadEvent(event, { seatId: "hydrogenHigh", threadId: "w1", worktree: "/w1" }).ok, false);
+  assert.equal(verifyThreadEvent({ ...event, worktree: "/w2" }, { seatId: "lunaMax", threadId: "w1", worktree: "/w1" }).ok, false);
+  assert.equal(verifyThreadEvent({ ...event, threadId: "w2" }, { seatId: "lunaMax", threadId: "w1", worktree: "/w1" }).ok, false);
+});
