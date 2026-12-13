@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shlex
@@ -242,6 +243,27 @@ def _metrics_by_fold(rows: Sequence[Mapping[str, Any]], prediction_key: str) -> 
         str(fold): _metrics([row for row in rows if row["fold"] == fold], prediction_key)
         for fold in range(1, 6)
     }
+
+
+def _paired_risk_coverage(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Score both predictors on the same factual cells retained by A2 interval width."""
+    if not rows:
+        return []
+    order = sorted(rows, key=lambda row: (
+        float(row["a2_upper_ah"]) - float(row["a2_lower_ah"]), row["cell_id"],
+    ))
+    pairs = []
+    for fraction in (0.50, 0.75, 0.90, 1.0):
+        retained = order[:math.ceil(fraction * len(order))]
+        pairs.append({
+            "target_retention": fraction,
+            "retained": len(retained),
+            "eligible_denominator": len(order),
+            "retained_cell_ids": [row["cell_id"] for row in retained],
+            "a1": _metrics(retained, "a0"),
+            "a2": _metrics(retained, "a2"),
+        })
+    return pairs
 
 
 def _utility(action: str, predicted_fade_ah: float, reward_spec: TwinRewardSpec) -> float:
@@ -929,6 +951,11 @@ def evaluate(data_dir: Path, results_dir: Path, legacy_report_path: Path) -> tup
             },
             "all_scored_factual_actions": a2_all,
             "common_factual_support_metrics": {"a1": a0_common, "a2": a2_common},
+            "paired_risk_coverage": {
+                "ranking": "A2 held-out interval width ascending, then cell_id; factual outcomes do not enter ranking",
+                "scope": "common factual support; fixed retention levels are diagnostics",
+                "points": _paired_risk_coverage(common_factual_support),
+            },
             "per_fold": _metrics_by_fold(factual_rows, "a2"),
             "assumptions_and_limits": [
                 "ensemble SD is a cell-bootstrap model-disagreement proxy, not a posterior or guaranteed epistemic interval",
