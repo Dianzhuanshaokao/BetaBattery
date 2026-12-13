@@ -164,14 +164,26 @@ export const ROLE_DEFAULTS = {
   allowedAdvisorSeats: ["solXhigh", "solApiXhigh", "neonHigh"] as SeatId[],
 };
 
+export const SINGLE_LEADER_ROLE_DEFAULTS = {
+  leader: "neonHigh" as SeatId,
+  worker: "lunaMax" as SeatId,
+  advisor: "solXhigh" as SeatId,
+  reviewer: "deepseekFlashHigh" as SeatId,
+  paidRun: false,
+  paidCallAllowance: 0,
+  allowedAdvisorSeats: ["solXhigh", "solApiXhigh", "neonHigh"] as SeatId[],
+};
+
 function roleSeatId(choice: SeatId | ModelSelection | undefined): SeatId | undefined {
   if (choice === undefined) return undefined;
   if (typeof choice === "string") return isSeatId(choice) ? choice : undefined;
   return identifySeat(choice);
 }
 
-export function resolveRoleDefaults(
-  customOverrides: unknown = {},
+function resolveRoleDefaultsInternal(
+  customOverrides: unknown,
+  baseDefaults: typeof ROLE_DEFAULTS,
+  requireCrossFamilyReviewer: boolean,
 ): { ok: boolean; value?: RoleDefaults; error?: string } {
   if (!customOverrides || typeof customOverrides !== "object" || Array.isArray(customOverrides)) {
     return { ok: false, error: "role overrides must be an object" };
@@ -184,8 +196,8 @@ export function resolveRoleDefaults(
       return { ok: false, error: `${role} override must use only one seat field` };
     }
   }
-  const paidRun = Object.prototype.hasOwnProperty.call(overrides, "paidRun") ? overrides.paidRun : ROLE_DEFAULTS.paidRun;
-  const paidCallAllowance = Object.prototype.hasOwnProperty.call(overrides, "paidCallAllowance") ? overrides.paidCallAllowance : ROLE_DEFAULTS.paidCallAllowance;
+  const paidRun = Object.prototype.hasOwnProperty.call(overrides, "paidRun") ? overrides.paidRun : baseDefaults.paidRun;
+  const paidCallAllowance = Object.prototype.hasOwnProperty.call(overrides, "paidCallAllowance") ? overrides.paidCallAllowance : baseDefaults.paidCallAllowance;
   if (typeof paidRun !== "boolean") return { ok: false, error: "paidRun must be boolean" };
   if (!Number.isInteger(paidCallAllowance) || paidCallAllowance < 0) return { ok: false, error: "paidCallAllowance must be a non-negative integer" };
   if (paidRun === false && paidCallAllowance !== 0) return { ok: false, error: "paidCallAllowance must be zero when paidRun is false" };
@@ -195,21 +207,21 @@ export function resolveRoleDefaults(
   const workerChoice = Object.prototype.hasOwnProperty.call(overrides, "worker") ? overrides.worker : overrides.workerSeat;
   const advisorChoice = Object.prototype.hasOwnProperty.call(overrides, "advisor") ? overrides.advisor : overrides.advisorSeat;
   const reviewerChoice = Object.prototype.hasOwnProperty.call(overrides, "reviewer") ? overrides.reviewer : overrides.reviewerSeat;
-  const leaderSeat = roleSeatId(leaderChoice) ?? (leaderChoice === undefined ? ROLE_DEFAULTS.leader : undefined);
-  const workerSeat = roleSeatId(workerChoice) ?? (workerChoice === undefined ? ROLE_DEFAULTS.worker : undefined);
-  const advisorSeat = roleSeatId(advisorChoice) ?? (advisorChoice === undefined ? ROLE_DEFAULTS.advisor : undefined);
+  const leaderSeat = roleSeatId(leaderChoice) ?? (leaderChoice === undefined ? baseDefaults.leader : undefined);
+  const workerSeat = roleSeatId(workerChoice) ?? (workerChoice === undefined ? baseDefaults.worker : undefined);
+  const advisorSeat = roleSeatId(advisorChoice) ?? (advisorChoice === undefined ? baseDefaults.advisor : undefined);
   if (leaderSeat === undefined || !LEADER_ORDER.includes(leaderSeat) || (isApiSeat(leaderSeat) && !paidRun)) {
     return { ok: false, error: "leader override is not an allowed paid-enabled leader seat/model selection" };
   }
   if (workerSeat === undefined || !WORKER_PRIORITY.includes(workerSeat) || (isApiSeat(workerSeat) && !paidRun)) {
     return { ok: false, error: "worker override is not an allowed paid-enabled worker seat/model selection" };
   }
-  if (advisorSeat === undefined || !ROLE_DEFAULTS.allowedAdvisorSeats.includes(advisorSeat) || (isApiSeat(advisorSeat) && !paidRun)) {
+  if (advisorSeat === undefined || !baseDefaults.allowedAdvisorSeats.includes(advisorSeat) || (isApiSeat(advisorSeat) && !paidRun)) {
     return { ok: false, error: "advisor override is not an allowed paid-enabled advisor seat/model selection" };
   }
 
-  const defaultReviewer = SEATS[ROLE_DEFAULTS.reviewer].model !== SEATS[leaderSeat].model
-    ? ROLE_DEFAULTS.reviewer
+  const defaultReviewer = SEATS[baseDefaults.reviewer].model !== SEATS[leaderSeat].model
+    ? baseDefaults.reviewer
     : SEAT_IDS.find((seat) => SEATS[seat].model !== SEATS[leaderSeat].model && (!isApiSeat(seat) || paidRun));
   const reviewerSeat = roleSeatId(reviewerChoice) ?? (reviewerChoice === undefined ? defaultReviewer : undefined);
   if (reviewerSeat === undefined || (isApiSeat(reviewerSeat) && !paidRun)) {
@@ -217,10 +229,26 @@ export function resolveRoleDefaults(
   }
   const reviewerCheck = reviewerAllowed(reviewerSeat, leaderSeat);
   if (!reviewerCheck.ok) return { ok: false, error: reviewerCheck.error };
+  if (requireCrossFamilyReviewer && SEATS[reviewerSeat].family === SEATS[leaderSeat].family) {
+    return { ok: false, error: "single-leader topology requires a cross-family reviewer seat" };
+  }
   if (reviewerChoice !== undefined && !isSeatId(reviewerSeat)) {
     return { ok: false, error: "reviewer model/effort/options are not one of the allowed execution seats" };
   }
   return { ok: true, value: { leaderSeat, workerSeat, advisorSeat, reviewerSeat, paidRun, paidCallAllowance } };
+}
+
+export function resolveRoleDefaults(
+  customOverrides: unknown = {},
+): { ok: boolean; value?: RoleDefaults; error?: string } {
+  return resolveRoleDefaultsInternal(customOverrides, ROLE_DEFAULTS, false);
+}
+
+/** Single-leader subagent tree defaults: Leader=neonHigh, Advisor=solXhigh, Worker=lunaMax, Reviewer=deepseekFlashHigh. */
+export function resolveSingleLeaderRoleDefaults(
+  customOverrides: unknown = {},
+): { ok: boolean; value?: RoleDefaults; error?: string } {
+  return resolveRoleDefaultsInternal(customOverrides, SINGLE_LEADER_ROLE_DEFAULTS, true);
 }
 
 export function seatById(id: string): Seat | undefined {

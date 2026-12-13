@@ -17,6 +17,7 @@ import {
   retryBudget,
   reviewerAllowed,
   resolveRoleDefaults,
+  resolveSingleLeaderRoleDefaults,
   validateRoundPlan,
   verifyThreadEvent,
   workerMigration,
@@ -65,10 +66,14 @@ import {
   canonicalContractJson,
   closureAllowedWithContract,
   contractDigest,
+  formatIssueStageComment,
   renderFrozenWorkerBrief,
+  validateMergeAndCloseGate,
   validateProtocolAlignment,
   validateScopeClassifiedReview,
+  validateSingleLeaderSubagentTree,
   validateTaskContract,
+  validateWorkerSubtasksIsolation,
 } from "../workflows/task-contract.ts";
 
 const SHA = "a".repeat(40);
@@ -2244,4 +2249,176 @@ if (args[0] === "workflow" && args[1] === "show") {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("V2.5 Slice 3: multi-worker subtasks write isolation and single-leader role defaults", () => {
+  const slDefaults = resolveSingleLeaderRoleDefaults();
+  assert.equal(slDefaults.ok, true);
+  assert.deepEqual(slDefaults.value, {
+    leaderSeat: "neonHigh",
+    workerSeat: "lunaMax",
+    advisorSeat: "solXhigh",
+    reviewerSeat: "deepseekFlashHigh",
+    paidRun: false,
+    paidCallAllowance: 0,
+  });
+  // Reject same-family reviewer under single-leader cross-family policy
+  assert.equal(resolveSingleLeaderRoleDefaults({ reviewer: "hydrogenHigh" }).ok, false);
+
+  const baseContract = {
+    contractVersion: 1,
+    taskId: "issue-35",
+    round: 0,
+    roundGoal: "Implement modular twin APIs in parallel",
+    overallGoal: "Full twin API parity",
+    roundInputs: ["src/cccv_simulation/"],
+    roundOutputs: ["src/cccv_simulation/a.py", "src/cccv_simulation/b.py"],
+    allowedWritePaths: ["src/", "tests/"],
+    forbiddenPaths: ["data/raw/", "results/CCCV/"],
+    baseSha: SHA,
+    targetDevBranch: "feat/digital-twin",
+    subtasks: [
+      {
+        subtaskId: "sub-a",
+        title: "Implement A",
+        allowedWritePaths: ["src/a.py"],
+        slurmBudget: { maxJobs: 1, maxWallMinutes: 30 },
+        acceptanceCommands: ["pytest tests/test_a.py"],
+        workerPrompt: "Edit src/a.py and run unit tests + 1-core Slurm.",
+      },
+      {
+        subtaskId: "sub-b",
+        title: "Implement B",
+        allowedWritePaths: ["src/b.py", "tests/test_b.py"],
+        slurmBudget: { maxJobs: 1, maxWallMinutes: 20 },
+        acceptanceCommands: ["pytest tests/test_b.py"],
+        workerPrompt: "Edit src/b.py and tests/test_b.py.",
+      },
+    ],
+    protocolConstraints: ["Keep test48 sealed"],
+    dataManifest: { allowedDatasets: ["dev57"], sealedDatasets: ["test48", "sac"], sealedCellIds: [9, 13, 69, 80, 77, 21] },
+    machineVerifiableTests: ["pytest tests/"],
+    roundAcceptance: ["Subtasks isolated and passing"],
+    overallGoalAcceptance: ["All acceptance verified"],
+    pendingOverallItems: [],
+    resourceBudget: { paidRun: false, paidCallAllowance: 0, slurmMaxJobs: 2, slurmMaxWallMinutes: 60 },
+  };
+  assert.equal(validateTaskContract(baseContract).ok, true);
+
+  // Shared worktree + overlapping paths fails closed
+  const overlapping = validateWorkerSubtasksIsolation([
+    { ...baseContract.subtasks[0], allowedWritePaths: ["src/shared/"] },
+    { ...baseContract.subtasks[1], allowedWritePaths: ["src/shared/b.py"] },
+  ], baseContract);
+  assert.equal(overlapping.ok, false);
+  assert.match(overlapping.errors.join(";"), /overlapping allowedWritePaths/);
+
+  // Same paths across distinct subWorktreePath succeeds
+  const isolatedWorktrees = validateWorkerSubtasksIsolation([
+    { ...baseContract.subtasks[0], allowedWritePaths: ["src/shared.py"], subWorktreePath: "/wt/issue-35/sub-a" },
+    { ...baseContract.subtasks[1], allowedWritePaths: ["src/shared.py"], subWorktreePath: "/wt/issue-35/sub-b" },
+  ], baseContract);
+  assert.equal(isolatedWorktrees.ok, true);
+
+  // Exceeding total slurmMaxJobs or referencing sealed path fails closed
+  assert.equal(validateWorkerSubtasksIsolation([
+    { ...baseContract.subtasks[0], slurmBudget: { maxJobs: 2, maxWallMinutes: 30 } },
+    { ...baseContract.subtasks[1], slurmBudget: { maxJobs: 1, maxWallMinutes: 20 } },
+  ], baseContract).ok, false);
+  assert.equal(validateWorkerSubtasksIsolation([
+    { ...baseContract.subtasks[0], allowedWritePaths: ["src/test48_leak.py"] },
+  ], baseContract).ok, false);
+});
+
+test("V2.5 Slice 3: single-leader subagent tree binding rejects flat sibling slots", () => {
+  const validTopo = {
+    issueKey: "35",
+    issueBranch: "feat/issue-35",
+    targetDevBranch: "feat/digital-twin",
+    leaderThreadId: "thr-leader-35",
+    leaderWorktree: "/wt/issue-35",
+    leaderSeat: "neonHigh",
+    subagents: [
+      { role: "advisor" as const, seatId: "solXhigh", threadId: "thr-adv", parentThreadId: "thr-leader-35", relationshipToParent: "subagent" as const, worktree: "/wt/issue-35" },
+      { role: "worker" as const, subtaskId: "sub-a", seatId: "lunaMax", threadId: "thr-wa", parentThreadId: "thr-leader-35", relationshipToParent: "subagent" as const, worktree: "/wt/issue-35" },
+      { role: "worker" as const, subtaskId: "sub-b", seatId: "lunaMax", threadId: "thr-wb", parentThreadId: "thr-leader-35", relationshipToParent: "subagent" as const, worktree: "/wt/issue-35" },
+      { role: "reviewer" as const, seatId: "deepseekFlashHigh", threadId: "thr-rev", parentThreadId: "thr-leader-35", relationshipToParent: "subagent" as const, worktree: "/wt/issue-35-rev" },
+    ],
+  };
+  assert.equal(validateSingleLeaderSubagentTree(validTopo).ok, true);
+
+  // Flat pre-created sibling with different parentThreadId fails closed
+  const flatSibling = {
+    ...validTopo,
+    subagents: [
+      validTopo.subagents[0],
+      { ...validTopo.subagents[1], parentThreadId: "other-parent" },
+      validTopo.subagents[2],
+      validTopo.subagents[3],
+    ],
+  };
+  assert.equal(validateSingleLeaderSubagentTree(flatSibling).ok, false);
+
+  // Same-seat reviewer or unprotected main branch fails closed
+  assert.equal(validateSingleLeaderSubagentTree({
+    ...validTopo,
+    subagents: [...validTopo.subagents.slice(0, 3), { ...validTopo.subagents[3], seatId: "neonHigh" }],
+  }).ok, false);
+  assert.equal(validateSingleLeaderSubagentTree({ ...validTopo, issueBranch: "main" }).ok, false);
+});
+
+test("V2.5 Slice 3: merge-back to targetDevBranch, closure guards, and structured Issue stage comment", () => {
+  const baseMerge = {
+    issueKey: "35",
+    issueBranch: "feat/issue-35",
+    targetDevBranch: "feat/digital-twin",
+    integratedCommitSha: SHA,
+    reviewedCommitSha: SHA,
+    leaderSeat: "neonHigh",
+    leaderFamily: "antigravity",
+    reviewerSeat: "deepseekFlashHigh",
+    reviewerFamily: "claudeAgent",
+    reviewerApproved: true,
+    allRegressionTestsPassed: true,
+    docsUpdated: true,
+    pendingOverallItems: [] as string[],
+    inRoundBlocking: [] as unknown[],
+    issueCloseState: "closed",
+  };
+  const okMerge = validateMergeAndCloseGate(baseMerge);
+  assert.equal(okMerge.ok, true);
+  assert.deepEqual(okMerge.mergePlan, {
+    sourceBranch: "feat/issue-35",
+    targetBranch: "feat/digital-twin",
+    commitSha: SHA,
+    force: false,
+    closeIssue: "35",
+  });
+
+  // Any pending item, P1 blocker, same family, force flag, missing docs, or Not planned blocks merge/close
+  assert.equal(validateMergeAndCloseGate({ ...baseMerge, pendingOverallItems: ["[overall-2] doc pending"] }).ok, false);
+  assert.equal(validateMergeAndCloseGate({ ...baseMerge, inRoundBlocking: [{ severity: "P1" }] }).ok, false);
+  assert.equal(validateMergeAndCloseGate({ ...baseMerge, reviewerFamily: "antigravity", reviewerSeat: "hydrogenHigh" }).ok, false);
+  assert.equal(validateMergeAndCloseGate({ ...baseMerge, docsUpdated: false }).ok, false);
+  assert.equal(validateMergeAndCloseGate({ ...baseMerge, mergeForce: true }).ok, false);
+  assert.equal(validateMergeAndCloseGate({ ...baseMerge, issueCloseState: "Not planned" }).ok, false);
+
+  const stageMd = formatIssueStageComment({
+    issueKey: "35",
+    round: 0,
+    baseSha: SHA,
+    integratedCommitSha: "b".repeat(40),
+    leaderSeat: "neonHigh",
+    advisorSeat: "solXhigh",
+    reviewerSeat: "deepseekFlashHigh",
+    subtaskSummaries: [{ subtaskId: "sub-a", workerSeat: "lunaMax", commitSha: "b".repeat(40), slurmJobIds: ["62250"], status: "completed" }],
+    coreMetricsSummary: "58 passed, 0 failed",
+    completedItems: ["sub-a"],
+    pendingItems: ["[overall-2] pending doc"],
+    verdict: "continue",
+    nextPlanOrSummary: "Continue to Round 1 for overall-2.",
+  });
+  assert.match(stageMd, /Issue #35 Round 0/);
+  assert.match(stageMd, /slurm=`62250`/);
+  assert.match(stageMd, /Continue to Round 1/);
 });

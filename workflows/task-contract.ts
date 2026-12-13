@@ -1,6 +1,19 @@
 // Pure, deterministic contracts shared by the V2.5 workflow and coordinator.
 // Keep this file free of Node APIs and side effects so deploy.mjs can inline it.
 
+export interface WorkerSubtask {
+  subtaskId: string;
+  title: string;
+  allowedWritePaths: string[];
+  subWorktreePath?: string;
+  slurmBudget: {
+    maxJobs: number;
+    maxWallMinutes: number;
+  };
+  acceptanceCommands: string[];
+  workerPrompt: string;
+}
+
 export interface TaskContract {
   contractVersion: number;
   taskId: string;
@@ -12,6 +25,8 @@ export interface TaskContract {
   allowedWritePaths: string[];
   forbiddenPaths: string[];
   baseSha: string;
+  targetDevBranch?: string;
+  subtasks?: WorkerSubtask[];
   protocolConstraints: string[];
   dataManifest: {
     allowedDatasets: string[];
@@ -79,6 +94,13 @@ export function validateTaskContract(contract: unknown): TaskContractValidation 
     if (!Number.isInteger(budget.slurmMaxWallMinutes) || budget.slurmMaxWallMinutes < 1) errors.push("resourceBudget.slurmMaxWallMinutes must be a positive integer");
     if (budget.paidRun === false && budget.paidCallAllowance !== 0) errors.push("paidCallAllowance must be zero when paidRun is false");
     if (budget.paidRun === true && budget.paidCallAllowance < 1) errors.push("paidRun requires a positive paidCallAllowance");
+  }
+  if (value.targetDevBranch !== undefined && !nonEmpty(value.targetDevBranch)) {
+    errors.push("targetDevBranch must be a non-empty branch name when provided");
+  }
+  if (value.subtasks !== undefined && errors.length === 0) {
+    const subCheck = validateWorkerSubtasksIsolation(value.subtasks, value as TaskContract);
+    if (!subCheck.ok) errors.push(...subCheck.errors);
   }
   return { ok: errors.length === 0, errors };
 }
@@ -297,4 +319,295 @@ export function closureAllowedWithContract(input: {
     return { ok: false, error: `issue close state is not a completed close state: ${input.issueCloseState}` };
   }
   return { ok: true };
+}
+
+const SEALED_SUBTASK_MARKER = /(?:^|[\/._ -])(?:test48|heldout|heldout[_ -]?6|cell[_ -]?(?:9|13|69|80|77|21)|sac|sealed)(?=$|[\/._ -])/i;
+
+/** Validate WorkerSubtask[] write isolation, Slurm budgets, prompts, and non-sealed write scope. */
+export function validateWorkerSubtasksIsolation(
+  subtasks: unknown,
+  contract: Pick<TaskContract, "allowedWritePaths" | "forbiddenPaths" | "resourceBudget" | "dataManifest">,
+): TaskContractValidation {
+  if (!Array.isArray(subtasks) || subtasks.length < 1) {
+    return { ok: false, errors: ["subtasks must be a non-empty array"] };
+  }
+  const errors: string[] = [];
+  const seenIds = new Set<string>();
+  const normalizedSubtasks: { subtaskId: string; paths: string[]; subWorktree?: string; maxJobs: number }[] = [];
+  let totalSlurmJobs = 0;
+  for (let i = 0; i < subtasks.length; i += 1) {
+    const item = subtasks[i] as Partial<WorkerSubtask> | undefined;
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      errors.push(`subtasks[${i}] must be an object`);
+      continue;
+    }
+    if (!nonEmpty(item.subtaskId) || !/^[A-Za-z0-9._:-]+$/.test(item.subtaskId)) {
+      errors.push(`subtasks[${i}].subtaskId must be a safe non-empty id`);
+    } else if (seenIds.has(item.subtaskId)) {
+      errors.push(`duplicate subtaskId: ${item.subtaskId}`);
+    } else {
+      seenIds.add(item.subtaskId);
+    }
+    if (!nonEmpty(item.title)) errors.push(`subtasks[${i}].title is required`);
+    if (!stringArray(item.allowedWritePaths)) {
+      errors.push(`subtasks[${i}].allowedWritePaths must be non-empty`);
+    } else {
+      for (const writePath of item.allowedWritePaths) {
+        if (!contract.allowedWritePaths.some((allowed) => pathWithin(allowed, writePath))) {
+          errors.push(`subtasks[${i}] write path outside contract scope: ${writePath}`);
+        }
+        if (contract.forbiddenPaths.some((forbidden) => pathWithin(forbidden, writePath) || pathWithin(writePath, forbidden))) {
+          errors.push(`subtasks[${i}] write path overlaps forbiddenPaths: ${writePath}`);
+        }
+        if (SEALED_SUBTASK_MARKER.test(writePath)) {
+          errors.push(`subtasks[${i}] write path touches sealed reference: ${writePath}`);
+        }
+      }
+    }
+    if (item.subWorktreePath !== undefined) {
+      if (!nonEmpty(item.subWorktreePath) || !item.subWorktreePath.startsWith("/")) {
+        errors.push(`subtasks[${i}].subWorktreePath must be an absolute path when specified`);
+      }
+    }
+    if (!item.slurmBudget || typeof item.slurmBudget !== "object") {
+      errors.push(`subtasks[${i}].slurmBudget is required`);
+    } else {
+      const { maxJobs, maxWallMinutes } = item.slurmBudget;
+      if (!Number.isInteger(maxJobs) || maxJobs < 0 || maxJobs > contract.resourceBudget.slurmMaxJobs) {
+        errors.push(`subtasks[${i}].slurmBudget.maxJobs exceeds contract budget or is invalid`);
+      } else {
+        totalSlurmJobs += maxJobs;
+      }
+      if (!Number.isInteger(maxWallMinutes) || maxWallMinutes < 1 || maxWallMinutes > contract.resourceBudget.slurmMaxWallMinutes) {
+        errors.push(`subtasks[${i}].slurmBudget.maxWallMinutes exceeds contract budget or is invalid`);
+      }
+    }
+    if (!stringArray(item.acceptanceCommands)) errors.push(`subtasks[${i}].acceptanceCommands must be non-empty`);
+    if (!nonEmpty(item.workerPrompt)) errors.push(`subtasks[${i}].workerPrompt is required`);
+
+    if (nonEmpty(item.subtaskId) && stringArray(item.allowedWritePaths)) {
+      normalizedSubtasks.push({
+        subtaskId: item.subtaskId,
+        paths: item.allowedWritePaths.map(canonicalPath),
+        subWorktree: item.subWorktreePath ? canonicalPath(item.subWorktreePath) : undefined,
+        maxJobs: Number.isInteger(item.slurmBudget?.maxJobs) ? item.slurmBudget!.maxJobs : 0,
+      });
+    }
+  }
+  if (totalSlurmJobs > contract.resourceBudget.slurmMaxJobs) {
+    errors.push(`sum of subtask slurmBudget.maxJobs (${totalSlurmJobs}) exceeds contract slurmMaxJobs (${contract.resourceBudget.slurmMaxJobs})`);
+  }
+  for (let a = 0; a < normalizedSubtasks.length; a += 1) {
+    for (let b = a + 1; b < normalizedSubtasks.length; b += 1) {
+      const left = normalizedSubtasks[a];
+      const right = normalizedSubtasks[b];
+      const sameWorktree = left.subWorktree === right.subWorktree;
+      if (sameWorktree) {
+        const overlaps = left.paths.some((lp) => right.paths.some((rp) => pathWithin(lp, rp) || pathWithin(rp, lp)));
+        if (overlaps) {
+          errors.push(`subtasks ${left.subtaskId} and ${right.subtaskId} share a worktree and have overlapping allowedWritePaths`);
+        }
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+export interface SubagentBindingRecord {
+  role: "advisor" | "worker" | "reviewer";
+  subtaskId?: string;
+  seatId: string;
+  threadId: string;
+  parentThreadId: string;
+  relationshipToParent: "subagent";
+  worktree: string;
+}
+
+export interface SingleLeaderTopology {
+  issueKey: string;
+  issueBranch: string;
+  targetDevBranch: string;
+  leaderThreadId: string;
+  leaderWorktree: string;
+  leaderSeat: string;
+  subagents: SubagentBindingRecord[];
+}
+
+const PROTECTED_TARGET_BRANCHES = new Set(["main", "master"]);
+
+/** Enforce 1 Issue = 1 Worktree = 1 Top-Level Leader session and native subagent tree ownership. */
+export function validateSingleLeaderSubagentTree(
+  topology: unknown,
+  options: { allowCleanSharedReadOnlyReviewer?: boolean } = {},
+): { ok: boolean; error?: string } {
+  if (!topology || typeof topology !== "object" || Array.isArray(topology)) {
+    return { ok: false, error: "single-leader topology is missing" };
+  }
+  const value = topology as Partial<SingleLeaderTopology>;
+  if (!nonEmpty(value.issueKey)) return { ok: false, error: "issueKey is required" };
+  if (!nonEmpty(value.issueBranch) || PROTECTED_TARGET_BRANCHES.has(value.issueBranch)) {
+    return { ok: false, error: "issueBranch must be an isolated feature branch" };
+  }
+  if (!nonEmpty(value.targetDevBranch) || value.targetDevBranch === value.issueBranch) {
+    return { ok: false, error: "targetDevBranch must be a distinct merge target branch" };
+  }
+  if (!nonEmpty(value.leaderThreadId)) return { ok: false, error: "leaderThreadId is required" };
+  if (!nonEmpty(value.leaderWorktree) || !value.leaderWorktree.startsWith("/")) {
+    return { ok: false, error: "leaderWorktree must be an absolute path" };
+  }
+  if (!nonEmpty(value.leaderSeat)) return { ok: false, error: "leaderSeat is required" };
+  if (!Array.isArray(value.subagents) || value.subagents.length < 2) {
+    return { ok: false, error: "subagents must bind at least Advisor, Workers, and Reviewer inside the Leader thread" };
+  }
+  const leaderCanonWt = canonicalPath(value.leaderWorktree);
+  const seenThreads = new Set<string>([value.leaderThreadId]);
+  const workerWorktrees = new Set<string>();
+  let hasAdvisor = false;
+  let hasReviewer = false;
+  let workerCount = 0;
+
+  for (const child of value.subagents) {
+    if (!child || typeof child !== "object") return { ok: false, error: "subagent entry is invalid" };
+    if (!["advisor", "worker", "reviewer"].includes(String(child.role))) {
+      return { ok: false, error: `unsupported subagent role: ${String(child.role)}` };
+    }
+    if (child.relationshipToParent !== "subagent" || child.parentThreadId !== value.leaderThreadId) {
+      return { ok: false, error: `role ${child.role} (${child.threadId}) must be a direct subagent of Leader thread ${value.leaderThreadId}; flat sibling slots are retired` };
+    }
+    if (!nonEmpty(child.threadId) || seenThreads.has(child.threadId)) {
+      return { ok: false, error: `subagent threadId missing or collides: ${String(child.threadId)}` };
+    }
+    seenThreads.add(child.threadId);
+    if (!nonEmpty(child.worktree) || !child.worktree.startsWith("/")) {
+      return { ok: false, error: `subagent ${child.role} worktree must be absolute` };
+    }
+    if (!nonEmpty(child.seatId)) return { ok: false, error: `subagent ${child.role} seatId is required` };
+
+    const childCanonWt = canonicalPath(child.worktree);
+    if (child.role === "advisor") {
+      hasAdvisor = true;
+    } else if (child.role === "worker") {
+      workerCount += 1;
+      if (!nonEmpty(child.subtaskId)) return { ok: false, error: "worker subagent requires subtaskId" };
+      if (childCanonWt !== leaderCanonWt && workerWorktrees.has(childCanonWt)) {
+        return { ok: false, error: `duplicate isolated worker sub-worktree: ${child.worktree}` };
+      }
+      workerWorktrees.add(childCanonWt);
+    } else if (child.role === "reviewer") {
+      hasReviewer = true;
+      if (child.seatId === value.leaderSeat) {
+        return { ok: false, error: "reviewer subagent seat must differ from leaderSeat" };
+      }
+      if (!options.allowCleanSharedReadOnlyReviewer && childCanonWt === leaderCanonWt) {
+        return { ok: false, error: "reviewer subagent worktree must be isolated unless clean shared read-only is verified" };
+      }
+    }
+  }
+
+  if (!hasAdvisor || workerCount < 1 || !hasReviewer) {
+    return { ok: false, error: "single-leader tree requires Advisor, at least one Worker, and Reviewer subagents" };
+  }
+  return { ok: true };
+}
+
+export interface MergeAndCloseInput {
+  issueKey: string;
+  issueBranch: string;
+  targetDevBranch: string;
+  integratedCommitSha: string;
+  reviewedCommitSha: string;
+  leaderSeat: string;
+  leaderFamily: string;
+  reviewerSeat: string;
+  reviewerFamily: string;
+  reviewerApproved: boolean;
+  allRegressionTestsPassed: boolean;
+  docsUpdated: boolean;
+  pendingOverallItems: readonly unknown[];
+  inRoundBlocking: readonly unknown[];
+  issueCloseState: string;
+  mergeForce?: boolean;
+}
+
+/** Strict closure + non-force merge-back gate back to targetDevBranch (e.g. feat/digital-twin). */
+export function validateMergeAndCloseGate(input: MergeAndCloseInput): {
+  ok: boolean;
+  error?: string;
+  mergePlan?: { sourceBranch: string; targetBranch: string; commitSha: string; force: false; closeIssue: string };
+} {
+  const closed = closureAllowedWithContract({
+    pendingOverallItems: input.pendingOverallItems,
+    inRoundBlocking: input.inRoundBlocking,
+    issueCloseState: input.issueCloseState,
+  });
+  if (!closed.ok) return closed;
+  if (!FULL_SHA.test(input.integratedCommitSha) || input.reviewedCommitSha !== input.integratedCommitSha) {
+    return { ok: false, error: "reviewedCommitSha must match integratedCommitSha" };
+  }
+  if (!input.reviewerApproved) return { ok: false, error: "cross-family reviewer approval is required" };
+  if (input.reviewerSeat === input.leaderSeat || input.reviewerFamily === input.leaderFamily) {
+    return { ok: false, error: "closure requires cross-family independent review" };
+  }
+  if (!input.allRegressionTestsPassed) return { ok: false, error: "full relevant regression tests must pass before merge" };
+  if (!input.docsUpdated) return { ok: false, error: "Achieve.md and Workthrough.md must be updated before merge" };
+  if (input.mergeForce === true) return { ok: false, error: "force merge or force push is forbidden" };
+  if (!nonEmpty(input.issueBranch) || !nonEmpty(input.targetDevBranch) || input.issueBranch === input.targetDevBranch) {
+    return { ok: false, error: "source issueBranch and targetDevBranch must be valid and distinct" };
+  }
+  return {
+    ok: true,
+    mergePlan: {
+      sourceBranch: input.issueBranch,
+      targetBranch: input.targetDevBranch,
+      commitSha: input.integratedCommitSha,
+      force: false,
+      closeIssue: input.issueKey,
+    },
+  };
+}
+
+export interface IssueStageCommentInput {
+  issueKey: string;
+  round: number;
+  baseSha: string;
+  integratedCommitSha: string;
+  leaderSeat: string;
+  advisorSeat: string;
+  reviewerSeat: string;
+  subtaskSummaries: { subtaskId: string; workerSeat: string; commitSha: string; slurmJobIds: string[]; status: string }[];
+  coreMetricsSummary: string;
+  completedItems: string[];
+  pendingItems: string[];
+  verdict: "continue" | "close";
+  nextPlanOrSummary: string;
+}
+
+export function formatIssueStageComment(input: IssueStageCommentInput): string {
+  const workers = input.subtaskSummaries.length === 0
+    ? "- (none)"
+    : input.subtaskSummaries.map((s) =>
+      `- \`${s.subtaskId}\` | seat=\`${s.workerSeat}\` | sha=\`${s.commitSha.slice(0, 10)}\` | slurm=\`${s.slurmJobIds.join(",") || "none"}\` | ${s.status}`
+    ).join("\n");
+  const doneList = input.completedItems.length === 0 ? "- (none)" : input.completedItems.map((x) => `- ${x}`).join("\n");
+  const pendingList = input.pendingItems.length === 0 ? "- (none)" : input.pendingItems.map((x) => `- ${x}`).join("\n");
+  return [
+    `## V2.5 Autonomous Team — Issue #${input.issueKey} Round ${input.round} (${input.verdict === "close" ? "Final Verification & Close" : "Stage Summary"})`,
+    "",
+    `- **Base SHA**: \`${input.baseSha}\``,
+    `- **Integrated SHA**: \`${input.integratedCommitSha}\``,
+    `- **Seats**: Leader=\`${input.leaderSeat}\`, Advisor=\`${input.advisorSeat}\`, Reviewer=\`${input.reviewerSeat}\``,
+    `- **Metrics**: ${input.coreMetricsSummary}`,
+    "",
+    "### Subtasks & Slurm Receipts",
+    workers,
+    "",
+    "### Completed This Round",
+    doneList,
+    "",
+    "### Pending (`out_of_scope_pending` / Open)",
+    pendingList,
+    "",
+    "### Next Action",
+    input.nextPlanOrSummary,
+  ].join("\n");
 }

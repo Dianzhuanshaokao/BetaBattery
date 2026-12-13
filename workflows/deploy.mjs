@@ -94,6 +94,7 @@ if (check.status !== 0) {
 const manifest = {
   generatedAt: new Date().toISOString(),
   target: targetName,
+  architecture: variantKey === "v25" ? "single-leader-subagent" : "v242-compat",
   outputSha256: outputHash,
   sources: hashes,
   notes: "Self-contained because every top-level .ts in ~/.t3/workflows is a workflow definition.",
@@ -106,6 +107,10 @@ if (checkOnly) {
 
 mkdirSync(targetDir, { recursive: true });
 if (existsSync(target)) {
+  if (variantKey === "v242" && !process.argv.includes("--allow-replace-v242")) {
+    console.error(`refusing to overwrite frozen V2.4.2 workflow without --allow-replace-v242: ${target}`);
+    process.exit(2);
+  }
   const currentHash = sha256(readFileSync(target, "utf8"));
   if (currentHash !== outputHash) {
     let previous = null;

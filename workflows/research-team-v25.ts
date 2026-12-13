@@ -4,6 +4,7 @@
 const { workflow, step, wait, sleep, store, stop, within, agent, issues, title, tags } = T3;
 
 import {
+  SEATS,
   SEAT_IDS,
   billingPoolOf,
   canonicalWorktree,
@@ -13,6 +14,7 @@ import {
   paidCallAllowed,
   reviewerAllowed,
   resolveRoleDefaults,
+  resolveSingleLeaderRoleDefaults,
   modelSelectionFor,
   validateRoundPlan,
   verifyThreadEvent,
@@ -21,14 +23,25 @@ import {
 import {
   closureAllowedWithContract,
   contractDigest,
+  formatIssueStageComment,
   renderFrozenWorkerBrief,
+  validateMergeAndCloseGate,
   validateProtocolAlignment,
   validateScopeClassifiedReview,
+  validateSingleLeaderSubagentTree,
   validateTaskContract,
+  validateWorkerSubtasksIsolation,
   type TaskContract,
   type ProtocolAlignmentRecord,
   type LeaderProtocolSignoff,
+  type SingleLeaderTopology,
 } from "./task-contract.ts";
+import {
+  canSubmitSlurmIntent,
+  validateSlurmSubmissionRequest,
+  verifySlurmTerminalWithArtifacts,
+  type SlurmSubmissionRecord,
+} from "./slurm-bridge.ts";
 import {
   classifyFailureError,
   validateRawAgentFailureEvidence,
@@ -39,7 +52,7 @@ import { freshnessDecision, validateExternalClosureReceiptFor, workflowNamespace
 import { validateBoundVerifyMetadataV25, validateVerifiedWorkerEvidence } from "./team-loop.ts";
 import { validateBoundThreadReceiptV25, type CoordinatorStateSnapshot } from "./coordinator-core.ts";
 
-const ModeSchema = Schema.Literals(["normal", "resume-review", "smoke", "issue-probe", "fixture"]);
+const ModeSchema = Schema.Literals(["leader-ledger", "normal", "resume-review", "smoke", "issue-probe", "fixture"]);
 const RoleSeatOverrideSchema = Schema.Union([
   Schema.String,
   Schema.Struct({
@@ -53,6 +66,15 @@ const RosterSchema = Schema.Struct({
   threadId: Schema.String,
   worktree: Schema.String,
 });
+const SubtaskSchema = Schema.Struct({
+  subtaskId: Schema.String,
+  title: Schema.String,
+  allowedWritePaths: Schema.Array(Schema.String),
+  subWorktreePath: Schema.optional(Schema.String),
+  slurmBudget: Schema.Struct({ maxJobs: Schema.Number, maxWallMinutes: Schema.Number }),
+  acceptanceCommands: Schema.Array(Schema.String),
+  workerPrompt: Schema.String,
+});
 const TaskContractSchema = Schema.Struct({
   contractVersion: Schema.Number,
   taskId: Schema.String,
@@ -64,6 +86,8 @@ const TaskContractSchema = Schema.Struct({
   allowedWritePaths: Schema.Array(Schema.String),
   forbiddenPaths: Schema.Array(Schema.String),
   baseSha: Schema.String,
+  targetDevBranch: Schema.optional(Schema.String),
+  subtasks: Schema.optional(Schema.Array(SubtaskSchema)),
   protocolConstraints: Schema.Array(Schema.String),
   dataManifest: Schema.Struct({
     allowedDatasets: Schema.Array(Schema.String),
@@ -221,6 +245,7 @@ const SlurmTerminalSchema = Schema.Struct({
 });
 const SmokeScriptSchema = Schema.Struct({
   smokeRounds: Schema.optional(Schema.Number),
+  singleLeaderSubagent: Schema.optional(Schema.Boolean),
   skipAgentTurns: Schema.optional(Schema.Boolean),
   scriptedTurns: Schema.optional(Schema.Array(Schema.Struct({ step: Schema.String, value: Schema.String, outcome: Schema.optional(Schema.String) }))),
   slurmWait: Schema.optional(Schema.Boolean),
@@ -281,6 +306,10 @@ workflow("betabattery-team-v25", {
     paidRun: Schema.optional(Schema.Boolean),
     paidCallAllowance: Schema.optional(Schema.Number),
     maxRounds: Schema.optional(Schema.Number),
+    targetDevBranch: Schema.optional(Schema.String),
+    topology: Schema.optional(Schema.Literal("single-leader-subagent")),
+    resumeRound: Schema.optional(Schema.Number),
+    priorSlurmLedger: Schema.optional(Schema.Array(Schema.Unknown)),
     smokeRounds: Schema.optional(Schema.Number),
     smokeScript: Schema.optional(SmokeScriptSchema),
     priorRunId: Schema.optional(Schema.String),
@@ -577,6 +606,107 @@ workflow("betabattery-team-v25", {
   }
 
   if (p.mode === "smoke") {
+    if (p.smokeScript?.singleLeaderSubagent === true) {
+      const targetBranch = p.targetDevBranch ?? "feat/digital-twin";
+      const leaderThread = p.leader?.threadId || "smoke-leader-thread";
+      const leaderWt = p.leader?.worktree || "/tmp/smoke/feat-issue-33";
+      const slDefaults = resolveSingleLeaderRoleDefaults(p.roleDefaultsOverrides ?? {});
+      if (!slDefaults.ok || !slDefaults.value) return yield* stop(`single-leader role defaults rejected: ${slDefaults.error}`);
+      const r0Sha = /^[0-9a-f]{40}$/i.test(p.baseSha) ? p.baseSha : "a".repeat(40);
+      const r1Sha = "b".repeat(40);
+      const mkContract = (r: number, sha: string, pending: string[]): TaskContract => ({
+        contractVersion: r + 1,
+        taskId: p.taskId,
+        round: r,
+        roundGoal: r === 0 ? "Implement dual isolated slices" : "Resolve pending overall clause",
+        overallGoal: "Single-leader native subagent tree autonomous loop",
+        roundInputs: r === 0 ? ["src/", "tests/"] : ["[overall-2] add regression doc"],
+        roundOutputs: ["src/a.ts", "src/b.ts"],
+        allowedWritePaths: ["src/", "tests/", "Achieve.md", "Workthrough.md"],
+        forbiddenPaths: ["data/raw/", "results/CCCV/"],
+        baseSha: sha,
+        targetDevBranch: targetBranch,
+        subtasks: [
+          { subtaskId: "sub-a", title: "Slice A", allowedWritePaths: ["src/a.ts"], slurmBudget: { maxJobs: 1, maxWallMinutes: 10 }, acceptanceCommands: ["pytest -q"], workerPrompt: "Edit src/a.ts and run offline preflight only." },
+          { subtaskId: "sub-b", title: "Slice B", allowedWritePaths: ["src/b.ts", "tests/b.test.ts"], slurmBudget: { maxJobs: 0, maxWallMinutes: 5 }, acceptanceCommands: ["node --test"], workerPrompt: "Edit src/b.ts and tests/b.test.ts only." },
+        ],
+        protocolConstraints: ["Never touch test48, 6 heldout cells, or sac", "paidRun=false"],
+        dataManifest: { allowedDatasets: ["smoke"], sealedDatasets: ["test48", "sac"], sealedCellIds: [9, 13, 69, 80, 77, 21] },
+        machineVerifiableTests: ["node --test tests/test_t3_team_workflows.ts"],
+        roundAcceptance: ["Write-isolated subtasks pass unit tests"],
+        overallGoalAcceptance: ["All overall clauses satisfied and merged cleanly"],
+        pendingOverallItems: pending,
+        resourceBudget: { paidRun: false, paidCallAllowance: 0, slurmMaxJobs: 1, slurmMaxWallMinutes: 15 },
+      });
+      const topology: SingleLeaderTopology = {
+        issueKey: p.issueKey || "33",
+        issueBranch: p.branch,
+        targetDevBranch: targetBranch,
+        leaderThreadId: leaderThread,
+        leaderWorktree: leaderWt,
+        leaderSeat: slDefaults.value.leaderSeat,
+        subagents: [
+          { role: "advisor", seatId: slDefaults.value.advisorSeat, threadId: `${leaderThread}-adv`, parentThreadId: leaderThread, relationshipToParent: "subagent", worktree: leaderWt },
+          { role: "worker", subtaskId: "sub-a", seatId: slDefaults.value.workerSeat, threadId: `${leaderThread}-wa`, parentThreadId: leaderThread, relationshipToParent: "subagent", worktree: leaderWt },
+          { role: "worker", subtaskId: "sub-b", seatId: slDefaults.value.workerSeat, threadId: `${leaderThread}-wb`, parentThreadId: leaderThread, relationshipToParent: "subagent", worktree: leaderWt },
+          { role: "reviewer", seatId: slDefaults.value.reviewerSeat, threadId: `${leaderThread}-rev`, parentThreadId: leaderThread, relationshipToParent: "subagent", worktree: `${leaderWt}-review` },
+        ],
+      };
+      const topoCheck = validateSingleLeaderSubagentTree(topology);
+      if (!topoCheck.ok) return yield* stop(`single-leader smoke topology rejected: ${topoCheck.error}`);
+      const c0 = mkContract(0, r0Sha, []);
+      const c0Check = validateTaskContract(c0);
+      if (!c0Check.ok) return yield* stop(`single-leader smoke contract r0 invalid: ${c0Check.errors.join("; ")}`);
+      const nowIso = new Date().toISOString();
+      const align0: ProtocolAlignmentRecord = { status: "aligned", contractVersion: c0.contractVersion, contractDigest: contractDigest(c0), diffs: [], advisorSeat: slDefaults.value.advisorSeat, observedAt: nowIso };
+      const sign0: LeaderProtocolSignoff = { leaderSeat: slDefaults.value.leaderSeat, contractVersion: c0.contractVersion, contractDigest: contractDigest(c0), signedAt: nowIso };
+      if (!validateProtocolAlignment(c0, align0, sign0).ok) return yield* stop("single-leader smoke alignment r0 failed");
+      const slurmRec: SlurmSubmissionRecord = { submissionKey: `${run.id}/round/0/sub-a`, contractDigest: contractDigest(c0), runId: run.id, round: 0, jobName: "bb-smoke-sub-a", comment: `${run.id}/round/0/sub-a`, status: "completed", jobId: "99999", outputPath: "/tmp/smoke/sub-a.out", createdAt: nowIso, updatedAt: nowIso };
+      if (canSubmitSlurmIntent([slurmRec], slurmRec.submissionKey).allowSubmission) return yield* stop("duplicate Slurm submission check failed");
+      const rev0 = validateScopeClassifiedReview({
+        reviewedCommitSha: r1Sha,
+        reviewerWorktreeClean: true,
+        readOnly: true,
+        findings: [{ severity: "P1", scope: "out_of_scope_pending", clauseRef: "overall-2", summary: "doc index update pending", evidence: "round0" }],
+      }, { pinnedCommitSha: r1Sha });
+      if (!rev0.ok || rev0.pendingOverallItems.length !== 1) return yield* stop("single-leader smoke scope review r0 failed");
+      const blockedClose0 = validateMergeAndCloseGate({
+        issueKey: topology.issueKey, issueBranch: p.branch, targetDevBranch: targetBranch,
+        integratedCommitSha: r1Sha, reviewedCommitSha: r1Sha,
+        leaderSeat: slDefaults.value.leaderSeat, leaderFamily: SEATS[slDefaults.value.leaderSeat].family,
+        reviewerSeat: slDefaults.value.reviewerSeat, reviewerFamily: SEATS[slDefaults.value.reviewerSeat].family,
+        reviewerApproved: true, allRegressionTestsPassed: true, docsUpdated: true,
+        pendingOverallItems: rev0.pendingOverallItems, inRoundBlocking: rev0.inRoundBlocking, issueCloseState: "closed",
+      });
+      if (blockedClose0.ok) return yield* stop("closure must block when out_of_scope_pending is non-empty");
+
+      const c1 = mkContract(1, r1Sha, []);
+      const r2Sha = "c".repeat(40);
+      const rev1 = validateScopeClassifiedReview({ reviewedCommitSha: r2Sha, reviewerWorktreeClean: true, readOnly: true, findings: [] }, { pinnedCommitSha: r2Sha });
+      const closed1 = validateMergeAndCloseGate({
+        issueKey: topology.issueKey, issueBranch: p.branch, targetDevBranch: targetBranch,
+        integratedCommitSha: r2Sha, reviewedCommitSha: r2Sha,
+        leaderSeat: slDefaults.value.leaderSeat, leaderFamily: SEATS[slDefaults.value.leaderSeat].family,
+        reviewerSeat: slDefaults.value.reviewerSeat, reviewerFamily: SEATS[slDefaults.value.reviewerSeat].family,
+        reviewerApproved: true, allRegressionTestsPassed: true, docsUpdated: true,
+        pendingOverallItems: rev1.pendingOverallItems, inRoundBlocking: rev1.inRoundBlocking, issueCloseState: "closed",
+      });
+      if (!closed1.ok || !closed1.mergePlan || closed1.mergePlan.force !== false) return yield* stop(`single-leader smoke merge/close failed: ${closed1.error}`);
+      const stageComment = formatIssueStageComment({
+        issueKey: topology.issueKey, round: 1, baseSha: r1Sha, integratedCommitSha: r2Sha,
+        leaderSeat: slDefaults.value.leaderSeat, advisorSeat: slDefaults.value.advisorSeat, reviewerSeat: slDefaults.value.reviewerSeat,
+        subtaskSummaries: [{ subtaskId: "sub-a", workerSeat: slDefaults.value.workerSeat, commitSha: r2Sha, slurmJobIds: ["99999"], status: "completed" }],
+        coreMetricsSummary: "58 tests pass; 0 P0/P1", completedItems: ["sub-a", "sub-b", "overall-2"], pendingItems: [],
+        verdict: "close", nextPlanOrSummary: `Merged cleanly into ${targetBranch} without force.`,
+      });
+      yield* step("smoke/single-leader-subagent", { returns: Schema.Struct({ ok: Schema.Boolean, commentLen: Schema.Number }) }, Effect.gen(function* () {
+        yield* store.entry(storeKey("leader-ledger"), Schema.String).set(JSON.stringify({ topology, mergePlan: closed1.mergePlan, stageCommentPreview: stageComment.slice(0, 120), rounds: [0, 1] }));
+        return { ok: true, commentLen: stageComment.length };
+      }));
+      return yield* step("smoke/finish", { returns: Schema.Struct({ smoke: Schema.Boolean, rounds: Schema.Number, transitions: Schema.Number, llmCalls: Schema.Number, paidCalls: Schema.Number, singleLeaderSubagent: Schema.Boolean }) }, Effect.succeed({
+        smoke: true, rounds: 2, transitions: 2, llmCalls: 0, paidCalls: 0, singleLeaderSubagent: true,
+      }));
+    }
     const rounds = Math.max(1, Math.floor(p.smokeScript?.smokeRounds ?? p.smokeRounds ?? 20));
     const skipAgentTurns = p.smokeScript?.skipAgentTurns !== false;
     let transitions = 0;
@@ -646,6 +776,319 @@ workflow("betabattery-team-v25", {
     yield* store.entry(storeKey(`contractDigest/${round}`), Schema.String).set(digest);
     yield* publishState("fixture", "fixture-contract");
     return yield* step("fixture/finish", { returns: Schema.Struct({ ok: Schema.Boolean, contractDigest: Schema.String }) }, Effect.succeed({ ok: true, contractDigest: digest }));
+  }
+
+  if (p.mode === "leader-ledger") {
+    const slDefaultsCheck = resolveSingleLeaderRoleDefaults({
+      ...(p.roleDefaultsOverrides ?? {}),
+      ...(p.paidRun !== undefined ? { paidRun: p.paidRun } : {}),
+      ...(p.paidCallAllowance !== undefined ? { paidCallAllowance: p.paidCallAllowance } : {}),
+    });
+    if (!slDefaultsCheck.ok || !slDefaultsCheck.value) return yield* stop(`single-leader role defaults rejected: ${slDefaultsCheck.error}`);
+    const slDefaults = slDefaultsCheck.value;
+    const targetDevBranch = p.targetDevBranch ?? p.initialContract?.targetDevBranch ?? "";
+    if (!leader.threadId || !leader.worktree || !p.issueKey || !targetDevBranch || !/^[0-9a-f]{40}$/i.test(p.baseSha)) {
+      return yield* stop("leader-ledger requires bound leader.threadId/worktree, issueKey, targetDevBranch, and full 40-hex baseSha");
+    }
+
+    let ledgerRound = Math.max(0, Math.floor(p.resumeRound ?? 0));
+    let ledgerBaseSha = p.baseSha;
+    let ledgerPending: string[] = [...(p.initialContract?.pendingOverallItems ?? [])];
+    let ledgerSlurm: SlurmSubmissionRecord[] = Array.isArray(p.priorSlurmLedger) ? (p.priorSlurmLedger as SlurmSubmissionRecord[]) : [];
+    let ledgerHistory: { round: number; contractDigest: string; integratedCommitSha: string; pending: string[] }[] = [];
+
+    if (p.priorRunId) {
+      const priorKey = `${workflowNamespace("betabattery-team-v25")}/${p.priorRunId}/leader-ledger`;
+      const priorRawOpt = yield* store.entry(priorKey, Schema.String).get;
+      const priorRaw = unwrapStore(priorRawOpt);
+      if (priorRaw) {
+        try {
+          const restored = JSON.parse(priorRaw) as {
+            round?: number; baseSha?: string; pendingOverallItems?: string[]; slurmRecords?: SlurmSubmissionRecord[]; history?: typeof ledgerHistory;
+          };
+          if (Number.isInteger(restored.round) && restored.round! >= 0) ledgerRound = restored.round!;
+          if (typeof restored.baseSha === "string" && /^[0-9a-f]{40}$/i.test(restored.baseSha)) ledgerBaseSha = restored.baseSha;
+          if (Array.isArray(restored.pendingOverallItems)) ledgerPending = restored.pendingOverallItems;
+          if (Array.isArray(restored.slurmRecords)) ledgerSlurm = restored.slurmRecords;
+          if (Array.isArray(restored.history)) ledgerHistory = restored.history;
+        } catch {
+          return yield* stop("prior leader-ledger checkpoint is malformed; fail closed");
+        }
+      }
+    }
+
+    const persistLedger = function* (tag: string, ledgerPhase: string, waitName?: string) {
+      yield* step(`ledger/${tag}`, { returns: Schema.Boolean }, Effect.gen(function* () {
+        yield* store.entry(storeKey("leader-ledger"), Schema.String).set(JSON.stringify({
+          runId: run.id,
+          workflow: "betabattery-team-v25",
+          topology: "single-leader-subagent",
+          leaderThreadId: leader.threadId,
+          issueKey: p.issueKey,
+          issueBranch: p.branch,
+          targetDevBranch,
+          round: ledgerRound,
+          baseSha: ledgerBaseSha,
+          phase: ledgerPhase,
+          ...(waitName ? { pendingGate: waitName } : {}),
+          pendingOverallItems: ledgerPending,
+          slurmRecords: ledgerSlurm,
+          history: ledgerHistory,
+          updatedAt: new Date().toISOString(),
+        }));
+        return true;
+      }));
+    };
+
+    const maxRounds = p.maxRounds ?? 10;
+    let closedLedger: { round: number; contractDigest: string; integratedCommitSha: string; mergePlan: { sourceBranch: string; targetBranch: string; commitSha: string; force: false; closeIssue: string } } | undefined;
+
+    while (ledgerRound < maxRounds) {
+      if (ledgerRound > 0 && ledgerRound % 3 === 0) {
+        const cpGate = `round-checkpoint/${ledgerRound}`;
+        yield* persistLedger(`cp-${ledgerRound}`, "round-checkpoint", cpGate);
+        const cp = yield* wait(cpGate, { returns: Schema.Struct({ proceed: Schema.Boolean, actor: Schema.String, source: Schema.String }), timeout: "14 days" });
+        if (Option.isNone(cp) || cp.value.proceed !== true || cp.value.source !== "user-approval") {
+          return yield* stop(`leader-ledger paused at ${cpGate} awaiting explicit authorization`);
+        }
+      }
+
+      const contractGate = `leader-contract/${ledgerRound}`;
+      yield* persistLedger(`contract-wait-${ledgerRound}`, "contract-alignment", contractGate);
+      const contractSignal = yield* wait(contractGate, {
+        returns: Schema.Struct({
+          contractJson: Schema.String,
+          advisorAlignmentJson: Schema.String,
+          leaderSignoffJson: Schema.String,
+          topologyJson: Schema.String,
+        }),
+        timeout: "14 days",
+      });
+      if (Option.isNone(contractSignal)) return yield* stop(`${contractGate} timed out`);
+      let nextContract: TaskContract;
+      let advisorAlign: ProtocolAlignmentRecord;
+      let leaderSign: LeaderProtocolSignoff;
+      let topo: SingleLeaderTopology;
+      try {
+        nextContract = applySlurmPolicy({ ...(JSON.parse(contractSignal.value.contractJson) as TaskContract), round: ledgerRound });
+        advisorAlign = JSON.parse(contractSignal.value.advisorAlignmentJson) as ProtocolAlignmentRecord;
+        leaderSign = JSON.parse(contractSignal.value.leaderSignoffJson) as LeaderProtocolSignoff;
+        topo = JSON.parse(contractSignal.value.topologyJson) as SingleLeaderTopology;
+      } catch (err) {
+        return yield* stop(`invalid leader-contract JSON at round ${ledgerRound}: ${String(err)}`);
+      }
+      if (nextContract.baseSha !== ledgerBaseSha) return yield* stop(`contract baseSha ${nextContract.baseSha} != ${ledgerBaseSha}`);
+      if (!nextContract.subtasks || nextContract.subtasks.length === 0) return yield* stop("leader-ledger requires explicit subtasks decomposition");
+      const validC = validateTaskContract(nextContract);
+      if (!validC.ok) return yield* stop(`TaskContract invalid: ${validC.errors.join("; ")}`);
+      const validAlign = validateProtocolAlignment(nextContract, advisorAlign, leaderSign);
+      if (!validAlign.ok || advisorAlign.advisorSeat !== slDefaults.advisorSeat || leaderSign.leaderSeat !== slDefaults.leaderSeat) {
+        return yield* stop(`Protocol alignment rejected: ${validAlign.error ?? "seat mismatch"}`);
+      }
+      if (topo.leaderThreadId !== leader.threadId || topo.issueBranch !== p.branch || topo.targetDevBranch !== targetDevBranch) {
+        return yield* stop("single-leader topology identity mismatch");
+      }
+      const validTopo = validateSingleLeaderSubagentTree(topo, { allowCleanSharedReadOnlyReviewer: true });
+      if (!validTopo.ok) return yield* stop(`single-leader topology rejected: ${validTopo.error}`);
+      const revChild = topo.subagents.find((c) => c.role === "reviewer");
+      const advChild = topo.subagents.find((c) => c.role === "advisor");
+      if (!advChild || advChild.seatId !== slDefaults.advisorSeat || !revChild || revChild.seatId !== slDefaults.reviewerSeat) {
+        return yield* stop("advisor/reviewer subagent seats do not match resolved single-leader defaults");
+      }
+      const expectedReviewerSeat = revChild.seatId;
+      for (const wChild of topo.subagents.filter((c) => c.role === "worker")) {
+        const wSeat = SEATS[wChild.seatId as keyof typeof SEATS];
+        if (!wSeat || (isApiSeat(wChild.seatId) && !paidRun)) {
+          return yield* stop(`worker subagent seat unauthorized: ${wChild.seatId}`);
+        }
+      }
+
+      const cDigest = contractDigest(nextContract);
+      ledgerPending = [...(nextContract.pendingOverallItems ?? [])];
+      yield* step(`ledger/freeze-${ledgerRound}`, { returns: Schema.String }, Effect.gen(function* () {
+        yield* store.entry(storeKey(`contract/${ledgerRound}`), Schema.String).set(JSON.stringify(nextContract));
+        yield* store.entry(storeKey(`contractDigest/${ledgerRound}`), Schema.String).set(cDigest);
+        return cDigest;
+      }));
+
+      const slurmSubtasks = nextContract.subtasks.filter((s) => s.slurmBudget.maxJobs > 0);
+      if (slurmSubtasks.length > 0) {
+        const slurmGate = `leader-slurm/${ledgerRound}`;
+        yield* persistLedger(`slurm-wait-${ledgerRound}`, "slurm-execution", slurmGate);
+        const slurmSig = yield* wait(slurmGate, { returns: Schema.Struct({ submissionsJson: Schema.String }), timeout: "14 days" });
+        if (Option.isNone(slurmSig)) return yield* stop(`${slurmGate} timed out`);
+        let entries: { subtaskId: string; submissionKey: string; request: unknown; clusterPartitions: unknown; jobId: string; sacctStdout: string; artifactCheck: { exists: boolean; nonEmpty: boolean; atomicComplete: boolean } }[];
+        try { entries = JSON.parse(slurmSig.value.submissionsJson) as typeof entries; }
+        catch (err) { return yield* stop(`invalid slurm submissions JSON: ${String(err)}`); }
+        for (const entry of entries) {
+          const sub = slurmSubtasks.find((s) => s.subtaskId === entry.subtaskId);
+          if (!sub) return yield* stop(`unauthorized Slurm subtask: ${entry.subtaskId}`);
+          const intentCheck = canSubmitSlurmIntent(ledgerSlurm, entry.submissionKey);
+          if (!intentCheck.allowSubmission) {
+            if (intentCheck.existingRecord.status === "completed" && intentCheck.existingRecord.jobId === entry.jobId) continue;
+            return yield* stop(`duplicate or conflicting Slurm submission blocked for ${entry.submissionKey}`);
+          }
+          const submittedInRound = ledgerSlurm.filter((r) => r.round === ledgerRound && ["intent", "submitted", "pending_reconcile", "running", "completed"].includes(r.status)).length;
+          if (submittedInRound >= nextContract.resourceBudget.slurmMaxJobs) {
+            return yield* stop(`round ${ledgerRound} Slurm budget exhausted (${submittedInRound}/${nextContract.resourceBudget.slurmMaxJobs})`);
+          }
+          const submittedForSubtask = ledgerSlurm.filter((r) => r.round === ledgerRound && r.jobName === String((entry.request as { jobName?: string }).jobName ?? entry.subtaskId)).length;
+          const reqObj = entry.request && typeof entry.request === "object" ? { ...(entry.request as Record<string, unknown>), submittedJobsInRound: submittedForSubtask } : entry.request;
+          const reqCheck = validateSlurmSubmissionRequest(reqObj, {
+            maxJobsPerRound: sub.slurmBudget.maxJobs,
+            maxWallMinutes: sub.slurmBudget.maxWallMinutes,
+            sealedDatasets: nextContract.dataManifest.sealedDatasets,
+            sealedCellIds: nextContract.dataManifest.sealedCellIds,
+          }, entry.clusterPartitions as never);
+          if (!reqCheck.ok) return yield* stop(`Slurm preauthorization failed: ${reqCheck.reason}`);
+          const termCheck = verifySlurmTerminalWithArtifacts(entry.jobId, entry.sacctStdout, entry.artifactCheck);
+          if (!termCheck.ok) return yield* stop(`Slurm terminal verification failed: ${termCheck.error}`);
+          const nowIso = new Date().toISOString();
+          ledgerSlurm = [
+            ...ledgerSlurm,
+            {
+              submissionKey: entry.submissionKey,
+              contractDigest: cDigest,
+              runId: run.id,
+              round: ledgerRound,
+              jobName: String((entry.request as { jobName?: string }).jobName ?? entry.subtaskId),
+              comment: entry.submissionKey,
+              status: "completed",
+              jobId: entry.jobId,
+              outputPath: String((entry.request as { outputPath?: string }).outputPath ?? ""),
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            },
+          ];
+        }
+      }
+
+      const reviewGate = `leader-review/${ledgerRound}`;
+      yield* persistLedger(`review-wait-${ledgerRound}`, "integration-and-review", reviewGate);
+      const revSig = yield* wait(reviewGate, {
+        returns: Schema.Struct({
+          integratedCommitSha: Schema.String,
+          reviewerSeat: Schema.String,
+          reviewJson: Schema.String,
+          allRegressionTestsPassed: Schema.Boolean,
+          docsUpdated: Schema.Boolean,
+          coreMetricsSummary: Schema.String,
+          completedItemsJson: Schema.String,
+          subtaskSummariesJson: Schema.String,
+          verdict: Schema.Literals(["continue", "close"]),
+          nextPlanOrSummary: Schema.String,
+          issueCloseState: Schema.optional(Schema.String),
+          mergeForce: Schema.optional(Schema.Boolean),
+        }),
+        timeout: "14 days",
+      });
+      if (Option.isNone(revSig)) return yield* stop(`${reviewGate} timed out`);
+      const rv = revSig.value;
+      const revSeat = SEATS[rv.reviewerSeat as keyof typeof SEATS];
+      const leadSeat = SEATS[slDefaults.leaderSeat];
+      if (!revSeat || rv.reviewerSeat !== expectedReviewerSeat || revSeat.family === leadSeat.family || rv.reviewerSeat === slDefaults.leaderSeat) {
+        return yield* stop("leader-review requires the bound cross-family independent Reviewer seat");
+      }
+      let revObj: unknown;
+      let completedItems: string[];
+      let subtaskSummaries: { subtaskId: string; workerSeat: string; commitSha: string; slurmJobIds: string[]; status: string }[];
+      try {
+        revObj = JSON.parse(rv.reviewJson);
+        completedItems = JSON.parse(rv.completedItemsJson) as string[];
+        subtaskSummaries = JSON.parse(rv.subtaskSummariesJson) as typeof subtaskSummaries;
+      } catch (err) {
+        return yield* stop(`invalid leader-review JSON payload: ${String(err)}`);
+      }
+      const checkedReview = validateScopeClassifiedReview(revObj, { pinnedCommitSha: rv.integratedCommitSha });
+      if (!checkedReview.ok) return yield* stop(`scope-classified review rejected: ${checkedReview.error}`);
+      ledgerPending = [...new Set([...ledgerPending, ...checkedReview.pendingOverallItems])];
+
+      const effectiveVerdict: "continue" | "close" = checkedReview.inRoundBlocking.length > 0 ? "continue" : rv.verdict;
+      const commentBody = formatIssueStageComment({
+        issueKey: p.issueKey,
+        round: ledgerRound,
+        baseSha: ledgerBaseSha,
+        integratedCommitSha: rv.integratedCommitSha,
+        leaderSeat: slDefaults.leaderSeat,
+        advisorSeat: slDefaults.advisorSeat,
+        reviewerSeat: rv.reviewerSeat,
+        subtaskSummaries,
+        coreMetricsSummary: rv.coreMetricsSummary,
+        completedItems,
+        pendingItems: ledgerPending,
+        verdict: effectiveVerdict,
+        nextPlanOrSummary: rv.nextPlanOrSummary,
+      });
+      yield* step(`ledger/stage-comment-${ledgerRound}`, { returns: Schema.Boolean }, Effect.gen(function* () {
+        yield* store.entry(storeKey(`stage-comment/${ledgerRound}`), Schema.String).set(commentBody);
+        if (p.autoCommentEnabled === true && address.projectId && address.key) {
+          yield* Effect.match(issues.comment(address, commentBody), { onFailure: () => false, onSuccess: () => true });
+        }
+        return true;
+      }));
+
+      ledgerHistory = [...ledgerHistory, { round: ledgerRound, contractDigest: cDigest, integratedCommitSha: rv.integratedCommitSha, pending: [...ledgerPending] }];
+      if (effectiveVerdict === "continue") {
+        ledgerRound += 1;
+        ledgerBaseSha = rv.integratedCommitSha;
+        yield* persistLedger(`continue-${ledgerRound}`, "advancing-round");
+        continue;
+      }
+
+      const mergeGate = validateMergeAndCloseGate({
+        issueKey: p.issueKey,
+        issueBranch: p.branch,
+        targetDevBranch,
+        integratedCommitSha: rv.integratedCommitSha,
+        reviewedCommitSha: (revObj as { reviewedCommitSha: string }).reviewedCommitSha,
+        leaderSeat: slDefaults.leaderSeat,
+        leaderFamily: leadSeat.family,
+        reviewerSeat: rv.reviewerSeat,
+        reviewerFamily: revSeat.family,
+        reviewerApproved: checkedReview.inRoundBlocking.length === 0,
+        allRegressionTestsPassed: rv.allRegressionTestsPassed,
+        docsUpdated: rv.docsUpdated,
+        pendingOverallItems: ledgerPending,
+        inRoundBlocking: checkedReview.inRoundBlocking,
+        issueCloseState: rv.issueCloseState ?? "",
+        mergeForce: rv.mergeForce,
+      });
+      if (!mergeGate.ok || !mergeGate.mergePlan) {
+        return yield* stop(`closure & merge-back blocked: ${mergeGate.error}`);
+      }
+      if (address.projectId && address.key) {
+        const closed = yield* step(`ledger/issue-close-${ledgerRound}`, { returns: Schema.Boolean }, Effect.gen(function* () {
+          return yield* Effect.match(issues.setState(address, rv.issueCloseState ?? "closed"), { onFailure: () => false, onSuccess: () => true });
+        }));
+        if (!closed) return yield* stop("native GitHub issue closure failed during leader-ledger finalize");
+      }
+      closedLedger = { round: ledgerRound, contractDigest: cDigest, integratedCommitSha: rv.integratedCommitSha, mergePlan: mergeGate.mergePlan };
+      yield* persistLedger(`closed-${ledgerRound}`, "completed");
+      break;
+    }
+
+    if (!closedLedger) return yield* stop(`leader-ledger reached maxRounds=${maxRounds} without authorized closure`);
+    return yield* step("leader-ledger/finish", {
+      returns: Schema.Struct({
+        completed: Schema.Boolean,
+        topology: Schema.String,
+        round: Schema.Number,
+        contractDigest: Schema.String,
+        integratedCommitSha: Schema.String,
+        sourceBranch: Schema.String,
+        targetBranch: Schema.String,
+        force: Schema.Boolean,
+      }),
+    }, Effect.succeed({
+      completed: true,
+      topology: "single-leader-subagent",
+      round: closedLedger.round,
+      contractDigest: closedLedger.contractDigest,
+      integratedCommitSha: closedLedger.integratedCommitSha,
+      sourceBranch: closedLedger.mergePlan.sourceBranch,
+      targetBranch: closedLedger.mergePlan.targetBranch,
+      force: closedLedger.mergePlan.force,
+    }));
   }
 
   if (!leader.threadId || !leader.worktree || !advisor.threadId || !advisor.worktree || !reviewer.threadId || !reviewer.worktree) {
