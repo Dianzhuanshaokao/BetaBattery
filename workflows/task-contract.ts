@@ -262,6 +262,7 @@ export interface ScopeClassifiedReview {
   reviewerWorktreeClean: boolean;
   readOnly: boolean;
   findings: ScopeClassifiedFinding[];
+  resolvedPendingItems?: string[];
 }
 
 export interface ScopeClassifiedReviewValidation {
@@ -269,12 +270,13 @@ export interface ScopeClassifiedReviewValidation {
   error?: string;
   inRoundBlocking: ScopeClassifiedFinding[];
   pendingOverallItems: string[];
+  resolvedPendingItems: string[];
 }
 
 const DOWNGRADE_MARKERS = /(?:protocol|frozen|control[ _-]?def|data[ _-]?split|acceptance[ _-]?cmd|resource[ _-]?budget|test\s*48|held[ _-]?out|cell[_ -]?(?:9|13|69|80|77|21)|\bsac\b|\bsealed(?:[_ -]?data)?\b|\bpush\b|\bclosure\b|\bpaid\b|authori[sz]ation|authori[sz]ed)/i;
 
 function badReview(error: string): ScopeClassifiedReviewValidation {
-  return { ok: false, error, inRoundBlocking: [], pendingOverallItems: [] };
+  return { ok: false, error, inRoundBlocking: [], pendingOverallItems: [], resolvedPendingItems: [] };
 }
 
 export function validateScopeClassifiedReview(
@@ -289,6 +291,9 @@ export function validateScopeClassifiedReview(
   if (value.reviewerWorktreeClean !== true) return badReview("reviewer worktree is not observed clean");
   if (value.readOnly !== true) return badReview("reviewer was not read-only");
   if (!Array.isArray(value.findings)) return badReview("review findings are missing");
+  if (value.resolvedPendingItems !== undefined && !stringArray(value.resolvedPendingItems)) {
+    return badReview("resolvedPendingItems must be an array of non-empty strings");
+  }
   const inRoundBlocking: ScopeClassifiedFinding[] = [];
   const pendingOverallItems: string[] = [];
   for (const finding of value.findings) {
@@ -302,7 +307,8 @@ export function validateScopeClassifiedReview(
     if (finding.scope === "in_round" && (finding.severity === "P0" || finding.severity === "P1")) inRoundBlocking.push(finding);
     if (finding.scope === "out_of_scope_pending") pendingOverallItems.push(`[${finding.clauseRef}] ${finding.summary}`);
   }
-  return { ok: true, inRoundBlocking, pendingOverallItems };
+  const resolvedPendingItems = [...new Set(value.resolvedPendingItems ?? [])];
+  return { ok: true, inRoundBlocking, pendingOverallItems, resolvedPendingItems };
 }
 
 const COMPLETED_CLOSE_STATES = new Set(["closed", "done", "completed", "complete", "resolved"]);
@@ -322,6 +328,55 @@ export function closureAllowedWithContract(input: {
 }
 
 const SEALED_SUBTASK_MARKER = /(?:^|[\/._ -])(?:test48|heldout|heldout[_ -]?6|cell[_ -]?(?:9|13|69|80|77|21)|sac|sealed)(?=$|[\/._ -])/i;
+
+function subtaskTouchesSealedData(
+  writePath: string,
+  manifest: Pick<TaskContract["dataManifest"], "sealedDatasets" | "sealedCellIds">,
+): boolean {
+  const normalized = canonicalPath(writePath).toLowerCase();
+  if (SEALED_SUBTASK_MARKER.test(normalized)) return true;
+  const pathTokens = normalized.split(/[\\/._ -]+/).filter(Boolean);
+  for (const dataset of manifest.sealedDatasets ?? []) {
+    const targetTokens = canonicalPath(dataset).toLowerCase().split(/[\\/._ -]+/).filter(Boolean);
+    for (let start = 0; targetTokens.length > 0 && start <= pathTokens.length - targetTokens.length; start += 1) {
+      if (targetTokens.every((token, offset) => pathTokens[start + offset] === token)) return true;
+    }
+  }
+  for (const cellId of manifest.sealedCellIds ?? []) {
+    if (new RegExp(`(?:^|[\\/._ -])cell[_ -]?${cellId}(?=$|[\\/._ -])`, "i").test(normalized)) return true;
+  }
+  return false;
+}
+
+/** Require next round's contract to preserve every unresolved pending item carried from prior rounds. */
+export function mergeCarriedPendingItems(
+  carriedPending: readonly string[],
+  nextContractPending: readonly string[],
+): { ok: true; pending: string[] } | { ok: false; missing: string[]; error: string } {
+  const nextSet = new Set(nextContractPending);
+  const missing = carriedPending.filter((item) => !nextSet.has(item));
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      missing,
+      error: `next-round contract omitted unresolved pendingOverallItems without Reviewer verification: ${missing.join("; ")}`,
+    };
+  }
+  return { ok: true, pending: [...new Set([...carriedPending, ...nextContractPending])] };
+}
+
+/** Retire prior pending items ONLY when cross-family Reviewer explicitly confirms resolution with zero in-round blockers. */
+export function reconcilePendingAfterReview(input: {
+  activePending: readonly string[];
+  newOutOfScope: readonly string[];
+  reviewerResolved: readonly string[];
+  inRoundBlockingCount: number;
+}): string[] {
+  const newSet = new Set(input.newOutOfScope);
+  const resolvedSet = input.inRoundBlockingCount === 0 ? new Set(input.reviewerResolved) : new Set<string>();
+  const retained = input.activePending.filter((item) => newSet.has(item) || !resolvedSet.has(item));
+  return [...new Set([...retained, ...input.newOutOfScope])];
+}
 
 /** Validate WorkerSubtask[] write isolation, Slurm budgets, prompts, and non-sealed write scope. */
 export function validateWorkerSubtasksIsolation(
@@ -359,7 +414,7 @@ export function validateWorkerSubtasksIsolation(
         if (contract.forbiddenPaths.some((forbidden) => pathWithin(forbidden, writePath) || pathWithin(writePath, forbidden))) {
           errors.push(`subtasks[${i}] write path overlaps forbiddenPaths: ${writePath}`);
         }
-        if (SEALED_SUBTASK_MARKER.test(writePath)) {
+        if (subtaskTouchesSealedData(writePath, contract.dataManifest)) {
           errors.push(`subtasks[${i}] write path touches sealed reference: ${writePath}`);
         }
       }
@@ -527,6 +582,14 @@ export interface MergeAndCloseInput {
   inRoundBlocking: readonly unknown[];
   issueCloseState: string;
   mergeForce?: boolean;
+  mergeVerified?: {
+    mergedInto: string;
+    targetHeadSha: string;
+    ancestryOk: boolean;
+    clean: boolean;
+    force: false;
+  };
+  requireMergeVerified?: boolean;
 }
 
 /** Strict closure + non-force merge-back gate back to targetDevBranch (e.g. feat/digital-twin). */
@@ -553,6 +616,12 @@ export function validateMergeAndCloseGate(input: MergeAndCloseInput): {
   if (input.mergeForce === true) return { ok: false, error: "force merge or force push is forbidden" };
   if (!nonEmpty(input.issueBranch) || !nonEmpty(input.targetDevBranch) || input.issueBranch === input.targetDevBranch) {
     return { ok: false, error: "source issueBranch and targetDevBranch must be valid and distinct" };
+  }
+  if (input.requireMergeVerified || input.mergeVerified !== undefined) {
+    const mv = input.mergeVerified;
+    if (!mv || mv.mergedInto !== input.targetDevBranch || !FULL_SHA.test(mv.targetHeadSha) || mv.ancestryOk !== true || mv.clean !== true || mv.force !== false) {
+      return { ok: false, error: "clean non-force merge onto targetDevBranch must be verified before closing the issue" };
+    }
   }
   return {
     ok: true,

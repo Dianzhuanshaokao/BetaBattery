@@ -466,6 +466,7 @@ export type SlurmSubmissionStatus = "intent" | "submitted" | "pending_reconcile"
 
 export interface SlurmSubmissionRecord {
   submissionKey: string;
+  subtaskId?: string;
   contractDigest: string;
   runId: string;
   round: number;

@@ -6,6 +6,7 @@ const { workflow, step, wait, sleep, store, stop, within, agent, issues, title, 
 import {
   SEATS,
   SEAT_IDS,
+  WORKER_PRIORITY,
   billingPoolOf,
   canonicalWorktree,
   isApiSeat,
@@ -24,6 +25,8 @@ import {
   closureAllowedWithContract,
   contractDigest,
   formatIssueStageComment,
+  mergeCarriedPendingItems,
+  reconcilePendingAfterReview,
   renderFrozenWorkerBrief,
   validateMergeAndCloseGate,
   validateProtocolAlignment,
@@ -885,10 +888,14 @@ workflow("betabattery-team-v25", {
       if (!validAlign.ok || advisorAlign.advisorSeat !== slDefaults.advisorSeat || leaderSign.leaderSeat !== slDefaults.leaderSeat) {
         return yield* stop(`Protocol alignment rejected: ${validAlign.error ?? "seat mismatch"}`);
       }
-      if (topo.leaderThreadId !== leader.threadId || topo.issueBranch !== p.branch || topo.targetDevBranch !== targetDevBranch) {
+      if (topo.leaderThreadId !== leader.threadId
+        || canonicalWorktree(topo.leaderWorktree) !== canonicalWorktree(leader.worktree)
+        || topo.leaderSeat !== slDefaults.leaderSeat
+        || topo.issueBranch !== p.branch
+        || topo.targetDevBranch !== targetDevBranch) {
         return yield* stop("single-leader topology identity mismatch");
       }
-      const validTopo = validateSingleLeaderSubagentTree(topo, { allowCleanSharedReadOnlyReviewer: true });
+      const validTopo = validateSingleLeaderSubagentTree(topo);
       if (!validTopo.ok) return yield* stop(`single-leader topology rejected: ${validTopo.error}`);
       const revChild = topo.subagents.find((c) => c.role === "reviewer");
       const advChild = topo.subagents.find((c) => c.role === "advisor");
@@ -898,13 +905,15 @@ workflow("betabattery-team-v25", {
       const expectedReviewerSeat = revChild.seatId;
       for (const wChild of topo.subagents.filter((c) => c.role === "worker")) {
         const wSeat = SEATS[wChild.seatId as keyof typeof SEATS];
-        if (!wSeat || (isApiSeat(wChild.seatId) && !paidRun)) {
+        if (!wSeat || !WORKER_PRIORITY.includes(wChild.seatId as never) || wChild.seatId !== slDefaults.workerSeat || (isApiSeat(wChild.seatId) && !paidRun)) {
           return yield* stop(`worker subagent seat unauthorized: ${wChild.seatId}`);
         }
       }
 
+      const carried = mergeCarriedPendingItems(ledgerPending, nextContract.pendingOverallItems ?? []);
+      if (!carried.ok) return yield* stop(carried.error);
       const cDigest = contractDigest(nextContract);
-      ledgerPending = [...(nextContract.pendingOverallItems ?? [])];
+      ledgerPending = carried.pending;
       yield* step(`ledger/freeze-${ledgerRound}`, { returns: Schema.String }, Effect.gen(function* () {
         yield* store.entry(storeKey(`contract/${ledgerRound}`), Schema.String).set(JSON.stringify(nextContract));
         yield* store.entry(storeKey(`contractDigest/${ledgerRound}`), Schema.String).set(cDigest);
@@ -932,7 +941,7 @@ workflow("betabattery-team-v25", {
           if (submittedInRound >= nextContract.resourceBudget.slurmMaxJobs) {
             return yield* stop(`round ${ledgerRound} Slurm budget exhausted (${submittedInRound}/${nextContract.resourceBudget.slurmMaxJobs})`);
           }
-          const submittedForSubtask = ledgerSlurm.filter((r) => r.round === ledgerRound && r.jobName === String((entry.request as { jobName?: string }).jobName ?? entry.subtaskId)).length;
+          const submittedForSubtask = ledgerSlurm.filter((r) => r.round === ledgerRound && ((r.subtaskId !== undefined && r.subtaskId === entry.subtaskId) || r.submissionKey.endsWith(`/${entry.subtaskId}`)) && ["intent", "submitted", "pending_reconcile", "running", "completed"].includes(r.status)).length;
           const reqObj = entry.request && typeof entry.request === "object" ? { ...(entry.request as Record<string, unknown>), submittedJobsInRound: submittedForSubtask } : entry.request;
           const reqCheck = validateSlurmSubmissionRequest(reqObj, {
             maxJobsPerRound: sub.slurmBudget.maxJobs,
@@ -948,6 +957,7 @@ workflow("betabattery-team-v25", {
             ...ledgerSlurm,
             {
               submissionKey: entry.submissionKey,
+              subtaskId: entry.subtaskId,
               contractDigest: cDigest,
               runId: run.id,
               round: ledgerRound,
@@ -979,6 +989,7 @@ workflow("betabattery-team-v25", {
           nextPlanOrSummary: Schema.String,
           issueCloseState: Schema.optional(Schema.String),
           mergeForce: Schema.optional(Schema.Boolean),
+          mergeVerifiedJson: Schema.optional(Schema.String),
         }),
         timeout: "14 days",
       });
@@ -992,16 +1003,23 @@ workflow("betabattery-team-v25", {
       let revObj: unknown;
       let completedItems: string[];
       let subtaskSummaries: { subtaskId: string; workerSeat: string; commitSha: string; slurmJobIds: string[]; status: string }[];
+      let mergeVerified: { mergedInto: string; targetHeadSha: string; ancestryOk: boolean; clean: boolean; force: false } | undefined;
       try {
         revObj = JSON.parse(rv.reviewJson);
         completedItems = JSON.parse(rv.completedItemsJson) as string[];
         subtaskSummaries = JSON.parse(rv.subtaskSummariesJson) as typeof subtaskSummaries;
+        if (rv.mergeVerifiedJson) mergeVerified = JSON.parse(rv.mergeVerifiedJson) as typeof mergeVerified;
       } catch (err) {
         return yield* stop(`invalid leader-review JSON payload: ${String(err)}`);
       }
       const checkedReview = validateScopeClassifiedReview(revObj, { pinnedCommitSha: rv.integratedCommitSha });
       if (!checkedReview.ok) return yield* stop(`scope-classified review rejected: ${checkedReview.error}`);
-      ledgerPending = [...new Set([...ledgerPending, ...checkedReview.pendingOverallItems])];
+      ledgerPending = reconcilePendingAfterReview({
+        activePending: ledgerPending,
+        newOutOfScope: checkedReview.pendingOverallItems,
+        reviewerResolved: checkedReview.resolvedPendingItems,
+        inRoundBlockingCount: checkedReview.inRoundBlocking.length,
+      });
 
       const effectiveVerdict: "continue" | "close" = checkedReview.inRoundBlocking.length > 0 ? "continue" : rv.verdict;
       const commentBody = formatIssueStageComment({
@@ -1052,6 +1070,8 @@ workflow("betabattery-team-v25", {
         inRoundBlocking: checkedReview.inRoundBlocking,
         issueCloseState: rv.issueCloseState ?? "",
         mergeForce: rv.mergeForce,
+        mergeVerified,
+        requireMergeVerified: true,
       });
       if (!mergeGate.ok || !mergeGate.mergePlan) {
         return yield* stop(`closure & merge-back blocked: ${mergeGate.error}`);

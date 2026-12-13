@@ -67,6 +67,8 @@ import {
   closureAllowedWithContract,
   contractDigest,
   formatIssueStageComment,
+  mergeCarriedPendingItems,
+  reconcilePendingAfterReview,
   renderFrozenWorkerBrief,
   validateMergeAndCloseGate,
   validateProtocolAlignment,
@@ -2421,4 +2423,97 @@ test("V2.5 Slice 3: merge-back to targetDevBranch, closure guards, and structure
   assert.match(stageMd, /Issue #35 Round 0/);
   assert.match(stageMd, /slurm=`62250`/);
   assert.match(stageMd, /Continue to Round 1/);
+});
+
+test("V2.5 Slice 3 P1/P2 regressions: pending carry-over, Reviewer resolution, dynamic manifest, merge-before-close, and ledger guards", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { resolve } = await import("node:path");
+
+  // P1: next round contract omitting carried pending fails closed
+  const omitted = mergeCarriedPendingItems(["[overall-1] pending close check"], []);
+  assert.equal(omitted.ok, false);
+  if (!omitted.ok) assert.match(omitted.error, /omitted unresolved pendingOverallItems/);
+
+  const carried = mergeCarriedPendingItems(["[overall-1] pending close check"], ["[overall-1] pending close check", "[overall-2] extra"]);
+  assert.equal(carried.ok, true);
+  if (carried.ok) assert.deepEqual(carried.pending, ["[overall-1] pending close check", "[overall-2] extra"]);
+
+  // Retirement requires Reviewer resolvedPendingItems AND 0 in-round blockers
+  assert.deepEqual(reconcilePendingAfterReview({
+    activePending: ["[overall-1] pending close check"],
+    newOutOfScope: [],
+    reviewerResolved: ["[overall-1] pending close check"],
+    inRoundBlockingCount: 1,
+  }), ["[overall-1] pending close check"]);
+  assert.deepEqual(reconcilePendingAfterReview({
+    activePending: ["[overall-1] pending close check"],
+    newOutOfScope: [],
+    reviewerResolved: ["[overall-1] pending close check"],
+    inRoundBlockingCount: 0,
+  }), []);
+
+  // P2: dynamic sealedDatasets and sealedCellIds in subtask writePaths
+  const customBlocked = validateWorkerSubtasksIsolation([{
+    subtaskId: "sub-dyn",
+    title: "Dynamic sealed check",
+    allowedWritePaths: ["src/custom_blind_holdout.py"],
+    slurmBudget: { maxJobs: 0, maxWallMinutes: 5 },
+    acceptanceCommands: ["echo ok"],
+    workerPrompt: "p",
+  }], {
+    allowedWritePaths: ["src/"],
+    forbiddenPaths: ["data/"],
+    dataManifest: { allowedDatasets: ["dev"], sealedDatasets: ["custom_blind_holdout"], sealedCellIds: [42] },
+    resourceBudget: { paidRun: false, paidCallAllowance: 0, slurmMaxJobs: 1, slurmMaxWallMinutes: 10 },
+  });
+  assert.equal(customBlocked.ok, false);
+
+  const customCellBlocked = validateWorkerSubtasksIsolation([{
+    subtaskId: "sub-cell42",
+    title: "Dynamic sealed cell check",
+    allowedWritePaths: ["src/cell_42_patch.py"],
+    slurmBudget: { maxJobs: 0, maxWallMinutes: 5 },
+    acceptanceCommands: ["echo ok"],
+    workerPrompt: "p",
+  }], {
+    allowedWritePaths: ["src/"],
+    forbiddenPaths: ["data/"],
+    dataManifest: { allowedDatasets: ["dev"], sealedDatasets: [], sealedCellIds: [42] },
+    resourceBudget: { paidRun: false, paidCallAllowance: 0, slurmMaxJobs: 1, slurmMaxWallMinutes: 10 },
+  });
+  assert.equal(customCellBlocked.ok, false);
+
+  // P2: mergeVerified required before closing when requireMergeVerified=true
+  const mergeInput = {
+    issueKey: "35",
+    issueBranch: "feat/issue-35",
+    targetDevBranch: "feat/digital-twin",
+    integratedCommitSha: SHA,
+    reviewedCommitSha: SHA,
+    leaderSeat: "neonHigh",
+    leaderFamily: "antigravity",
+    reviewerSeat: "deepseekFlashHigh",
+    reviewerFamily: "claudeAgent",
+    reviewerApproved: true,
+    allRegressionTestsPassed: true,
+    docsUpdated: true,
+    pendingOverallItems: [] as string[],
+    inRoundBlocking: [] as unknown[],
+    issueCloseState: "closed",
+    requireMergeVerified: true,
+  };
+  assert.equal(validateMergeAndCloseGate(mergeInput).ok, false);
+  assert.equal(validateMergeAndCloseGate({
+    ...mergeInput,
+    mergeVerified: { mergedInto: "feat/digital-twin", targetHeadSha: SHA, ancestryOk: true, clean: true, force: false },
+  }).ok, true);
+
+  // Verify leader-ledger workflow enforces worker seat default, topology identity, subtaskId tracking, and pending carry-over
+  const wfSrc = readFileSync(resolve("workflows/research-team-v25.ts"), "utf8");
+  assert.match(wfSrc, /mergeCarriedPendingItems\(ledgerPending,/);
+  assert.match(wfSrc, /reconcilePendingAfterReview\(/);
+  assert.match(wfSrc, /wChild\.seatId !== slDefaults\.workerSeat/);
+  assert.match(wfSrc, /canonicalWorktree\(topo\.leaderWorktree\) !== canonicalWorktree\(leader\.worktree\)/);
+  assert.match(wfSrc, /subtaskId: entry\.subtaskId/);
+  assert.match(wfSrc, /requireMergeVerified: true/);
 });
