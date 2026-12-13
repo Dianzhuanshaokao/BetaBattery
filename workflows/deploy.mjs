@@ -18,12 +18,13 @@ const variants = {
   finalize: { targetName: "betabattery-issue34-finalize.ts", sources: ["team-loop.ts", "finalize-policy.ts", "research-finalize.ts"] },
   v24: { targetName: "betabattery-team-v24.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "team-runtime.ts", "research-team-v24.ts"] },
   v241: { targetName: "betabattery-team-v241.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "team-runtime.ts", "research-team-v241.ts", "controller-actions.ts"] },
+  v242: { targetName: "betabattery-team-v242.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "team-runtime.ts", "controller-actions.ts", "coordinator-core.ts", "research-team-v242.ts"] },
 };
 const variantArg = process.argv.find((arg) => arg.startsWith("--variant="));
 const variantKey = variantArg === undefined ? "v2" : variantArg.slice("--variant=".length);
 const variant = variants[variantKey];
 if (variant === undefined) {
-  console.error(`unknown variant ${variantKey}; use --variant=v2, v21, v22, v23, v24, v241 or finalize`);
+  console.error(`unknown variant ${variantKey}; use --variant=v2, v21, v22, v23, v24, v241, v242 or finalize`);
   process.exit(2);
 }
 const sources = variant.sources;

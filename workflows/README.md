@@ -307,6 +307,55 @@ Deploy: `node workflows/deploy.mjs --variant=v241`.
 Actual model-free fixture: run `ffaba2f71151929dab3d98d14d677298` completed; newer available/blocked,
 freshness, P0, reviewer distinct and paid-disabled checks true; store reservations 1 → 2 → deny.
 
+## V2.4.2 (`betabattery-team-v242`, auto-handoff + standalone durable coordinator)
+
+V2.4.2 keeps V2.4.1 deployed unchanged and adds automatic closed-loop handoff via a single
+independent durable coordinator (`scripts/t3_team_coordinator.ts` + `workflows/coordinator-core.ts`)
+instead of relying on the user's main session to signal every wait gate.
+
+- **Workflow state & binding (`research-team-v242.ts`)**:
+  - Persists structured state at `betabattery/team-v242/<runId>/state` (round, phase, `pendingWait`,
+    `activeRoster`, `currentPlan`, `baseSha`, `verifiedWorkerCommits`, `integratedCommitSha`, `holdReason`).
+  - Binds `verify`, `preflight`, `worker-evidence`, and `integration` payloads to `runId`, `round`,
+    thread, worktree, branch, and verified source; rejects untrusted/model-claim sources, dirty
+    worktrees, and non-zero test exit codes.
+  - Routes failed/dirty worker evidence or integration conflicts/failures to durable `hold/*` gates
+    (`paused-hold`) instead of silently passing or losing resumability.
+  - Guards GitHub comments behind `autoCommentEnabled: true` (default `false`; disabled in
+    `smoke`/`dryRun`).
+  - Adds `mode: "smoke"` (forbids `smokeScript` in `normal`/`resume-review`, makes zero agent/GitHub/paid
+    calls) to exercise the real `t3 workflow` engine + coordinator end-to-end.
+- **Standalone durable coordinator (`scripts/t3_team_coordinator.ts`)**:
+  - Single-instance PID lockfile per run (`<stateDir>/<runId>.lock`, recovers stale dead-PID locks)
+    and atomic checkpoint (`<stateDir>/<runId>.json`) with `t3 workflow signal --id` deduplication.
+  - Cross-checks live `t3 thread show --json` (`threadId`, `worktreePath`, `providerInstanceId`,
+    `model`, `snoozed`, `error`) against fresh `t3_thread_configure:read` receipts (fails closed
+    with a `thread-configure` or `unsnooze` action request if missing, stale, or mismatched — `t3`
+    v0.1.15 CLI does not expose thread `options` or configure).
+  - Runs real `git` checks and non-shell test commands (`spawnSync`) in worker worktrees and an
+    isolated integration worktree (refusing `mainWorktree`).
+  - Pauses cleanly (`paused_hold`) at `closure-authorization`, `push-receipt`, `round-checkpoint/*`,
+    `preflight/.../park`, `failure-evidence/*`, and `hold/*` gates.
+
+Parallel deploy (leaves `betabattery-team-v241` untouched):
+
+```sh
+node workflows/deploy.mjs --variant=v242 --check
+node workflows/deploy.mjs --variant=v242
+```
+
+Bind a new session/run:
+
+```sh
+t3 workflow start betabattery-team-v242 --key <task>-<round> --input '<payload JSON>' --json
+node scripts/t3_team_coordinator.ts --run <runId> --watch --config <coord-config.json> --json
+```
+
+Model-free real T3 smoke runs (isolated temp git worktrees, `autoCommentEnabled: false`, zero LLM/GitHub writes):
+- Auto-handoff 2 rounds (`P0` -> `continue` -> `round 1` -> `approve` -> `closure-authorization`): run `127722e2a1952dd728535b64d4443d2e` (`completed`, 26 coordinator signals).
+- Dirty-tree hold + `--id` dedupe: run `74213bf73b1e417789122c8cacb23d8f` (`stopped` after verifying `hold/worker-evidence/0/1` and duplicate signal idempotency).
+- Quota recovery (`lunaMax` -> `thread-configure` pause -> `hydrogenHigh` same-thread completion): run `9cb2a5cbf5aaa3312041e31146871459` (`completed`).
+
 ## Remaining gaps (explicit, not invented)
 
 - **No in-workflow model migration.** `agent.try` continuation cannot set a model. On a

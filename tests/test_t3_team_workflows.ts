@@ -679,3 +679,458 @@ test("V2.4.1 recovery verification must name the recovered seat and same identit
   assert.equal(verifyThreadEvent({ ...event, worktree: "/w2" }, { seatId: "lunaMax", threadId: "w1", worktree: "/w1" }).ok, false);
   assert.equal(verifyThreadEvent({ ...event, threadId: "w2" }, { seatId: "lunaMax", threadId: "w1", worktree: "/w1" }).ok, false);
 });
+
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import {
+  validateBoundVerifyMetadata,
+  validateIntegrationEvidence,
+  validateVerifiedWorkerEvidence,
+} from "../workflows/team-loop.ts";
+import {
+  buildIntegrationSignal,
+  buildWorkerEvidenceSignal,
+  canonicalSignalId,
+  classifyWaitGate,
+  createInitialCheckpoint,
+  evaluatePreflightGate,
+  evaluateRecoveryGate,
+  evaluateVerifyGate,
+  hasSentForWait,
+  hasSentSignal,
+  recordSentSignal,
+} from "../workflows/coordinator-core.ts";
+
+test("V2.4.2 bound verify, worker evidence, and integration reject untrusted/failing/mismatched inputs", () => {
+  assert.equal(validateBoundVerifyMetadata({
+    runId: "run-1", round: 0, gate: "verify/leader/0", source: "t3_thread_configure:read",
+  }, { runId: "run-1", round: 0, gate: "verify/leader/0" }).ok, true);
+  assert.equal(validateBoundVerifyMetadata({
+    runId: "run-2", round: 0, gate: "verify/leader/0", source: "t3_thread_configure:read",
+  }, { runId: "run-1", round: 0, gate: "verify/leader/0" }).ok, false);
+  assert.equal(validateBoundVerifyMetadata({
+    runId: "run-1", round: 0, gate: "verify/leader/0", source: "model-claim",
+  }, { runId: "run-1", round: 0, gate: "verify/leader/0" }).ok, false);
+
+  const workerSha = "b".repeat(40);
+  const expectedWorkers = [{ seat: "lunaMax", threadId: "w1", worktree: "/w1" }];
+  const goodWorkerEv = {
+    runId: "run-1",
+    round: 0,
+    status: "ok",
+    observedAt: "2026-12-13T10:00:00Z",
+    source: "coordinator:git-test",
+    workers: [{
+      seat: "lunaMax",
+      threadId: "w1",
+      worktree: "/w1",
+      baseSha: SHA,
+      commitSha: workerSha,
+      clean: true,
+      ancestryOk: true,
+      uncommitted: 0,
+      tests: [{ command: "node --test", exitCode: 0, observedAt: "2026-12-13T10:00:00Z" }],
+      changedFiles: ["a.ts"],
+      source: "coordinator:git-test",
+      observedAt: "2026-12-13T10:00:00Z",
+    }],
+  };
+  assert.equal(validateVerifiedWorkerEvidence(goodWorkerEv, { runId: "run-1", round: 0, baseSha: SHA, workers: expectedWorkers }).ok, true);
+  const failingTest = validateVerifiedWorkerEvidence({
+    ...goodWorkerEv,
+    workers: [{ ...goodWorkerEv.workers[0], tests: [{ command: "node --test", exitCode: 1, observedAt: "2026-12-13T10:00:00Z" }] }],
+  }, { runId: "run-1", round: 0, baseSha: SHA, workers: expectedWorkers });
+  assert.equal(failingTest.ok, false);
+  assert.equal(failingTest.hold, true);
+  const dirtyTree = validateVerifiedWorkerEvidence({
+    ...goodWorkerEv,
+    workers: [{ ...goodWorkerEv.workers[0], clean: false, uncommitted: 2 }],
+  }, { runId: "run-1", round: 0, baseSha: SHA, workers: expectedWorkers });
+  assert.equal(dirtyTree.ok, false);
+  assert.equal(dirtyTree.hold, true);
+  assert.equal(validateVerifiedWorkerEvidence({ ...goodWorkerEv, source: "self-report" }, { runId: "run-1", round: 0, baseSha: SHA, workers: expectedWorkers }).ok, false);
+
+  const intSha = "c".repeat(40);
+  const goodInt = {
+    runId: "run-1",
+    round: 0,
+    status: "ok",
+    branch: "feat/test",
+    baseSha: SHA,
+    commitSha: intSha,
+    worktree: "/int",
+    workerCommits: [{ threadId: "w1", commitSha: workerSha }],
+    tests: [{ command: "node --test", exitCode: 0, observedAt: "2026-12-13T10:01:00Z" }],
+    clean: true,
+    ancestryOk: true,
+    uncommitted: 0,
+    observedAt: "2026-12-13T10:01:00Z",
+    source: "coordinator:git-integration",
+  };
+  assert.equal(validateIntegrationEvidence(goodInt, {
+    runId: "run-1", round: 0, branch: "feat/test", baseSha: SHA, workerCommits: [{ threadId: "w1", commitSha: workerSha }],
+  }).ok, true);
+  assert.equal(validateIntegrationEvidence({
+    ...goodInt,
+    workerCommits: [{ threadId: "w1", commitSha: "d".repeat(40) }],
+  }, {
+    runId: "run-1", round: 0, branch: "feat/test", baseSha: SHA, workerCommits: [{ threadId: "w1", commitSha: workerSha }],
+  }).ok, false);
+});
+
+test("V2.4.2 coordinator-core enforces live verification, freshness, recovery, holds and signal dedupe", () => {
+  const nowIso = "2026-12-13T10:15:00Z";
+  const live = {
+    threadId: "t-leader",
+    worktreePath: "/wt/leader",
+    providerInstanceId: "antigravity",
+    model: "gemini-4-neon",
+    snoozed: false,
+    status: "idle",
+    error: null,
+  };
+  const receipt = {
+    threadId: "t-leader",
+    worktree: "/wt/leader",
+    modelSelection: { instanceId: "antigravity", model: "gemini-4-neon", options: [{ id: "thought_level", value: "high" }] },
+    checkedAt: "2026-12-13T10:00:00Z",
+    source: "t3_thread_configure:read",
+  };
+
+  // Missing configureReceipt must HOLD (never guess options)
+  const missingOpts = evaluateVerifyGate({
+    runId: "r1", round: 0, gate: "verify/leader/0", issueKey: "33",
+    expectedSeat: "neonHigh", expectedThreadId: "t-leader", expectedWorktree: "/wt/leader",
+    liveThread: live, configureReceipt: undefined, nowIso, maxFreshMinutes: 60,
+  });
+  assert.equal(missingOpts.action, "hold");
+  assert.equal(missingOpts.actionRequest?.kind, "thread-configure");
+
+  // Snoozed thread must HOLD with unsnooze request
+  const snoozed = evaluateVerifyGate({
+    runId: "r1", round: 0, gate: "verify/leader/0", issueKey: "33",
+    expectedSeat: "neonHigh", expectedThreadId: "t-leader", expectedWorktree: "/wt/leader",
+    liveThread: { ...live, snoozed: true }, configureReceipt: receipt, nowIso, maxFreshMinutes: 60,
+  });
+  assert.equal(snoozed.action, "hold");
+  assert.equal(snoozed.actionRequest?.kind, "unsnooze");
+
+  // Valid live + fresh configureReceipt signals bound payload
+  const okVerify = evaluateVerifyGate({
+    runId: "r1", round: 0, gate: "verify/leader/0", issueKey: "33",
+    expectedSeat: "neonHigh", expectedThreadId: "t-leader", expectedWorktree: "/wt/leader",
+    liveThread: live, configureReceipt: receipt, nowIso, maxFreshMinutes: 60,
+  });
+  assert.equal(okVerify.action, "signal");
+  if (okVerify.action === "signal") {
+    assert.equal(okVerify.payload.runId, "r1");
+    assert.equal(okVerify.payload.round, 0);
+    assert.equal(okVerify.payload.gate, "verify/leader/0");
+  }
+
+  // Preflight: live quota error overrides stale/cached available and signals blocked
+  const availEv = {
+    seatId: "neonHigh", family: "antigravity", instanceId: "antigravity",
+    threadId: "t-leader", worktree: "/wt/leader", observedAt: "2026-12-13T10:05:00Z",
+    rawError: "ok", reset: { kind: "unknown" as const, raw: "ok" }, status: "available" as const, source: "probe",
+  };
+  const liveBlocked = evaluatePreflightGate({
+    runId: "r1", round: 0, gate: "preflight/leader/0",
+    expectedSeat: "neonHigh", expectedThreadId: "t-leader", expectedWorktree: "/wt/leader",
+    liveThread: { ...live, error: "429 rate-limit exceeded" }, evidencePool: [availEv], nowIso, maxFreshMinutes: 60,
+  });
+  assert.equal(liveBlocked.action, "signal");
+  if (liveBlocked.action === "signal") assert.equal(liveBlocked.blocked, true);
+
+  // Preflight: stale evidence holds instead of forging timestamp
+  const stalePre = evaluatePreflightGate({
+    runId: "r1", round: 0, gate: "preflight/leader/0",
+    expectedSeat: "neonHigh", expectedThreadId: "t-leader", expectedWorktree: "/wt/leader",
+    liveThread: live, evidencePool: [{ ...availEv, observedAt: "2026-12-13T08:00:00Z" }], nowIso, maxFreshMinutes: 60,
+  });
+  assert.equal(stalePre.action, "hold");
+
+  // Recovery: switches lunaMax -> hydrogenHigh when hydrogenHigh has fresh evidence & verified configure
+  const rec = evaluateRecoveryGate({
+    runId: "r1", round: 0, gate: "recovery/0/0/t-w1", issueKey: "33",
+    failedSeat: "lunaMax", threadId: "t-w1", worktree: "/wt/w1",
+    paidRunEnabled: false, paidRemaining: 0,
+    evidencePool: [{
+      seatId: "hydrogenHigh", family: "antigravity", instanceId: "antigravity",
+      threadId: "t-w1", worktree: "/wt/w1", observedAt: "2026-12-13T10:10:00Z",
+      rawError: "ok", reset: { kind: "unknown", raw: "ok" }, status: "available", source: "probe",
+    }],
+    liveThread: {
+      threadId: "t-w1", worktreePath: "/wt/w1", providerInstanceId: "antigravity",
+      model: "gemini-4-hydrogen", snoozed: false, status: "idle", error: null,
+    },
+    configureReceipt: {
+      threadId: "t-w1", worktree: "/wt/w1",
+      modelSelection: { instanceId: "antigravity", model: "gemini-4-hydrogen", options: [{ id: "thought_level", value: "high" }] },
+      checkedAt: "2026-12-13T10:11:00Z", source: "t3_thread_configure:read",
+    },
+    nowIso, maxFreshMinutes: 60,
+  });
+  assert.equal(rec.action, "signal");
+  if (rec.action === "signal") assert.equal(rec.targetSeat, "hydrogenHigh");
+
+  // Hold classification on human-approval / failure gates
+  assert.equal(classifyWaitGate("closure-authorization").kind, "hold");
+  assert.equal(classifyWaitGate("push-receipt").kind, "hold");
+  assert.equal(classifyWaitGate("preflight/leader/0/park").kind, "hold");
+  assert.equal(classifyWaitGate("hold/worker-evidence/0/1").kind, "hold");
+
+  // Deduplication ledger
+  let cp = createInitialCheckpoint({ runId: "r1", workflow: "betabattery-team-v242", controllerId: "c1", nowIso });
+  const sigId = canonicalSignalId("r1", "verify/leader/0", "abc123");
+  assert.equal(hasSentSignal(cp, "verify/leader/0", sigId), false);
+  cp = recordSentSignal(cp, { waitName: "verify/leader/0", signalId: sigId, sentAt: nowIso, round: 0, kind: "verify", payloadDigest: "abc123" });
+  assert.equal(hasSentSignal(cp, "verify/leader/0", sigId), true);
+  assert.ok(hasSentForWait(cp, "verify/leader/0"));
+});
+
+test("V2.4.2 isolated coordinator harness: auto-handoff round0->round1, real git+test, dedupe, hold & lock recovery", () => {
+  const workRoot = mkdtempSync(join(tmpdir(), "bb-v242-harness-"));
+  try {
+    const bareRepo = join(workRoot, "origin.git");
+    const mainWt = join(workRoot, "main-wt");
+    const workerWt = join(workRoot, "worker-wt");
+    const intWt = join(workRoot, "integration-wt");
+    const stateDir = join(workRoot, "coord-state");
+    const mockDir = join(workRoot, "mock-t3");
+    mkdirSync(stateDir, { recursive: true });
+    mkdirSync(mockDir, { recursive: true });
+
+    execFileSync("git", ["init", "--bare", bareRepo]);
+    execFileSync("git", ["clone", bareRepo, mainWt]);
+    execFileSync("git", ["-C", mainWt, "config", "user.email", "test@example.com"]);
+    execFileSync("git", ["-C", mainWt, "config", "user.name", "Test"]);
+    writeFileSync(join(mainWt, "sample.test.mjs"), 'import test from "node:test"; import assert from "node:assert/strict"; test("pass", () => assert.equal(1, 1));\n');
+    execFileSync("git", ["-C", mainWt, "add", "sample.test.mjs"]);
+    execFileSync("git", ["-C", mainWt, "commit", "-m", "base"]);
+    execFileSync("git", ["-C", mainWt, "branch", "-M", "main"]);
+    execFileSync("git", ["-C", mainWt, "push", "-u", "origin", "main"]);
+    const baseSha = execFileSync("git", ["-C", mainWt, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+
+    // Isolated worker and integration worktrees (mainWt stays on main, untouched)
+    execFileSync("git", ["-C", mainWt, "worktree", "add", "-b", "smoke-worker-0", workerWt, baseSha]);
+    execFileSync("git", ["-C", mainWt, "worktree", "add", "-b", "feat/smoke-branch", intWt, baseSha]);
+    execFileSync("git", ["-C", intWt, "config", "user.email", "int@example.com"]);
+    execFileSync("git", ["-C", intWt, "config", "user.name", "Integrator"]);
+    execFileSync("git", ["-C", workerWt, "config", "user.email", "worker@example.com"]);
+    execFileSync("git", ["-C", workerWt, "config", "user.name", "Worker"]);
+    writeFileSync(join(workerWt, "feature.mjs"), "export const answer = 42;\n");
+    writeFileSync(join(workerWt, "sample.test.mjs"), 'import test from "node:test"; import assert from "node:assert/strict"; import { answer } from "./feature.mjs"; test("answer", () => assert.equal(answer, 42));\n');
+    execFileSync("git", ["-C", workerWt, "add", "feature.mjs", "sample.test.mjs"]);
+    execFileSync("git", ["-C", workerWt, "commit", "-m", "worker round 0 commit"]);
+
+    const runId = "smoke-run-harness-1";
+    const mockStateFile = join(mockDir, "mock-state.json");
+    const nowIso = new Date().toISOString();
+    const initialMock = {
+      stepIndex: 0,
+      signals: [] as { wait: string; id: string; payload: unknown }[],
+      sequence: [
+        "verify/leader/0",
+        "preflight/leader/0",
+        "verify/advisor-initial/0",
+        "preflight/advisor-initial/0",
+        "verify/worker/0/0",
+        "preflight/worker/0/0",
+        "worker-evidence/0",
+        "integration/0",
+        "verify/reviewer/0",
+        "preflight/reviewer/0",
+        "verify/advisor-review/0",
+        "preflight/advisor-review/0",
+        "verify/leader-decision/0",
+        "preflight/leader-decision/0",
+        "verify/leader/1",
+        "closure-authorization",
+      ],
+      workflowState: {
+        runId,
+        workflow: "betabattery-team-v242",
+        taskId: "smoke-task",
+        mode: "smoke",
+        issueKey: "999",
+        issueScope: "smoke/local",
+        branch: "feat/smoke-branch",
+        baseSha,
+        round: 0,
+        phase: "verify-leader",
+        leader: { seat: "neonHigh", threadId: "t-leader", worktree: intWt },
+        advisor: { seat: "solXhigh", threadId: "t-advisor", worktree: join(workRoot, "adv-wt") },
+        reviewer: { seat: "deepseekFlashHigh", threadId: "t-reviewer", worktree: join(workRoot, "rev-wt") },
+        activeRoster: [{ seat: "lunaMax", threadId: "t-worker-0", worktree: workerWt }],
+        currentPlan: {
+          leaderSeat: "neonHigh",
+          workers: [{ seat: "lunaMax", threadId: "t-worker-0", worktree: workerWt, brief: "7-field" }],
+          concurrency: 1,
+          reviewSeat: "deepseekFlashHigh",
+        },
+        pendingTasks: [],
+        updatedAt: nowIso,
+      },
+    };
+    writeFileSync(mockStateFile, JSON.stringify(initialMock, null, 2));
+
+    const mockT3Path = join(mockDir, "t3");
+    writeFileSync(mockT3Path, `#!/usr/bin/env node
+import { readFileSync, writeFileSync } from "node:fs";
+const stateFile = ${JSON.stringify(mockStateFile)};
+const args = process.argv.slice(2);
+const data = JSON.parse(readFileSync(stateFile, "utf8"));
+if (args[0] === "workflow" && args[1] === "show") {
+  const currentWait = data.sequence[data.stepIndex];
+  const steps = data.sequence.slice(0, data.stepIndex + 1).map((name, idx) => ({
+    name,
+    kind: "wait",
+    status: idx < data.stepIndex ? "completed" : "waiting",
+  }));
+  console.log(JSON.stringify({ run: { runId: data.workflowState.runId, workflow: "betabattery-team-v242", status: "waiting" }, steps }));
+} else if (args[0] === "workflow" && args[1] === "store" && args[2] === "list") {
+  console.log(JSON.stringify([{ key: "betabattery/team-v242/" + data.workflowState.runId + "/state", value: JSON.stringify(data.workflowState) }]));
+} else if (args[0] === "workflow" && args[1] === "signal") {
+  const payload = JSON.parse(args[2]);
+  const waitIdx = args.indexOf("--wait");
+  const idIdx = args.indexOf("--id");
+  const waitName = args[waitIdx + 1];
+  const sigId = args[idIdx + 1];
+  if (data.signals.some((s) => s.id === sigId)) {
+    console.log("deduplicated");
+    process.exit(0);
+  }
+  data.signals.push({ wait: waitName, id: sigId, payload });
+  if (waitName === "worker-evidence/0" && payload.status === "ok") {
+    data.workflowState.verifiedWorkerCommits = payload.workers.map((w) => ({ threadId: w.threadId, commitSha: w.commitSha }));
+  }
+  if (waitName === "integration/0" && payload.status === "ok") {
+    data.workflowState.integratedCommitSha = payload.commitSha;
+    data.workflowState.round = 1;
+  }
+  if (data.sequence[data.stepIndex] === waitName && data.stepIndex + 1 < data.sequence.length) {
+    data.stepIndex += 1;
+  }
+  writeFileSync(stateFile, JSON.stringify(data, null, 2));
+  console.log("ok");
+} else {
+  console.error("unexpected t3 call:", args);
+  process.exit(1);
+}
+`);
+    chmodSync(mockT3Path, 0o755);
+
+    const configPath = join(workRoot, "coord-config.json");
+    const makeEv = (seatId: string, family: string, instanceId: string, threadId: string, worktree: string) => ({
+      seatId, family, instanceId, threadId, worktree, observedAt: nowIso,
+      rawError: "ok", reset: { kind: "unknown", raw: "ok" }, status: "available", source: "smoke:probe",
+    });
+    const config = {
+      integrationWorktree: intWt,
+      mainWorktree: mainWt,
+      workerVerifyCommands: [[process.execPath, "--test", "sample.test.mjs"]],
+      integrationVerifyCommands: [[process.execPath, "--test", "sample.test.mjs"]],
+      quotaEvidence: [
+        makeEv("neonHigh", "antigravity", "antigravity", "t-leader", intWt),
+        makeEv("solXhigh", "codex", "codex", "t-advisor", join(workRoot, "adv-wt")),
+        makeEv("lunaMax", "codex", "codex", "t-worker-0", workerWt),
+        makeEv("deepseekFlashHigh", "claudeAgent", "claudeAgent", "t-reviewer", join(workRoot, "rev-wt")),
+      ],
+      smokeThreadFixtures: {
+        "t-leader": {
+          threadId: "t-leader", worktreePath: intWt, providerInstanceId: "antigravity", model: "gemini-4-neon",
+          snoozed: false, status: "idle", error: null,
+          modelSelection: { instanceId: "antigravity", model: "gemini-4-neon", options: [{ id: "thought_level", value: "high" }] },
+        },
+        "t-advisor": {
+          threadId: "t-advisor", worktreePath: join(workRoot, "adv-wt"), providerInstanceId: "codex", model: "gpt-6.2-sol",
+          snoozed: false, status: "idle", error: null,
+          modelSelection: { instanceId: "codex", model: "gpt-6.2-sol", options: [{ id: "reasoningEffort", value: "xhigh" }] },
+        },
+        "t-worker-0": {
+          threadId: "t-worker-0", worktreePath: workerWt, providerInstanceId: "codex", model: "gpt-6-luna",
+          snoozed: false, status: "idle", error: null,
+          modelSelection: { instanceId: "codex", model: "gpt-6-luna", options: [{ id: "reasoningEffort", value: "max" }] },
+        },
+        "t-reviewer": {
+          threadId: "t-reviewer", worktreePath: join(workRoot, "rev-wt"), providerInstanceId: "claudeAgent", model: "deepseek-v4-flash",
+          snoozed: false, status: "idle", error: null,
+          modelSelection: { instanceId: "claudeAgent", model: "deepseek-v4-flash", options: [{ id: "effort", value: "high" }] },
+        },
+      },
+    };
+    writeFileSync(configPath, JSON.stringify(config, null, 2));
+
+    // Plant a stale lock with dead PID 999999 to test stale-lock recovery
+    writeFileSync(join(stateDir, `${runId}.lock`), JSON.stringify({ pid: 999999 }));
+
+    const coordinatorScript = resolve("scripts/t3_team_coordinator.ts");
+    const run1 = spawnSync(process.execPath, [
+      coordinatorScript, "--run", runId, "--once", "--json",
+      "--state-dir", stateDir, "--config", configPath, "--t3-bin", mockT3Path, "--allow-smoke-fixtures",
+    ], { encoding: "utf8" });
+    assert.equal(run1.status, 0, run1.stderr);
+    const out1 = JSON.parse(run1.stdout) as { status: string; actions: string[]; checkpoint: { holdGate?: string; sentSignals: Record<string, unknown> } };
+    assert.equal(out1.status, "paused_hold");
+    assert.equal(out1.checkpoint.holdGate, "closure-authorization");
+    assert.equal(Object.keys(out1.checkpoint.sentSignals).length, 15);
+
+    const mockAfter = JSON.parse(readFileSync(mockStateFile, "utf8")) as { signals: { wait: string; payload: { status?: string; commitSha?: string } }[] };
+    assert.equal(mockAfter.signals.length, 15);
+    assert.equal(mockAfter.signals[6].wait, "worker-evidence/0");
+    assert.equal(mockAfter.signals[6].payload.status, "ok");
+    assert.equal(mockAfter.signals[7].wait, "integration/0");
+    assert.equal(mockAfter.signals[7].payload.status, "ok");
+    assert.equal(mockAfter.signals[14].wait, "verify/leader/1");
+    // Main worktree HEAD stayed completely untouched at baseSha
+    assert.equal(execFileSync("git", ["-C", mainWt, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(), baseSha);
+    // Integration worktree advanced with worker's commit & passing test
+    assert.notEqual(execFileSync("git", ["-C", intWt, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(), baseSha);
+
+    // Re-running coordinator at closure-authorization stays idempotent and sends 0 extra signals
+    const run2 = spawnSync(process.execPath, [
+      coordinatorScript, "--run", runId, "--once", "--json",
+      "--state-dir", stateDir, "--config", configPath, "--t3-bin", mockT3Path, "--allow-smoke-fixtures",
+    ], { encoding: "utf8" });
+    assert.equal(run2.status, 0, run2.stderr);
+    const out2 = JSON.parse(run2.stdout) as { status: string };
+    assert.equal(out2.status, "paused_hold");
+    const mockAfter2 = JSON.parse(readFileSync(mockStateFile, "utf8")) as { signals: unknown[] };
+    assert.equal(mockAfter2.signals.length, 15);
+
+    // Dirty worker tree triggers hold instead of faking worker-evidence
+    const runFailId = "smoke-run-dirty-1";
+    writeFileSync(join(workerWt, "untracked.txt"), "dirty");
+    const dirtyMock = {
+      stepIndex: 0,
+      signals: [],
+      sequence: ["worker-evidence/0"],
+      workflowState: { ...initialMock.workflowState, runId: runFailId, round: 0, phase: "worker-evidence" },
+    };
+    writeFileSync(mockStateFile, JSON.stringify(dirtyMock, null, 2));
+    const runDirty = spawnSync(process.execPath, [
+      coordinatorScript, "--run", runFailId, "--once", "--json",
+      "--state-dir", stateDir, "--config", configPath, "--t3-bin", mockT3Path, "--allow-smoke-fixtures",
+    ], { encoding: "utf8" });
+    assert.equal(runDirty.status, 0, runDirty.stderr);
+    const outDirty = JSON.parse(runDirty.stdout) as { status: string; checkpoint: { holdReason?: string } };
+    assert.equal(outDirty.status, "paused_hold");
+    assert.match(outDirty.checkpoint.holdReason ?? "", /uncommitted/);
+    const dirtySignals = JSON.parse(readFileSync(mockStateFile, "utf8")) as { signals: { payload: { status?: string } }[] };
+    assert.equal(dirtySignals.signals[0].payload.status, "hold");
+
+    // Duplicate gate signal dedupe check when workflow still shows same waitName
+    const runDedupe = spawnSync(process.execPath, [
+      coordinatorScript, "--run", runFailId, "--once", "--json",
+      "--state-dir", stateDir, "--config", configPath, "--t3-bin", mockT3Path, "--allow-smoke-fixtures",
+    ], { encoding: "utf8" });
+    assert.equal(runDedupe.status, 0, runDedupe.stderr);
+    const outDedupe = JSON.parse(runDedupe.stdout) as { actions: string[] };
+    assert.deepEqual(outDedupe.actions, ["deduplicated:worker-evidence/0"]);
+  } finally {
+    rmSync(workRoot, { recursive: true, force: true });
+  }
+});
