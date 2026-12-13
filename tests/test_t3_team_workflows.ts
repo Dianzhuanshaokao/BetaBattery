@@ -1309,13 +1309,13 @@ test("V2.5 Slurm inspection parses partitions, account limits, and running/pendi
   assert.equal(sinfo.partitions?.[0].memMb, 180000);
   assert.equal(sinfo.partitions?.[1].partition, "GPUcompute");
   assert.equal(sinfo.partitions?.[1].cpus, 52);
-  const sacctmgr = parseSacctmgrOutput("Cluster|Account|User|MaxJobs|MaxWall\ncluster-a|battery|zxsun|2|02:00:00");
+  const sacctmgr = parseSacctmgrOutput("Cluster|Account|User|MaxJobs|MaxWall\nlinux|lab_grad|||\ncluster-a|battery|zxsun|2|02:00:00");
   assert.equal(sacctmgr.ok, true);
-  assert.equal(sacctmgr.rows?.[0].account, "battery");
-  assert.equal(sacctmgr.rows?.[0].maxJobs, "2");
-  const squeue = parseSqueueOutput("JobID|Name|State|Partition|User|Comment\n123|bb-r1|RUNNING|CPUcompute|zxsun|run/r1\n124|bb-r2|PENDING|CPUcompute|zxsun|run/r2");
+  assert.equal(sacctmgr.rows?.[1].account, "battery");
+  assert.equal(sacctmgr.rows?.[1].maxJobs, "2");
+  const squeue = parseSqueueOutput("JobID|Name|State|Partition|User|Comment\n123|bb-r1|RUNNING|CPUcompute|zxsun|run/r1\n124_[0-2%3]|bb-r2|PENDING|CPUcompute|zxsun|run/r2");
   assert.equal(squeue.ok, true);
-  assert.deepEqual(squeue.rows?.map((row) => [row.jobId, row.state]), [["123", "RUNNING"], ["124", "PENDING"]]);
+  assert.deepEqual(squeue.rows?.map((row) => [row.jobId, row.state]), [["123", "RUNNING"], ["124_[0-2%3]", "PENDING"]]);
   assert.equal(squeue.rows?.[1].comment, "run/r2");
 });
 
@@ -1351,6 +1351,13 @@ test("V2.5 Slurm preauthorization pins CPUcompute, one core, env, sealed targets
   assert.equal(buildPreAuthorizedSbatchPlan({ ...request, aliases: { current: "symlink" }, resolvedPaths: { symlink: "/sealed/heldout_6/cell_9" } }, contract, clusterInfo).ok, false);
   const noCluster = { partitions: [{ partition: "CPUcompute", state: "down", cpus: 0, mem: "128000" }] };
   assert.equal(validateSlurmSubmissionRequest(request, contract, noCluster).ok, false);
+  const withScript = buildPreAuthorizedSbatchPlan({ ...request, logPath: "/results/r1.log", scriptPath: "/results/r1.sh" }, contract, clusterInfo);
+  assert.equal(withScript.ok, true);
+  if (withScript.ok) {
+    assert.ok(withScript.plan.argv.includes("--output=/results/r1.log"));
+    assert.equal(withScript.plan.argv[withScript.plan.argv.length - 1], "/results/r1.sh");
+  }
+  assert.equal(buildPreAuthorizedSbatchPlan({ ...request, scriptPath: "/data/test48/run.sh" }, contract, clusterInfo).ok, false);
 });
 
 test("V2.5 Slurm submission ledger reconciles uncertainty without duplicate jobs and verifies artifacts", () => {

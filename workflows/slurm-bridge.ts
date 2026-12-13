@@ -210,7 +210,7 @@ export function parseSacctmgrOutput(stdout: string): { ok: boolean; rows?: Sacct
       if (maxJobs !== undefined) limits.maxjobs = maxJobs;
       if (maxWall !== undefined) limits.maxwall = maxWall;
     }
-    if (!cluster || !account || !user) return { ok: false, error: `malformed sacctmgr row: ${trimmed}` };
+    if (!cluster || !account || user === undefined) return { ok: false, error: `malformed sacctmgr row: ${trimmed}` };
     rows.push({ cluster, account, user, ...(maxJobs !== undefined ? { maxJobs } : {}), ...(maxWall !== undefined ? { maxWall } : {}), limits });
   }
   if (rows.length === 0) return { ok: false, error: "sacctmgr returned no parsable associations" };
@@ -259,7 +259,7 @@ export function parseSqueueOutput(stdout: string): { ok: boolean; rows?: SqueueJ
     } else {
       [jobId, name, state, partition, user, comment] = parts;
     }
-    if (!jobId || !/^\d+(?:_\d+)?$/.test(jobId) || !name || !state || !partition || !user) return { ok: false, error: `malformed squeue row: ${trimmed}` };
+    if (!jobId || !/^\d+(?:_(?:\d+|\[[0-9,%:-]+\])|\+\d+)?$/.test(jobId) || !name || !state || !partition || !user) return { ok: false, error: `malformed squeue row: ${trimmed}` };
     rows.push({ jobId, name, state, partition, user, ...(comment !== undefined ? { comment } : {}) });
   }
   if (rows.length === 0) return { ok: false, error: "squeue returned no parsable jobs" };
@@ -290,7 +290,9 @@ export interface SlurmSubmissionRequest {
   jobName: string;
   comment: string;
   outputPath: string;
+  logPath?: string;
   errorPath?: string;
+  scriptPath?: string;
   outputPathUnique?: boolean;
   existingOutputPaths?: readonly string[];
   outputExists: boolean;
@@ -389,6 +391,12 @@ export function validateSlurmSubmissionRequest(
   }
   if (/[\r\n\0]/.test(value.jobName) || /[\r\n\0]/.test(value.comment)) return failSlurmRequest("jobName and comment must be single-line values");
   if (typeof value.outputPath !== "string" || value.outputPath.trim() === "" || !value.outputPath.startsWith("/")) return failSlurmRequest("outputPath must be an absolute preregistered path");
+  if (value.logPath !== undefined && (typeof value.logPath !== "string" || !value.logPath.startsWith("/") || /[\r\n\0]/.test(value.logPath))) {
+    return failSlurmRequest("logPath must be an absolute single-line path");
+  }
+  if (value.scriptPath !== undefined && (typeof value.scriptPath !== "string" || value.scriptPath.trim() === "" || value.scriptPath.startsWith("-") || !value.scriptPath.startsWith("/") || /[\r\n\0]/.test(value.scriptPath))) {
+    return failSlurmRequest("scriptPath must be an absolute safe single-line path");
+  }
   if (value.errorPath !== undefined && (typeof value.errorPath !== "string" || !value.errorPath.startsWith("/") || /[\r\n\0]/.test(value.errorPath))) {
     return failSlurmRequest("errorPath must be an absolute single-line path");
   }
@@ -408,7 +416,7 @@ export function validateSlurmSubmissionRequest(
   if (!Number.isInteger(value.submittedJobsInRound) || (value.submittedJobsInRound as number) < 0 || (value.submittedJobsInRound as number) >= contract.maxJobsPerRound) {
     return failSlurmRequest("submitted job count reaches the frozen per-round maximum");
   }
-  const references: string[] = [value.outputPath, ...(value.errorPath ? [value.errorPath] : [])];
+  const references: string[] = [value.outputPath, ...(value.logPath ? [value.logPath] : []), ...(value.errorPath ? [value.errorPath] : []), ...(value.scriptPath ? [value.scriptPath] : [])];
   for (const field of ["inputPaths", "aliases", "resolvedPaths", "datasets", "targets", "dataPaths"] as const) collectStringsDeep(value[field], references);
   for (const reference of references) {
     if (sealedReference(reference, contract)) return failSlurmRequest(`sealed-data target or alias is not authorized: ${reference}`);
@@ -444,9 +452,10 @@ export function buildPreAuthorizedSbatchPlan(
         "--parsable",
         `--job-name=${req.jobName}`,
         `--comment=${req.comment}`,
-        `--output=${req.outputPath}`,
+        `--output=${req.logPath ?? req.outputPath}`,
         `--error=${errorPath}`,
         `--time=${wall}`,
+        ...(req.scriptPath ? [req.scriptPath] : []),
       ],
       env: { ...req.env },
     },
