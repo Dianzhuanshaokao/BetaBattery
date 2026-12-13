@@ -1,5 +1,9 @@
 # CCCV 与数字孪生结果索引
 
+## Issue #33 第四轮连续 CCCV 研究
+
+第四轮归档八个同起点单圈动作、M/A5 十圈及参数与起点敏感性、A5 百圈与完整原生 RPT 重载、同前态 RPT 边界配对，以及真实数据 A0/A1/A2 与 OPE 资格。 [科学证据与判定](issue33_digital_twin/round4/summary.md)
+
 ## Issue #33 第三轮科学复算
 
 [第三轮复算摘要](issue33_digital_twin/round3/summary.md)归档观测身份与时点验证、训练折支持域、递推与固定窗口模型对照、已归档物理轨迹与有效参数，以及 RPT200 单段策略和寿命里程碑。入口见[支持域](../../scripts/joule_mj1_support_diagnosis.py)、[健康状态](../../scripts/joule_mj1_health_transition_study.py)、[物理证据](../../scripts/joule_mj1_physics_evidence.py)和[单段策略](../../scripts/joule_mj1_short_horizon_study.py)。

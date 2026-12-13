@@ -36,6 +36,11 @@
 - R/S4 与 S1/S2 已独立复核，判定均为 `PASS_WITH_CAVEATS`。离线入口和物理图表均有复算记录。 [第三轮实验摘要](results/CCCV/issue33_digital_twin/round3/summary.md)
 - 已批准的单核作业 `60492` 从 60377 保存的 `cell_8` RPT200 续 M，100 圈与双模式 RPT300 完成，运行 10 分 34 秒。首个同链同动作 J 实测 **+21.34 mAh**、模拟 **−4.13 mAh**，1C RMSE **13.32 mAh**，E10 误差 **15.88 mAh**。固定参数模型未复现这次容量恢复。 [原生 M 续接验收](results/CCCV/issue33_digital_twin/round3/physics/native_forward/summary.md)
 
+## Issue #33 第四轮数值研究证据
+
+- 八个 C1/V1 单圈动作、三具名动作等价、三原生起点的 M/A5 敏感性已实跑。`60498` A5 百圈、双模式 RPT300、重载与第 301 圈获接纳。与相同原生态 M 模拟相比，A5 平均充电时间低 **42.34 min/圈**，RPT300 的 0.1C 容量低 **0.940 mAh**。十圈健康损失排序随 D_SEI 翻转。 [第四轮原生证据](results/CCCV/issue33_digital_twin/round4/summary.md)
+- RPT400 同前态、同 D401 配对的 J 为完整 RPT **−2.503 mAh**、跳过 RPT **−0.254 mAh**，时间与精确 SOC 未配平。真实数据控制门 168/168 一致，57 芯保留事实标签，A2 在同域事实风险高于 A1，OPE HOLD。 [RPT 对照](results/CCCV/issue33_digital_twin/round4/physical_accuracy/coupled_comparison.md) · [真实数据锚](results/CCCV/issue33_digital_twin/round4/real_data_anchor/summary.md)
+
 ## 尚未满足的阶段条件
 
 - 逐圈非线性轨迹预测精度、未见数据上的泛化和实芯策略收益仍缺直接证据。80% EOL 受 500 圈观测窗口和高比例右删失限制。
