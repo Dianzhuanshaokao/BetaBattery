@@ -198,6 +198,25 @@ export function validateBoundVerifyMetadata(
   return { ok: true };
 }
 
+export function validateBoundVerifyMetadataV25(
+  event: unknown,
+  expected: { runId: string; round: number; gate: string; seatId: string },
+): { ok: boolean; error?: string } {
+  if (!event || typeof event !== "object" || Array.isArray(event)) return { ok: false, error: "verification event is missing" };
+  const value = event as Partial<BoundVerifyEvent> & { seatId?: unknown };
+  if (typeof value.runId !== "string" || value.runId.trim() === "") return { ok: false, error: "verification runId is missing" };
+  if (!Number.isInteger(value.round) || (value.round as number) < 0) return { ok: false, error: "verification round must be a non-negative integer" };
+  if (typeof value.gate !== "string" || value.gate.trim() === "") return { ok: false, error: "verification gate is missing" };
+  if (typeof value.seatId !== "string" || value.seatId.trim() === "") return { ok: false, error: "verification seatId is missing" };
+  if (typeof expected.runId !== "string" || expected.runId.trim() === "" || !Number.isInteger(expected.round) || expected.round < 0 || typeof expected.gate !== "string" || expected.gate.trim() === "" || typeof expected.seatId !== "string" || expected.seatId.trim() === "") {
+    return { ok: false, error: "expected V2.5 verification binding is incomplete" };
+  }
+  const base = validateBoundVerifyMetadata(value, expected);
+  if (!base.ok) return base;
+  if (value.seatId !== expected.seatId) return { ok: false, error: `verification seatId mismatch: ${String(value.seatId)} != ${expected.seatId}` };
+  return { ok: true };
+}
+
 export interface VerifiedWorkerTest {
   command: string;
   exitCode: number;

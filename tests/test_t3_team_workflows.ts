@@ -16,6 +16,7 @@ import {
   quotaDecision,
   retryBudget,
   reviewerAllowed,
+  resolveRoleDefaults,
   validateRoundPlan,
   verifyThreadEvent,
   workerMigration,
@@ -35,19 +36,40 @@ import {
   earliestVerifiedReset,
   isFresh,
   looksLikeQuota,
+  classifyFailureError,
   migrationSeat,
   preflightDecision,
   secondsUntil,
   validateQuotaEvidence,
+  validateRawAgentFailureEvidence,
 } from "../workflows/quota-evidence.ts";
 import {
+  buildPreAuthorizedSbatchPlan,
   bridgeSignalPayload,
+  canSubmitSlurmIntent,
+  normalizePathSegments,
   ordinaryWaitPlan,
   parseJobId,
+  parseSinfoOutput,
+  parseSacctmgrOutput,
   parseSacctOutput,
+  parseSqueueOutput,
+  reconcileUncertainSubmission,
   signalCommand,
+  slurmPollAllowed,
   terminalVerificationPlan,
+  validateSlurmSubmissionRequest,
+  verifySlurmTerminalWithArtifacts,
 } from "../workflows/slurm-bridge.ts";
+import {
+  canonicalContractJson,
+  closureAllowedWithContract,
+  contractDigest,
+  renderFrozenWorkerBrief,
+  validateProtocolAlignment,
+  validateScopeClassifiedReview,
+  validateTaskContract,
+} from "../workflows/task-contract.ts";
 
 const SHA = "a".repeat(40);
 
@@ -431,6 +453,7 @@ import {
   paidStateMalformed,
   reservePaidState,
   validateResumeProvenance,
+  workflowNamespace,
 } from "../workflows/team-runtime.ts";
 
 test("V2.3 replay: a completed freshness decision is persisted; a later new gate can be stale", () => {
@@ -686,6 +709,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   validateBoundVerifyMetadata,
+  validateBoundVerifyMetadataV25,
   validateIntegrationEvidence,
   validateVerifiedWorkerEvidence,
 } from "../workflows/team-loop.ts";
@@ -1138,6 +1162,212 @@ if (args[0] === "workflow" && args[1] === "show") {
   } finally {
     rmSync(workRoot, { recursive: true, force: true });
   }
+});
+
+function v25ContractFixture() {
+  return {
+    contractVersion: 1,
+    taskId: "issue-33-v25-slice-1",
+    round: 0,
+    roundGoal: "implement core V2.5 policy and contracts",
+    overallGoal: "ship the reviewed V2.5 workflow upgrade",
+    roundInputs: ["workflows/model-policy.ts", "TEAM.md"],
+    roundOutputs: ["pure policy modules", "unit tests"],
+    allowedWritePaths: ["/repo/workflows", "/repo/tests"],
+    forbiddenPaths: ["/repo/data/test48", "/repo/.git"],
+    baseSha: SHA,
+    protocolConstraints: ["preserve paidRun=false and Luna Max priority", "sealed test48 is never accessed"],
+    dataManifest: { allowedDatasets: ["dev57"], sealedDatasets: ["test48", "sac"], sealedCellIds: [9, 13, 69, 80, 77, 21] },
+    machineVerifiableTests: ["node --test tests/test_t3_team_workflows.ts"],
+    roundAcceptance: ["all V2.4.2 tests pass"],
+    overallGoalAcceptance: ["V2.5 frozen invariants are enforceable"],
+    pendingOverallItems: ["workflow deployment is a later slice"],
+    resourceBudget: { paidRun: false, paidCallAllowance: 0, slurmMaxJobs: 2, slurmMaxWallMinutes: 120 },
+  };
+}
+
+test("V2.5 task contract validates, canonicalizes deterministically, and freezes seven-field worker briefs", () => {
+  const contract = v25ContractFixture();
+  assert.equal(validateTaskContract(contract).ok, true);
+  assert.equal(validateTaskContract({ ...contract, contractVersion: 0 }).ok, false);
+  assert.equal(validateTaskContract({ ...contract, baseSha: "bad" }).ok, false);
+  assert.equal(validateTaskContract({ ...contract, resourceBudget: { ...contract.resourceBudget, paidCallAllowance: 1 } }).ok, false);
+  const reordered = Object.fromEntries(Object.entries(contract).reverse());
+  assert.equal(canonicalContractJson(contract), canonicalContractJson(reordered as typeof contract));
+  assert.equal(contractDigest(contract), contractDigest(reordered as typeof contract));
+  assert.notEqual(contractDigest(contract), contractDigest({ ...contract, roundGoal: "changed frozen goal" }));
+
+  const brief = renderFrozenWorkerBrief(contract, { role: "Worker: contracts", allowedWritePaths: ["/repo/./workflows/"] });
+  assert.equal((brief.match(/^\d\./gm) ?? []).length, 7);
+  assert.match(brief, /round 0/);
+  assert.match(brief, /write: \/repo\/workflows/);
+  assert.match(brief, /test48 is never accessed/);
+  assert.throws(() => renderFrozenWorkerBrief(contract, { allowedWritePaths: ["/outside/repo"] }), /expands frozen write scope/);
+});
+
+test("V2.5 Advisor alignment and Leader signature bind every frozen-contract mutation", () => {
+  const contract = v25ContractFixture();
+  const digest = contractDigest(contract);
+  const advisor = { status: "aligned" as const, contractVersion: 1, contractDigest: digest, diffs: [], advisorSeat: "solXhigh", observedAt: "2026-12-13T10:00:00Z" };
+  const leader = { leaderSeat: "neonHigh", contractVersion: 1, contractDigest: digest, signedAt: "2026-12-13T10:01:00Z" };
+  const aligned = validateProtocolAlignment(contract, advisor, leader);
+  assert.equal(aligned.ok, true);
+  assert.equal(aligned.dispatchAllowed, true);
+
+  const mutations = [
+    { ...contract, protocolConstraints: ["changed control def"] },
+    { ...contract, dataManifest: { ...contract.dataManifest, allowedDatasets: ["different split"] } },
+    { ...contract, machineVerifiableTests: ["different acceptance cmd"] },
+    { ...contract, resourceBudget: { ...contract.resourceBudget, slurmMaxJobs: 1 } },
+  ];
+  for (const changed of mutations) {
+    const rejected = validateProtocolAlignment(changed, advisor, leader);
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.dispatchAllowed, false);
+    assert.equal(rejected.workerDispatches, 0);
+  }
+  assert.equal(validateProtocolAlignment(contract, advisor, undefined).workerDispatches, 0);
+  assert.equal(validateProtocolAlignment(contract, { ...advisor, status: "diverged" }, leader).workerDispatches, 0);
+  assert.equal(validateProtocolAlignment(contract, advisor, { ...leader, contractVersion: 2 }).ok, false);
+});
+
+test("V2.5 scope-classified reviews preserve blockers and pending work, and reject downgrade/false closure states", () => {
+  const base = { reviewedCommitSha: SHA, reviewerWorktreeClean: true, readOnly: true, findings: [] as { severity: string; scope: string; clauseRef: string; summary: string; evidence: string }[] };
+  const inRound = validateScopeClassifiedReview({ ...base, findings: [{ severity: "P1", scope: "in_round", clauseRef: "roundAcceptance[0]", summary: "round check fails", evidence: "node --test exits 1" }] }, { pinnedCommitSha: SHA });
+  assert.equal(inRound.ok, true);
+  assert.equal(inRound.inRoundBlocking.length, 1);
+  assert.equal(closureAllowedWithContract({ pendingOverallItems: [], inRoundBlocking: inRound.inRoundBlocking, issueCloseState: "Done" }).ok, false);
+
+  const pending = validateScopeClassifiedReview({ ...base, findings: [{ severity: "P2", scope: "out_of_scope_pending", clauseRef: "overallGoalAcceptance[0]", summary: "long-term extension remains", evidence: "not part of this round" }] }, { pinnedCommitSha: SHA });
+  assert.equal(pending.ok, true);
+  assert.equal(pending.pendingOverallItems.length, 1);
+  assert.equal(closureAllowedWithContract({ pendingOverallItems: pending.pendingOverallItems, inRoundBlocking: [], issueCloseState: "Done" }).ok, false);
+  assert.equal(validateScopeClassifiedReview({ ...base, findings: [{ severity: "P3", scope: "out_of_scope_pending", clauseRef: "sealed-data", summary: "test48 heldout cells were accessed", evidence: "read occurred" }] }, { pinnedCommitSha: SHA }).ok, false);
+  assert.equal(validateScopeClassifiedReview({ ...base, findings: [{ severity: "P1", scope: "out_of_scope_pending", clauseRef: "paid authorization", summary: "paid calls exceeded allowance", evidence: "ledger mismatch" }] }, { pinnedCommitSha: SHA }).ok, false);
+  assert.equal(validateScopeClassifiedReview({ ...base, reviewerWorktreeClean: false }, { pinnedCommitSha: SHA }).ok, false);
+  assert.equal(validateScopeClassifiedReview({ ...base, readOnly: false }, { pinnedCommitSha: SHA }).ok, false);
+  assert.equal(closureAllowedWithContract({ pendingOverallItems: [], inRoundBlocking: [], issueCloseState: "Closed" }).ok, true);
+  assert.equal(closureAllowedWithContract({ pendingOverallItems: [], inRoundBlocking: [], issueCloseState: "Not planned" }).ok, false);
+  assert.equal(closureAllowedWithContract({ pendingOverallItems: [], inRoundBlocking: [], issueCloseState: "Duplicate" }).ok, false);
+});
+
+test("V2.5 role defaults keep Luna Max, constrain overrides, and canonical worktrees cannot collide", () => {
+  const defaults = resolveRoleDefaults();
+  assert.equal(defaults.ok, true);
+  assert.deepEqual(defaults.value, { leaderSeat: "neonHigh", workerSeat: "lunaMax", advisorSeat: "solXhigh", reviewerSeat: "solXhigh", paidRun: false, paidCallAllowance: 0 });
+  assert.equal(resolveRoleDefaults({ worker: "hydrogenHigh" }).value?.workerSeat, "hydrogenHigh");
+  assert.equal(resolveRoleDefaults({ worker: "lunaApiMax" }).ok, false);
+  assert.equal(resolveRoleDefaults({ paidRun: false, paidCallAllowance: 1 }).ok, false);
+  assert.equal(resolveRoleDefaults({ worker: { instanceId: "codex", model: "gpt-6-luna", options: [{ id: "reasoningEffort", value: "high" }] } }).ok, false);
+  assert.equal(resolveRoleDefaults({ leader: "solXhigh", reviewer: "solApiXhigh", paidRun: true, paidCallAllowance: 1 }).ok, false);
+
+  const worker = { seat: "lunaMax" as const, threadId: "t1", worktree: "/work/w1", brief: "slice" };
+  assert.equal(validateRoundPlan({ leaderSeat: "neonHigh", workers: [worker], concurrency: 1, reviewSeat: "solXhigh" }, SEAT_IDS, { contextWorktrees: { leader: "/work/leader/", advisor: "/work/adv", reviewer: "/work/reviewer" } }).ok, true);
+  assert.equal(validateRoundPlan({ leaderSeat: "neonHigh", workers: [worker, { ...worker, threadId: "t2", seat: "hydrogenHigh", worktree: "/work/./w1/" }], concurrency: 2, reviewSeat: "solXhigh" }, SEAT_IDS).ok, false);
+  assert.equal(validateRoundPlan({ leaderSeat: "neonHigh", workers: [{ ...worker, worktree: "/work/./leader/" }], concurrency: 1, reviewSeat: "solXhigh" }, SEAT_IDS, { contextWorktrees: { leader: "/work/leader/" } }).ok, false);
+  assert.equal(validateRoundPlan({ leaderSeat: "neonHigh", workers: [{ ...worker, worktree: "/work/leader" }], concurrency: 1, reviewSeat: "solXhigh" }, SEAT_IDS, {}, { leaderWorktree: "/work/leader/." }).ok, false);
+});
+
+test("V2.5 failure classification separates provider quotas from disk, resource, and test failures", () => {
+  assert.equal(classifyFailureError("Usage limit reached").kind, "provider_quota");
+  assert.equal(classifyFailureError("Individual quota; HTTP 429").kind, "provider_quota");
+  assert.equal(classifyFailureError("Disk quota exceeded: EDQUOT").kind, "disk_or_resource_quota");
+  assert.equal(classifyFailureError("No space left on device").kind, "disk_or_resource_quota");
+  assert.equal(classifyFailureError("OOM killed").kind, "disk_or_resource_quota");
+  assert.equal(classifyFailureError("pytest failed with exitCode 1 and a 429 in log").kind, "non_quota_failure");
+  assert.equal(classifyFailureError("syntax error in worker").kind, "non_quota_failure");
+
+  const evidence = {
+    attempt: 2, runId: "r1", round: 1, gate: "worker/1", seatId: "lunaMax", instanceId: "codex", billingPool: "subscription",
+    threadId: "t-worker", worktree: "/wt/worker", wrapperReason: "provider returned failure", rawThreadError: "Usage limit reached",
+    observedAt: "2026-12-13T10:00:00Z", source: "t3_thread_read:error",
+  };
+  const expected = { attempt: 2, threadId: "t-worker", worktree: "/wt/worker", instanceId: "codex", billingPool: "subscription", runId: "r1", round: 1, gate: "worker/1", seatId: "lunaMax" };
+  assert.equal(validateRawAgentFailureEvidence(evidence, expected).ok, true);
+  assert.equal(validateRawAgentFailureEvidence({ ...evidence, attempt: 1 }, expected).ok, false);
+  assert.equal(validateRawAgentFailureEvidence({ ...evidence, billingPool: "api", instanceId: "codex_2" }, expected).ok, false);
+});
+
+test("V2.5 Slurm inspection parses partitions, account limits, and running/pending jobs", () => {
+  const sinfo = parseSinfoOutput("Partition|State|CPUs|Mem\nCPUcompute|up|48|128000\nGPUcompute|up|32|256000");
+  assert.equal(sinfo.ok, true);
+  assert.equal(sinfo.partitions?.[0].partition, "CPUcompute");
+  assert.equal(sinfo.partitions?.[0].cpus, 48);
+  assert.equal(sinfo.partitions?.[0].memMb, 128000);
+  const sacctmgr = parseSacctmgrOutput("Cluster|Account|User|MaxJobs|MaxWall\ncluster-a|battery|zxsun|2|02:00:00");
+  assert.equal(sacctmgr.ok, true);
+  assert.equal(sacctmgr.rows?.[0].account, "battery");
+  assert.equal(sacctmgr.rows?.[0].maxJobs, "2");
+  const squeue = parseSqueueOutput("JobID|Name|State|Partition|User|Comment\n123|bb-r1|RUNNING|CPUcompute|zxsun|run/r1\n124|bb-r2|PENDING|CPUcompute|zxsun|run/r2");
+  assert.equal(squeue.ok, true);
+  assert.deepEqual(squeue.rows?.map((row) => [row.jobId, row.state]), [["123", "RUNNING"], ["124", "PENDING"]]);
+  assert.equal(squeue.rows?.[1].comment, "run/r2");
+});
+
+test("V2.5 Slurm preauthorization pins CPUcompute, one core, env, sealed targets, and exact argv", () => {
+  const contract = { maxJobsPerRound: 2, maxWallMinutes: 120, sealedDatasets: ["test48", "sac"], sealedCellIds: [9, 13, 69, 80, 77, 21] };
+  const clusterInfo = { partitions: [{ partition: "CPUcompute", state: "up", cpus: 48, mem: "128000" }] };
+  const request = {
+    partition: "CPUcompute", nodes: 1, ntasks: 1, cpusPerTask: 1, noRequeue: true, parsable: true, memZeroOrOmitted: true,
+    env: { OMP_NUM_THREADS: "1", OPENBLAS_NUM_THREADS: "1", MKL_NUM_THREADS: "1" }, preregistered: true,
+    jobName: "bb-v25-r1", comment: "submission/r1", outputPath: "/results/r1.out", outputPathUnique: true,
+    outputExists: false, atomicStaging: true, estimatedWallMinutes: 50, submittedJobsInRound: 0,
+  };
+  assert.equal(validateSlurmSubmissionRequest(request, contract, clusterInfo).ok, true);
+  const built = buildPreAuthorizedSbatchPlan(request, contract, clusterInfo);
+  assert.equal(built.ok, true);
+  if (built.ok) {
+    assert.deepEqual(built.plan.argv, [
+      "--partition=CPUcompute", "--nodes=1", "--ntasks=1", "--cpus-per-task=1", "--no-requeue", "--parsable",
+      "--job-name=bb-v25-r1", "--comment=submission/r1", "--output=/results/r1.out", "--error=/results/r1.out.err", "--time=00:50:00",
+    ]);
+    assert.equal(built.plan.env.OPENBLAS_NUM_THREADS, "1");
+  }
+  assert.equal(normalizePathSegments("/a/./b/../C/"), "/a/c");
+  assert.equal(buildPreAuthorizedSbatchPlan({ ...request, partition: "GPUcompute" }, contract, clusterInfo).ok, false);
+  assert.equal(buildPreAuthorizedSbatchPlan({ ...request, cpusPerTask: 2 }, contract, clusterInfo).ok, false);
+  assert.equal(buildPreAuthorizedSbatchPlan({ ...request, noRequeue: false }, contract, clusterInfo).ok, false);
+  assert.equal(buildPreAuthorizedSbatchPlan({ ...request, env: { ...request.env, MKL_NUM_THREADS: "2" } }, contract, clusterInfo).ok, false);
+  assert.equal(buildPreAuthorizedSbatchPlan({ ...request, preregistered: false }, contract, clusterInfo).ok, false);
+  assert.equal(buildPreAuthorizedSbatchPlan({ ...request, existingOutputPaths: ["/results/./r1.out"] }, contract, clusterInfo).ok, false);
+  assert.equal(buildPreAuthorizedSbatchPlan({ ...request, submittedJobsInRound: 2 }, contract, clusterInfo).ok, false);
+  assert.equal(buildPreAuthorizedSbatchPlan({ ...request, aliases: { safe: "/data/test48/" } }, contract, clusterInfo).ok, false);
+  assert.equal(buildPreAuthorizedSbatchPlan({ ...request, inputPaths: ["/data/cell_69/trace.csv"] }, contract, clusterInfo).ok, false);
+  assert.equal(buildPreAuthorizedSbatchPlan({ ...request, aliases: { current: "symlink" }, resolvedPaths: { symlink: "/sealed/heldout_6/cell_9" } }, contract, clusterInfo).ok, false);
+  const noCluster = { partitions: [{ partition: "CPUcompute", state: "down", cpus: 0, mem: "128000" }] };
+  assert.equal(validateSlurmSubmissionRequest(request, contract, noCluster).ok, false);
+});
+
+test("V2.5 Slurm submission ledger reconciles uncertainty without duplicate jobs and verifies artifacts", () => {
+  const record = {
+    submissionKey: "run/r1/job1", contractDigest: "digest", runId: "run", round: 1, jobName: "bb-r1", comment: "run/r1/job1",
+    status: "intent" as const, outputPath: "/results/r1.out", createdAt: "2026-12-13T10:00:00Z", updatedAt: "2026-12-13T10:00:00Z",
+  };
+  assert.equal(canSubmitSlurmIntent([record], record.submissionKey).allowSubmission, false);
+  assert.deepEqual(reconcileUncertainSubmission(record, [], []), { action: "pending_reconcile", allowResubmit: false });
+  const row = { jobId: "123", name: "bb-r1", comment: "run/r1/job1" };
+  assert.deepEqual(reconcileUncertainSubmission(record, [row], []), { action: "recovered", jobId: "123" });
+  assert.deepEqual(reconcileUncertainSubmission(record, [row], [{ ...row, jobId: "124" }]), { action: "pending_reconcile", allowResubmit: false });
+  assert.deepEqual(reconcileUncertainSubmission(record, [{ ...row, comment: "wrong" }], []), { action: "pending_reconcile", allowResubmit: false });
+  assert.equal(verifySlurmTerminalWithArtifacts("123", "123.batch|COMPLETED|0:0", { exists: true, nonEmpty: true, atomicComplete: true }).ok, false);
+  assert.equal(verifySlurmTerminalWithArtifacts("123", "123|COMPLETED|0:0\n123.batch|COMPLETED|0:0", { exists: true, nonEmpty: true, atomicComplete: true }).ok, true);
+  assert.equal(verifySlurmTerminalWithArtifacts("123", "123|COMPLETED|0:0", { exists: true, nonEmpty: false, atomicComplete: true }).ok, false);
+  assert.equal(slurmPollAllowed("2026-12-13T10:00:00Z", "2026-12-13T10:09:59Z"), false);
+  assert.equal(slurmPollAllowed("2026-12-13T10:00:00Z", "2026-12-13T10:10:00Z"), true);
+  assert.equal(slurmPollAllowed("2026-12-13T10:00:00Z", "2026-12-13T10:00:05Z", 5), true);
+});
+
+test("V2.5 strict verify binding and workflow namespaces fail closed", () => {
+  const expected = { runId: "r1", round: 1, gate: "verify/worker/1", seatId: "lunaMax" };
+  const event = { ...expected, source: "t3_thread_configure:read" };
+  assert.equal(validateBoundVerifyMetadataV25(event, expected).ok, true);
+  assert.equal(validateBoundVerifyMetadataV25({ ...event, seatId: "" }, expected).ok, false);
+  assert.equal(validateBoundVerifyMetadataV25({ ...event, runId: "" }, expected).ok, false);
+  assert.equal(validateBoundVerifyMetadataV25({ ...event, source: "model-claim" }, expected).ok, false);
+  assert.equal(workflowNamespace("betabattery-team-v241"), "betabattery/team-v241");
+  assert.equal(workflowNamespace("betabattery-team-v242"), "betabattery/team-v242");
+  assert.equal(workflowNamespace("betabattery-team-v25"), "betabattery/team-v25");
+  assert.throws(() => workflowNamespace("betabattery-team-v999"), /unknown workflow name/);
 });
 
 test("V2.4.2 ACP-MCP receipt bridge: normalizes options, fails closed when omitted, and auto-refreshes normal mode on demand", () => {

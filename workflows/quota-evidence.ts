@@ -30,6 +30,97 @@ export interface QuotaValidation {
   resetAt?: string;
 }
 
+export interface RawAgentFailureEvidence {
+  attempt: number;
+  runId: string;
+  round: number;
+  gate: string;
+  seatId: string;
+  instanceId: string;
+  billingPool: string;
+  threadId: string;
+  worktree: string;
+  wrapperReason: string;
+  rawThreadError: string;
+  observedAt: string;
+  source: string;
+}
+
+export interface RawAgentFailureExpectedBinding {
+  attempt: number;
+  threadId: string;
+  worktree: string;
+  instanceId: string;
+  billingPool: string;
+  runId?: string;
+  round?: number;
+  gate?: string;
+  seatId?: string;
+}
+
+export function validateRawAgentFailureEvidence(
+  evidence: unknown,
+  expected: RawAgentFailureExpectedBinding,
+): { ok: boolean; error?: string } {
+  if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) return { ok: false, error: "raw agent failure evidence is missing" };
+  const value = evidence as Partial<RawAgentFailureEvidence>;
+  if (!Number.isInteger(value.attempt) || (value.attempt as number) < 0) return { ok: false, error: "failure attempt must be a non-negative integer" };
+  if (value.attempt !== expected.attempt) return { ok: false, error: "failure attempt does not match the active attempt" };
+  for (const field of ["runId", "gate", "seatId", "instanceId", "billingPool", "threadId", "worktree", "wrapperReason", "rawThreadError", "source"] as const) {
+    if (typeof value[field] !== "string" || value[field]!.trim() === "") return { ok: false, error: `${field} is required in raw agent failure evidence` };
+  }
+  if (!Number.isInteger(value.round) || (value.round as number) < 0) return { ok: false, error: "failure round must be a non-negative integer" };
+  if (typeof value.observedAt !== "string" || Number.isNaN(Date.parse(value.observedAt))) return { ok: false, error: "failure observedAt is invalid" };
+  if (typeof expected.threadId !== "string" || value.threadId !== expected.threadId) return { ok: false, error: "failure threadId does not match the active attempt" };
+  if (typeof expected.worktree !== "string" || value.worktree !== expected.worktree) return { ok: false, error: "failure worktree does not match the active attempt" };
+  if (typeof expected.instanceId !== "string" || value.instanceId !== expected.instanceId) return { ok: false, error: "failure instanceId does not match the active attempt" };
+  if (typeof expected.billingPool !== "string" || value.billingPool !== expected.billingPool) return { ok: false, error: "failure billingPool does not match the active attempt" };
+  for (const field of ["runId", "round", "gate", "seatId"] as const) {
+    if (expected[field] !== undefined && value[field] !== expected[field]) return { ok: false, error: `failure ${field} does not match the active attempt` };
+  }
+  return { ok: true };
+}
+
+export interface ClassifiedFailure {
+  kind: "provider_quota" | "disk_or_resource_quota" | "non_quota_failure";
+  matchedPattern?: string;
+  reason: string;
+}
+
+export function classifyFailureError(rawError: unknown, context?: unknown): ClassifiedFailure {
+  const contextText = context && typeof context === "object"
+    ? Object.values(context as Record<string, unknown>).filter((value) => typeof value === "string" || typeof value === "number").join(" ")
+    : "";
+  const text = `${String(rawError ?? "")} ${contextText}`;
+  const localFailurePatterns: [RegExp, string, ClassifiedFailure["kind"], string][] = [
+    [/disk\s+quota\s+exceeded/i, "Disk quota exceeded", "disk_or_resource_quota", "filesystem quota exhausted"],
+    [/\bEDQUOT\b/i, "EDQUOT", "disk_or_resource_quota", "filesystem quota exhausted"],
+    [/no\s+space\s+left\s+on\s+device/i, "No space left on device", "disk_or_resource_quota", "filesystem is out of space"],
+    [/\bENOSPC\b/i, "ENOSPC", "disk_or_resource_quota", "filesystem is out of space"],
+    [/\b(?:OOM|out[ -]of[ -]memory|oom[- ]kill)\b/i, "OOM", "disk_or_resource_quota", "process or job ran out of memory"],
+    [/\bkilled\b/i, "killed", "disk_or_resource_quota", "process was killed"],
+    [/\bpytest\b/i, "pytest", "non_quota_failure", "test runner failure is not provider quota evidence"],
+    [/\bexit\s*code\b|\bexitCode\b/i, "exitCode", "non_quota_failure", "process exit status is not provider quota evidence"],
+  ];
+  for (const [pattern, matchedPattern, kind, reason] of localFailurePatterns) {
+    if (pattern.test(text)) return { kind, matchedPattern, reason };
+  }
+  const providerPatterns: [RegExp, string][] = [
+    [/usage\s+limit\s+reached/i, "usage limit reached"],
+    [/individual\s+quota/i, "individual quota"],
+    [/rate[ -]?limit/i, "rate limit"],
+    [/(?:^|\D)429(?:\D|$)/i, "429"],
+    [/resource\.exhausted/i, "resource.exhausted"],
+    [/usage[_ -]?cap/i, "usage_cap"],
+    [/insufficient[_ -]?quota/i, "insufficient_quota"],
+    [/额度/, "额度"],
+  ];
+  for (const [pattern, matchedPattern] of providerPatterns) {
+    if (pattern.test(text)) return { kind: "provider_quota", matchedPattern, reason: "raw error matches a recognized LLM provider/API quota signal" };
+  }
+  return { kind: "non_quota_failure", reason: "no recognized provider quota signal in the raw failure" };
+}
+
 const FAMILIES: Record<string, string> = {
   solXhigh: "codex",
   solApiXhigh: "codex",

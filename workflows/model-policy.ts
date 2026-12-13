@@ -132,6 +132,97 @@ export const LEADER_ORDER: SeatId[] = ["neonHigh", "solXhigh", "solApiXhigh"];
 export const MAX_ROUNDS = 3;
 export const API_SEATS: SeatId[] = ["solApiXhigh", "lunaApiMax"];
 
+export interface RoleDefaultsOverrides {
+  leader?: SeatId | ModelSelection;
+  worker?: SeatId | ModelSelection;
+  advisor?: SeatId | ModelSelection;
+  reviewer?: SeatId | ModelSelection;
+  leaderSeat?: SeatId | ModelSelection;
+  workerSeat?: SeatId | ModelSelection;
+  advisorSeat?: SeatId | ModelSelection;
+  reviewerSeat?: SeatId | ModelSelection;
+  paidRun?: boolean;
+  paidCallAllowance?: number;
+}
+
+export interface RoleDefaults {
+  leaderSeat: SeatId;
+  workerSeat: SeatId;
+  advisorSeat: SeatId;
+  reviewerSeat: SeatId;
+  paidRun: boolean;
+  paidCallAllowance: number;
+}
+
+export const ROLE_DEFAULTS = {
+  leader: "neonHigh" as SeatId,
+  worker: "lunaMax" as SeatId,
+  advisor: "solXhigh" as SeatId,
+  reviewer: "solXhigh" as SeatId,
+  paidRun: false,
+  paidCallAllowance: 0,
+  allowedAdvisorSeats: ["solXhigh", "solApiXhigh", "neonHigh"] as SeatId[],
+};
+
+function roleSeatId(choice: SeatId | ModelSelection | undefined): SeatId | undefined {
+  if (choice === undefined) return undefined;
+  if (typeof choice === "string") return isSeatId(choice) ? choice : undefined;
+  return identifySeat(choice);
+}
+
+export function resolveRoleDefaults(
+  customOverrides: unknown = {},
+): { ok: boolean; value?: RoleDefaults; error?: string } {
+  if (!customOverrides || typeof customOverrides !== "object" || Array.isArray(customOverrides)) {
+    return { ok: false, error: "role overrides must be an object" };
+  }
+  const overrides = customOverrides as RoleDefaultsOverrides;
+  const allowedOverrideKeys = new Set(["leader", "worker", "advisor", "reviewer", "leaderSeat", "workerSeat", "advisorSeat", "reviewerSeat", "paidRun", "paidCallAllowance"]);
+  if (Object.keys(overrides).some((key) => !allowedOverrideKeys.has(key))) return { ok: false, error: "role overrides contain an unsupported field" };
+  for (const role of ["leader", "worker", "advisor", "reviewer"] as const) {
+    if (Object.prototype.hasOwnProperty.call(overrides, role) && Object.prototype.hasOwnProperty.call(overrides, `${role}Seat`)) {
+      return { ok: false, error: `${role} override must use only one seat field` };
+    }
+  }
+  const paidRun = Object.prototype.hasOwnProperty.call(overrides, "paidRun") ? overrides.paidRun : ROLE_DEFAULTS.paidRun;
+  const paidCallAllowance = Object.prototype.hasOwnProperty.call(overrides, "paidCallAllowance") ? overrides.paidCallAllowance : ROLE_DEFAULTS.paidCallAllowance;
+  if (typeof paidRun !== "boolean") return { ok: false, error: "paidRun must be boolean" };
+  if (!Number.isInteger(paidCallAllowance) || paidCallAllowance < 0) return { ok: false, error: "paidCallAllowance must be a non-negative integer" };
+  if (paidRun === false && paidCallAllowance !== 0) return { ok: false, error: "paidCallAllowance must be zero when paidRun is false" };
+  if (paidRun === true && paidCallAllowance < 1) return { ok: false, error: "paidRun requires an explicit bounded paidCallAllowance" };
+
+  const leaderChoice = Object.prototype.hasOwnProperty.call(overrides, "leader") ? overrides.leader : overrides.leaderSeat;
+  const workerChoice = Object.prototype.hasOwnProperty.call(overrides, "worker") ? overrides.worker : overrides.workerSeat;
+  const advisorChoice = Object.prototype.hasOwnProperty.call(overrides, "advisor") ? overrides.advisor : overrides.advisorSeat;
+  const reviewerChoice = Object.prototype.hasOwnProperty.call(overrides, "reviewer") ? overrides.reviewer : overrides.reviewerSeat;
+  const leaderSeat = roleSeatId(leaderChoice) ?? (leaderChoice === undefined ? ROLE_DEFAULTS.leader : undefined);
+  const workerSeat = roleSeatId(workerChoice) ?? (workerChoice === undefined ? ROLE_DEFAULTS.worker : undefined);
+  const advisorSeat = roleSeatId(advisorChoice) ?? (advisorChoice === undefined ? ROLE_DEFAULTS.advisor : undefined);
+  if (leaderSeat === undefined || !LEADER_ORDER.includes(leaderSeat) || (isApiSeat(leaderSeat) && !paidRun)) {
+    return { ok: false, error: "leader override is not an allowed paid-enabled leader seat/model selection" };
+  }
+  if (workerSeat === undefined || !WORKER_PRIORITY.includes(workerSeat) || (isApiSeat(workerSeat) && !paidRun)) {
+    return { ok: false, error: "worker override is not an allowed paid-enabled worker seat/model selection" };
+  }
+  if (advisorSeat === undefined || !ROLE_DEFAULTS.allowedAdvisorSeats.includes(advisorSeat) || (isApiSeat(advisorSeat) && !paidRun)) {
+    return { ok: false, error: "advisor override is not an allowed paid-enabled advisor seat/model selection" };
+  }
+
+  const defaultReviewer = SEATS[ROLE_DEFAULTS.reviewer].model !== SEATS[leaderSeat].model
+    ? ROLE_DEFAULTS.reviewer
+    : SEAT_IDS.find((seat) => SEATS[seat].model !== SEATS[leaderSeat].model && (!isApiSeat(seat) || paidRun));
+  const reviewerSeat = roleSeatId(reviewerChoice) ?? (reviewerChoice === undefined ? defaultReviewer : undefined);
+  if (reviewerSeat === undefined || (isApiSeat(reviewerSeat) && !paidRun)) {
+    return { ok: false, error: "reviewer override is not an allowed paid-enabled model selection" };
+  }
+  const reviewerCheck = reviewerAllowed(reviewerSeat, leaderSeat);
+  if (!reviewerCheck.ok) return { ok: false, error: reviewerCheck.error };
+  if (reviewerChoice !== undefined && !isSeatId(reviewerSeat)) {
+    return { ok: false, error: "reviewer model/effort/options are not one of the allowed execution seats" };
+  }
+  return { ok: true, value: { leaderSeat, workerSeat, advisorSeat, reviewerSeat, paidRun, paidCallAllowance } };
+}
+
 export function seatById(id: string): Seat | undefined {
   return (SEATS as Record<string, Seat>)[id];
 }
@@ -371,10 +462,34 @@ export interface RoundPlan {
   reviewSeat: SeatId;
 }
 
+export interface ContextWorktrees {
+  leader?: string;
+  advisor?: string;
+  reviewer?: string;
+  leaderWorktree?: string;
+  advisorWorktree?: string;
+  reviewerWorktree?: string;
+}
+
+function canonicalWorktree(worktree: string): string {
+  const segments: string[] = [];
+  for (const segment of worktree.replace(/\\/g, "/").split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      if (segments.length > 0) segments.pop();
+      else segments.push("..");
+    } else {
+      segments.push(segment);
+    }
+  }
+  return `/${segments.join("/")}` || "/";
+}
+
 export function validateRoundPlan(
   plan: unknown,
   availableSeats: readonly string[],
-  options: { paidRunEnabled?: boolean } = {},
+  options: { paidRunEnabled?: boolean; contextWorktrees?: ContextWorktrees } = {},
+  contextWorktrees?: ContextWorktrees,
 ): { ok: boolean; value?: RoundPlan; error?: string } {
   if (!plan || typeof plan !== "object") return { ok: false, error: "round plan is missing" };
   const candidate = plan as Partial<RoundPlan>;
@@ -393,7 +508,18 @@ export function validateRoundPlan(
     return { ok: false, error: "workers must contain at least one independent slice" };
   }
   const threads = new Set<string>();
+  const worktrees = new Set<string>();
   const workers: WorkerPlan[] = [];
+  const contexts = contextWorktrees ?? options.contextWorktrees;
+  const protectedWorktrees = [
+    contexts?.leader ?? contexts?.leaderWorktree,
+    contexts?.advisor ?? contexts?.advisorWorktree,
+    contexts?.reviewer ?? contexts?.reviewerWorktree,
+  ].filter((worktree): worktree is string => worktree !== undefined);
+  for (const worktree of protectedWorktrees) {
+    if (typeof worktree !== "string" || !worktree.startsWith("/")) return { ok: false, error: "context worktrees must be absolute" };
+  }
+  const canonicalProtected = new Set(protectedWorktrees.map(canonicalWorktree));
   for (const worker of candidate.workers) {
     if (!worker || !isSeatId(worker.seat) || !workerOrder(availableSeats, options).includes(worker.seat)) {
       return { ok: false, error: "worker seat is not an allowed/available worker seat for this run" };
@@ -402,8 +528,12 @@ export function validateRoundPlan(
     if (typeof worker.threadId !== "string" || worker.threadId.trim() === "") return { ok: false, error: "worker threadId is missing" };
     if (threads.has(worker.threadId)) return { ok: false, error: "a worker thread may appear only once per round" };
     if (typeof worker.worktree !== "string" || !worker.worktree.startsWith("/")) return { ok: false, error: "worker worktree must be absolute" };
+    const canonical = canonicalWorktree(worker.worktree);
+    if (worktrees.has(canonical)) return { ok: false, error: "worker worktree paths must be unique after canonicalization" };
+    if (canonicalProtected.has(canonical)) return { ok: false, error: "worker worktree collides with a leader, advisor, or reviewer worktree" };
     if (typeof worker.brief !== "string" || worker.brief.trim() === "") return { ok: false, error: "worker brief is missing" };
     threads.add(worker.threadId);
+    worktrees.add(canonical);
     workers.push({ seat: worker.seat, threadId: worker.threadId, worktree: worker.worktree, brief: worker.brief });
   }
   const concurrency = candidate.concurrency;

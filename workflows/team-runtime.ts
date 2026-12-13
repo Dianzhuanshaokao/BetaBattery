@@ -27,6 +27,19 @@ export interface ResumeValidation {
 const SHA = /^[0-9a-f]{40}$/;
 const WORKER_SEATS = new Set(["lunaMax", "lunaApiMax", "hydrogenHigh", "deepseekFlashHigh"]);
 
+const WORKFLOW_NAMESPACES: Record<string, string> = {
+  "betabattery-team-v241": "betabattery/team-v241",
+  "betabattery-team-v242": "betabattery/team-v242",
+  "betabattery-team-v25": "betabattery/team-v25",
+};
+
+export function workflowNamespace(workflowName: string): string {
+  if (typeof workflowName !== "string" || !Object.prototype.hasOwnProperty.call(WORKFLOW_NAMESPACES, workflowName)) {
+    throw new Error(`unknown workflow name; refusing namespace fallback: ${String(workflowName)}`);
+  }
+  return WORKFLOW_NAMESPACES[workflowName];
+}
+
 export function parsePaidState(raw: unknown, initialUsed: number): PaidState {
   if (typeof raw !== "string" || raw.trim() === "") return { used: initialUsed, calls: {} };
   try {
