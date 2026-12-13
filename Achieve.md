@@ -47,7 +47,7 @@
 - cell 8 原始源核对：Q–V RPT200/300 终点为 3.132914/3.092233 Ah，终点约 2.5 V；Retention 实测 CYC200→201 容量跳变为 +21.338 mAh。Q–V 源不含实测 I、时间或 Step，Retention 仅保存逐圈容量值和动作码；纸面/名义 CC-CV 规则与可核实的源事实分开记录。
 - 60492 重新评分与归档数值在 `1e-8` 内相符：起点 −17.049 mAh、终点 −12.275 mAh、1C RMSE 13.315698 mAh、J_sim −4.131919 / J_obs +21.338 mAh、raw Q1−Q10 3.941314 / 19.818000 mAh、Wave E10 1.043666 / 14.179101 mAh。只有 50–100 圈斜率过门槛；本结果不是六芯 cohort 评分。
 - 六个预登记 cell 9/13/69/80/77/21 只核了 history code、Retention 圈号行和起终点 Q–V 记录存在性；未读取其容量值、未拟合/选模/前向模拟。`test48_read=false`。RPT400 前态是反事实 H50+D50 后的 D400 截止态；已有 RPT 后 SOC 只保存为两极平均颗粒化学计量代理，旧 62218 no-RPT 控制未配平时间和 SOC。
-- 下一切片的两个 cell 8 最小对照、SOC 配平定义、隔离探针和 CPUcompute 单核预算见[源与状态审计 JSON](</home/zxsun/BetaBattery/results/CCCV/issue33_digital_twin/round5/round5_source_and_state_audit.json>)；60492 逐项门槛见[评分 JSON](</home/zxsun/BetaBattery/results/CCCV/issue33_digital_twin/round5/round5_60492_scorer_check.json>)和[诊断报告](</home/zxsun/BetaBattery/results/CCCV/issue33_digital_twin/round5/round5_round1_diagnostic_report.md>)。
+- 下一切片的两个 cell 8 最小对照、SOC 配平定义、隔离探针和 CPUcompute 单核预算见[源与状态审计 JSON](results/CCCV/issue33_digital_twin/round5/round5_source_and_state_audit.json)；60492 逐项门槛见[评分 JSON](results/CCCV/issue33_digital_twin/round5/round5_60492_scorer_check.json)和[诊断报告](results/CCCV/issue33_digital_twin/round5/round5_round1_diagnostic_report.md)。
 - `pp` 环境 `py_compile` 通过，新增回归 **9 passed**，CLI `--help` 与只读 `run` 通过，`git diff --check` 通过。输出元数据保持 `release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。
 
 ## 尚未满足的阶段条件
