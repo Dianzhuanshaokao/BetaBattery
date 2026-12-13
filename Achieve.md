@@ -41,8 +41,12 @@
 - 逐圈非线性轨迹预测精度、未见数据上的泛化和实芯策略收益仍缺直接证据。80% EOL 受 500 圈观测窗口和高比例右删失限制。
 - 正式合并、发布与关单依团队终审及 Dispatcher 签认。当前 `parameter_truth_available=false`、`verdict_emitted=false`、`release_ready=false`、`exact_waveform_match=false`。
 
-## V2.5 Workflow Engine Slice 2
+## V2.5 Workflow Engine（`betabattery-team-v25`）
 
-- 新增 `betabattery-team-v25`：合同/协议对齐后冻结 Worker brief，严格绑定线程回执；协调器使用 fencing lease、精确 outbox 重放、确认后 ACK 和 append-only 事件日志；回执桥支持失败后原样补发；Slurm 通过 intent-before-sbatch、精确不确定提交对账、终态与原子工件检查。V2.4.2 workflow 源保持不变，旧 V2/V2.1/V2.2/V2.3/V2.4/V2.4.1/finalizer 入口已退役。
-- `node --test tests/test_t3_team_workflows.ts`：**57 passed, 0 failed in 40.13 s**。覆盖旧 51 项回归与 V2.5 回执/租约/outbox 崩溃点/Slurm fake CLI/终态限流测试。`deploy --variant=v25 --check` 与 `deploy --variant=v242 --check`、两个脚本语法检查及 `git diff --check` 均通过。
-- 验证限于本地纯函数、隔离临时 Git 仓库和 mock T3/ACP/Slurm CLI；未启动真实 T3 workflow、模型、GitHub 写入或 Slurm 作业。T3 v0.1.15 无 webhook；schedule_task watchdog 需要部署方配置。
+- **架构与门控升级**：冻结版本化 `TaskContract` 与 Advisor/Leader 同摘要签认门，生成七段冻结 Worker brief；Review 按 `in_round` 与 `out_of_scope_pending` 分级并在关单前强检整体待办；基于 `rawThreadError` 区分 provider quota 与磁盘/资源/普通失败并绑定 `attempt`/身份；本地确定性短周期协调器 + `<runId>.lease.json` fencing epoch + `<runId>.outbox.json` 先持久化后 `signal` + T3 `runShow` 确认后 ACK + append-only `<runId>.events.ndjson`；T3 receipt bridge 在 store 发布失败后原样补发精确缓存回执并要求完整绑定与 `0 <= age < maxFreshMinutes`；Slurm 预授权在 `sinfo`/`sacctmgr`/`squeue`、封存边界（`test48`/6 芯/`sac`）、单核三单线程环境与 `SlurmSubmissionRecord` intent 落盘后才调用 `sbatch`，支持不确定提交对账、`>=600s` 终态查询与等待期间释放模型 turn。
+- **实测验证**：
+  - 本地回归与故障注入：`node --test tests/test_t3_team_workflows.ts` **57 passed, 0 failed**（覆盖 V2–V2.4.2 回归及 V2.5 租约、outbox 崩溃重放、真实 Yanli `sinfo`/`sacctmgr`/`squeue` 解析、Slurm fake CLI 故障注入与 600s 限流）；`deploy.mjs --variant=v25`（输出 SHA-256 `bd06dfd35adee854756a7e970938ea0aff544358b58cfc09c6df5d66ab92a593`）与 `--variant=v242 --check` 并行通过，V2.4.2 已部署产物 SHA-256（`a89c5bb53a66afb1ba366ed2607880905bae82a4781c5c6efb0d179472933da3`）未变。
+  - live T3 无模型测试：22 轮 110 个机器门（`47be6b22f45e64c8a6d207a4c6a1632a`）**110/110 acked**，`p50=2413ms`、`p95=2615ms`、`max=2814ms`、`0 timeouts`、`0 missed`；`fixture`（`e1060b004c7c8d924350927e807cbfa7`）与混合 `smokeScript`（`b4594b656b101356d3e2e110cb2a696e`）均一次完成。
+  - 真实 Yanli 集群 Slurm 无害单核 smoke：先验证 `test48` / `cell_9` / `/data/sac/sample.csv` / 2 核 / `GPUcompute` 零 `sbatch` 拦截，随后提交并完成 `jobId: 62250`（`CPUcompute` 节点 `c8`，`1 core`、`OMP/OPENBLAS/MKL=1`、`sacct COMPLETED|0:0` 及原子完成工件通过）。
+  - 安全清理归档：已导出 294 个线程索引、37 条历史 run、16 条清理备份及前后 git worktree/branch 快照至主树 `/home/zxsun/BetaBattery/results/workflows_cleanup_v25/cleanup_manifest.md`，安全移除 18 个旧版部署文件、14 个干净旧版 worktree、11 个已合并旧分支，并归档 16 个旧版专属线程。
+- **边界与限制**：T3 v0.1.15 原生不提供出站 wait webhook 与线程/run 永久删除接口（`t3 workflow hooks` 仅限 run 启动，`t3_thread_organize` 仅支持 `archive`）；`t3_thread_read` 单独不暴露 `options`，需 `t3_thread_configure` 桥接验证。尚缺真实长时（>数小时）多模型无人值守全流程实跑与外部独立跨家族终审签认（按实测不伪宣称 10/10 无人值守长跑保证）。
