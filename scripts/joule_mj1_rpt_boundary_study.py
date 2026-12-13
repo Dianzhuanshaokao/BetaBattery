@@ -947,6 +947,7 @@ def _load_from_checkpoint(context: Mapping[str, Any], path: Path, actions: Seque
 
 def run_boundary(output_dir: Path) -> dict[str, Any]:
     from cccv_simulation.cccv_engine import _compact_rpt
+    from cccv_simulation.endpoint_state import load_endpoint_checkpoint
     from cccv_simulation.rpt_protocol import load_nominal_rpt_method_contract, nominal_rpt_batch_plan
     from cccv_simulation.spatial_average import corrected_spatial_averages
     from cccv_simulation.twin_rollout import _internal_diagnostics
@@ -1048,7 +1049,7 @@ def run_boundary(output_dir: Path) -> dict[str, Any]:
             persist()
 
             rpt_engine = active_engine.fork_counterfactual(protocol_code="D")
-            control_engine = active_engine.fork_counterfactual(protocol_code="D")
+            control_engine = _build_no_rpt_research_engine(context, load_endpoint_checkpoint(pre_snapshot), action_history)
             if rpt_engine.state is control_engine.state:
                 raise RuntimeError("RPT and no-RPT arms did not receive isolated native states")
             state_match = _native_states_match(rpt_engine.state, control_engine.state)
@@ -1104,6 +1105,8 @@ def run_boundary(output_dir: Path) -> dict[str, Any]:
             post_rpt_engine = _load_from_checkpoint(context, Path(rpt_checkpoint), action_history)
             active_engine = post_rpt_engine
             post_rpt_probe = _probe(post_rpt_engine, 400)
+            _write_json(output_dir / "isolated_probes.json", {"pre_rpt400": pre_probe,
+                        "post_rpt400_treatment": post_rpt_probe, "post_no_rpt_control": pre_probe})
             rpt_actions_started = time.perf_counter()
             rpt_d401 = post_rpt_engine.run_cycle(401, explicit_protocol_code="D")
             rpt_d401["external_stage_wall_time_s"] = time.perf_counter() - rpt_actions_started
@@ -1116,11 +1119,12 @@ def run_boundary(output_dir: Path) -> dict[str, Any]:
             rpt_401_state = _save_state_snapshot(post_rpt_engine, output_dir / "rpt_d401_state",
                                                  "m_cycle_complete", "cycle_diagnostic_snapshot")
 
-            control_probe = _probe(control_engine, 400)
+            control_probe = {**pre_probe, "external_stage_wall_time_s": 0.0, "reuses_pre_rpt_measurement": True}
             active_engine = control_engine
             control_actions_started = time.perf_counter()
             control_d401 = control_engine.run_cycle(401, explicit_protocol_code="D")
             control_d401["external_stage_wall_time_s"] = time.perf_counter() - control_actions_started
+            _write_json(output_dir / "control_d401_attempt.json", control_d401)
             _check_cycle(control_d401, control_engine)
             control_q401 = _one_c_capacity_ah(control_d401)
             control_d401["accepted_1c_net_discharge_ah"] = control_q401
@@ -1298,16 +1302,39 @@ def _load_no_rpt_control_context(base_output: Path) -> dict[str, Any]:
 
 def _build_no_rpt_research_engine(context: Mapping[str, Any], checkpoint: Any,
                                   action_history: Sequence[str]):
-    """Build a one-off no-RPT research arm without weakening engine admission rules."""
-    cls = context["engine_class"]
-    base_engine = context["source_engine"]
-    engine = object.__new__(cls)
-    engine.candidate = context["engine_kwargs"]["candidate"]
-    engine.parameter_values = engine.candidate.parameter_values
-    engine.log10_7d_parameters = tuple(checkpoint.seven_d_log10_values)
-    engine.cell_id = 8
-    engine.protocol_history = base_engine.protocol_history
-    engine.counterfactual_protocol_code = None
+    """Adopt the verified pre-RPT snapshot in a single diagnostic D401 fork."""
+    from cccv_simulation.rpt_protocol import cycle_step_list
+    from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
+
+    class NoRPTD401Forward(JouleMj1WettedDomainForward):
+        def run_m_cycle(self, *, cycle_number, starting_solution, starting_state_provenance,
+                        cell_id, protocol_code, history_code, allow_counterfactual_transition=False,
+                        continuous_action=None):
+            provenance = starting_state_provenance
+            if (
+                (cell_id, cycle_number, protocol_code, history_code) != (8, 401, "D", "DMMHD")
+                or allow_counterfactual_transition is not True or continuous_action is not None
+                or starting_solution is not checkpoint.native_solution
+                or provenance.get("completed_cycle") != 400
+                or provenance.get("completed_event") != "rpt400_not_started_after_d400"
+                or provenance.get("full_rpt_protocol_complete") is not False
+                or provenance.get("no_rpt_control") is not True
+            ):
+                raise ValueError("research forward requires the verified cell_8 pre-RPT400 state and explicit D401")
+            self._require_solution(starting_solution, "saved pre-RPT400 native solution")
+            return self._run(
+                key="r4b_no_rpt_d401", phase="ageing_cycle", cycle_number=401, protocol_code="D",
+                specs=cycle_step_list("D"), starting_solution=starting_solution,
+                starting_state_provenance=provenance,
+                completion_provenance={
+                    "cell_id": 8, "completed_cycle": 401, "completed_event": "m_cycle_complete",
+                    "protocol_code": "D", "state_kind": "pybamm_solution", "is_counterfactual": True,
+                    "source": "r4b_diagnostic_no_rpt_d401", "no_rpt_control": True,
+                    "full_rpt_protocol_complete": False, "production_continuation_eligible": False,
+                },
+            )
+
+    engine = context["source_engine"].fork_counterfactual(protocol_code="D")
     engine.boundary = checkpoint.boundary
     engine._pending_handoff = checkpoint.pending_handoff
     engine.mechanical_lam_increment_mol = float(checkpoint.mechanical_lam_increment_mol)
@@ -1317,7 +1344,7 @@ def _build_no_rpt_research_engine(context: Mapping[str, Any], checkpoint: Any,
     provenance.update(
         cell_id=8,
         completed_cycle=400,
-        completed_event="m_cycle_complete",
+        completed_event="rpt400_not_started_after_d400",
         rpt_cycle=400,
         full_rpt_protocol_complete=False,
         next_m_cycle=None,
@@ -1337,28 +1364,14 @@ def _build_no_rpt_research_engine(context: Mapping[str, Any], checkpoint: Any,
         production_continuation_eligible=False,
     )
     engine._state_provenance = provenance
-    engine.solver_factory = base_engine.solver_factory
-    engine.var_pts = dict(base_engine.var_pts)
-    engine.amount_tolerance_mol = float(base_engine.amount_tolerance_mol)
-    engine.volume_tolerance_m3 = float(base_engine.volume_tolerance_m3)
-    engine.ec_partial_molar_volume_m3_mol = float(base_engine.ec_partial_molar_volume_m3_mol)
-    engine.max_step_duration = base_engine.max_step_duration
-    engine.forward_factory = base_engine.forward_factory
-    engine.progress_callback = base_engine.progress_callback
-    engine.equation_diagnostic = base_engine.equation_diagnostic
-    engine.seven_d_source = dict(base_engine.seven_d_source)
+    engine.forward_factory = NoRPTD401Forward
     engine.sei_reference_thickness_m = float(checkpoint.sei_reference_thickness_m)
-    engine._starting_rpt_cycle = 400
     engine._counterfactual_action_history = list(action_history)
-    engine._counterfactual_planned_actions = ["D"]
-    engine._trajectory = []
-    engine._terminal = False
-    engine.post_rpt_state = None
     engine.provenance_validation = {
         "status": "research_only_no_rpt_control",
         "source_full_rpt_protocol_complete": False,
         "production_continuation_eligible": False,
-        "production_constructor_bypassed": True,
+        "coupled_forward": "registered D sequence with a research-only pre-RPT start",
     }
     engine.checkpoint_path = None
     return engine
@@ -1369,6 +1382,12 @@ def preflight_no_rpt_control(base_output: Path) -> dict[str, Any]:
     engine = _build_no_rpt_research_engine(
         inputs["context"], inputs["checkpoint"], inputs["action_history"]
     )
+    forward = engine._make_forward()
+    forward._run = lambda **payload: [step["phase"] for step in payload["specs"]]
+    phase_order = forward.run_m_cycle(
+        cycle_number=401, starting_solution=engine.state, starting_state_provenance=engine.state_provenance,
+        cell_id=8, protocol_code="D", history_code=engine.protocol_history, allow_counterfactual_transition=True,
+    )
     report = {
         "created_at_utc": _utc_now(),
         "status": "passed",
@@ -1377,6 +1396,7 @@ def preflight_no_rpt_control(base_output: Path) -> dict[str, Any]:
         "source_native_solution_loaded": engine.state is inputs["checkpoint"].native_solution,
         "last_accepted_cycle": engine.last_accepted_cycle,
         "next_action": "D401",
+        "forward_phase_order_no_solve": phase_order,
         "cycle400_completed_event": engine.state_provenance["completed_event"],
         "full_rpt_protocol_complete": engine.state_provenance["full_rpt_protocol_complete"],
         "next_m_cycle_contract_field": engine.state_provenance["next_m_cycle"],
@@ -1389,7 +1409,7 @@ def preflight_no_rpt_control(base_output: Path) -> dict[str, Any]:
         "candidate_7d_matches_saved_native_state": tuple(engine.log10_7d_parameters)
         == tuple(inputs["checkpoint"].seven_d_log10_values),
     }
-    out = base_output / "no_rpt_control"
+    out = base_output / "no_rpt_control_coupled"
     out.mkdir(parents=True, exist_ok=True)
     _write_json(out / "preflight.json", report)
     return report
@@ -1399,7 +1419,7 @@ def run_no_rpt_control(base_output: Path) -> dict[str, Any]:
     from cccv_simulation.endpoint_state import save_endpoint_checkpoint
     from cccv_simulation.spatial_average import corrected_spatial_averages
 
-    out = base_output / "no_rpt_control"
+    out = base_output / "no_rpt_control_coupled"
     out.mkdir(parents=True, exist_ok=True)
     if (out / "run_report.json").exists():
         raise FileExistsError("no-RPT control report already exists; do not retry automatically")
@@ -1467,6 +1487,14 @@ def run_no_rpt_control(base_output: Path) -> dict[str, Any]:
             "seven_d_log10_values": engine.log10_7d_parameters,
             "sei_reference_thickness_m": engine.sei_reference_thickness_m,
         })
+        treatment = _load_from_checkpoint(
+            inputs["context"], base_output / "rpt_treatment_rpt400/endpoint_checkpoint.json", inputs["action_history"],
+        )
+        pre_probe = json.loads((base_output / "isolated_probes.json").read_text())["pre_rpt400"]
+        with corrected_spatial_averages():
+            post_probe = _probe(treatment, 400)
+        _write_json(out / "paired_0p1c_probes.json", {"shared_pre_rpt400": pre_probe, "post_rpt400": post_probe,
+                    "post_skip400": pre_probe, "post_skip_reuses_identical_pre_state": True})
         score = {
             "shared_q400_1c_ah": q400,
             "rpt_arm_q401_1c_ah": q401_rpt,
@@ -1480,6 +1508,7 @@ def run_no_rpt_control(base_output: Path) -> dict[str, Any]:
             ["model_time_delta_s"],
             "no_rpt_wait_s": 0.0,
             "time_matched": False,
+            "post_rpt_minus_no_rpt_0p1c_mAh": 1000.0 * (post_probe["capacity_ah"] - pre_probe["capacity_ah"]),
             "rpt_arm_closure": {
                 "lithium_residual_mol": rpt_d401.get("whole_cell_lithium_balance_residual_mol"),
                 "pore_volume_residual_m3": ((rpt_d401.get("boundary_update") or {}).get("diagnostics") or {}).get(
