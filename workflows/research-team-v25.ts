@@ -741,43 +741,61 @@ workflow("betabattery-team-v25", {
         return yield* stop("Leader quota retry failed after one bounded same-thread retry");
       }
     }
+    const expectedBaseSha = round === 0 ? p.baseSha : (integratedCommitSha ?? p.baseSha);
+    const validateAndFreezeDraft = (draftPayload: { contract?: TaskContract; roundPlan?: unknown }, stageLabel: string):
+      | { ok: true; contract: TaskContract; frozenPlan: NonNullable<CoordinatorStateSnapshot["currentPlan"]> }
+      | { ok: false; error: string } => {
+      if (!draftPayload.contract || !draftPayload.roundPlan) {
+        return { ok: false, error: `${stageLabel} must include both TaskContract and RoundPlan` };
+      }
+      if (draftPayload.contract.baseSha !== expectedBaseSha) {
+        return { ok: false, error: `${stageLabel} TaskContract baseSha (${draftPayload.contract.baseSha}) must equal ${expectedBaseSha}` };
+      }
+      let nextContract: TaskContract;
+      try { nextContract = applySlurmPolicy({ ...draftPayload.contract, round }); }
+      catch (error) { return { ok: false, error: String(error) }; }
+      const validContract = validateTaskContract(nextContract);
+      if (!validContract.ok) return { ok: false, error: `TaskContract rejected (${stageLabel}): ${validContract.errors.join("; ")}` };
+      const planCheck = validateRoundPlan(draftPayload.roundPlan, SEAT_IDS, {
+        paidRunEnabled: paidRun,
+        contextWorktrees: { leader: leader.worktree, advisor: advisor.worktree, reviewer: reviewer.worktree },
+      });
+      if (!planCheck.ok || !planCheck.value) return { ok: false, error: `RoundPlan rejected (${stageLabel}): ${planCheck.error}` };
+      const plan = planCheck.value;
+      if (plan.leaderSeat !== leader.seat || plan.reviewSeat !== reviewer.seat) {
+        return { ok: false, error: `${stageLabel} leader/reviewer seats must match the bound Leader and Reviewer threads` };
+      }
+      for (const worker of plan.workers) {
+        if (worker.threadId === leader.threadId || worker.threadId === advisor.threadId || worker.threadId === reviewer.threadId) {
+          return { ok: false, error: `${stageLabel} worker thread ${worker.threadId} cannot collide with Leader, Advisor, or Reviewer` };
+        }
+      }
+      return {
+        ok: true,
+        contract: nextContract,
+        frozenPlan: {
+          ...plan,
+          workers: plan.workers.map((worker) => ({
+            ...worker,
+            brief: renderFrozenWorkerBrief(nextContract, {
+              role: `Worker ${worker.seat}`,
+              goal: worker.brief.trim() ? `${nextContract.roundGoal} — Slice: ${worker.brief.trim()}` : nextContract.roundGoal,
+              allowedWritePaths: nextContract.allowedWritePaths,
+              reportFormat: "Return JSON with outcome, commitSha, summary, and tests.",
+            }),
+          })),
+        },
+      };
+    };
+
     let draftValue: { contract?: TaskContract; roundPlan?: unknown };
     try { draftValue = extractJson(String(draft.value)) as { contract?: TaskContract; roundPlan?: unknown }; }
     catch (error) { return yield* stop(`Leader contract draft is not valid JSON: ${String(error)}`); }
-    if (!draftValue.contract || !draftValue.roundPlan) return yield* stop("Leader draft must include both TaskContract and RoundPlan");
-    const expectedBaseSha = round === 0 ? p.baseSha : (integratedCommitSha ?? p.baseSha);
-    if (draftValue.contract.baseSha !== expectedBaseSha) {
-      return yield* stop(`Leader draft TaskContract baseSha (${draftValue.contract.baseSha}) must equal ${expectedBaseSha}`);
-    }
-    try { currentContract = applySlurmPolicy({ ...draftValue.contract, round }); }
-    catch (error) { return yield* stop(String(error)); }
-    const validContract = validateTaskContract(currentContract);
-    if (!validContract.ok) return yield* stop(`TaskContract rejected: ${validContract.errors.join("; ")}`);
-    pendingOverallItems = [...new Set([...pendingOverallItems, ...(currentContract.pendingOverallItems ?? [])])];
-    const planCheck = validateRoundPlan(draftValue.roundPlan, SEAT_IDS, {
-      paidRunEnabled: paidRun,
-      contextWorktrees: { leader: leader.worktree, advisor: advisor.worktree, reviewer: reviewer.worktree },
-    });
-    if (!planCheck.ok || !planCheck.value) return yield* stop(`RoundPlan rejected: ${planCheck.error}`);
-    const plan = planCheck.value;
-    if (plan.leaderSeat !== leader.seat || plan.reviewSeat !== reviewer.seat) return yield* stop("RoundPlan leader/reviewer seats must match the bound Leader and Reviewer threads");
-    for (const worker of plan.workers) {
-      if (worker.threadId === leader.threadId || worker.threadId === advisor.threadId || worker.threadId === reviewer.threadId) {
-        return yield* stop(`Worker thread ${worker.threadId} cannot collide with Leader, Advisor, or Reviewer`);
-      }
-    }
-    let frozenPlan = {
-      ...plan,
-      workers: plan.workers.map((worker) => ({
-        ...worker,
-        brief: renderFrozenWorkerBrief(currentContract!, {
-          role: `Worker ${worker.seat}`,
-          goal: worker.brief.trim() ? `${currentContract!.roundGoal} — Slice: ${worker.brief.trim()}` : currentContract!.roundGoal,
-          allowedWritePaths: currentContract!.allowedWritePaths,
-          reportFormat: "Return JSON with outcome, commitSha, summary, and tests.",
-        }),
-      })),
-    };
+    const primaryFreeze = validateAndFreezeDraft(draftValue, "Leader draft");
+    if (!primaryFreeze.ok) return yield* stop(primaryFreeze.error);
+    currentContract = primaryFreeze.contract;
+    pendingOverallItems = [...(currentContract.pendingOverallItems ?? [])];
+    let frozenPlan = primaryFreeze.frozenPlan;
     currentPlan = frozenPlan;
 
     let aligned = false;
@@ -862,16 +880,11 @@ workflow("betabattery-team-v25", {
         }
         try { draftValue = extractJson(String(revised.value)) as { contract?: TaskContract; roundPlan?: unknown }; }
         catch (error) { return yield* stop(`revised contract is invalid JSON; 0 Worker calls were dispatched: ${String(error)}`); }
-        if (!draftValue.contract || !draftValue.roundPlan || !validateTaskContract(draftValue.contract).ok) return yield* stop("revised contract/plan invalid; 0 Worker calls were dispatched");
-        try { currentContract = applySlurmPolicy({ ...draftValue.contract, round }); }
-        catch (error) { return yield* stop(String(error)); }
-        const revisedPlan = validateRoundPlan(draftValue.roundPlan, SEAT_IDS, { paidRunEnabled: paidRun, contextWorktrees: { leader: leader.worktree, advisor: advisor.worktree, reviewer: reviewer.worktree } });
-        if (!revisedPlan.ok || !revisedPlan.value) return yield* stop(`revised plan invalid; 0 Worker calls were dispatched: ${revisedPlan.error}`);
-        if (revisedPlan.value.leaderSeat !== leader.seat || revisedPlan.value.reviewSeat !== reviewer.seat) return yield* stop("revised plan leader/reviewer seats do not match bound threads; 0 Worker calls were dispatched");
-        frozenPlan = {
-          ...revisedPlan.value,
-          workers: revisedPlan.value.workers.map((worker) => ({ ...worker, brief: renderFrozenWorkerBrief(currentContract!, { role: `Worker ${worker.seat}`, goal: currentContract!.roundGoal, allowedWritePaths: currentContract!.allowedWritePaths }) })),
-        };
+        const revisedFreeze = validateAndFreezeDraft(draftValue, "revised contract");
+        if (!revisedFreeze.ok) return yield* stop(`${revisedFreeze.error}; 0 Worker calls were dispatched`);
+        currentContract = revisedFreeze.contract;
+        pendingOverallItems = [...(currentContract.pendingOverallItems ?? [])];
+        frozenPlan = revisedFreeze.frozenPlan;
         currentPlan = frozenPlan;
         digest = contractDigest(currentContract);
       }
@@ -1095,7 +1108,7 @@ workflow("betabattery-team-v25", {
     catch (error) { return yield* stop(`Leader review decision is invalid JSON: ${String(error)}`); }
     if (decision.decision === "continue") {
       round += 1;
-      currentContract = { ...currentContract, round, baseSha: integratedCommitSha, roundInputs: [...(decision.nextTasks ?? [])] };
+      currentContract = { ...currentContract, round, baseSha: integratedCommitSha, roundInputs: [...(decision.nextTasks ?? [])], pendingOverallItems: [...pendingOverallItems] };
       continue;
     }
     if (decision.decision !== "close") return yield* stop("Leader decision must be continue or close");
