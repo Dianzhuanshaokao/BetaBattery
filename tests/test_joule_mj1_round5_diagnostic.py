@@ -831,3 +831,325 @@ def test_render_round1_report_accepts_json_string_cycle_keys(tmp_path):
     }
     rendered = render_round1_report(audit, baseline)
     assert "RPT200" in rendered and "RPT400" in rendered and "38/38 batches" in rendered
+
+
+def test_ageing_forward_duration_step_preserves_fifteen_significant_digits():
+    from types import SimpleNamespace
+
+    from cccv_simulation.ageing_forward import JouleMj1SevenDForward
+
+    duration_s = 161081.856596848
+    calls = []
+
+    class FakeStep:
+        def __init__(self, *, description, tags, **_kwargs):
+            self.description = description
+            self.tags = tags
+
+    class FakeStepAPI:
+        @staticmethod
+        def rest(**kwargs):
+            calls.append(("rest", kwargs))
+            return FakeStep(**kwargs)
+
+        @staticmethod
+        def c_rate(_rate, **kwargs):
+            calls.append(("c_rate", kwargs))
+            return FakeStep(**kwargs)
+
+    forward = object.__new__(JouleMj1SevenDForward)
+    forward.pybamm = SimpleNamespace(step=FakeStepAPI())
+    steps = forward._make_steps(
+        [
+            {
+                "phase": "long_rest",
+                "control": "REST",
+                "direction": "rest",
+                "termination_kind": "duration",
+                "duration_s": duration_s,
+            },
+            {
+                "phase": "long_cc",
+                "control": "CC",
+                "direction": "charge",
+                "termination_kind": "duration",
+                "duration_s": duration_s,
+                "c_rate": 0.02,
+                "nominal_current_a": 0.07,
+            },
+        ]
+    )
+
+    assert len(steps) == 2
+    assert [kwargs["duration"] for _, kwargs in calls] == [
+        "161081.856596848 seconds",
+        "161081.856596848 seconds",
+    ]
+
+
+def test_contrast1_preflight_uses_fixed_coordinates_and_reports_full_phase_plan(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import cccv_simulation.round5_cell8_controls as controls
+
+    coordinates = [float(i) for i in range(11)]
+    batch17_event = {
+        "event_completed": True,
+        "actual_termination": "event: full_charge_cutoff",
+        "end_voltage_v": 4.2,
+    }
+    batches = [{"forward": {"step_results": []}} for _ in range(18)]
+    batches[17] = {"forward": {"step_results": [batch17_event]}}
+    context = {
+        "pre_path": tmp_path / "pre_rpt400_state/endpoint_checkpoint.json",
+        "pre_ckpt": SimpleNamespace(
+            provenance={"completed_event": "rpt400_not_started_after_d400"},
+            seven_d_log10_values=tuple(float(i) for i in range(7)),
+        ),
+        "post_ckpt": SimpleNamespace(
+            provenance={"completed_event": "rpt400_full_charge_after_soc_pulses"}
+        ),
+        "registration_path": tmp_path / "resource_registration.json",
+        "registration": {"fixed_model": {"eleven_d_sampling_coordinates": coordinates}},
+        "rpt400_json": {"rpt": {"batches": batches}},
+    }
+    monkeypatch.setattr(controls, "load_cell8_pre_rpt400_context", lambda **_kwargs: context)
+
+    payload = controls.preflight_contrast1(
+        repo_root=tmp_path,
+        data_root=tmp_path,
+        results_root=tmp_path,
+        output_dir=tmp_path / "preflight",
+    )
+
+    assert payload["status"] == "passed"
+    assert payload["simulation_executed"] is False
+    assert payload["pre_completed_event"] == "rpt400_not_started_after_d400"
+    assert payload["phase_and_fixed_11d"]["source_key"] == "fixed_model.eleven_d_sampling_coordinates"
+    assert payload["phase_and_fixed_11d"]["coordinates"] == coordinates
+    assert payload["phase_and_fixed_11d"]["conditional_inference_performed"] is False
+    assert payload["plan"]["prefix_batch_indices"] == list(range(18))
+    assert payload["plan"]["common_fork_phase"] == "rpt400_full_charge_after_soc_pulses"
+    assert payload["plan"]["probe_batch_index"] == 18
+    assert payload["plan"]["probe_per_arm_count"] == 1
+    assert payload["plan"]["saved_batch17_check"]["event_completed"] is True
+
+    import inspect
+    import ast
+
+    source = inspect.getsource(controls)
+    run_source = inspect.getsource(controls.run_contrast1)
+    assert "infer_endpoint_conditional_11d" not in source
+    assert "_registered_fixed_11d_coordinates(ctx)" in run_source
+    run_tree = ast.parse(run_source)
+    helper_calls = [
+        node
+        for node in ast.walk(run_tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "_run_isolated_0p1c_discharge_probe"
+    ]
+    assert len(helper_calls) == 2
+    assert not any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "probe_capacity"
+        for node in ast.walk(run_tree)
+    )
+
+
+@pytest.mark.parametrize("arm_label", ["unanchored", "anchored"])
+def test_contrast1_arm_executes_one_main_batch18_probe_only(tmp_path, monkeypatch, arm_label):
+    from types import SimpleNamespace
+    from contextlib import nullcontext
+    import sys
+
+    import cccv_simulation.round5_cell8_controls as controls
+
+    main_steps = [
+        {"phase": "discharge_CC", "event_completed": True, "expected_termination": "CC cutoff", "actual_termination": "CC cutoff"},
+        {"phase": "discharge_CV", "event_completed": True, "expected_termination": "CV cutoff", "actual_termination": "CV cutoff"},
+    ]
+    batches = [{} for _ in range(18)] + [
+        {"kind": "full_discharge", "history_code": "DMMHD", "steps": main_steps}
+    ]
+    fake_rpt_protocol = SimpleNamespace(
+        nominal_rpt_batch_plan=lambda *_args, **_kwargs: {"batches": batches},
+        rebuild_boundary_and_handoff=lambda _record: ("post-boundary", "post-handoff"),
+    )
+    fake_endpoint_initial_state = SimpleNamespace(
+        compute_0p1c_qv_summary=lambda _steps, observation_qv=None: {
+            "status": "completed",
+            "model_capacity_ah": 2.75,
+            "encoded_qv_rmse": 0.1,
+            "model_encoded_qv": [],
+            "observed_encoded_qv": None,
+        }
+    )
+    fake_wetted_domain_forward = SimpleNamespace()
+    fake_spatial_average = SimpleNamespace(corrected_spatial_averages=nullcontext)
+    monkeypatch.setitem(sys.modules, "cccv_simulation.endpoint_initial_state", fake_endpoint_initial_state)
+    monkeypatch.setitem(sys.modules, "cccv_simulation.rpt_protocol", fake_rpt_protocol)
+    monkeypatch.setitem(sys.modules, "cccv_simulation.spatial_average", fake_spatial_average)
+    monkeypatch.setitem(sys.modules, "cccv_simulation.wetted_domain_forward", fake_wetted_domain_forward)
+    monkeypatch.setattr(
+        controls,
+        "_extract_solution_inventories",
+        lambda *_args: {"solution": {"total_lithium_mol": 1.0}, "boundary": {"pore_volume_m3": 1.0}},
+    )
+    coupled_calls = []
+    forward_calls = []
+
+    class FakeForward:
+        def _run(self, **_kwargs):
+            forward_calls.append(1)
+            solution = SimpleNamespace(last_state=object())
+            return {
+                "status": "completed",
+                "step_results": main_steps,
+                "continuation_solution": solution,
+                "continuation_state_provenance": {"completed_event": "discharge_complete"},
+            }
+
+    def fake_run_coupled(forward, **kwargs):
+        coupled_calls.append(kwargs)
+        result = kwargs["forward_call"]()
+        return {
+            "status": "completed",
+            "accepted_for_continuation": True,
+            "whole_cell_lithium_balance_residual_mol": 0.0,
+            "boundary_update": {
+                "diagnostics": {"physical_pore_volume_conservation_residual_m3": 0.0}
+            },
+            "forward": result,
+            "mechanical_lam_increment_mol": 0.0,
+        }
+
+    fake_wetted_domain_forward._run_coupled_boundary_cycle = fake_run_coupled
+    engine = SimpleNamespace(
+        state=object(),
+        ec_partial_molar_volume_m3_mol=0.0,
+        amount_tolerance_mol=1e-8,
+        volume_tolerance_m3=1e-12,
+    )
+    result = controls._run_isolated_0p1c_discharge_probe(
+        engine=engine,
+        forward=FakeForward(),
+        boundary="pre-boundary",
+        handoff="pre-handoff",
+        lam=0.0,
+        provenance={"completed_event": "rpt400_full_charge_after_soc_pulses"},
+        reference={},
+        obs_qv=None,
+        arm_label=arm_label,
+    )
+
+    assert len(coupled_calls) == len(forward_calls) == 1
+    assert coupled_calls[0]["rpt_cycle"] == 400
+    assert coupled_calls[0]["forward_call"] is not None
+    assert result["arm"] == arm_label
+    assert result["probe"]["batch_index"] == 18
+    assert result["probe"]["protocol"] == "rpt400_batch_18_0p1c_cc_cv_full_discharge"
+    assert [event["phase"] for event in result["probe"]["cutoff_events"]] == [
+        "discharge_CC",
+        "discharge_CV",
+    ]
+    assert result["probe"]["raw_net_ah"] == pytest.approx(2.75)
+    assert result["probe"]["inventories_before"]["solution"]["total_lithium_mol"] == 1.0
+    assert result["probe"]["inventories_after"]["boundary"]["pore_volume_m3"] == 1.0
+    assert "isolated_4step_probe_from_2p5v" not in result
+
+
+def test_contrast2_matching_failure_skips_probe_and_d401():
+    from types import SimpleNamespace
+
+    import cccv_simulation.round5_cell8_controls as controls
+
+    def fail_if_called(*_args, **_kwargs):
+        pytest.fail("probe or D401 executed despite a failed matching gate")
+
+    engine = SimpleNamespace(probe_capacity=fail_if_called, run_cycle=fail_if_called)
+    continuation = controls._run_sham_probe_and_d401_if_matched(
+        matching_passed=False,
+        sham_engine=engine,
+        sham_forward_cls=object(),
+    )
+
+    assert continuation["status"] == "indeterminate"
+    assert continuation["d401_executed"] is False
+    assert continuation["sham_probe"] is None
+    assert continuation["d401_record"] is None
+    assert continuation["d401_wall_time_s"] is None
+    assert controls.SHAM_TIME_ATOL_S == 1e-3
+    assert controls.SHAM_NEG_STO_ATOL == 1e-5
+    assert controls.SHAM_TARGET_ELAPSED_S == 161081.856596848
+    assert controls.SHAM_TARGET_NEG_STO == 0.040751813942339433
+
+
+@pytest.mark.parametrize(
+    ("runner_name", "artifact_name"),
+    [
+        ("run_contrast1", "contrast1_result.json"),
+        ("run_contrast1", "full_charge_state"),
+        ("run_contrast2", "contrast2_result.json"),
+        ("run_contrast2", "sham_conditioned_state"),
+        ("run_contrast2", "sham_d401_state"),
+    ],
+)
+def test_control_module_refuses_existing_result_and_checkpoint_outputs(
+    tmp_path, runner_name, artifact_name
+):
+    import cccv_simulation.round5_cell8_controls as controls
+
+    output_dir = tmp_path / runner_name
+    target = output_dir / artifact_name
+    if artifact_name.endswith(".json"):
+        target.parent.mkdir(parents=True)
+        target.write_text('{"sentinel": true}\n', encoding="utf-8")
+    else:
+        target.mkdir(parents=True)
+        (target / "sentinel").write_text("unchanged\n", encoding="utf-8")
+
+    with pytest.raises(FileExistsError, match="refusing to overwrite"):
+        getattr(controls, runner_name)(
+            repo_root=tmp_path,
+            data_root=tmp_path,
+            results_root=tmp_path,
+            output_dir=output_dir,
+        )
+    if target.is_dir():
+        assert (target / "sentinel").read_text(encoding="utf-8") == "unchanged\n"
+    else:
+        assert target.read_text(encoding="utf-8") == '{"sentinel": true}\n'
+
+
+@pytest.mark.parametrize("preflight_flag", ["--preflight-contrast1", "--preflight-contrast2"])
+def test_controls_cli_refuses_repeated_preflight_write(tmp_path, monkeypatch, capsys, preflight_flag):
+    import cccv_simulation.round5_cell8_controls as controls
+    from scripts import joule_mj1_round5_controls as controls_cli
+
+    output_dir = tmp_path / preflight_flag.removeprefix("--")
+    output_dir.mkdir()
+    target = output_dir / "preflight.json"
+    target.write_text('{"sentinel": true}\n', encoding="utf-8")
+    monkeypatch.setattr(
+        controls,
+        "load_cell8_pre_rpt400_context",
+        lambda **_kwargs: pytest.fail("preflight read inputs before refusing the existing output"),
+    )
+
+    code = controls_cli.main(
+        [
+            preflight_flag,
+            "--data-root",
+            str(tmp_path),
+            "--results-root",
+            str(tmp_path),
+            "--output-dir",
+            str(output_dir),
+        ]
+    )
+
+    assert code == 2
+    assert "refusing to overwrite preflight output" in capsys.readouterr().err
+    assert target.read_text(encoding="utf-8") == '{"sentinel": true}\n'
