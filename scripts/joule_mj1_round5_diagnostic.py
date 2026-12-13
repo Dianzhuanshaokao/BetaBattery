@@ -20,6 +20,7 @@ from cccv_simulation.round5_preregistration import (
     audit_round5_sources_and_states,
     check_60492_baseline,
     publish_audit_bundle,
+    refresh_round5_audit_payload,
     score_preregistered_cohort,
 )
 
@@ -87,12 +88,45 @@ def _parser() -> argparse.ArgumentParser:
         help="output directory (default: RESULTS_ROOT/CCCV/issue33_digital_twin/round5)",
     )
 
+    refresh = subparsers.add_parser(
+        "refresh",
+        help="refresh persisted R5 audit metadata into a new directory without overwriting existing outputs",
+    )
+    refresh.add_argument(
+        "--data-root",
+        type=Path,
+        default=Path(os.environ.get("BETABATTERY_DATA_DIR", ROOT / "data")),
+        help="read-only data root containing LG_MJ1/raw",
+    )
+    refresh.add_argument(
+        "--results-root",
+        type=Path,
+        default=Path(os.environ.get("BETABATTERY_RESULTS_DIR", ROOT / "results")),
+        help="results root containing CCCV/issue33_digital_twin",
+    )
+    refresh.add_argument(
+        "--prior-audit",
+        type=Path,
+        help="existing round5_source_and_state_audit.json (default: RESULTS_ROOT/CCCV/issue33_digital_twin/round5/round5_source_and_state_audit.json)",
+    )
+    refresh.add_argument(
+        "--output-dir",
+        type=Path,
+        help="new output directory; existing files are refused (default: RESULTS_ROOT/CCCV/issue33_digital_twin/round5/p2_verified_audit)",
+    )
+
     cohort = subparsers.add_parser(
         "score-cohort",
         help="score a JSON cohort while preserving the fixed six-cell denominator",
     )
     cohort.add_argument("--input-json", type=Path, required=True, help="JSON object with an intervals array")
     cohort.add_argument("--output-json", type=Path, required=True, help="new output path; existing files are refused")
+    cohort.add_argument(
+        "--data-root",
+        type=Path,
+        default=Path(os.environ.get("BETABATTERY_DATA_DIR", ROOT / "data")),
+        help="read-only data root containing LG_MJ1/raw",
+    )
     return parser
 
 
@@ -105,7 +139,13 @@ def main(argv: list[str] | None = None) -> int:
             intervals = payload.get("intervals") if isinstance(payload, dict) else payload
             if not isinstance(intervals, list):
                 raise ValueError("input JSON must be a list or contain an 'intervals' list")
-            result = score_preregistered_cohort(intervals)
+            cohort_prov = payload.get("fit_selection_provenance") if isinstance(payload, dict) else None
+            result = score_preregistered_cohort(
+                intervals,
+                repo_root=ROOT,
+                data_root=args.data_root,
+                cohort_fit_selection_provenance=cohort_prov,
+            )
             _publish_one(args.output_json, result)
             print(json.dumps({"status": "completed", "output": str(args.output_json.resolve()),
                               "denominator": result["actual_denominator"],
@@ -116,12 +156,60 @@ def main(argv: list[str] | None = None) -> int:
         output_dir = args.output_dir.expanduser().resolve() if args.output_dir else (
             results_root / "CCCV/issue33_digital_twin/round5"
         )
+        if args.command == "refresh":
+            prior_audit_path = (
+                args.prior_audit.expanduser().resolve()
+                if args.prior_audit
+                else (results_root / "CCCV/issue33_digital_twin/round5/round5_source_and_state_audit.json")
+            )
+            refresh_output_dir = (
+                args.output_dir.expanduser().resolve()
+                if args.output_dir
+                else (results_root / "CCCV/issue33_digital_twin/round5/p2_verified_audit")
+            )
+            prior_audit = _read_json(prior_audit_path)
+            audit = refresh_round5_audit_payload(
+                prior_audit=prior_audit,
+                results_root=results_root,
+                repo_root=ROOT,
+            )
+            baseline = check_60492_baseline(
+                results_root=results_root,
+                repo_root=ROOT,
+                data_root=args.data_root,
+            )
+            published = publish_audit_bundle(
+                audit=audit,
+                baseline=baseline,
+                output_dir=refresh_output_dir,
+            )
+            print(
+                json.dumps(
+                    {
+                        "status": "completed_round5_refresh",
+                        "output_paths": [str(path) for path in published],
+                        "source_rescan_performed": False,
+                        "fixed_denominator": audit["fixed_denominator"],
+                        "60492_passed_all_gates": baseline["passed_all_gates"],
+                        **{flag: False for flag in (
+                            "release_ready", "parameter_truth_available", "verdict_emitted", "exact_waveform_match"
+                        )},
+                    },
+                    ensure_ascii=False,
+                )
+            )
+            return 0
+
         audit = audit_round5_sources_and_states(
             repo_root=ROOT,
             data_root=args.data_root,
             results_root=results_root,
         )
-        baseline = check_60492_baseline(results_root=results_root, repo_root=ROOT)
+        baseline = check_60492_baseline(
+            results_root=results_root,
+            repo_root=ROOT,
+            data_root=args.data_root,
+        )
         published = publish_audit_bundle(audit=audit, baseline=baseline, output_dir=output_dir)
         print(
             json.dumps(

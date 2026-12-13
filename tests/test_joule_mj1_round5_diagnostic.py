@@ -1,44 +1,150 @@
 from __future__ import annotations
 
+import csv
+import hashlib
+import json
+from pathlib import Path
+
 import pytest
 
 from cccv_simulation.round5_preregistration import (
     FIXED_DENOMINATOR,
+    PREREGISTRATION_SHA256,
+    PREREGISTERED_CELL_IDS,
     PREREGISTERED_INTERVALS,
     PREREGISTERED_THRESHOLDS,
+    _baseline_chain_provenance,
+    _validate_60492_checkpoint_lineage,
+    _relative_worktree_paths,
     evaluate_threshold,
+    refresh_round5_audit_payload,
     score_interval,
     score_preregistered_cohort,
 )
+from scripts import joule_mj1_round5_diagnostic as r5_cli
 
 
-def _entry(*, observed_start=3.1, simulated_start=3.1, observed_q201=None, simulated_q201=None):
-    start_cycle, end_cycle = 200, 300
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _valid_fit_selection_provenance() -> dict:
+    return {
+        "source": "results/CCCV/model_registry/frozen_7dc_fit_provenance.json",
+        "excluded_heldout_cell_ids": list(PREREGISTERED_CELL_IDS),
+        "heldout_cells_used_for_fit": False,
+        "heldout_cells_used_for_model_selection": False,
+        "heldout_cells_used_for_prior_forward_simulation": False,
+    }
+
+
+def _entry(
+    tmp_path: Path,
+    *,
+    cell_id: int = 9,
+    start_cycle: int = 200,
+    end_cycle: int = 300,
+    action: str = "M",
+    preceding_action: str = "M",
+    history_code: str = "DMMHH",
+    observed_start: float = 3.1,
+    simulated_start: float = 3.1,
+    observed_q_start_plus_1: float | None = None,
+    simulated_q_start_plus_1: float | None = None,
+    run_report_path: str | None = None,
+    fit_selection_provenance: dict | None = None,
+) -> tuple[dict, Path, Path]:
     observed_q = {
         cycle: 3.1 - 0.001 * (cycle - start_cycle)
         for cycle in range(start_cycle, end_cycle + 1)
     }
     simulated_q = dict(observed_q)
-    if observed_q201 is not None:
-        observed_q[201] = observed_q201
-    if simulated_q201 is not None:
-        simulated_q[201] = simulated_q201
-    return {
-        "cell_id": 9,
+    if observed_q_start_plus_1 is not None:
+        observed_q[start_cycle + 1] = observed_q_start_plus_1
+    if simulated_q_start_plus_1 is not None:
+        simulated_q[start_cycle + 1] = simulated_q_start_plus_1
+
+    repo_root = tmp_path / "repo"
+    data_root = tmp_path / "data"
+    qv_records = {}
+    for label, cycle, capacity in (
+        ("qv_start", start_cycle, observed_start),
+        ("qv_end", end_cycle, 3.0),
+    ):
+        relative = Path("data/LG_MJ1/observations") / f"cell_{cell_id}/rpt_{cycle}/report.json"
+        path = repo_root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        report = {
+            "experiment": "SBI_0.1C",
+            "cell_id": cell_id,
+            "nominal_checkpoint_cycles": cycle,
+            "source_member": f"fixture/cell_{cell_id}_rpt_{cycle}.csv",
+            "source_sha256": f"raw-member-sha-{cell_id}-{cycle}",
+            "status": "encoded_not_inferred",
+            "endpoint_capacity_ah": capacity,
+            "protocol_provenance": "paper nominal CC-CV, not measured I/Step",
+        }
+        path.write_text(json.dumps(report), encoding="utf-8")
+        qv_records[label] = {
+            "artifact_root": "repo",
+            "path": relative.as_posix(),
+            "sha256": _sha(path),
+            "source_member": report["source_member"],
+            "source_member_sha256": report["source_sha256"],
+            "capacity_protocol_id": "joule_mj1_0p1c_rpt_qv",
+            "cell_id": cell_id,
+            "rpt_cycle": cycle,
+        }
+
+    retention_relative = Path("LG_MJ1/raw/retention/Retention.csv")
+    retention_path = data_root / retention_relative
+    retention_path.parent.mkdir(parents=True, exist_ok=True)
+    columns = [""] + [str(cell) for cell in range(1, cell_id + 1)]
+    action_row = ["CYC"] + ["DMMMM"] * cell_id
+    action_row[cell_id] = history_code
+    rows = [columns, action_row]
+    for cycle in range(start_cycle, end_cycle + 1):
+        row = [str(cycle)] + ["0.0"] * cell_id
+        row[cell_id] = str(observed_q[cycle])
+        rows.append(row)
+    with retention_path.open("w", newline="", encoding="utf-8") as stream:
+        csv.writer(stream).writerows(rows)
+
+    entry = {
+        "cell_id": cell_id,
         "start_cycle": start_cycle,
         "end_cycle": end_cycle,
-        "action": "M",
+        "action": action,
         "status": "completed",
-        "observed_0p1c_ah": {"start": 3.1, "end": 3.0},
+        "observed_0p1c_ah": {"start": observed_start, "end": 3.0},
         "simulated_0p1c_ah": {"start": simulated_start, "end": 3.0},
         "observed_1c_ah_by_cycle": {str(k): v for k, v in observed_q.items()},
         "simulated_1c_ah_by_cycle": {str(k): v for k, v in simulated_q.items()},
+        "observed_source_provenance": {
+            "cell_id": cell_id,
+            "start_rpt_cycle": start_cycle,
+            "end_rpt_cycle": end_cycle,
+            "preceding_action": preceding_action,
+            "action": action,
+            "action_history_code": history_code,
+            **qv_records,
+            "retention_1c": {
+                "artifact_root": "data",
+                "path": retention_relative.as_posix(),
+                "sha256": _sha(retention_path),
+                "cell_id": cell_id,
+                "start_cycle": start_cycle,
+                "end_cycle": end_cycle,
+                "capacity_protocol_id": "joule_mj1_1c_cc_cv_to_2p5v_cv_0p1c_cutoff",
+            },
+        },
         "simulated_chain": {
-            "chain_id": "cell9:rpt200->m201-300",
+            "chain_id": f"cell{cell_id}:rpt{start_cycle}->{action}{start_cycle + 1}-{end_cycle}",
             "q_start": {
-                "job_id": "job-before",
+                "job_id": None,
+                "source_run_job_id": "job-before",
                 "cycle_number": start_cycle,
-                "protocol_code": "M",
+                "protocol_code": preceding_action,
                 "source_type": "accepted_ageing_cycle_record",
                 "status": "completed",
                 "accepted_for_continuation": True,
@@ -47,20 +153,30 @@ def _entry(*, observed_start=3.1, simulated_start=3.1, observed_q201=None, simul
                 "source_job_id": "job-before",
                 "cycle_number": start_cycle,
                 "full_rpt_protocol_complete": True,
+                "path": "results/rpt_start/endpoint_checkpoint.json",
             },
             "continuation_job_id": "job-after",
+            "continuation_job_attribution": {
+                "job_id": "job-after",
+                "source_job_id": "job-before",
+                "source_checkpoint": "results/rpt_start/endpoint_checkpoint.json",
+                "run_report_path": run_report_path or f"results/cell_{cell_id}/run_report.json",
+                "source": "run_report.json",
+            },
             "cycle_records": [
                 {
                     "cycle_number": cycle,
-                    "job_id": "job-after",
-                    "protocol_code": "M",
+                    "job_id": None,
+                    "protocol_code": action,
                     "status": "completed",
                     "accepted_for_continuation": True,
                 }
                 for cycle in range(start_cycle + 1, end_cycle + 1)
             ],
         },
+        **({"fit_selection_provenance": fit_selection_provenance} if fit_selection_provenance is not None else {}),
     }
+    return entry, repo_root, data_root
 
 
 def test_all_threshold_boundaries_use_the_registered_comparator():
@@ -75,43 +191,178 @@ def test_all_threshold_boundaries_use_the_registered_comparator():
         assert not evaluate_threshold(name, None)["passed"]
 
 
-def test_identical_unshifted_curves_pass_and_use_a_verified_continuation_chain():
-    result = score_interval(_entry())
+def test_identical_curves_pass_with_verified_source_and_chain(tmp_path):
+    entry, repo_root, data_root = _entry(tmp_path)
+    result = score_interval(entry, repo_root=repo_root, data_root=data_root)
 
     assert result["status"] == "scored"
+    assert result["observed_source_validation"]["status"] == "verified"
+    assert result["observed_source_validation"]["preceding_action"] == "M"
     assert result["simulated_chain_provenance"]["valid"] is True
     assert result["metrics"]["j_observed_mAh"] == pytest.approx(-1.0)
     assert result["metrics"]["j_simulated_mAh"] == pytest.approx(-1.0)
     assert result["metrics"]["one_c_rmse_mAh"] == pytest.approx(0.0)
     assert result["passed_all_gates"] is True
+    assert result["fit_selection_provenance"] is None
+    assert result["fit_selection_provenance_status"] == "unverified"
     assert result["release_ready"] is False
     assert result["parameter_truth_available"] is False
     assert result["verdict_emitted"] is False
     assert result["exact_waveform_match"] is False
 
 
-def test_curve_offset_is_not_removed_or_translated_before_scoring():
-    entry = _entry()
+def test_boundary_switch_uses_source_preceding_action_for_q_start(tmp_path):
+    entry, repo_root, data_root = _entry(
+        tmp_path,
+        cell_id=69,
+        action="D",
+        preceding_action="H",
+        history_code="DHDDH",
+    )
+    result = score_interval(entry, repo_root=repo_root, data_root=data_root)
+
+    assert result["observed_source_validation"]["preceding_action"] == "H"
+    assert result["observed_source_validation"]["action"] == "D"
+    assert result["simulated_chain_provenance"]["valid"] is True
+    assert result["passed_all_gates"] is True
+
+
+def test_missing_observed_source_makes_interval_unscorable(tmp_path):
+    entry, repo_root, data_root = _entry(tmp_path)
+    del entry["observed_source_provenance"]
+    result = score_interval(entry, repo_root=repo_root, data_root=data_root)
+
+    assert result["status"] == "unscorable"
+    assert "observed source provenance is missing" in result["failure_reason"]
+    assert result["passed_all_gates"] is False
+    assert result["gates"]["j_same_sign_when_observed_magnitude_at_least_3_mAh"]["passed"] is False
+
+
+def test_qv_rpt_mismatch_makes_interval_unscorable(tmp_path):
+    entry, repo_root, data_root = _entry(tmp_path)
+    entry["observed_source_provenance"]["qv_end"]["rpt_cycle"] = 400
+    result = score_interval(entry, repo_root=repo_root, data_root=data_root)
+
+    assert result["status"] == "unscorable"
+    assert "qv_end source cell/RPT identity mismatch" in result["failure_reason"]
+
+
+def test_qv_cell_mismatch_makes_interval_unscorable(tmp_path):
+    entry, repo_root, data_root = _entry(tmp_path)
+    entry["observed_source_provenance"]["qv_start"]["cell_id"] = 8
+    result = score_interval(entry, repo_root=repo_root, data_root=data_root)
+
+    assert result["status"] == "unscorable"
+    assert "qv_start source cell/RPT identity mismatch" in result["failure_reason"]
+
+
+def test_retention_source_sha_mismatch_makes_interval_unscorable(tmp_path):
+    entry, repo_root, data_root = _entry(tmp_path)
+    entry["observed_source_provenance"]["retention_1c"]["sha256"] = "0" * 64
+    result = score_interval(entry, repo_root=repo_root, data_root=data_root)
+
+    assert result["status"] == "unscorable"
+    assert "SHA-256 is missing or mismatched" in result["failure_reason"]
+
+
+def test_60492_checkpoint_lineage_and_null_job_ids_are_explicit():
+    checkpoint_path = "/results/track_b/rpt_200/endpoint_checkpoint.json"
+    cycle = {
+        "cycle_number": 200,
+        "job_id": None,
+        "protocol_code": "M",
+        "status": "completed",
+        "accepted_for_continuation": True,
+    }
+    continuation = [
+        {
+            "cycle_number": cycle_number,
+            "job_id": None,
+            "protocol_code": "M",
+            "status": "completed",
+            "accepted_for_continuation": True,
+        }
+        for cycle_number in range(201, 301)
+    ]
+    evidence = _baseline_chain_provenance(
+        start_cycle=200,
+        end_cycle=300,
+        source_job_id="60377",
+        continuation_job_id="60492",
+        continuation_source_checkpoint=checkpoint_path,
+        continuation_run_report_path="results/CCCV/issue33_digital_twin/round3/physics/native_forward/run_report.json",
+        cycle200_record=cycle,
+        continuation_records=continuation,
+    )
+    assert evidence["q_start"]["job_id"] is None
+    assert evidence["cycle_records"][0]["job_id"] is None
+    assert evidence["continuation_job_attribution"]["job_id"] == "60492"
+    assert evidence["continuation_job_attribution"]["run_report_path"].endswith("run_report.json")
+    assert evidence["continuation_job_attribution"]["source"] == "run_report.json"
+
+    checkpoint = {
+        "cell_id": 8,
+        "rpt_cycle": 200,
+        "provenance": {
+            "completed_cycle": 200,
+            "full_rpt_protocol_complete": True,
+            "next_m_cycle": 201,
+            "expected_batch_count": 38,
+            "completed_batch_count": 38,
+            "expected_step_count": 144,
+            "completed_step_count": 144,
+        },
+    }
+    rollout = {"job_id": 60377}
+    run = {
+        "cell_id": 8,
+        "start_cycle": 200,
+        "end_cycle": 300,
+        "explicit_action": "M",
+        "source_job_id": 60377,
+        "slurm_job_id": 60492,
+        "source_checkpoint": checkpoint_path,
+    }
+    verified = _validate_60492_checkpoint_lineage(
+        checkpoint=checkpoint,
+        checkpoint_path=Path(checkpoint_path),
+        run_report=run,
+        rollout_report=rollout,
+    )
+    assert verified["status"] == "verified"
+    checkpoint["provenance"]["expected_step_count"] = 143
+    with pytest.raises(ValueError, match="protocol-completion"):
+        _validate_60492_checkpoint_lineage(
+            checkpoint=checkpoint,
+            checkpoint_path=Path(checkpoint_path),
+            run_report=run,
+            rollout_report=rollout,
+        )
+
+
+def test_curve_offset_is_not_removed_or_translated_before_scoring(tmp_path):
+    entry, repo_root, data_root = _entry(tmp_path)
     entry["simulated_1c_ah_by_cycle"] = {
         str(cycle): value + 0.001
-        for cycle, value in ((int(key), value) for key, value in entry["simulated_1c_ah_by_cycle"].items())
+        for cycle, value in (
+            (int(key), value) for key, value in entry["simulated_1c_ah_by_cycle"].items()
+        )
     }
-    entry["simulated_chain"]["q_start"]["source_type"] = "accepted_ageing_cycle_record"
-    result = score_interval(entry)
+    result = score_interval(entry, repo_root=repo_root, data_root=data_root)
 
     assert result["metrics"]["one_c_rmse_mAh"] == pytest.approx(1.0)
     assert result["metrics"]["one_c_mae_mAh"] == pytest.approx(1.0)
     assert result["metrics"]["one_c_signed_bias_mAh"] == pytest.approx(1.0)
 
 
-def test_capacity_endpoint_error_is_strictly_less_than_five_mAh():
-    exact = _entry(simulated_start=3.105)
+def test_capacity_endpoint_error_is_strictly_less_than_five_mAh(tmp_path):
+    exact, repo_root, data_root = _entry(tmp_path / "exact", simulated_start=3.105)
     exact["simulated_0p1c_ah"]["end"] = 3.005
-    below = _entry(simulated_start=3.104999)
+    below, below_repo_root, below_data_root = _entry(tmp_path / "below", simulated_start=3.104999)
     below["simulated_0p1c_ah"]["end"] = 3.004999
 
-    exact_result = score_interval(exact)
-    below_result = score_interval(below)
+    exact_result = score_interval(exact, repo_root=repo_root, data_root=data_root)
+    below_result = score_interval(below, repo_root=below_repo_root, data_root=below_data_root)
 
     assert exact_result["gates"]["start_0p1c_abs_error_mAh"]["passed"] is False
     assert exact_result["gates"]["end_0p1c_abs_error_mAh"]["passed"] is False
@@ -119,24 +370,28 @@ def test_capacity_endpoint_error_is_strictly_less_than_five_mAh():
     assert below_result["gates"]["end_0p1c_abs_error_mAh"]["passed"] is True
 
 
-def test_j_sign_gate_applies_at_three_mAh_but_not_below_three():
-    at_boundary = score_interval(
-        _entry(observed_q201=3.103, simulated_q201=3.097)
+def test_j_sign_gate_applies_at_three_mAh_but_not_below_three(tmp_path):
+    at_boundary, repo_root, data_root = _entry(
+        tmp_path / "at", observed_q_start_plus_1=3.103, simulated_q_start_plus_1=3.097
     )
-    below_boundary = score_interval(
-        _entry(observed_q201=3.102999, simulated_q201=3.097)
+    below_boundary, below_repo_root, below_data_root = _entry(
+        tmp_path / "below", observed_q_start_plus_1=3.102999, simulated_q_start_plus_1=3.097
+    )
+    at = score_interval(at_boundary, repo_root=repo_root, data_root=data_root)
+    below = score_interval(
+        below_boundary, repo_root=below_repo_root, data_root=below_data_root
     )
 
-    assert at_boundary["gates"]["j_abs_error_mAh"]["passed"]
-    assert not at_boundary["gates"]["j_same_sign_when_observed_magnitude_at_least_3_mAh"]["passed"]
-    assert not below_boundary["gates"]["j_same_sign_when_observed_magnitude_at_least_3_mAh"]["condition_applies"]
-    assert below_boundary["gates"]["j_same_sign_when_observed_magnitude_at_least_3_mAh"]["passed"]
+    assert at["gates"]["j_abs_error_mAh"]["passed"]
+    assert not at["gates"]["j_same_sign_when_observed_magnitude_at_least_3_mAh"]["passed"]
+    assert not below["gates"]["j_same_sign_when_observed_magnitude_at_least_3_mAh"]["condition_applies"]
+    assert below["gates"]["j_same_sign_when_observed_magnitude_at_least_3_mAh"]["passed"]
 
 
-def test_probe_or_cross_chain_q_start_cannot_score_j_even_if_numeric_error_is_small():
-    entry = _entry()
+def test_probe_or_cross_chain_q_start_cannot_score_j_even_if_numeric_error_is_small(tmp_path):
+    entry, repo_root, data_root = _entry(tmp_path)
     entry["simulated_chain"]["q_start"]["source_type"] = "isolated_probe"
-    result = score_interval(entry)
+    result = score_interval(entry, repo_root=repo_root, data_root=data_root)
 
     assert result["gates"]["j_same_continuous_chain"]["passed"] is False
     assert result["gates"]["j_abs_error_mAh"]["passed"] is False
@@ -144,11 +399,13 @@ def test_probe_or_cross_chain_q_start_cannot_score_j_even_if_numeric_error_is_sm
     assert result["passed_all_gates"] is False
 
 
-def test_missing_failed_and_unexpected_cells_preserve_denominator_six():
-    valid = _entry()
+def test_missing_failed_and_unexpected_cells_preserve_denominator_six(tmp_path):
+    valid, repo_root, data_root = _entry(tmp_path / "valid")
     failed = dict(valid, status="failed", cell_id=13, start_cycle=400, end_cycle=500)
     replacement = dict(valid, cell_id=8)
-    result = score_preregistered_cohort([valid, failed, replacement])
+    result = score_preregistered_cohort(
+        [valid, failed, replacement], repo_root=repo_root, data_root=data_root
+    )
 
     assert FIXED_DENOMINATOR == 6
     assert result["actual_denominator"] == 6
@@ -159,13 +416,16 @@ def test_missing_failed_and_unexpected_cells_preserve_denominator_six():
     ]
     assert sum(row["status"] == "unscorable" for row in result["intervals"]) == 5
     assert result["cohort_passed"] is False
+    assert result["fit_selection_provenance"]["status"] == "unverified"
 
 
-def test_wrong_interval_or_duplicate_cell_is_not_a_replacement():
-    wrong = _entry()
+def test_wrong_interval_or_duplicate_cell_is_not_a_replacement(tmp_path):
+    wrong, repo_root, data_root = _entry(tmp_path / "wrong")
     wrong["end_cycle"] = 400
-    duplicate = _entry()
-    result = score_preregistered_cohort([wrong, duplicate])
+    duplicate, _, _ = _entry(tmp_path / "duplicate")
+    result = score_preregistered_cohort(
+        [wrong, duplicate], repo_root=repo_root, data_root=data_root
+    )
 
     first = result["intervals"][0]
     assert first["status"] == "unscorable"
@@ -173,14 +433,401 @@ def test_wrong_interval_or_duplicate_cell_is_not_a_replacement():
     assert result["actual_denominator"] == 6
     assert result["passed_interval_count"] == 0
 
-    wrong_only = score_preregistered_cohort([wrong])
+    wrong_only = score_preregistered_cohort([wrong], repo_root=repo_root, data_root=data_root)
     assert wrong_only["intervals"][0]["failure_reason"] == "fixed_interval_identity_mismatch"
     assert wrong_only["passed_interval_count"] == 0
 
 
-def test_malformed_json_rows_do_not_remove_fixed_denominator_slots():
-    result = score_preregistered_cohort([None, "not-an-interval"])
+def test_malformed_json_rows_do_not_remove_fixed_denominator_slots(tmp_path):
+    result = score_preregistered_cohort(
+        [None, "not-an-interval"], repo_root=tmp_path, data_root=tmp_path
+    )
 
     assert result["actual_denominator"] == FIXED_DENOMINATOR
     assert result["scored_interval_count"] == 0
     assert result["passed_interval_count"] == 0
+    assert result["cohort_passed"] is False
+
+
+def test_generic_non_60492_run_report_attribution_passes_and_missing_path_fails(tmp_path):
+    entry, repo_root, data_root = _entry(
+        tmp_path,
+        cell_id=13,
+        start_cycle=400,
+        end_cycle=500,
+        action="M",
+        preceding_action="D",
+        history_code="DHMDM",
+        run_report_path="results/CCCV/cell_13_m400/custom_run_report.json",
+    )
+    ok = score_interval(entry, repo_root=repo_root, data_root=data_root)
+    assert ok["simulated_chain_provenance"]["valid"] is True
+    assert ok["passed_all_gates"] is True
+
+    bad_entry = json.loads(json.dumps(entry))
+    bad_entry["simulated_chain"]["continuation_job_attribution"]["run_report_path"] = ""
+    bad = score_interval(bad_entry, repo_root=repo_root, data_root=data_root)
+    assert bad["simulated_chain_provenance"]["valid"] is False
+    assert bad["simulated_chain_provenance"]["reason"] == "continuation_job_attribution_missing_or_conflicting"
+    assert bad["passed_all_gates"] is False
+
+
+def test_unscorable_gates_schema_matches_scored_gates_schema(tmp_path):
+    good, repo_root, data_root = _entry(tmp_path / "good")
+    scored = score_interval(good, repo_root=repo_root, data_root=data_root)
+    bad = json.loads(json.dumps(good))
+    del bad["observed_source_provenance"]
+    unscorable = score_interval(bad, repo_root=repo_root, data_root=data_root)
+
+    assert set(unscorable["gates"]) == set(scored["gates"])
+    for gate_name in scored["gates"]:
+        assert set(unscorable["gates"][gate_name]) == set(scored["gates"][gate_name])
+
+
+def test_cohort_requires_explicit_heldout_exclusion_provenance_for_cohort_passed(tmp_path):
+    histories = {
+        9: ("DMMHH", "M"),
+        13: ("DHMDM", "D"),
+        69: ("DHDDH", "H"),
+        80: ("DMHMD", "M"),
+        77: ("DHHDD", "H"),
+        21: ("DMHMH", "M"),
+    }
+    shared_root = tmp_path / "shared"
+    repo_root = shared_root / "repo"
+    data_root = shared_root / "data"
+    retention_relative = Path("LG_MJ1/raw/retention/Retention.csv")
+    retention_path = data_root / retention_relative
+    retention_path.parent.mkdir(parents=True, exist_ok=True)
+    max_cid = max(histories)
+    columns = [""] + [str(cell) for cell in range(1, max_cid + 1)]
+    action_row = ["CYC"] + ["DMMMM"] * max_cid
+    for cid, (hcode, _) in histories.items():
+        action_row[cid] = hcode
+    rows = [columns, action_row]
+    for cycle in range(200, 501):
+        row = [str(cycle)] + ["0.0"] * max_cid
+        for cid in histories:
+            row[cid] = str(3.1 - 0.001 * (cycle - 200))
+        rows.append(row)
+    with retention_path.open("w", newline="", encoding="utf-8") as stream:
+        csv.writer(stream).writerows(rows)
+    retention_sha = _sha(retention_path)
+
+    entries_without_prov = []
+    for spec in PREREGISTERED_INTERVALS:
+        cid = spec["cell_id"]
+        hcode, prev = histories[cid]
+        entry, _, _ = _entry(
+            shared_root / f"stage_{cid}",
+            cell_id=cid,
+            start_cycle=spec["start_cycle"],
+            end_cycle=spec["end_cycle"],
+            action=spec["action"],
+            preceding_action=prev,
+            history_code=hcode,
+            run_report_path=f"results/cohort/cell_{cid}/run_report.json",
+        )
+        # Copy the per-cell Q-V report fixtures into shared repo_root and point Retention.csv to shared data_root.
+        for label in ("qv_start", "qv_end"):
+            rel = entry["observed_source_provenance"][label]["path"]
+            src_report = shared_root / f"stage_{cid}" / "repo" / rel
+            dst_report = repo_root / rel
+            dst_report.parent.mkdir(parents=True, exist_ok=True)
+            dst_report.write_bytes(src_report.read_bytes())
+        entry["observed_1c_ah_by_cycle"] = {
+            str(cycle): 3.1 - 0.001 * (cycle - 200)
+            for cycle in range(spec["start_cycle"], spec["end_cycle"] + 1)
+        }
+        entry["simulated_1c_ah_by_cycle"] = dict(entry["observed_1c_ah_by_cycle"])
+        entry["observed_source_provenance"]["retention_1c"]["sha256"] = retention_sha
+        entries_without_prov.append(entry)
+
+    no_prov = score_preregistered_cohort(entries_without_prov, repo_root=repo_root, data_root=data_root)
+    assert no_prov["scored_interval_count"] == 6
+    assert no_prov["passed_interval_count"] == 6
+    assert no_prov["fit_selection_provenance"]["status"] == "unverified"
+    assert no_prov["fit_selection_provenance"]["heldout_cells_excluded_verified"] is False
+    assert no_prov["cohort_passed"] is False
+
+    incomplete_prov = _valid_fit_selection_provenance()
+    incomplete_prov["excluded_heldout_cell_ids"] = [9, 13, 69, 80, 77]  # missing 21
+    partial = score_preregistered_cohort(
+        entries_without_prov,
+        repo_root=repo_root,
+        data_root=data_root,
+        cohort_fit_selection_provenance=incomplete_prov,
+    )
+    assert partial["fit_selection_provenance"]["status"] == "unverified"
+    assert partial["cohort_passed"] is False
+
+    not_false_prov = _valid_fit_selection_provenance()
+    not_false_prov["heldout_cells_used_for_model_selection"] = True
+    tainted = score_preregistered_cohort(
+        entries_without_prov,
+        repo_root=repo_root,
+        data_root=data_root,
+        cohort_fit_selection_provenance=not_false_prov,
+    )
+    assert tainted["fit_selection_provenance"]["status"] == "unverified"
+    assert tainted["cohort_passed"] is False
+
+    valid_prov = _valid_fit_selection_provenance()
+    passed = score_preregistered_cohort(
+        entries_without_prov,
+        repo_root=repo_root,
+        data_root=data_root,
+        cohort_fit_selection_provenance=valid_prov,
+    )
+    assert passed["passed_interval_count"] == 6
+    assert passed["fit_selection_provenance"]["status"] == "verified"
+    assert passed["fit_selection_provenance"]["heldout_cells_excluded_verified"] is True
+    assert passed["cohort_passed"] is True
+
+
+@pytest.mark.parametrize("missing_source", ["qv_start", "retention_1c"])
+def test_missing_observed_file_only_marks_that_fixed_interval_unscorable(tmp_path, missing_source):
+    missing, repo_root, data_root = _entry(tmp_path / "missing", cell_id=9)
+    valid, other_repo_root, other_data_root = _entry(
+        tmp_path / "valid",
+        cell_id=13,
+        start_cycle=400,
+        end_cycle=500,
+        action="M",
+        preceding_action="D",
+        history_code="DHMDM",
+    )
+
+    for entry, source_repo, source_data in (
+        (missing, repo_root, data_root),
+        (valid, other_repo_root, other_data_root),
+    ):
+        for label in ("qv_start", "qv_end"):
+            relative = entry["observed_source_provenance"][label]["path"]
+            destination = repo_root / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes((source_repo / relative).read_bytes())
+        original_retention = Path(entry["observed_source_provenance"]["retention_1c"]["path"])
+        retention_relative = Path("LG_MJ1/raw/retention") / f"Retention_cell_{entry['cell_id']}.csv"
+        retention_path = data_root / retention_relative
+        retention_path.parent.mkdir(parents=True, exist_ok=True)
+        retention_path.write_bytes((source_data / original_retention).read_bytes())
+        entry["observed_source_provenance"]["retention_1c"]["path"] = retention_relative.as_posix()
+        entry["observed_source_provenance"]["retention_1c"]["sha256"] = _sha(retention_path)
+
+    missing_artifact = missing["observed_source_provenance"][missing_source]
+    missing_path = (repo_root if missing_source != "retention_1c" else data_root) / missing_artifact["path"]
+    missing_path.unlink()
+    result = score_preregistered_cohort([missing, valid], repo_root=repo_root, data_root=data_root)
+
+    assert result["actual_denominator"] == FIXED_DENOMINATOR == 6
+    assert result["scored_interval_count"] == 1
+    assert result["intervals"][0]["cell_id"] == 9
+    assert result["intervals"][0]["status"] == "unscorable"
+    assert f"{missing_source} source artifact is missing or unreadable" in result["intervals"][0]["failure_reason"]
+    assert result["intervals"][1]["cell_id"] == 13
+    assert result["intervals"][1]["status"] == "scored"
+    assert all(row["status"] == "unscorable" for row in result["intervals"][2:])
+    assert result["cohort_passed"] is False
+
+
+def test_refresh_normalizes_existing_older_worktree_paths_only(tmp_path, monkeypatch):
+    repo_root = tmp_path / "current"
+    relative_source = Path("src/cccv_simulation/round5_preregistration.py")
+    current_source = repo_root / relative_source
+    current_source.parent.mkdir(parents=True)
+    current_source.write_text("fixture\n", encoding="utf-8")
+
+    main_tree_result = "/home/zxsun/BetaBattery/results/CCCV/example.json"
+    equivalent_result = repo_root / "results/CCCV/example.json"
+    equivalent_result.parent.mkdir(parents=True)
+    equivalent_result.write_text("fixture\n", encoding="utf-8")
+    old_worktree_path = (
+        tmp_path
+        / ".t3/worktrees/BetaBattery/older-slot"
+        / relative_source
+    )
+    prior_audit = {
+        "preregistration_sha256": PREREGISTRATION_SHA256,
+        "older_worktree_references": [str(old_worktree_path)],
+        "main_tree_result": main_tree_result,
+        "rpt400_boundary_evidence": {
+            "rpt400_full_protocol": {},
+            "recoverable_prestate_scope": {},
+        },
+        "preregistered_six_source_checkability_only": {"cells": []},
+    }
+    monkeypatch.setattr(
+        "cccv_simulation.round5_preregistration._read_json",
+        lambda _path: {
+            "rpt": {
+                "continuation_state_provenance": {
+                    "expected_batch_count": 38,
+                    "expected_step_count": 144,
+                },
+                "accepted_batch_count": 38,
+                "completed_step_count": 144,
+            }
+        },
+    )
+
+    refreshed = refresh_round5_audit_payload(
+        prior_audit=prior_audit,
+        results_root=tmp_path / "results",
+        repo_root=repo_root,
+    )
+
+    assert refreshed["older_worktree_references"] == [relative_source.as_posix()]
+    assert refreshed["main_tree_result"] == main_tree_result
+    assert _relative_worktree_paths(main_tree_result, repo_root) == main_tree_result
+    assert str(old_worktree_path) not in json.dumps(refreshed)
+
+
+def test_cli_refuses_to_overwrite_existing_scientific_outputs(tmp_path, monkeypatch, capsys):
+    output_dir = tmp_path / "round5_out"
+    output_dir.mkdir()
+    target = output_dir / "round5_source_and_state_audit.json"
+    target.write_text('{"sentinel": true}\n', encoding="utf-8")
+
+    prior_audit = tmp_path / "prior_audit.json"
+    prior_audit.write_text(
+        json.dumps(
+            {
+                "preregistration_sha256": PREREGISTRATION_SHA256,
+                "fixed_denominator": FIXED_DENOMINATOR,
+                "rpt400_boundary_evidence": {
+                    "rpt400_full_protocol": {},
+                    "recoverable_prestate_scope": {},
+                },
+                "preregistered_six_source_checkability_only": {"cells": []},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    prerequisites = []
+    publish_calls = []
+
+    def fake_baseline(**_kwargs):
+        prerequisites.append("baseline")
+        return {"metrics": {}, "gates": {}}
+
+    actual_publish = r5_cli.publish_audit_bundle
+
+    def publish_spy(**kwargs):
+        publish_calls.append(kwargs)
+        return actual_publish(**kwargs)
+
+    monkeypatch.setattr(
+        "cccv_simulation.round5_preregistration._read_json",
+        lambda _path: {
+            "rpt": {
+                "continuation_state_provenance": {
+                    "expected_batch_count": 38,
+                    "expected_step_count": 144,
+                },
+                "accepted_batch_count": 38,
+                "completed_step_count": 144,
+            }
+        },
+    )
+    monkeypatch.setattr(r5_cli, "check_60492_baseline", fake_baseline)
+    monkeypatch.setattr(r5_cli, "publish_audit_bundle", publish_spy)
+
+    exit_code = r5_cli.main(
+        [
+            "refresh",
+            "--results-root",
+            str(tmp_path),
+            "--prior-audit",
+            str(prior_audit),
+            "--output-dir",
+            str(output_dir),
+        ]
+    )
+    assert exit_code == 2
+    assert prerequisites == ["baseline"]
+    assert len(publish_calls) == 1
+    assert "refusing to overwrite existing scientific outputs" in capsys.readouterr().err
+    assert target.read_text(encoding="utf-8") == '{"sentinel": true}\n'
+
+    cohort_input = tmp_path / "empty_cohort.json"
+    cohort_input.write_text('{"intervals": []}\n', encoding="utf-8")
+    cohort_output = tmp_path / "existing_cohort.json"
+    cohort_output.write_text('{"cohort_sentinel": true}\n', encoding="utf-8")
+    cohort_exit = r5_cli.main(
+        [
+            "score-cohort",
+            "--input-json",
+            str(cohort_input),
+            "--output-json",
+            str(cohort_output),
+        ]
+    )
+    assert cohort_exit == 2
+    assert "refusing to overwrite scientific output" in capsys.readouterr().err
+    assert cohort_output.read_text(encoding="utf-8") == '{"cohort_sentinel": true}\n'
+
+
+def test_render_round1_report_accepts_json_string_cycle_keys(tmp_path):
+    from cccv_simulation.round5_preregistration import render_round1_report, PREREGISTERED_THRESHOLDS
+
+    audit = {
+        "preregistration_sha256": "abc",
+        "source_protocol_audit": {
+            "measured_0p1c_qv": {
+                "cell_8_endpoints": {
+                    str(c): {
+                        "source_member": f"m_{c}.csv",
+                        "endpoint_capacity_ah": 3.1,
+                        "endpoint_voltage_v": 2.5,
+                    }
+                    for c in (200, 300, 400)
+                }
+            },
+            "measured_1c_retention": {
+                "cell_8_observed_ah_by_actual_cycle": {
+                    str(c): 3.1 for c in (200, 201, 300, 400)
+                }
+            },
+        },
+        "preregistered_six_source_checkability_only": {"cells": []},
+        "native_checkpoint_inventory": {
+            "rpt400_pre_after_d400": {},
+            "rpt400_post_full_rpt": {},
+        },
+        "rpt400_boundary_evidence": {
+            "rpt400_full_protocol": {
+                "completed_batches": 38,
+                "expected_batches": 38,
+                "completed_steps": 144,
+                "expected_steps": 144,
+                "model_time_delta_s": 161081.857,
+            },
+            "no_rpt_control": {
+                "job_id": "62218",
+                "wait_s": 0.0,
+                "rpt_arm_j_mAh": -2.503,
+                "no_rpt_arm_j_mAh": -0.254,
+            },
+        },
+    }
+    baseline = {
+        "metrics": {
+            "start_0p1c_error_mAh": -17.0,
+            "end_0p1c_error_mAh": -12.0,
+            "0p1c_increment_error_mAh": 5.0,
+            "j_simulated_mAh": -4.0,
+            "j_observed_mAh": 21.0,
+            "raw_q1_q10_simulated_mAh": 3.9,
+            "raw_q1_q10_observed_mAh": 19.8,
+            "wave_frozen_e10_simulated_mAh": 1.0,
+            "wave_frozen_e10_observed_mAh": 14.1,
+        },
+        "gates": {
+            name: {"value": 1.0, "comparison": rule["comparison"], "limit": rule["limit"], "passed": True}
+            for name, rule in PREREGISTERED_THRESHOLDS.items()
+        },
+    }
+    rendered = render_round1_report(audit, baseline)
+    assert "RPT200" in rendered and "RPT400" in rendered and "38/38 batches" in rendered
