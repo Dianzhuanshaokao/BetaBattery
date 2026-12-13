@@ -40,3 +40,9 @@
 
 - 逐圈非线性轨迹预测精度、未见数据上的泛化和实芯策略收益仍缺直接证据。80% EOL 受 500 圈观测窗口和高比例右删失限制。
 - 正式合并、发布与关单依团队终审及 Dispatcher 签认。当前 `parameter_truth_available=false`、`verdict_emitted=false`、`release_ready=false`、`exact_waveform_match=false`。
+
+## V2.5 Workflow Engine Slice 2
+
+- 新增 `betabattery-team-v25`：合同/协议对齐后冻结 Worker brief，严格绑定线程回执；协调器使用 fencing lease、精确 outbox 重放、确认后 ACK 和 append-only 事件日志；回执桥支持失败后原样补发；Slurm 通过 intent-before-sbatch、精确不确定提交对账、终态与原子工件检查。V2.4.2 workflow 源保持不变，旧 V2/V2.1/V2.2/V2.3/V2.4/V2.4.1/finalizer 入口已退役。
+- `node --test tests/test_t3_team_workflows.ts`：**57 passed, 0 failed in 40.13 s**。覆盖旧 51 项回归与 V2.5 回执/租约/outbox 崩溃点/Slurm fake CLI/终态限流测试。`deploy --variant=v25 --check` 与 `deploy --variant=v242 --check`、两个脚本语法检查及 `git diff --check` 均通过。
+- 验证限于本地纯函数、隔离临时 Git 仓库和 mock T3/ACP/Slurm CLI；未启动真实 T3 workflow、模型、GitHub 写入或 Slurm 作业。T3 v0.1.15 无 webhook；schedule_task watchdog 需要部署方配置。

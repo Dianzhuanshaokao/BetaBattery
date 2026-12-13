@@ -475,7 +475,7 @@ export function canSubmitSlurmIntent(
 ): { ok: true; allowSubmission: true; action: "create" } | { ok: true; allowSubmission: false; action: "reuse"; existingRecord: SlurmSubmissionRecord } {
   const records = Array.isArray(ledger) ? ledger : Object.values(ledger);
   const existing = records.find((record) => record.submissionKey === submissionKey);
-  if (existing && ["intent", "submitted", "pending_reconcile", "running", "completed"].includes(existing.status)) {
+  if (existing) {
     return { ok: true, allowSubmission: false, action: "reuse", existingRecord: existing };
   }
   return { ok: true, allowSubmission: true, action: "create" };

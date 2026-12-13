@@ -75,12 +75,15 @@
 
 - 不用主会话高频轮询。等待用 T3 完成通知、durable `wait`/`sleep`、Slurm 终态或受支持的完成等待；`/goal` 仅用于开放研究，不作为主主动轮询。
 - HPC 与模型会话解耦；提交即记录作业号、脚本/配置、起点检查点、输出、依赖、评分命令和失败恢复位置。
-- 外部 Slurm 桥只接受已记录的现有 job id，核验终态（优先 `sacct`；本地 Slurm 支持且全局配置允许时用 `squeue --wait` 等普通等待），然后 signal T3；**不提交、不取消作业**。无法核验本地命令时失败关闭并记录限制。
-- `squeue --wait` 仅在本地 `squeue --help`/man 确认支持且不违反全局配置时使用；不支持则沿用全局批准的等待方式。本实现任务不做任何 HPC 操作。
+- V2.5 由 `scripts/t3_team_coordinator.ts` 在本机按 `--poll-ms`（默认 1000）短周期读取 T3 run/store；这不是 webhook，也不承诺远程 callback。`<runId>.lease.json` 使用 heartbeat 与递增 fencing epoch，只在租约过期后接管；`<runId>.outbox.json` 先持久化原始 `signalId`/payload，再调用 `t3 workflow signal`，只有 `runShow` 确认 wait 完成才 ACK。事件追加到 `<runId>.events.ndjson`，不得覆写或清理未结操作。
+- `schedule_task` 可作为租约 watchdog 的重启/续跑后备，但必须由任务配置方显式设置；实现不声称已创建计划，也不假设 T3 v0.1.15 提供 webhook。ACP-MCP 回执桥仅在真实 `T3_ACP_MCP_*` 环境可用时执行只读 `t3_thread_configure` + `t3_thread_read`；无桥接时失败关闭。
+- V2.5 Slurm gate 先冻结合同与请求，再检查 `sinfo`、`sacctmgr`、`squeue`，持久化 `SlurmSubmissionRecord` intent 后才允许 `sbatch`。只接受 `CPUcompute`、单节点/单任务/单核、`--no-requeue`、单线程环境、合同内作业数/时长、唯一原子输出与非 sealed 数据/别名。`sbatch` 结果不确定时只按 job name/comment 精确 reconciliation，不重提；`sacct` 终态查询至少间隔 `--slurm-poll-seconds`（默认 600），还要核验顶层 job 行和原子完成工件。`slurm-terminal/<round>/<jobKey>` 期间释放所有 LLM turn。
+- V2.4.2 仍只桥接已记录的现有 job id，不提交、不取消作业。`squeue --wait` 仅在本地帮助/手册确认支持且不违反全局配置时用于普通等待；本任务不执行真实 Slurm 作业。
 
 ## 8. 测试与仓库体积纪律
 
 - 优先扩展既有测试；本次工作流策略测试放 `tests/test_t3_team_workflows.ts`，用 `node --test`，不依赖真实模型或集群。
 - 一次性脚本放 `scratch/`（gitignored），用后删除；禁止时间戳/副本命名。
 - 大数组/raw/日志/环境/scratch 不入 Git；部署生成物写入 `~/.t3/workflows`，不提交。
-- 工作流实现保持最小：`workflows/README.md`、`model-policy.ts`、`team-loop.ts`、`research-team.ts`、`slurm-bridge.ts`、`deploy.mjs`。
+- 现行 deploy 入口为 `--variant=v242` 与 `--variant=v25`；V2.5 纯 TypeScript helper、模型/文件 API、迁移回滚与 capability 边界见 `workflows/README.md`。退役的 V2/V2.1/V2.2/V2.3/V2.4/V2.4.1/finalizer 入口不再添加回 deploy map。
+- 验收前运行 `node --test tests/test_t3_team_workflows.ts`、`node workflows/deploy.mjs --variant=v25 --check`、`node workflows/deploy.mjs --variant=v242 --check` 和 `git diff --check`。mock Slurm/ACP/T3 测试不等于真实模型、GitHub 或 HPC 执行。

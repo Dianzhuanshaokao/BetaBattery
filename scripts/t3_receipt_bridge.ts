@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Narrow, read-only, durable receipt bridge for betabattery-team-v242.
+// Narrow, read-only, durable receipt bridge for known BetaBattery team workflow namespaces.
 // Uses the official T3 ACP-MCP bridge (acp-mcp-call) to obtain read-only
 // t3_thread_configure + t3_thread_read receipts on demand, validates bindings
 // (runId, round, gate, seatId, threadId, worktree, options, freshness),
@@ -28,6 +28,7 @@ import {
   receiptStoreKey,
   resolveExpectedTargetForGate,
   validateBoundThreadReceipt,
+  validateBoundThreadReceiptV25,
   type BoundReceiptLedgerEntry,
   type CoordinatorStateSnapshot,
   type LiveThreadInfo,
@@ -35,7 +36,7 @@ import {
   type T3RunShowSnapshot,
   type VerifiedThreadReceipt,
 } from "../workflows/coordinator-core.ts";
-import { freshnessDecision } from "../workflows/team-runtime.ts";
+import { freshnessDecision, workflowNamespace } from "../workflows/team-runtime.ts";
 
 export interface AcpBridgeOptions {
   acpNode?: string;
@@ -220,10 +221,25 @@ export function ensureBoundReceiptWithLedger(input: {
   mkdirSync(input.stateDir, { recursive: true });
   const cpPath = join(input.stateDir, `${input.runId}.bridge.json`);
   const cp = loadBridgeCheckpoint(cpPath, input.runId);
+  const strictReceipt = input.workflowName === "betabattery-team-v25";
   const key = bridgeLedgerKey(input.runId, input.round, input.gate, input.threadId, input.seatId);
   const existing = cp.entries[key];
   if (existing && existing.ok && existing.receipt) {
-    const stillValid = validateBoundThreadReceipt(existing.receipt, {
+    if (input.publishStore === true && existing.publishedToStore !== true) {
+      try {
+        // Retry publication of the exact durable value before considering a
+        // refresh. A failed publish must never turn into a cache hit/skip.
+        const storeKey = publishReceiptToStore(input.workflowName, existing.receipt, input.acpOptions ?? {});
+        cp.entries[key] = { ...existing, publishedToStore: true };
+        cp.updatedAt = nowIso;
+        saveBridgeCheckpoint(cpPath, cp);
+        return { ok: true, deduplicated: true, receipt: existing.receipt, storeKey };
+      } catch (error) {
+        return { ok: false, deduplicated: true, receipt: existing.receipt, error: `receipt store publish failed: ${String(error)}` };
+      }
+    }
+    const validate = strictReceipt ? validateBoundThreadReceiptV25 : validateBoundThreadReceipt;
+    const stillValid = validate(existing.receipt, {
       runId: input.runId,
       round: input.round,
       gate: input.gate,
@@ -237,7 +253,7 @@ export function ensureBoundReceiptWithLedger(input: {
       return {
         ok: true,
         deduplicated: true,
-        receipt: stillValid.normalized,
+        receipt: existing.receipt,
       };
     }
   }
@@ -265,6 +281,7 @@ export function ensureBoundReceiptWithLedger(input: {
     ok: fetched.ok,
     ...(fetched.error ? { error: fetched.error } : {}),
     ...(fetched.receipt ? { receipt: fetched.receipt } : {}),
+    publishedToStore: false,
     observedAt: nowIso,
   };
   cp.entries[key] = entry;
@@ -273,7 +290,20 @@ export function ensureBoundReceiptWithLedger(input: {
 
   let storeKey: string | undefined;
   if (fetched.ok && fetched.receipt && input.publishStore) {
-    storeKey = publishReceiptToStore(input.workflowName, fetched.receipt, input.acpOptions ?? {});
+    try {
+      storeKey = publishReceiptToStore(input.workflowName, fetched.receipt, input.acpOptions ?? {});
+      cp.entries[key] = { ...entry, publishedToStore: true };
+      cp.updatedAt = nowIso;
+      saveBridgeCheckpoint(cpPath, cp);
+    } catch (error) {
+      return {
+        ok: false,
+        deduplicated: false,
+        receipt: fetched.receipt,
+        liveThread: fetched.liveThread,
+        error: `receipt store publish failed: ${String(error)}`,
+      };
+    }
   }
   return {
     ok: fetched.ok,
@@ -290,9 +320,7 @@ function readRunAndState(runId: string, opts: AcpBridgeOptions): {
   state?: CoordinatorStateSnapshot;
 } {
   const runShow = JSON.parse(runT3Cli(["workflow", "show", "--json", runId], opts)) as T3RunShowSnapshot;
-  const prefix = runShow.run.workflow === "betabattery-team-v241"
-    ? `betabattery/team-v241/${runId}/`
-    : `betabattery/team-v242/${runId}/`;
+  const prefix = `${workflowNamespace(runShow.run.workflow)}/${runId}/`;
   const entries = JSON.parse(runT3Cli(["workflow", "store", "list", "--json", prefix], opts)) as { key: string; value: unknown }[];
   const stateEntry = entries.find((e) => e.key === `${prefix}state` && typeof e.value === "string");
   const state = stateEntry ? (JSON.parse(stateEntry.value as string) as CoordinatorStateSnapshot) : undefined;

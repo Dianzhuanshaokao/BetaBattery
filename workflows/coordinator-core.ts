@@ -15,9 +15,23 @@ import {
   type SeatId,
 } from "./model-policy.ts";
 import {
+  buildPreAuthorizedSbatchPlan,
+  canSubmitSlurmIntent,
+  slurmPollAllowed,
+  verifySlurmTerminalWithArtifacts,
+  type PreAuthorizedSbatchPlan,
+  type SlurmClusterInfo,
+  type SlurmResourceContract,
+  type SlurmSubmissionRecord,
+  type SlurmSubmissionRequest,
+} from "./slurm-bridge.ts";
+import {
   latestEvidenceFor,
   looksLikeQuota,
+  classifyFailureError,
+  validateRawAgentFailureEvidence,
   validateQuotaEvidence,
+  type RawAgentFailureEvidence,
   type QuotaEvidence,
 } from "./quota-evidence.ts";
 import {
@@ -29,7 +43,7 @@ import {
   type VerifiedWorkerEvidenceEvent,
   type VerifiedWorkerTest,
 } from "./team-loop.ts";
-import { freshnessDecision } from "./team-runtime.ts";
+import { freshnessDecision, workflowNamespace } from "./team-runtime.ts";
 
 export interface RosterEntry {
   seat: string;
@@ -51,6 +65,8 @@ export interface CoordinatorPendingWait {
   expectedThreadId?: string;
   expectedWorktree?: string;
   expectedCommitSha?: string;
+  attempt?: number;
+  wrapperReason?: string;
   requestKey: string;
   createdAt: string;
 }
@@ -64,6 +80,7 @@ export interface CoordinatorStateSnapshot {
   issueScope: string;
   branch: string;
   baseSha: string;
+  contractDigest?: string;
   round: number;
   phase: string;
   pendingWait?: CoordinatorPendingWait;
@@ -89,6 +106,8 @@ export interface SentSignalRecord {
   round: number;
   kind: string;
   payloadDigest: string;
+  contractDigest?: string;
+  contractDigest?: string;
 }
 
 export interface CoordinatorCheckpoint {
@@ -160,6 +179,9 @@ export interface BoundReceiptLedgerEntry {
   ok: boolean;
   error?: string;
   receipt?: VerifiedThreadReceipt;
+  // False/absent means the receipt is durable locally but has not yet been
+  // confirmed in T3's workflow store. A restart must publish the same receipt.
+  publishedToStore?: boolean;
   observedAt: string;
 }
 
@@ -168,6 +190,228 @@ export interface ReceiptBridgeCheckpoint {
   runId: string;
   entries: Record<string, BoundReceiptLedgerEntry>;
   updatedAt: string;
+}
+
+export interface LeaseState {
+  leaseOwner: string;
+  leaseEpoch: number;
+  acquiredAt: string;
+  heartbeatAt: string;
+  leaseExpiresAt: string;
+}
+
+export interface OutboxIntent {
+  waitName: string;
+  signalId: string;
+  payload: unknown;
+  payloadDigest: string;
+  round: number;
+  kind: string;
+  emittedAt: string;
+  status: "pending" | "sent" | "acked";
+  sentAt?: string;
+  ackedAt?: string;
+  ackLatencyMs?: number;
+}
+
+export interface CoordinatorOutbox {
+  version: 1;
+  runId: string;
+  intents: Record<string, OutboxIntent>;
+  updatedAt: string;
+}
+
+export function createInitialOutbox(runId: string, nowIso: string): CoordinatorOutbox {
+  if (!runId.trim() || !Number.isFinite(Date.parse(nowIso))) throw new Error("outbox runId and updatedAt are required");
+  return { version: 1, runId, intents: {}, updatedAt: nowIso };
+}
+
+export interface EventLogEntry {
+  event: string;
+  runId: string;
+  waitName?: string;
+  signalId?: string;
+  emittedAt: string;
+  ackedAt?: string;
+  ackLatencyMs?: number;
+  leaseEpoch: number;
+  contractDigest?: string;
+  detail?: Record<string, unknown>;
+}
+
+export interface OrderedCoordinatorEvent {
+  eventId: string;
+  runId: string;
+  round: number;
+  sequence: number;
+  gate: string;
+  kind: string;
+  observedAt: string;
+  payload: unknown;
+}
+
+export interface OrderedCoordinatorEventState {
+  runId: string;
+  round: number;
+  lastSequence: number;
+  seenEventIds: string[];
+  values: Record<string, unknown>;
+}
+
+export function createOutboxIntent(
+  outbox: CoordinatorOutbox,
+  input: Omit<OutboxIntent, "status" | "sentAt" | "ackedAt" | "ackLatencyMs">,
+): CoordinatorOutbox {
+  if (input.waitName.trim() === "" || input.signalId.trim() === "" || input.kind.trim() === "") {
+    throw new Error("outbox intent requires waitName, signalId and kind");
+  }
+  if (!Number.isInteger(input.round) || input.round < 0) throw new Error("outbox round must be a non-negative integer");
+  if (!Number.isFinite(Date.parse(input.emittedAt))) throw new Error("outbox emittedAt is invalid");
+  const existing = outbox.intents[input.signalId];
+  if (existing) {
+    const same = existing.waitName === input.waitName
+      && existing.payloadDigest === input.payloadDigest
+      && JSON.stringify(existing.payload) === JSON.stringify(input.payload);
+    if (!same) throw new Error(`outbox signalId conflict: ${input.signalId}`);
+    return outbox;
+  }
+  if (Object.values(outbox.intents).some((intent) => intent.waitName === input.waitName && intent.status !== "acked")) {
+    throw new Error(`outbox already has an unacknowledged intent for ${input.waitName}`);
+  }
+  return {
+    ...outbox,
+    intents: { ...outbox.intents, [input.signalId]: { ...input, status: "pending" } },
+    updatedAt: input.emittedAt,
+  };
+}
+
+export function markIntentSent(outbox: CoordinatorOutbox, signalId: string, sentAt: string): CoordinatorOutbox {
+  const intent = outbox.intents[signalId];
+  if (!intent) throw new Error(`unknown outbox signalId: ${signalId}`);
+  if (intent.status === "acked") return outbox;
+  if (!Number.isFinite(Date.parse(sentAt))) throw new Error("outbox sentAt is invalid");
+  return {
+    ...outbox,
+    intents: { ...outbox.intents, [signalId]: { ...intent, status: "sent", sentAt } },
+    updatedAt: sentAt,
+  };
+}
+
+export function markIntentAcked(
+  outbox: CoordinatorOutbox,
+  signalId: string,
+  ackedAt: string,
+  confirmation: { consumed: boolean; waitName?: string; runId?: string },
+): CoordinatorOutbox {
+  const intent = outbox.intents[signalId];
+  if (!intent) throw new Error(`unknown outbox signalId: ${signalId}`);
+  if (intent.status === "acked") return outbox;
+  if (confirmation.consumed !== true) throw new Error("T3 wait-step consumption must be confirmed before ACK");
+  if (confirmation.waitName !== undefined && confirmation.waitName !== intent.waitName) throw new Error("ACK waitName does not match outbox intent");
+  if (confirmation.runId !== undefined && confirmation.runId !== outbox.runId) throw new Error("ACK runId does not match outbox");
+  const acknowledged = Date.parse(ackedAt);
+  const emitted = Date.parse(intent.emittedAt);
+  if (!Number.isFinite(acknowledged) || !Number.isFinite(emitted) || acknowledged < emitted) throw new Error("outbox ackedAt is invalid or precedes emittedAt");
+  return {
+    ...outbox,
+    intents: { ...outbox.intents, [signalId]: { ...intent, status: "acked", ackedAt, ackLatencyMs: acknowledged - emitted } },
+    updatedAt: ackedAt,
+  };
+}
+
+export function replayPendingIntents(outbox: CoordinatorOutbox): OutboxIntent[] {
+  return Object.values(outbox.intents)
+    .filter((intent) => intent.status !== "acked")
+    .sort((a, b) => Date.parse(a.emittedAt) - Date.parse(b.emittedAt));
+}
+
+export function buildEventLogEntry(input: EventLogEntry): EventLogEntry {
+  if (!input.event.trim() || !input.runId.trim()) throw new Error("event log entry requires event and runId");
+  if (!Number.isInteger(input.leaseEpoch) || input.leaseEpoch < 0) throw new Error("event log leaseEpoch must be a non-negative integer");
+  if (!Number.isFinite(Date.parse(input.emittedAt))) throw new Error("event log emittedAt is invalid");
+  if (input.ackedAt !== undefined && !Number.isFinite(Date.parse(input.ackedAt))) throw new Error("event log ackedAt is invalid");
+  if (input.ackLatencyMs !== undefined && (!Number.isFinite(input.ackLatencyMs) || input.ackLatencyMs < 0)) throw new Error("event log ackLatencyMs must be non-negative");
+  return { ...input };
+}
+
+export function computeLatencyStats(latenciesMs: readonly number[]): { count: number; p50Ms: number; p95Ms: number; maxMs: number } {
+  const values = latenciesMs.filter((value) => Number.isFinite(value) && value >= 0).sort((a, b) => a - b);
+  if (values.length === 0) return { count: 0, p50Ms: 0, p95Ms: 0, maxMs: 0 };
+  const percentile = (p: number) => values[Math.max(0, Math.ceil(p * values.length) - 1)];
+  return { count: values.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95), maxMs: values[values.length - 1] };
+}
+
+export function acquireFencedLease(
+  current: LeaseState | undefined,
+  input: { leaseOwner: string; nowIso: string; ttlMs: number },
+): { ok: true; state: LeaseState } | { ok: false; state?: LeaseState; error: string } {
+  const now = Date.parse(input.nowIso);
+  if (!input.leaseOwner.trim() || !Number.isFinite(now) || !Number.isFinite(input.ttlMs) || input.ttlMs <= 0) {
+    return { ok: false, ...(current ? { state: current } : {}), error: "lease owner, timestamp and positive ttlMs are required" };
+  }
+  if (current) {
+    const expires = Date.parse(current.leaseExpiresAt);
+    if (!Number.isFinite(expires)) return { ok: false, state: current, error: "existing lease expiry is invalid; fail closed" };
+    if (expires > now && current.leaseOwner !== input.leaseOwner) {
+      return { ok: false, state: current, error: `lease held by ${current.leaseOwner} until ${current.leaseExpiresAt}` };
+    }
+    if (expires > now && current.leaseOwner === input.leaseOwner) {
+      return renewFencedLease(current, { leaseOwner: input.leaseOwner, leaseEpoch: current.leaseEpoch, nowIso: input.nowIso, ttlMs: input.ttlMs });
+    }
+  }
+  const epoch = current ? current.leaseEpoch + 1 : 1;
+  const state: LeaseState = {
+    leaseOwner: input.leaseOwner,
+    leaseEpoch: epoch,
+    acquiredAt: input.nowIso,
+    heartbeatAt: input.nowIso,
+    leaseExpiresAt: new Date(now + input.ttlMs).toISOString(),
+  };
+  return { ok: true, state };
+}
+
+export function renewFencedLease(
+  current: LeaseState,
+  input: { leaseOwner: string; leaseEpoch: number; nowIso: string; ttlMs: number },
+): { ok: true; state: LeaseState } | { ok: false; state: LeaseState; error: string } {
+  const now = Date.parse(input.nowIso);
+  const expires = Date.parse(current.leaseExpiresAt);
+  if (current.leaseOwner !== input.leaseOwner || current.leaseEpoch !== input.leaseEpoch) return { ok: false, state: current, error: "lease fencing token mismatch" };
+  if (!Number.isFinite(now) || !Number.isFinite(expires) || now >= expires || !Number.isFinite(input.ttlMs) || input.ttlMs <= 0) {
+    return { ok: false, state: current, error: "lease is expired or renewal timestamp/ttl is invalid" };
+  }
+  return { ok: true, state: { ...current, heartbeatAt: input.nowIso, leaseExpiresAt: new Date(now + input.ttlMs).toISOString() } };
+}
+
+export function isLeaseValid(
+  state: LeaseState | undefined,
+  expected: { leaseOwner: string; leaseEpoch: number; nowIso: string },
+): boolean {
+  if (!state || state.leaseOwner !== expected.leaseOwner || state.leaseEpoch !== expected.leaseEpoch) return false;
+  const now = Date.parse(expected.nowIso);
+  const expires = Date.parse(state.leaseExpiresAt);
+  return Number.isFinite(now) && Number.isFinite(expires) && now < expires;
+}
+
+export function applyOrderedCoordinatorEvent(
+  state: OrderedCoordinatorEventState,
+  event: OrderedCoordinatorEvent,
+): { ok: true; state: OrderedCoordinatorEventState } | { ok: false; state: OrderedCoordinatorEventState; error: string } {
+  if (event.runId !== state.runId) return { ok: false, state, error: "event runId mismatch" };
+  if (!Number.isInteger(event.round) || event.round !== state.round) return { ok: false, state, error: "stale or future event round" };
+  if (!event.eventId.trim() || !event.gate.trim() || !Number.isInteger(event.sequence) || event.sequence < 0) return { ok: false, state, error: "event identity or sequence is invalid" };
+  if (state.seenEventIds.includes(event.eventId)) return { ok: false, state, error: "duplicate eventId" };
+  if (event.sequence !== state.lastSequence + 1) return { ok: false, state, error: "out-of-order event sequence" };
+  if (!Number.isFinite(Date.parse(event.observedAt))) return { ok: false, state, error: "event observedAt is invalid" };
+  return {
+    ok: true,
+    state: {
+      ...state,
+      lastSequence: event.sequence,
+      seenEventIds: [...state.seenEventIds, event.eventId],
+      values: { ...state.values, [event.gate]: event.payload },
+    },
+  };
 }
 
 export function normalizeModelSelectionOptions(raw: unknown): ModelOption[] {
@@ -196,9 +440,7 @@ export function normalizeModelSelectionOptions(raw: unknown): ModelOption[] {
 }
 
 export function receiptStoreKey(workflowName: string, runId: string, round: number, gate: string): string {
-  const prefix = workflowName === "betabattery-team-v241"
-    ? `betabattery/team-v241/${runId}`
-    : `betabattery/team-v242/${runId}`;
+  const prefix = `${workflowNamespace(workflowName)}/${runId}`;
   return `${prefix}/receipts/verify/${round}/${sanitizeIdSegment(gate)}`;
 }
 
@@ -265,6 +507,70 @@ export function validateBoundThreadReceipt(
   if (!verified.ok) return { ok: false, error: verified.error };
   const fresh = freshnessDecision(candidate.checkedAt, expected.nowIso, expected.maxFreshMinutes);
   if (!fresh.fresh) return { ok: false, error: `thread receipt is stale: ${fresh.reason}` };
+  return { ok: true, normalized: candidate };
+}
+
+/** Strict V2.5 receipt validator. V2.4.2 keeps the compatibility validator above. */
+export function validateBoundThreadReceiptV25(
+  receipt: unknown,
+  expected: {
+    runId: string;
+    round: number;
+    gate: string;
+    seatId: string;
+    threadId: string;
+    worktree: string;
+    nowIso: string;
+    maxFreshMinutes: number;
+  },
+): { ok: boolean; normalized?: VerifiedThreadReceipt; error?: string } {
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) return { ok: false, error: "thread receipt is missing" };
+  const rec = receipt as Partial<VerifiedThreadReceipt>;
+  if (typeof rec.runId !== "string" || rec.runId.trim() === "") return { ok: false, error: "receipt runId is required" };
+  if (!Number.isInteger(rec.round) || (rec.round as number) < 0) return { ok: false, error: "receipt round is required and must be non-negative" };
+  if (typeof rec.gate !== "string" || rec.gate.trim() === "") return { ok: false, error: "receipt gate is required" };
+  if (typeof rec.seatId !== "string" || rec.seatId.trim() === "") return { ok: false, error: "receipt seatId is required" };
+  if (rec.runId !== expected.runId || rec.round !== expected.round || rec.gate !== expected.gate || rec.seatId !== expected.seatId) {
+    return { ok: false, error: "receipt runId/round/gate/seatId binding mismatch" };
+  }
+  if (!isSeatId(expected.seatId)) return { ok: false, error: `invalid expected seat: ${expected.seatId}` };
+  if (rec.snoozed === true) return { ok: false, error: `thread ${expected.threadId} is snoozed` };
+  if (!isTrustedSource(rec.source)) return { ok: false, error: "receipt source is untrusted" };
+  if (!rec.modelSelection || typeof rec.modelSelection !== "object" || !Array.isArray(rec.modelSelection.options)) {
+    return { ok: false, error: "receipt modelSelection.options is required; refusing default options" };
+  }
+  const normalizedOptions = normalizeModelSelectionOptions(rec.modelSelection.options);
+  if (normalizedOptions.length !== rec.modelSelection.options.length) return { ok: false, error: "receipt modelSelection.options is malformed" };
+  const candidate: VerifiedThreadReceipt = {
+    runId: rec.runId,
+    round: rec.round,
+    gate: rec.gate,
+    seatId: rec.seatId,
+    threadId: String(rec.threadId ?? ""),
+    worktree: String(rec.worktree ?? ""),
+    modelSelection: {
+      instanceId: String(rec.modelSelection.instanceId ?? ""),
+      model: String(rec.modelSelection.model ?? ""),
+      options: normalizedOptions,
+    },
+    snoozed: rec.snoozed === true,
+    checkedAt: String(rec.checkedAt ?? ""),
+    source: rec.source,
+  };
+  const live = verifyThreadEvent(candidate, {
+    seatId: expected.seatId,
+    threadId: expected.threadId,
+    worktree: expected.worktree,
+  });
+  if (!live.ok) return { ok: false, error: `receipt thread/options drift: ${live.error}` };
+  const observed = Date.parse(candidate.checkedAt);
+  const now = Date.parse(expected.nowIso);
+  if (!Number.isFinite(observed) || !Number.isFinite(now)) return { ok: false, error: "receipt timestamp is invalid" };
+  const ageMinutes = (now - observed) / 60_000;
+  if (ageMinutes < 0) return { ok: false, error: "receipt timestamp is in the future" };
+  if (!Number.isFinite(expected.maxFreshMinutes) || expected.maxFreshMinutes <= 0 || ageMinutes >= expected.maxFreshMinutes) {
+    return { ok: false, error: `receipt is stale: age ${ageMinutes} minutes is not less than ${expected.maxFreshMinutes}` };
+  }
   return { ok: true, normalized: candidate };
 }
 
@@ -373,6 +679,13 @@ export type GateClassification =
   | { kind: "worker-evidence"; waitName: string; round: number }
   | { kind: "integration"; waitName: string; round: number }
   | { kind: "recovery"; waitName: string; round: number; index: number; threadId: string }
+  | { kind: "failure-inspect"; waitName: string; round: number; index: number; threadId: string }
+  | { kind: "slurm-submit"; waitName: string; round: number; jobKey: string }
+  | { kind: "slurm-terminal"; waitName: string; round: number; jobKey: string }
+  | { kind: "approval-escalation"; waitName: string; round: number; label: string }
+  | { kind: "review"; waitName: string; round: number }
+  | { kind: "smoke-machine"; waitName: string; round: number; index: number }
+  | { kind: "external-ready"; waitName: string }
   | { kind: "repo-verified"; waitName: string }
   | { kind: "hold"; waitName: string; reason: string; needsUser: boolean };
 
@@ -445,6 +758,21 @@ export function isWaitCompleted(runShow: T3RunShowSnapshot, waitName: string): b
 }
 
 export function classifyWaitGate(waitName: string, state?: CoordinatorStateSnapshot): GateClassification {
+  if (/^(?:leader|advisor|reviewer)-quota-ready\//.test(waitName)) return { kind: "external-ready", waitName };
+  const failureInspectMatch = /^failure-inspect\/(\d+)\/(\d+)\/(.+?)(?:\/refresh\/\d+)?$/.exec(waitName);
+  if (failureInspectMatch) {
+    return { kind: "failure-inspect", waitName, round: Number(failureInspectMatch[1]), index: Number(failureInspectMatch[2]), threadId: failureInspectMatch[3] };
+  }
+  const slurmSubmitMatch = /^slurm-submit\/(\d+)\/(.+?)(?:\/refresh\/\d+)?$/.exec(waitName);
+  if (slurmSubmitMatch) return { kind: "slurm-submit", waitName, round: Number(slurmSubmitMatch[1]), jobKey: slurmSubmitMatch[2] };
+  const slurmTerminalMatch = /^slurm-terminal\/(\d+)\/(.+?)(?:\/refresh\/\d+)?$/.exec(waitName);
+  if (slurmTerminalMatch) return { kind: "slurm-terminal", waitName, round: Number(slurmTerminalMatch[1]), jobKey: slurmTerminalMatch[2] };
+  const approvalMatch = /^approval-escalation\/(\d+)\/(.+)$/.exec(waitName);
+  if (approvalMatch) return { kind: "approval-escalation", waitName, round: Number(approvalMatch[1]), label: approvalMatch[2] };
+  const reviewMatch = /^review\/(\d+)(?:\/refresh\/\d+)?$/.exec(waitName);
+  if (reviewMatch) return { kind: "review", waitName, round: Number(reviewMatch[1]) };
+  const smokeMatch = /^smoke-machine\/(\d+)\/(\d+)(?:\/refresh\/\d+)?$/.exec(waitName);
+  if (smokeMatch) return { kind: "smoke-machine", waitName, round: Number(smokeMatch[1]), index: Number(smokeMatch[2]) };
   if (waitName.startsWith("verify/")) {
     const label = waitName.slice("verify/".length);
     const parts = label.split("/");
@@ -489,7 +817,7 @@ export function classifyWaitGate(waitName: string, state?: CoordinatorStateSnaps
       threadId: recoveryMatch[3],
     };
   }
-  if (waitName === "repo-verified") {
+  if (/^repo-verified(?:\/refresh\/\d+)?$/.test(waitName)) {
     return { kind: "repo-verified", waitName };
   }
   if (waitName === "closure-authorization") {
@@ -551,6 +879,95 @@ export function classifyWaitGate(waitName: string, state?: CoordinatorStateSnaps
     reason: `Unhandled wait gate ${waitName}; pausing fail-closed`,
     needsUser: true,
   };
+}
+
+export function evaluateFailureInspectionGate(input: {
+  evidence: unknown;
+  expected: {
+    attempt: number;
+    runId: string;
+    round: number;
+    gate: string;
+    seatId: string;
+    instanceId: string;
+    billingPool: string;
+    threadId: string;
+    worktree: string;
+  };
+}): { action: "signal"; payload: RawAgentFailureEvidence; classification: ReturnType<typeof classifyFailureError> }
+  | { action: "hold"; reason: string; migrations: 0; paidCalls: 0 } {
+  const checked = validateRawAgentFailureEvidence(input.evidence, input.expected);
+  if (!checked.ok) return { action: "hold", reason: checked.error ?? "failure evidence binding failed", migrations: 0, paidCalls: 0 };
+  const payload = input.evidence as RawAgentFailureEvidence;
+  return { action: "signal", payload, classification: classifyFailureError(payload.rawThreadError) };
+}
+
+export function evaluateSlurmSubmissionGate(input: {
+  request: unknown;
+  contract: SlurmResourceContract;
+  clusterInfo: SlurmClusterInfo;
+  ledger: readonly SlurmSubmissionRecord[];
+  submissionKey: string;
+}): { action: "submit"; plan: PreAuthorizedSbatchPlan }
+  | { action: "reuse"; existingRecord: SlurmSubmissionRecord }
+  | { action: "escalate"; reason: string } {
+  const intent = canSubmitSlurmIntent(input.ledger, input.submissionKey);
+  if (!intent.allowSubmission) return { action: "reuse", existingRecord: intent.existingRecord };
+  if (!input.request || typeof input.request !== "object") return { action: "escalate", reason: "Slurm submission request is missing" };
+  const built = buildPreAuthorizedSbatchPlan(input.request as SlurmSubmissionRequest, input.contract, input.clusterInfo);
+  if (!built.ok) return { action: "escalate", reason: built.reason };
+  return { action: "submit", plan: built.plan };
+}
+
+export function evaluateSlurmTerminalGate(input: {
+  record: SlurmSubmissionRecord;
+  sacctStdout: string;
+  artifactCheck: { exists: boolean; nonEmpty: boolean; atomicComplete: boolean };
+  nowIso: string;
+  minPollSeconds?: number;
+}): { action: "verify"; payload: Record<string, unknown> }
+  | { action: "hold"; reason: string; nextPollAllowedAt?: string } {
+  if (!input.record.jobId) return { action: "hold", reason: "Slurm terminal gate has no persisted jobId" };
+  const verified = verifySlurmTerminalWithArtifacts(input.record.jobId, input.sacctStdout, input.artifactCheck);
+  if (!verified.ok || !verified.row) return { action: "hold", reason: verified.error ?? "Slurm terminal proof failed" };
+  const minPollSeconds = input.minPollSeconds ?? 600;
+  if (input.record.updatedAt && !slurmPollAllowed(input.record.updatedAt, input.nowIso, minPollSeconds)) {
+    const last = Date.parse(input.record.updatedAt);
+    return { action: "hold", reason: "Slurm poll interval has not elapsed", nextPollAllowedAt: new Date(last + minPollSeconds * 1000).toISOString() };
+  }
+  return {
+    action: "verify",
+    payload: {
+      event: "slurm-terminal",
+      submissionKey: input.record.submissionKey,
+      contractDigest: input.record.contractDigest,
+      runId: input.record.runId,
+      round: input.record.round,
+      jobId: input.record.jobId,
+      state: verified.row.state,
+      exitCode: verified.row.exitCode,
+      outputPath: input.record.outputPath,
+      artifacts: input.artifactCheck,
+      observedAt: input.nowIso,
+      source: "coordinator:sacct+artifact-check",
+    },
+  };
+}
+
+export function validateApprovalEscalation(
+  receipt: unknown,
+  expected: { runId: string; round: number; gate: string; label: string },
+): { ok: boolean; error?: string } {
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) return { ok: false, error: "approval receipt is missing" };
+  const value = receipt as Record<string, unknown>;
+  for (const field of ["runId", "gate", "label"] as const) {
+    if (typeof value[field] !== "string" || value[field] !== expected[field]) return { ok: false, error: `approval ${field} mismatch or missing` };
+  }
+  if (!Number.isInteger(value.round) || value.round !== expected.round) return { ok: false, error: "approval round mismatch or missing" };
+  if (value.authorized !== true || typeof value.actor !== "string" || value.actor.trim() === "") return { ok: false, error: "approval must be authorized and name an actor" };
+  if (typeof value.observedAt !== "string" || !Number.isFinite(Date.parse(value.observedAt))) return { ok: false, error: "approval observedAt is invalid" };
+  if (value.source !== "user-approval") return { ok: false, error: "approval source must be user-approval" };
+  return { ok: true };
 }
 
 export function resolveExpectedTargetForGate(
@@ -730,6 +1147,7 @@ export function evaluateVerifyGate(input: {
     runId: input.runId,
     round: input.round,
     gate: input.gate,
+    seatId: seat.seatId,
     threadId: input.expectedThreadId,
     worktree: input.expectedWorktree,
     modelSelection: selectionToVerify,

@@ -11,20 +11,14 @@ import { stripTypeScriptTypes } from "node:module";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const variants = {
-  v2: { targetName: "betabattery-team-v2.ts", sources: ["model-policy.ts", "team-loop.ts", "research-team.ts"] },
-  v21: { targetName: "betabattery-team-v21.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "research-team-v21.ts"] },
-  v22: { targetName: "betabattery-team-v22.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "research-team-v22.ts"] },
-  v23: { targetName: "betabattery-team-v23.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "team-runtime.ts", "finalize-policy.ts", "research-team-v23.ts"] },
-  finalize: { targetName: "betabattery-issue34-finalize.ts", sources: ["team-loop.ts", "finalize-policy.ts", "research-finalize.ts"] },
-  v24: { targetName: "betabattery-team-v24.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "team-runtime.ts", "research-team-v24.ts"] },
-  v241: { targetName: "betabattery-team-v241.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "team-runtime.ts", "research-team-v241.ts", "controller-actions.ts"] },
   v242: { targetName: "betabattery-team-v242.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "team-runtime.ts", "controller-actions.ts", "coordinator-core.ts", "research-team-v242.ts"] },
+  v25: { targetName: "betabattery-team-v25.ts", sources: ["model-policy.ts", "team-loop.ts", "quota-evidence.ts", "team-runtime.ts", "task-contract.ts", "slurm-bridge.ts", "controller-actions.ts", "coordinator-core.ts", "research-team-v25.ts"] },
 };
 const variantArg = process.argv.find((arg) => arg.startsWith("--variant="));
-const variantKey = variantArg === undefined ? "v2" : variantArg.slice("--variant=".length);
+const variantKey = variantArg === undefined ? "v242" : variantArg.slice("--variant=".length);
 const variant = variants[variantKey];
 if (variant === undefined) {
-  console.error(`unknown variant ${variantKey}; use --variant=v2, v21, v22, v23, v24, v241, v242 or finalize`);
+  console.error(`unknown variant ${variantKey}; use --variant=v242 or --variant=v25`);
   process.exit(2);
 }
 const sources = variant.sources;
