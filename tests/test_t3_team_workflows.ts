@@ -1302,11 +1302,13 @@ test("V2.5 failure classification separates provider quotas from disk, resource,
 });
 
 test("V2.5 Slurm inspection parses partitions, account limits, and running/pending jobs", () => {
-  const sinfo = parseSinfoOutput("Partition|State|CPUs|Mem\nCPUcompute|up|48|128000\nGPUcompute|up|32|256000");
+  const sinfo = parseSinfoOutput("Partition|State|CPUs|Mem\nCPUcompute*|up|26+|180000+\nGPUcompute|up|52+|180000");
   assert.equal(sinfo.ok, true);
   assert.equal(sinfo.partitions?.[0].partition, "CPUcompute");
-  assert.equal(sinfo.partitions?.[0].cpus, 48);
-  assert.equal(sinfo.partitions?.[0].memMb, 128000);
+  assert.equal(sinfo.partitions?.[0].cpus, 26);
+  assert.equal(sinfo.partitions?.[0].memMb, 180000);
+  assert.equal(sinfo.partitions?.[1].partition, "GPUcompute");
+  assert.equal(sinfo.partitions?.[1].cpus, 52);
   const sacctmgr = parseSacctmgrOutput("Cluster|Account|User|MaxJobs|MaxWall\ncluster-a|battery|zxsun|2|02:00:00");
   assert.equal(sacctmgr.ok, true);
   assert.equal(sacctmgr.rows?.[0].account, "battery");

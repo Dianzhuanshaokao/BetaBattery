@@ -107,7 +107,6 @@ export interface SentSignalRecord {
   kind: string;
   payloadDigest: string;
   contractDigest?: string;
-  contractDigest?: string;
 }
 
 export interface CoordinatorCheckpoint {
@@ -1013,6 +1012,7 @@ export function evaluateVerifyGate(input: {
   expectedWorktree: string;
   liveThread?: LiveThreadInfo;
   configureReceipt?: VerifiedThreadReceipt;
+  strictBound?: boolean;
   nowIso: string;
   maxFreshMinutes: number;
 }):
@@ -1087,7 +1087,8 @@ export function evaluateVerifyGate(input: {
     if (rec.modelSelection.instanceId !== input.liveThread.providerInstanceId || rec.modelSelection.model !== input.liveThread.model) {
       return { action: "hold", reason: `configure receipt disagrees with live thread ${input.expectedThreadId}` };
     }
-    const validated = validateBoundThreadReceipt(rec, {
+    const validateReceipt = input.strictBound ? validateBoundThreadReceiptV25 : validateBoundThreadReceipt;
+    const validated = validateReceipt(rec, {
       runId: input.runId,
       round: input.round,
       gate: input.gate,
@@ -1265,6 +1266,7 @@ export function evaluateRecoveryGate(input: {
   evidencePool: readonly QuotaEvidence[];
   liveThread?: LiveThreadInfo;
   configureReceipt?: VerifiedThreadReceipt;
+  strictBound?: boolean;
   nowIso: string;
   maxFreshMinutes: number;
 }):
@@ -1294,6 +1296,7 @@ export function evaluateRecoveryGate(input: {
     expectedWorktree: input.worktree,
     liveThread: input.liveThread,
     configureReceipt: input.configureReceipt,
+    strictBound: input.strictBound,
     nowIso: input.nowIso,
     maxFreshMinutes: input.maxFreshMinutes,
   });

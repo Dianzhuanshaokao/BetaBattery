@@ -154,9 +154,9 @@ export function parseSinfoOutput(stdout: string): { ok: boolean; partitions?: Si
     if (!partition || !state || !cpusText || !mem) return { ok: false, error: `malformed sinfo row: ${trimmed}` };
     partition = partition.replace(/\*$/, "");
     const cpuParts = cpusText.split("/");
-    const cpus = Number(cpuParts[cpuParts.length - 1]);
+    const cpus = Number(cpuParts[cpuParts.length - 1].replace(/\+$/, ""));
     if (!/^[A-Za-z0-9_.-]+$/.test(partition) || !Number.isFinite(cpus) || cpus < 0) return { ok: false, error: `malformed sinfo partition/cpu field: ${trimmed}` };
-    const numericMem = Number(mem.replace(/(?:mb|m)$/i, ""));
+    const numericMem = Number(mem.replace(/\+$/, "").replace(/(?:mb|m)$/i, ""));
     partitions.push({ partition, state, cpus, mem, ...(Number.isFinite(numericMem) ? { memMb: numericMem } : {}) });
   }
   if (partitions.length === 0) return { ok: false, error: "sinfo returned no parsable partitions" };

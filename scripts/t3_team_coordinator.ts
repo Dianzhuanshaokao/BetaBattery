@@ -1504,6 +1504,7 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
         expectedWorktree: target.worktree,
         liveThread: resolved.liveThread,
         configureReceipt: resolved.configureReceipt,
+        strictBound: workflowNamespace(runShow.run.workflow) === "betabattery-team-v25",
         nowIso,
         maxFreshMinutes,
       });
@@ -1638,6 +1639,7 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
         evidencePool,
         liveThread: resolvedRecovery.liveThread,
         configureReceipt: resolvedRecovery.configureReceipt,
+        strictBound: workflowNamespace(runShow.run.workflow) === "betabattery-team-v25",
         nowIso,
         maxFreshMinutes,
       });
