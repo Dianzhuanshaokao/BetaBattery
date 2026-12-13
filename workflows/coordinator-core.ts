@@ -819,7 +819,7 @@ export function classifyWaitGate(waitName: string, state?: CoordinatorStateSnaps
   if (/^repo-verified(?:\/refresh\/\d+)?$/.test(waitName)) {
     return { kind: "repo-verified", waitName };
   }
-  if (waitName === "closure-authorization") {
+  if (/^closure-authorization(?:\/\d+)?$/.test(waitName)) {
     return {
       kind: "hold",
       waitName,
@@ -1246,6 +1246,7 @@ export function evaluatePreflightGate(input: {
   const boundPayload: Record<string, unknown> = {
     ...ev,
     instanceId: ev.instanceId ?? seat.instanceId,
+    worktree: ev.worktree && ev.worktree !== "" ? ev.worktree : input.expectedWorktree,
     runId: input.runId,
     round: input.round,
     gate: input.gate,
@@ -1313,6 +1314,7 @@ export function evaluateRecoveryGate(input: {
     payload: {
       preflight: {
         ...latestAvail.evidence,
+        instanceId: latestAvail.evidence.instanceId ?? SEATS[targetSeat].instanceId,
         runId: input.runId,
         round: input.round,
         gate: input.gate,

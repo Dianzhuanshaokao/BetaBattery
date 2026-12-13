@@ -6,6 +6,7 @@ const { workflow, step, wait, sleep, store, stop, within, agent, issues, title, 
 import {
   SEAT_IDS,
   billingPoolOf,
+  canonicalWorktree,
   isApiSeat,
   leaderQuotaDecision,
   advisorPlan,
@@ -35,8 +36,8 @@ import {
   type RawAgentFailureEvidence,
 } from "./quota-evidence.ts";
 import { freshnessDecision, validateExternalClosureReceiptFor, workflowNamespace } from "./team-runtime.ts";
-import { validateBoundVerifyMetadataV25 } from "./team-loop.ts";
-import type { CoordinatorStateSnapshot } from "./coordinator-core.ts";
+import { validateBoundVerifyMetadataV25, validateVerifiedWorkerEvidence } from "./team-loop.ts";
+import { validateBoundThreadReceiptV25, type CoordinatorStateSnapshot } from "./coordinator-core.ts";
 
 const ModeSchema = Schema.Literals(["normal", "resume-review", "smoke", "issue-probe", "fixture"]);
 const RoleSeatOverrideSchema = Schema.Union([
@@ -650,6 +651,19 @@ workflow("betabattery-team-v25", {
   if (!leader.threadId || !leader.worktree || !advisor.threadId || !advisor.worktree || !reviewer.threadId || !reviewer.worktree) {
     return yield* stop("normal/resume-review requires bound Leader, Advisor, and Reviewer thread/worktree identities");
   }
+  const roleThreads = [leader.threadId, advisor.threadId, reviewer.threadId];
+  const roleWorktrees = [canonicalWorktree(leader.worktree), canonicalWorktree(advisor.worktree), canonicalWorktree(reviewer.worktree)];
+  if (new Set(roleThreads).size !== roleThreads.length) {
+    return yield* stop("Leader, Advisor, and Reviewer must use distinct T3 threads");
+  }
+  if (new Set(roleWorktrees).size !== roleWorktrees.length) {
+    return yield* stop("Leader, Advisor, and Reviewer must use distinct canonical worktrees");
+  }
+  for (const w of activeRoster) {
+    if (w.threadId === reviewer.threadId || canonicalWorktree(w.worktree) === canonicalWorktree(reviewer.worktree)) {
+      return yield* stop("Reviewer thread and worktree must be isolated from workers");
+    }
+  }
   if (p.mode === "resume-review" && (!p.priorRunId || !p.priorContractDigest || !currentContract)) {
     return yield* stop("resume-review requires priorRunId, priorContractDigest, and initialContract");
   }
@@ -666,6 +680,7 @@ workflow("betabattery-team-v25", {
       try { currentContract = applySlurmPolicy({ ...currentContract, round }); }
       catch (error) { return yield* stop(String(error)); }
       if (!validateTaskContract(currentContract).ok) return yield* stop("initial/revised task contract is invalid");
+      pendingOverallItems = [...new Set([...pendingOverallItems, ...(currentContract.pendingOverallItems ?? [])])];
     }
     if (!currentContract) currentContract = p.initialContract;
 
@@ -730,10 +745,15 @@ workflow("betabattery-team-v25", {
     try { draftValue = extractJson(String(draft.value)) as { contract?: TaskContract; roundPlan?: unknown }; }
     catch (error) { return yield* stop(`Leader contract draft is not valid JSON: ${String(error)}`); }
     if (!draftValue.contract || !draftValue.roundPlan) return yield* stop("Leader draft must include both TaskContract and RoundPlan");
+    const expectedBaseSha = round === 0 ? p.baseSha : (integratedCommitSha ?? p.baseSha);
+    if (draftValue.contract.baseSha !== expectedBaseSha) {
+      return yield* stop(`Leader draft TaskContract baseSha (${draftValue.contract.baseSha}) must equal ${expectedBaseSha}`);
+    }
     try { currentContract = applySlurmPolicy({ ...draftValue.contract, round }); }
     catch (error) { return yield* stop(String(error)); }
     const validContract = validateTaskContract(currentContract);
     if (!validContract.ok) return yield* stop(`TaskContract rejected: ${validContract.errors.join("; ")}`);
+    pendingOverallItems = [...new Set([...pendingOverallItems, ...(currentContract.pendingOverallItems ?? [])])];
     const planCheck = validateRoundPlan(draftValue.roundPlan, SEAT_IDS, {
       paidRunEnabled: paidRun,
       contextWorktrees: { leader: leader.worktree, advisor: advisor.worktree, reviewer: reviewer.worktree },
@@ -741,15 +761,20 @@ workflow("betabattery-team-v25", {
     if (!planCheck.ok || !planCheck.value) return yield* stop(`RoundPlan rejected: ${planCheck.error}`);
     const plan = planCheck.value;
     if (plan.leaderSeat !== leader.seat || plan.reviewSeat !== reviewer.seat) return yield* stop("RoundPlan leader/reviewer seats must match the bound Leader and Reviewer threads");
+    for (const worker of plan.workers) {
+      if (worker.threadId === leader.threadId || worker.threadId === advisor.threadId || worker.threadId === reviewer.threadId) {
+        return yield* stop(`Worker thread ${worker.threadId} cannot collide with Leader, Advisor, or Reviewer`);
+      }
+    }
     let frozenPlan = {
       ...plan,
       workers: plan.workers.map((worker) => ({
         ...worker,
         brief: renderFrozenWorkerBrief(currentContract!, {
           role: `Worker ${worker.seat}`,
-          goal: currentContract!.roundGoal,
+          goal: worker.brief.trim() ? `${currentContract!.roundGoal} — Slice: ${worker.brief.trim()}` : currentContract!.roundGoal,
           allowedWritePaths: currentContract!.allowedWritePaths,
-          reportFormat: "Return changed paths, commit SHA, tests, and blockers.",
+          reportFormat: "Return JSON with outcome, commitSha, summary, and tests.",
         }),
       })),
     };
@@ -911,16 +936,12 @@ workflow("betabattery-team-v25", {
     const workerCommits: { threadId: string; commitSha: string }[] = [];
     for (let index = 0; index < frozenPlan.workers.length; index += 1) {
       const worker = frozenPlan.workers[index];
-      const brief = renderFrozenWorkerBrief(currentContract, {
-        role: `Worker ${worker.seat}`,
-        goal: currentContract.roundGoal,
-        allowedWritePaths: currentContract.allowedWritePaths,
-        reportFormat: "Return JSON with outcome, commitSha, summary, and tests.",
-      });
+      let effectiveSeat = worker.seat;
+      const brief = worker.brief;
       const callLabel = `worker/${round}/${index}`;
-      let reply = yield* agentTurn(callLabel, worker.seat, worker.threadId, worker.worktree, brief, "2 hours");
+      let reply = yield* agentTurn(callLabel, effectiveSeat, worker.threadId, worker.worktree, brief, "2 hours");
       if (reply.outcome !== "done") {
-        const inspected = yield* inspectFailure(callLabel, worker.seat, worker.threadId, worker.worktree, reply.reason ?? "agent.try failed", 1, index);
+        const inspected = yield* inspectFailure(callLabel, effectiveSeat, worker.threadId, worker.worktree, reply.reason ?? "agent.try failed", 1, index);
         if (inspected.kind !== "provider_quota") {
           yield* wait(`failure-evidence/${round}/${index}/${worker.threadId}`, { returns: Schema.Struct({ resolved: Schema.Boolean, source: Schema.String }), timeout: "14 days" });
           return yield* stop("Worker failure is not provider quota; failure-evidence parked with zero migrations and zero paid calls");
@@ -936,7 +957,7 @@ workflow("betabattery-team-v25", {
         });
         if (Option.isNone(recovery)) return yield* stop("Worker quota recovery parked until an authorized same-thread migration is available");
         const migratedSeat = recovery.value.preflight.seatId;
-        if (!workerMigration(worker.seat, [migratedSeat], { paidRunEnabled: paidRun }).seatId) return yield* stop("Worker quota recovery proposed an unauthorized seat");
+        if (!workerMigration(effectiveSeat, [migratedSeat], { paidRunEnabled: paidRun }).seatId) return yield* stop("Worker quota recovery proposed an unauthorized seat");
         const preflightValid = validateQuotaEvidence(recovery.value.preflight, migratedSeat);
         if (!preflightValid.ok || recovery.value.preflight.runId !== run.id || recovery.value.preflight.round !== round || recovery.value.preflight.gate !== recoveryGate
           || recovery.value.preflight.status !== "available" || recovery.value.preflight.threadId !== worker.threadId || recovery.value.preflight.worktree !== worker.worktree
@@ -944,9 +965,12 @@ workflow("betabattery-team-v25", {
         const verified = validateBoundVerifyMetadataV25(recovery.value.verification, { runId: run.id, round, gate: recoveryGate, seatId: migratedSeat });
         if (!verified.ok || !verifyThreadEvent(recovery.value.verification, { seatId: migratedSeat as never, threadId: worker.threadId, worktree: worker.worktree }).ok) return yield* stop("Worker recovery configure/readback failed exact thread/options binding");
         if (!(yield* reservePaid(`${callLabel}/recovery`, migratedSeat))) return yield* stop("Paid recovery call denied; no retry was made");
+        effectiveSeat = migratedSeat;
+        activeRoster[index] = { ...activeRoster[index], seat: migratedSeat };
+        frozenPlan.workers[index] = { ...frozenPlan.workers[index], seat: migratedSeat };
         reply = yield* within(`team-agent/${callLabel}/retry`, { limit: 1 }, agent.try(callLabel, { thread: { threadId: worker.threadId }, brief, timeout: "2 hours" }));
         if (reply.outcome !== "done") {
-          const retryFailure = yield* inspectFailure(`${callLabel}/retry`, migratedSeat, worker.threadId, worker.worktree, reply.reason ?? "agent.try failed", 2, 100 + index);
+          const retryFailure = yield* inspectFailure(`${callLabel}/retry`, effectiveSeat, worker.threadId, worker.worktree, reply.reason ?? "agent.try failed", 2, 100 + index);
           if (retryFailure.kind !== "provider_quota") yield* parkFailureEvidence(`${callLabel}/retry`, worker.threadId, 100 + index);
           return yield* stop(`same-thread worker retry failed: ${reply.reason ?? "unknown failure"}`);
         }
@@ -958,7 +982,6 @@ workflow("betabattery-team-v25", {
       if (typeof report.commitSha !== "string" || !/^[0-9a-f]{40}$/i.test(report.commitSha)) return yield* stop(`worker ${index} omitted a full commit SHA`);
       workerCommits.push({ threadId: worker.threadId, commitSha: report.commitSha });
     }
-    verifiedWorkerCommits = workerCommits;
     let workerEvidence: any;
     for (let refresh = 0; refresh < MAX_MACHINE_REFRESHES; refresh += 1) {
       const gate = refresh === 0 ? `worker-evidence/${round}` : `worker-evidence/${round}/retry/${refresh}`;
@@ -967,7 +990,23 @@ workflow("betabattery-team-v25", {
       if (!Option.isNone(workerEvidence)) break;
     }
     if (Option.isNone(workerEvidence)) return yield* stop("worker-evidence ordinary gate timed out after bounded refreshes");
-    if (workerEvidence.value.runId !== run.id || workerEvidence.value.round !== round || workerEvidence.value.status !== "ok") return yield* stop(`worker evidence rejected: ${workerEvidence.value.holdReason ?? "binding/status mismatch"}`);
+    const evidenceCheck = validateVerifiedWorkerEvidence(workerEvidence.value, {
+      runId: run.id,
+      round,
+      baseSha: p.baseSha,
+      workers: frozenPlan.workers,
+    });
+    if (!evidenceCheck.ok) return yield* stop(`worker evidence rejected: ${evidenceCheck.error ?? workerEvidence.value.holdReason ?? "binding/status mismatch"}`);
+    for (const verifiedWorker of workerEvidence.value.workers as { threadId: string; commitSha: string }[]) {
+      const reported = workerCommits.find((item) => item.threadId === verifiedWorker.threadId);
+      if (!reported || reported.commitSha.toLowerCase() !== verifiedWorker.commitSha.toLowerCase()) {
+        return yield* stop(`worker self-reported commit (${reported?.commitSha ?? "missing"}) does not match coordinator-verified HEAD (${verifiedWorker.commitSha}) for ${verifiedWorker.threadId}`);
+      }
+    }
+    verifiedWorkerCommits = (workerEvidence.value.workers as { threadId: string; commitSha: string }[]).map((entry) => ({
+      threadId: entry.threadId,
+      commitSha: entry.commitSha,
+    }));
 
     let integration: any;
     for (let refresh = 0; refresh < MAX_MACHINE_REFRESHES; refresh += 1) {
@@ -997,7 +1036,8 @@ workflow("betabattery-team-v25", {
     const reviewReply = yield* agentTurn(`review/${round}`, reviewer.seat, reviewer.threadId, reviewer.worktree, [
       "You are a read-only reviewer on a clean, separate worktree. Do not edit.",
       `Task ${p.taskId}; contract digest ${frozenDigest}; reviewed commit ${integratedCommitSha}.`,
-      `Frozen acceptance: ${JSON.stringify(currentContract.roundAcceptance)}.`,
+      `Round acceptance: ${JSON.stringify(currentContract.roundAcceptance)}.`,
+      `Overall goal: ${currentContract.overallGoal}; overall acceptance: ${JSON.stringify(currentContract.overallGoalAcceptance)}; pending overall items: ${JSON.stringify(pendingOverallItems)}.`,
       'Return only JSON: {"reviewedCommitSha":"...","reviewerWorktreeClean":true,"readOnly":true,"findings":[{"severity":"P0|P1|P2|P3","scope":"in_round|out_of_scope_pending","clauseRef":"...","summary":"...","evidence":"..."}]}',
     ].join("\n"), "1 hour");
     let finalReviewReply = reviewReply;
@@ -1073,19 +1113,23 @@ workflow("betabattery-team-v25", {
     }
     if (Option.isNone(repo) || repo.value.branch !== p.branch || repo.value.headSha !== integratedCommitSha || repo.value.clean !== true || repo.value.ancestryOk !== true || repo.value.uncommitted !== 0) return yield* stop("repo-verified proof must match the reviewed commit before closure");
 
-    const closeState = yield* step(`issue-state-before-close/${round}`, { returns: Schema.Struct({ ok: Schema.Boolean, state: Schema.String, closedState: Schema.String }) }, Effect.gen(function* () {
+    const closeState = yield* step(`issue-state-before-close/${round}`, { returns: Schema.Struct({ ok: Schema.Boolean, state: Schema.String, closedState: Schema.String, actualCloseReason: Schema.String }) }, Effect.gen(function* () {
       return yield* Effect.match(issues.read(address), {
-        onFailure: () => ({ ok: false, state: "", closedState: "" }),
+        onFailure: () => ({ ok: false, state: "", closedState: "", actualCloseReason: "" }),
         onSuccess: (detail) => {
-          const value = detail as { state?: { category?: string; name?: string } | string; states?: { category?: string; name?: string; closeReason?: string }[] };
-          const state = typeof value.state === "string" ? value.state : value.state?.category ?? "";
+          const value = detail as { state?: { category?: string; name?: string; closeReason?: string } | string; states?: { category?: string; name?: string; closeReason?: string }[] };
+          const state = typeof value.state === "string" ? value.state : (value.state?.category ?? value.state?.name ?? "");
+          const actualCloseReason = typeof value.state === "object" && value.state ? (value.state.closeReason ?? value.state.name ?? "") : "";
           const closedState = value.states?.find((item) => item.category === "closed" && item.closeReason === "completed")?.name ?? "";
-          return { ok: true, state, closedState };
+          return { ok: true, state, closedState, actualCloseReason };
         },
       });
     }));
     if (!closeState.ok) return yield* stop("issue read failed before closure");
-    const closureGate = closureAllowedWithContract({ pendingOverallItems, inRoundBlocking, issueCloseState: closeState.closedState || "closed" });
+    const effectiveCloseState = closeState.state === "closed" || closeState.state === "closed-completed"
+      ? (closeState.actualCloseReason || closeState.closedState || closeState.state)
+      : closeState.closedState;
+    const closureGate = closureAllowedWithContract({ pendingOverallItems, inRoundBlocking, issueCloseState: effectiveCloseState });
     if (!closureGate.ok) return yield* stop(`closure blocked: ${closureGate.error}`);
     if (closeState.state !== "closed" && closeState.state !== "closed-completed") {
       if (p.mode === "smoke") return yield* stop("smoke mode cannot close an issue");

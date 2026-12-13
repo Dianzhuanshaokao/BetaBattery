@@ -1988,7 +1988,7 @@ else if (command === "sbatch") {
     const requestFor = (runId: string, extras: Record<string, unknown> = {}) => ({
       jobKey: "job1", partition: "CPUcompute", nodes: 1, ntasks: 1, cpusPerTask: 1, noRequeue: true, parsable: true, memZeroOrOmitted: true,
       env: { OMP_NUM_THREADS: "1", OPENBLAS_NUM_THREADS: "1", MKL_NUM_THREADS: "1" }, preregistered: true,
-      jobName: "bb-job", comment: `${runId}/round/0/job1`, outputPath: join(root, `${runId}.out`), outputPathUnique: true,
+      jobName: "bb-job", comment: `${runId}/round/0/job1`, outputPath: join(root, `${runId}.out`), scriptPath: join(root, `${runId}.sh`), outputPathUnique: true,
       existingOutputPaths: [], outputExists: false, atomicStaging: true, estimatedWallMinutes: 50, submittedJobsInRound: 0,
       ...extras,
     });
@@ -2027,7 +2027,9 @@ else if (command === "sbatch") {
     fixture(goodRun, "slurm-submit/0/job1", goodRequest);
     const submitted = run(goodRun);
     assert.equal(submitted.status, 0, submitted.stderr);
-    let state = JSON.parse(readFileSync(t3StatePath, "utf8")) as { signals: { payload: { status?: string; jobId?: string } }[] };
+    let state = JSON.parse(readFileSync(t3StatePath, "utf8")) as { signals: { payload: { event?: string; submissionKey?: string; status?: string; jobId?: string } }[] };
+    assert.equal(state.signals[0].payload.event, "slurm-submit");
+    assert.equal(state.signals[0].payload.submissionKey, `${goodRun}/round/0/job1`);
     assert.equal(state.signals[0].payload.status, "submitted");
     assert.equal(state.signals[0].payload.jobId, "123");
     let ledger = JSON.parse(readFileSync(join(stateDir, `${goodRun}.slurm.json`), "utf8")) as { records: { status: string; jobId?: string }[] };
@@ -2050,7 +2052,9 @@ else if (command === "sbatch") {
       fixture(runId, "slurm-submit/0/job1", request);
       const result = run(runId);
       assert.equal(result.status, 0, result.stderr);
-      state = JSON.parse(readFileSync(t3StatePath, "utf8")) as { signals: { payload: { status?: string; reason?: string } }[] };
+      state = JSON.parse(readFileSync(t3StatePath, "utf8")) as { signals: { payload: { event?: string; submissionKey?: string; status?: string; reason?: string } }[] };
+      assert.equal(state.signals[0].payload.event, "slurm-submit");
+      assert.equal(state.signals[0].payload.submissionKey, `${runId}/round/0/job1`);
       assert.equal(state.signals[0].payload.status, "approval-required");
       assert.match(state.signals[0].payload.reason ?? "", /sealed-data/);
       slurmCalls = JSON.parse(readFileSync(slurmLogPath, "utf8")) as { command: string; args: string[] }[];
@@ -2092,7 +2096,7 @@ else if (command === "sbatch") {
     fixture(rateLimitedRun, "slurm-terminal/0/job1", terminalRequest, true);
     writeFileSync(join(stateDir, `${rateLimitedRun}.slurm.json`), JSON.stringify({ version: 1, runId: rateLimitedRun, records: [{
       submissionKey: `${rateLimitedRun}/round/0/job1`, contractDigest: "contract-digest", runId: rateLimitedRun, round: 0, jobName: "bb-job", comment: `${rateLimitedRun}/round/0/job1`,
-      status: "submitted", jobId: "123", outputPath: terminalRequest.outputPath, createdAt: "2026-12-13T10:00:00Z", updatedAt: new Date(Date.now() - 599_000).toISOString(),
+      status: "submitted", jobId: "123", outputPath: terminalRequest.outputPath, createdAt: "2026-12-13T10:00:00Z", updatedAt: new Date(Date.now() - 590_000).toISOString(),
     }] }));
     const beforeCalls = (JSON.parse(readFileSync(slurmLogPath, "utf8")) as { command: string }[]).filter((call) => call.command === "sacct").length;
     const rateLimited = run(rateLimitedRun);
@@ -2101,6 +2105,142 @@ else if (command === "sbatch") {
     assert.equal(state.signals.length, 0);
     const afterCalls = (JSON.parse(readFileSync(slurmLogPath, "utf8")) as { command: string }[]).filter((call) => call.command === "sacct").length;
     assert.equal(afterCalls, beforeCalls, "600s poll fence prevents premature sacct query");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("V2.5 review P1/P2 regressions: sealed downgrade, malformed paid object, closure gate, preflight/recovery fields, and leader failure-inspect target", async () => {
+  const { reservePaidState } = await import("../workflows/team-runtime.ts");
+  const { classifyWaitGate, evaluatePreflightGate, evaluateRecoveryGate } = await import("../workflows/coordinator-core.ts");
+  const { mkdtempSync, writeFileSync, readFileSync, chmodSync, rmSync } = await import("node:fs");
+  const { join, resolve } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { spawnSync } = await import("node:child_process");
+
+  const sealedDowngrade = validateScopeClassifiedReview({
+    reviewedCommitSha: SHA,
+    reviewerWorktreeClean: true,
+    readOnly: true,
+    findings: [{ severity: "P1", scope: "out_of_scope_pending", clauseRef: "overall-1", summary: "touches sealed data split", evidence: "path" }],
+  }, { pinnedCommitSha: SHA });
+  assert.equal(sealedDowngrade.ok, false);
+  assert.match(sealedDowngrade.error ?? "", /cannot be downgraded/);
+
+  const malformedObj = reservePaidState({ broken: true }, "retry/1", 1, 0);
+  assert.equal(malformedObj.reserved, false);
+  assert.equal(malformedObj.used, 0);
+  assert.match(malformedObj.reason ?? "", /malformed paid state/);
+
+  const fakeState = {
+    runId: "r-v25", workflow: "betabattery-team-v25", taskId: "t", mode: "normal", issueKey: "33", issueScope: "repo",
+    branch: "main", baseSha: SHA, round: 2, phase: "close",
+    leader: { seat: "neonHigh", threadId: "t-l", worktree: "/wt/l" },
+    advisor: { seat: "solXhigh", threadId: "t-a", worktree: "/wt/a" },
+    reviewer: { seat: "deepseekFlashHigh", threadId: "t-r", worktree: "/wt/r" },
+    activeRoster: [], pendingTasks: [], updatedAt: "2026-12-13T10:00:00Z",
+  };
+  const closeHold = classifyWaitGate("closure-authorization/2", fakeState);
+  assert.equal(closeHold.kind, "hold");
+  if (closeHold.kind === "hold") assert.match(closeHold.reason, /closure-authorization/);
+
+  const nowIso = "2026-12-13T10:05:00Z";
+  const preflight = evaluatePreflightGate({
+    runId: "r-v25", round: 1, gate: "preflight/advisor/1/quota-recovery", expectedSeat: "solXhigh",
+    expectedThreadId: "t-a", expectedWorktree: "/wt/a", nowIso, maxFreshMinutes: 60,
+    liveThread: { threadId: "t-a", providerInstanceId: "codex", model: "gpt-6.2-sol", worktreePath: "/wt/a", snoozed: false },
+    evidencePool: [{
+      seatId: "solXhigh", family: "codex", threadId: "t-a", worktree: "",
+      observedAt: "2026-12-13T10:02:00Z", rawError: "none", reset: { kind: "unknown", raw: "ok" }, status: "available", source: "probe",
+    }],
+  });
+  assert.equal(preflight.action, "signal");
+  if (preflight.action === "signal") {
+    assert.equal(preflight.payload.worktree, "/wt/a");
+    assert.equal(preflight.payload.instanceId, "codex");
+  }
+
+  const recovery = evaluateRecoveryGate({
+    runId: "r-v25", round: 1, gate: "recovery/1/0/t-w", issueKey: "33", failedSeat: "lunaMax",
+    threadId: "t-w", worktree: "/wt/w", paidRunEnabled: false, paidRemaining: 0, nowIso, maxFreshMinutes: 60,
+    liveThread: { threadId: "t-w", providerInstanceId: "antigravity", model: "gemini-4-hydrogen", worktreePath: "/wt/w", snoozed: false },
+    configureReceipt: {
+      runId: "r-v25", round: 1, gate: "recovery/1/0/t-w", seatId: "hydrogenHigh", threadId: "t-w", worktree: "/wt/w",
+      modelSelection: { instanceId: "antigravity", model: "gemini-4-hydrogen", options: [{ id: "thought_level", value: "high" }] },
+      snoozed: false, checkedAt: "2026-12-13T10:02:00Z", source: "t3_thread_configure:readback",
+    },
+    evidencePool: [{
+      seatId: "hydrogenHigh", family: "antigravity", threadId: "t-w", worktree: "/wt/w",
+      observedAt: "2026-12-13T10:02:00Z", rawError: "none", reset: { kind: "unknown", raw: "ok" }, status: "available", source: "probe",
+    }],
+  });
+  assert.equal(recovery.action, "signal");
+  if (recovery.action === "signal") {
+    assert.equal((recovery.payload.preflight as { instanceId?: string }).instanceId, "antigravity");
+  }
+
+  const root = mkdtempSync(join(tmpdir(), "bb-v25-finspect-"));
+  try {
+    const stateDir = join(root, "coord");
+    const mockDir = join(root, "mock");
+    const t3StatePath = join(root, "t3.json");
+    const mockT3 = join(mockDir, "t3");
+    const configPath = join(mockDir, "cfg.json");
+    spawnSync("mkdir", ["-p", stateDir, mockDir]);
+    writeFileSync(configPath, "{}");
+    writeFileSync(mockT3, `#!/usr/bin/env node
+import { readFileSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const s = JSON.parse(readFileSync(${JSON.stringify(t3StatePath)}, "utf8"));
+if (args[0] === "workflow" && args[1] === "show") {
+  console.log(JSON.stringify({
+    run: { runId: s.workflowState.runId, workflow: "betabattery-team-v25", status: "waiting" },
+    steps: [{ name: s.waitName, kind: "wait", status: "running", attempts: 1 }],
+  }));
+} else if (args[0] === "workflow" && args[1] === "store" && args[2] === "list") {
+  console.log(JSON.stringify([{ key: "betabattery/team-v25/" + s.workflowState.runId + "/state", value: JSON.stringify(s.workflowState) }]));
+} else if (args[0] === "thread" && args[1] === "show") {
+  console.log(JSON.stringify({ thread: { threadId: "t-l", model: "gemini-4-neon", providerInstanceId: "antigravity", worktreePath: "/wt/l", latestError: "Usage limit reached; resets in 2 hours" } }));
+} else if (args[0] === "workflow" && args[1] === "signal") {
+  s.signals.push(JSON.parse(args[2]));
+  writeFileSync(${JSON.stringify(t3StatePath)}, JSON.stringify(s));
+  console.log("ok");
+}
+`);
+    chmodSync(mockT3, 0o755);
+    writeFileSync(t3StatePath, JSON.stringify({
+      waitName: "failure-inspect/1/1/t-l",
+      signals: [],
+      workflowState: {
+        runId: "finspect-leader", workflow: "betabattery-team-v25", taskId: "t", mode: "normal", issueKey: "33", issueScope: "repo",
+        branch: "main", baseSha: SHA, round: 1, phase: "leader-decision",
+        leader: { seat: "neonHigh", threadId: "t-l", worktree: "/wt/l" },
+        advisor: { seat: "solXhigh", threadId: "t-a", worktree: "/wt/a" },
+        reviewer: { seat: "deepseekFlashHigh", threadId: "t-r", worktree: "/wt/r" },
+        activeRoster: [],
+        currentPlan: {
+          leaderSeat: "neonHigh", reviewSeat: "deepseekFlashHigh", concurrency: 2,
+          workers: [
+            { seat: "lunaMax", threadId: "t-w0", worktree: "/wt/w0", brief: "w0" },
+            { seat: "lunaMax", threadId: "t-w1", worktree: "/wt/w1", brief: "w1" },
+          ],
+        },
+        pendingWait: {
+          waitName: "failure-inspect/1/1/t-l", kind: "failure-inspect", requestKey: "req", createdAt: nowIso,
+          expectedSeat: "neonHigh", expectedThreadId: "t-l", expectedWorktree: "/wt/l", attempt: 1, wrapperReason: "agent.try failed",
+        },
+        pendingTasks: [], updatedAt: nowIso,
+      },
+    }));
+    const res = spawnSync(process.execPath, [
+      resolve("scripts/t3_team_coordinator.ts"), "--run", "finspect-leader", "--once", "--json", "--state-dir", stateDir, "--config", configPath, "--t3-bin", mockT3,
+    ], { encoding: "utf8" });
+    assert.equal(res.status, 0, res.stderr);
+    const out = JSON.parse(readFileSync(t3StatePath, "utf8")) as { signals: { seatId?: string; worktree?: string; failureKind?: string }[] };
+    assert.equal(out.signals.length, 1);
+    assert.equal(out.signals[0].seatId, "neonHigh");
+    assert.equal(out.signals[0].worktree, "/wt/l");
+    assert.equal(out.signals[0].failureKind, "provider_quota");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -357,7 +357,7 @@ function acquireRunLease(stateDir: string, runId: string): { state: LeaseState; 
   const path = join(stateDir, `${runId}.lease.json`);
   const owner = `${hostname()}:${process.pid}:${randomUUID()}`;
   const nowIso = new Date().toISOString();
-  const result = acquireFencedLease(readLease(path), { leaseOwner: owner, nowIso, ttlMs: 60_000 });
+  const result = acquireFencedLease(readLease(path), { leaseOwner: owner, nowIso, ttlMs: 300_000 });
   if (!result.ok) throw new Error(`Coordinator fenced lease unavailable: ${result.error}`);
   let current = result.state;
   writeJsonAtomic(path, current);
@@ -370,7 +370,7 @@ function acquireRunLease(stateDir: string, runId: string): { state: LeaseState; 
       if (!isLeaseValid(onDisk, { leaseOwner: current.leaseOwner, leaseEpoch: current.leaseEpoch, nowIso: new Date().toISOString() })) {
         throw new Error("Coordinator lease fencing token lost or lease expired");
       }
-      const renewed = renewFencedLease(onDisk!, { leaseOwner: current.leaseOwner, leaseEpoch: current.leaseEpoch, nowIso: new Date().toISOString(), ttlMs: 60_000 });
+      const renewed = renewFencedLease(onDisk!, { leaseOwner: current.leaseOwner, leaseEpoch: current.leaseEpoch, nowIso: new Date().toISOString(), ttlMs: 300_000 });
       if (!renewed.ok) throw new Error(`Coordinator lease renewal failed: ${renewed.error}`);
       current = renewed.state;
       activeLease = current;
@@ -398,7 +398,7 @@ function assertCurrentLease(): number {
   return activeLease.leaseEpoch;
 }
 
-function renewCurrentLease(ttlMs = 60_000): number {
+function renewCurrentLease(ttlMs = 300_000): number {
   const epoch = assertCurrentLease();
   const nowIso = new Date().toISOString();
   const onDisk = readLease(activeLeasePath!)!;
@@ -985,7 +985,17 @@ function replayV25Outbox(
       continue;
     }
     const activeWait = findActiveWaitingSteps(currentShow).find((step) => step.name === intent.waitName);
-    if (!activeWait) continue;
+    if (!activeWait) {
+      const disappeared = currentShow.steps.some((step) => step.name === intent.waitName && step.status !== "running" && step.status !== "completed");
+      if (disappeared && !readCoordinatorEvents(checkpointPath, args.runId).some((ev) => ev.event === "missed" && ev.signalId === intent.signalId)) {
+        appendCoordinatorEvent(checkpointPath, args.runId, {
+          event: "missed", waitName: intent.waitName, signalId: intent.signalId, emittedAt: intent.emittedAt,
+          contractDigest: intent.contractDigest,
+        }, epoch);
+        actions.push(`missed:${intent.waitName}`);
+      }
+      continue;
+    }
     try {
       runT3(args, [
         "workflow", "signal", JSON.stringify(intent.payload), "--run", args.runId,
@@ -1127,6 +1137,9 @@ function handleSlurmSubmit(input: {
 
   const outputPaths = ledger.map((record) => record.outputPath);
   if (typeof request.outputPath !== "string" || request.outputPath.trim() === "") return { ok: false, action: "escalate", reason: "Slurm outputPath is missing" };
+  if (typeof request.scriptPath !== "string" || request.scriptPath.trim() === "" || !request.scriptPath.startsWith("/")) {
+    return { ok: false, action: "escalate", reason: "Slurm scriptPath is required and must be an absolute path" };
+  }
   const submittedJobsInRound = ledger.filter((record) => record.round === input.round && ["submitted", "pending_reconcile", "running", "completed"].includes(record.status)).length;
   const normalizedRequest: SlurmSubmissionRequest = {
     ...request,
@@ -1151,7 +1164,7 @@ function handleSlurmSubmit(input: {
   if (decision.action === "escalate") return { ok: false, action: "escalate", reason: decision.reason };
 
   if (existing) {
-    if (existing.jobId) return { ok: true, action: "reuse", payload: { submissionKey, jobId: existing.jobId, status: existing.status, round: input.round, contractDigest: existing.contractDigest, source: "coordinator:slurm-ledger" } };
+    if (existing.jobId) return { ok: true, action: "reuse", payload: { event: "slurm-submit", submissionKey, jobId: existing.jobId, status: existing.status, round: input.round, contractDigest: existing.contractDigest, source: "coordinator:slurm-ledger" } };
     if (existing.status !== "intent" && existing.status !== "pending_reconcile") return { ok: false, action: "hold", reason: "existing Slurm submission has no recoverable jobId" };
     const squeueRows = inspected.queue.rows;
     let sacctRows: { jobId: string; name?: string; jobName?: string; comment?: string }[] = [];
@@ -1166,7 +1179,7 @@ function handleSlurmSubmit(input: {
     }
     const recovered: SlurmSubmissionRecord = { ...existing, status: "submitted", jobId: reconciled.jobId, updatedAt: nowIso };
     saveSlurmLedger(input.args.stateDir, input.args.runId, ledger.map((item) => item.submissionKey === submissionKey ? recovered : item));
-    return { ok: true, action: "reconciled", payload: { submissionKey, jobId: reconciled.jobId, status: "submitted", round: input.round, contractDigest: recovered.contractDigest, source: "coordinator:squeue+sacct" } };
+    return { ok: true, action: "reconciled", payload: { event: "slurm-submit", submissionKey, jobId: reconciled.jobId, status: "submitted", round: input.round, contractDigest: recovered.contractDigest, source: "coordinator:squeue+sacct" } };
   }
 
   if (decision.action !== "submit") return { ok: false, action: "hold", reason: "Slurm submission could not be authorized" };
@@ -1194,7 +1207,7 @@ function handleSlurmSubmit(input: {
     if (!/^\d+(?:_\d+)?$/.test(jobId)) throw new Error("sbatch returned an invalid parsable job id");
     const updated: SlurmSubmissionRecord = { ...record, status: "submitted", jobId, updatedAt: new Date().toISOString() };
     saveSlurmLedger(input.args.stateDir, input.args.runId, ledger.map((item) => item.submissionKey === submissionKey ? updated : item));
-    return { ok: true, action: "submitted", payload: { submissionKey, jobId, status: "submitted", round: input.round, contractDigest: updated.contractDigest, source: "coordinator:sbatch" } };
+    return { ok: true, action: "submitted", payload: { event: "slurm-submit", submissionKey, jobId, status: "submitted", round: input.round, contractDigest: updated.contractDigest, source: "coordinator:sbatch" } };
   } catch (error) {
     const uncertain: SlurmSubmissionRecord = { ...record, status: "pending_reconcile", updatedAt: new Date().toISOString() };
     saveSlurmLedger(input.args.stateDir, input.args.runId, ledger.map((item) => item.submissionKey === submissionKey ? uncertain : item));
@@ -1350,14 +1363,15 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
     }
 
     if (gate.kind === "failure-inspect") {
-      const worker = state.activeRoster.find((item) => item.threadId === gate.threadId)
-        ?? state.currentPlan?.workers[gate.index];
       const pending = state.pendingWait;
+      const matchingPending = pending?.expectedThreadId === gate.threadId && pending.expectedSeat && pending.expectedWorktree
+        ? { seat: pending.expectedSeat, threadId: pending.expectedThreadId, worktree: pending.expectedWorktree }
+        : undefined;
+      const worker = state.activeRoster.find((item) => item.threadId === gate.threadId)
+        ?? state.currentPlan?.workers.find((item) => item.threadId === gate.threadId);
       const failure = readRawThreadFailure(args, gate.threadId);
       const attempt = Number.isInteger(pending?.attempt) ? pending!.attempt! : waitStep.attempts;
-      const target = worker ?? (pending?.expectedSeat && pending.expectedThreadId && pending.expectedWorktree
-        ? { seat: pending.expectedSeat, threadId: pending.expectedThreadId, worktree: pending.expectedWorktree }
-        : undefined);
+      const target = matchingPending ?? worker;
       const seat = target ? SEATS[target.seat as keyof typeof SEATS] : undefined;
       const billingPool = target ? billingPoolOf(target.seat) : undefined;
       const wrapperReason = pending?.wrapperReason ?? waitStep.detail ?? "";
@@ -1425,7 +1439,7 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
       }
       const payload = submitted.ok
         ? submitted.payload!
-        : { event: "slurm-submit", status: "approval-required", runId: args.runId, round: gate.round, jobKey: gate.jobKey, contractDigest: state.contractDigest ?? "", reason: submitted.reason ?? "Slurm policy requires human approval", source: "coordinator:slurm-preflight" };
+        : { event: "slurm-submit", submissionKey: `${args.runId}/round/${gate.round}/${gate.jobKey}`, status: "approval-required", runId: args.runId, round: gate.round, jobKey: gate.jobKey, contractDigest: state.contractDigest ?? "", reason: submitted.reason ?? "Slurm policy requires human approval", source: "coordinator:slurm-preflight" };
       const sent = sendWorkflowSignal(args, checkpoint, checkpointPath, waitName, gate.round, "slurm-submit", payload);
       checkpoint = sent.checkpoint;
       actions.push(sent.error ? `pending:${waitName}` : (sent.sent ? `signaled:${waitName}` : `deduplicated:${waitName}`));
@@ -1696,6 +1710,7 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
       }
       const source = state.mode === "smoke" ? "smoke:git-test" : "coordinator:git-test";
       const commands = config.workerVerifyCommands ?? [];
+      renewCurrentLease();
       const observations = expectedWorkers.map((w) => inspectWorkerGitAndTests({
         seat: w.seat,
         threadId: w.threadId,
@@ -1704,6 +1719,7 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
         commands,
         source,
       }));
+      renewCurrentLease();
       const built = buildWorkerEvidenceSignal({
         runId: args.runId,
         round: gate.round,
@@ -1737,6 +1753,7 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
       const integrationWorktree = config.integrationWorktree ?? state.leader.worktree;
       const source = state.mode === "smoke" ? "smoke:git-integration" : "coordinator:git-integration";
       const commands = config.integrationVerifyCommands ?? config.workerVerifyCommands ?? [];
+      renewCurrentLease();
       const built = integrateAndTest({
         runId: args.runId,
         round: gate.round,
@@ -1748,6 +1765,7 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
         commands,
         source,
       });
+      renewCurrentLease();
       const sent = sendWorkflowSignal(args, checkpoint, checkpointPath, waitName, gate.round, "integration", built.payload);
       checkpoint = sent.checkpoint;
       actions.push(sent.sent ? `signaled:${waitName}` : `deduplicated:${waitName}`);

@@ -249,7 +249,7 @@ export interface ScopeClassifiedReviewValidation {
   pendingOverallItems: string[];
 }
 
-const DOWNGRADE_MARKERS = /(?:protocol|frozen|control[ _-]?def|data[ _-]?split|acceptance[ _-]?cmd|resource[ _-]?budget|test\s*48|held[ _-]?out|cell[_ -]?(?:9|13|69|80|77|21)|\bsac\b|\bpush\b|\bclosure\b|\bpaid\b|authori[sz]ation|authori[sz]ed)/i;
+const DOWNGRADE_MARKERS = /(?:protocol|frozen|control[ _-]?def|data[ _-]?split|acceptance[ _-]?cmd|resource[ _-]?budget|test\s*48|held[ _-]?out|cell[_ -]?(?:9|13|69|80|77|21)|\bsac\b|\bsealed(?:[_ -]?data)?\b|\bpush\b|\bclosure\b|\bpaid\b|authori[sz]ation|authori[sz]ed)/i;
 
 function badReview(error: string): ScopeClassifiedReviewValidation {
   return { ok: false, error, inRoundBlocking: [], pendingOverallItems: [] };

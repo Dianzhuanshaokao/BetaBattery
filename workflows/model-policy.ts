@@ -471,7 +471,7 @@ export interface ContextWorktrees {
   reviewerWorktree?: string;
 }
 
-function canonicalWorktree(worktree: string): string {
+export function canonicalWorktree(worktree: string): string {
   const segments: string[] = [];
   for (const segment of worktree.replace(/\\/g, "/").split("/")) {
     if (segment === "" || segment === ".") continue;

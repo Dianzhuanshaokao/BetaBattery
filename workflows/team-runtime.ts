@@ -72,7 +72,7 @@ export function reservePaidState(
   initialUsed: number,
 ): { stateJson: string; reserved: boolean; used: number; reason?: string } {
   if (paidStateMalformed(raw)) {
-    return { stateJson: typeof raw === "string" ? raw : JSON.stringify(state), reserved: false, used: initialUsed, reason: "malformed paid state; fail closed" };
+    return { stateJson: typeof raw === "string" ? raw : JSON.stringify({ used: initialUsed, calls: {} }), reserved: false, used: initialUsed, reason: "malformed paid state; fail closed" };
   }
   const state = parsePaidState(raw, initialUsed);
   if (typeof label !== "string" || label.trim() === "") {
