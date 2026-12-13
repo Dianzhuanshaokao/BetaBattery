@@ -398,6 +398,24 @@ function assertCurrentLease(): number {
   return activeLease.leaseEpoch;
 }
 
+function renewCurrentLease(ttlMs = 60_000): number {
+  const epoch = assertCurrentLease();
+  const nowIso = new Date().toISOString();
+  const onDisk = readLease(activeLeasePath!)!;
+  const renewed = renewFencedLease(onDisk, {
+    leaseOwner: activeLease!.leaseOwner,
+    leaseEpoch: epoch,
+    nowIso,
+    ttlMs,
+  });
+  if (!renewed.ok) {
+    throw new Error(`Coordinator lease renewal failed: ${renewed.error}`);
+  }
+  activeLease = renewed.state;
+  writeJsonAtomic(activeLeasePath!, renewed.state);
+  return epoch;
+}
+
 function runT3(args: CliArgs, subArgs: string[]): string {
   const full = [...subArgs];
   if (args.baseDir) {
@@ -1237,7 +1255,7 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
   const actions: string[] = [];
 
   for (let pass = 0; pass < 32; pass++) {
-    assertCurrentLease();
+    renewCurrentLease();
     runShow = readRunShow(args);
     const replay = replayV25Outbox(args, checkpointPath, runShow);
     runShow = replay.runShow;
