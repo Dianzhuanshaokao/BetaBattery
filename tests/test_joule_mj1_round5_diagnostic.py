@@ -887,19 +887,12 @@ def test_ageing_forward_duration_step_preserves_fifteen_significant_digits():
     ]
 
 
-def test_contrast1_preflight_uses_fixed_coordinates_and_reports_full_phase_plan(tmp_path, monkeypatch):
+def test_contrast1_preflight_uses_fixed_coordinates_and_d400_four_step_plan(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
     import cccv_simulation.round5_cell8_controls as controls
 
     coordinates = [float(i) for i in range(11)]
-    batch17_event = {
-        "event_completed": True,
-        "actual_termination": "event: full_charge_cutoff",
-        "end_voltage_v": 4.2,
-    }
-    batches = [{"forward": {"step_results": []}} for _ in range(18)]
-    batches[17] = {"forward": {"step_results": [batch17_event]}}
     context = {
         "pre_path": tmp_path / "pre_rpt400_state/endpoint_checkpoint.json",
         "pre_ckpt": SimpleNamespace(
@@ -911,7 +904,6 @@ def test_contrast1_preflight_uses_fixed_coordinates_and_reports_full_phase_plan(
         ),
         "registration_path": tmp_path / "resource_registration.json",
         "registration": {"fixed_model": {"eleven_d_sampling_coordinates": coordinates}},
-        "rpt400_json": {"rpt": {"batches": batches}},
     }
     monkeypatch.setattr(controls, "load_cell8_pre_rpt400_context", lambda **_kwargs: context)
 
@@ -928,11 +920,19 @@ def test_contrast1_preflight_uses_fixed_coordinates_and_reports_full_phase_plan(
     assert payload["phase_and_fixed_11d"]["source_key"] == "fixed_model.eleven_d_sampling_coordinates"
     assert payload["phase_and_fixed_11d"]["coordinates"] == coordinates
     assert payload["phase_and_fixed_11d"]["conditional_inference_performed"] is False
-    assert payload["plan"]["prefix_batch_indices"] == list(range(18))
-    assert payload["plan"]["common_fork_phase"] == "rpt400_full_charge_after_soc_pulses"
-    assert payload["plan"]["probe_batch_index"] == 18
+    assert payload["plan"]["shared_fork_phase"] == "rpt400_not_started_after_d400"
+    assert payload["plan"]["common_input_checkpoint"].endswith(
+        "pre_rpt400_state/endpoint_checkpoint.json"
+    )
+    assert payload["plan"]["rpt_batches_replayed"] == 0
+    assert payload["plan"]["probe_steps"] == [
+        "0.1C CC charge to 4.2 V",
+        "4.2 V CV charge to 0.05C",
+        "0.1C CC discharge to 2.5 V",
+        "2.5 V CV discharge to 0.05C",
+    ]
+    assert payload["plan"]["probe_step_count_per_arm"] == 4
     assert payload["plan"]["probe_per_arm_count"] == 1
-    assert payload["plan"]["saved_batch17_check"]["event_completed"] is True
 
     import inspect
     import ast
@@ -941,13 +941,15 @@ def test_contrast1_preflight_uses_fixed_coordinates_and_reports_full_phase_plan(
     run_source = inspect.getsource(controls.run_contrast1)
     assert "infer_endpoint_conditional_11d" not in source
     assert "_registered_fixed_11d_coordinates(ctx)" in run_source
+    assert "nominal_rpt_batch_plan" not in run_source
+    assert "batches_to_full_charge" not in run_source
     run_tree = ast.parse(run_source)
     helper_calls = [
         node
         for node in ast.walk(run_tree)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
-        and node.func.id == "_run_isolated_0p1c_discharge_probe"
+        and node.func.id == "_run_isolated_0p1c_qv_probe"
     ]
     assert len(helper_calls) == 2
     assert not any(
@@ -959,22 +961,28 @@ def test_contrast1_preflight_uses_fixed_coordinates_and_reports_full_phase_plan(
 
 
 @pytest.mark.parametrize("arm_label", ["unanchored", "anchored"])
-def test_contrast1_arm_executes_one_main_batch18_probe_only(tmp_path, monkeypatch, arm_label):
+def test_contrast1_arm_executes_one_registered_four_step_probe(tmp_path, monkeypatch, arm_label):
     from types import SimpleNamespace
     from contextlib import nullcontext
     import sys
 
     import cccv_simulation.round5_cell8_controls as controls
 
-    main_steps = [
-        {"phase": "discharge_CC", "event_completed": True, "expected_termination": "CC cutoff", "actual_termination": "CC cutoff"},
-        {"phase": "discharge_CV", "event_completed": True, "expected_termination": "CV cutoff", "actual_termination": "CV cutoff"},
-    ]
-    batches = [{} for _ in range(18)] + [
-        {"kind": "full_discharge", "history_code": "DMMHD", "steps": main_steps}
+    probe_steps = [
+        {"phase": phase, "event_completed": True, "expected_termination": f"{phase} event", "actual_termination": f"{phase} event"}
+        for phase in (
+            "RPT_charge_CC",
+            "RPT_charge_CV",
+            "RPT_discharge_CC",
+            "RPT_discharge_CV",
+        )
     ]
     fake_rpt_protocol = SimpleNamespace(
-        nominal_rpt_batch_plan=lambda *_args, **_kwargs: {"batches": batches},
+        rpt_mode_list=lambda: [{
+            "charge_c_rate": 0.1,
+            "full_charge_steps": [dict(step) for step in probe_steps[:2]],
+            "full_discharge_steps": [dict(step) for step in probe_steps[2:]],
+        }],
         rebuild_boundary_and_handoff=lambda _record: ("post-boundary", "post-handoff"),
     )
     fake_endpoint_initial_state = SimpleNamespace(
@@ -995,7 +1003,11 @@ def test_contrast1_arm_executes_one_main_batch18_probe_only(tmp_path, monkeypatc
     monkeypatch.setattr(
         controls,
         "_extract_solution_inventories",
-        lambda *_args: {"solution": {"total_lithium_mol": 1.0}, "boundary": {"pore_volume_m3": 1.0}},
+        lambda *_args: {
+            "solution": {"total_lithium_mol": 1.0},
+            "boundary": {"pore_volume_m3": 1.0},
+            "handoff": {"source_liquid_lithium_mol": 1.0},
+        },
     )
     coupled_calls = []
     forward_calls = []
@@ -1006,7 +1018,7 @@ def test_contrast1_arm_executes_one_main_batch18_probe_only(tmp_path, monkeypatc
             solution = SimpleNamespace(last_state=object())
             return {
                 "status": "completed",
-                "step_results": main_steps,
+                "step_results": probe_steps,
                 "continuation_solution": solution,
                 "continuation_state_provenance": {"completed_event": "discharge_complete"},
             }
@@ -1019,27 +1031,46 @@ def test_contrast1_arm_executes_one_main_batch18_probe_only(tmp_path, monkeypatc
             "accepted_for_continuation": True,
             "whole_cell_lithium_balance_residual_mol": 0.0,
             "boundary_update": {
-                "diagnostics": {"physical_pore_volume_conservation_residual_m3": 0.0}
+                "diagnostics": {
+                    "physical_pore_volume_conservation_residual_m3": 0.0,
+                    "pore_volume_delta_m3": 0.0,
+                }
             },
             "forward": result,
             "mechanical_lam_increment_mol": 0.0,
+            "dryout_observables": {"physical_state_valid": True},
         }
 
     fake_wetted_domain_forward._run_coupled_boundary_cycle = fake_run_coupled
-    engine = SimpleNamespace(
-        state=object(),
-        ec_partial_molar_volume_m3_mol=0.0,
-        amount_tolerance_mol=1e-8,
-        volume_tolerance_m3=1e-12,
-    )
-    result = controls._run_isolated_0p1c_discharge_probe(
+    state = object()
+    boundary = object()
+    handoff = object()
+
+    class FakeEngine:
+        def __init__(self):
+            self.state = state
+            self.boundary = boundary
+            self._pending_handoff = handoff
+            self.mechanical_lam_increment_mol = 0.0
+            self.ec_partial_molar_volume_m3_mol = 1.0
+            self.amount_tolerance_mol = 1e-8
+            self.volume_tolerance_m3 = 1e-12
+            self.state_provenance = {"protocol_code": "D", "completed_cycle": 400}
+
+        def _snapshot(self):
+            return SimpleNamespace(
+                state=self.state,
+                boundary=self.boundary,
+                handoff=self._pending_handoff,
+                model_time_s=1.0,
+                mechanical_lam_increment_mol=0.0,
+                provenance=dict(self.state_provenance),
+            )
+
+    engine = FakeEngine()
+    monkeypatch.setattr(controls, "_make_engine_forward", lambda _engine: FakeForward())
+    result = controls._run_isolated_0p1c_qv_probe(
         engine=engine,
-        forward=FakeForward(),
-        boundary="pre-boundary",
-        handoff="pre-handoff",
-        lam=0.0,
-        provenance={"completed_event": "rpt400_full_charge_after_soc_pulses"},
-        reference={},
         obs_qv=None,
         arm_label=arm_label,
     )
@@ -1048,16 +1079,21 @@ def test_contrast1_arm_executes_one_main_batch18_probe_only(tmp_path, monkeypatc
     assert coupled_calls[0]["rpt_cycle"] == 400
     assert coupled_calls[0]["forward_call"] is not None
     assert result["arm"] == arm_label
-    assert result["probe"]["batch_index"] == 18
-    assert result["probe"]["protocol"] == "rpt400_batch_18_0p1c_cc_cv_full_discharge"
+    assert result["status"] == "completed"
+    assert result["probe"]["step_count"] == 4
+    assert result["probe"]["protocol"] == "registered_0p1c_four_step_charge_discharge"
     assert [event["phase"] for event in result["probe"]["cutoff_events"]] == [
-        "discharge_CC",
-        "discharge_CV",
+        "RPT_charge_CC",
+        "RPT_charge_CV",
+        "RPT_discharge_CC",
+        "RPT_discharge_CV",
     ]
     assert result["probe"]["raw_net_ah"] == pytest.approx(2.75)
     assert result["probe"]["inventories_before"]["solution"]["total_lithium_mol"] == 1.0
     assert result["probe"]["inventories_after"]["boundary"]["pore_volume_m3"] == 1.0
-    assert "isolated_4step_probe_from_2p5v" not in result
+    assert result["probe"]["whole_cell_lithium_balance_residual_mol"] == 0.0
+    assert result["probe"]["physical_pore_volume_conservation_residual_m3"] == 0.0
+    assert result["probe"]["main_state_isolated"] is True
 
 
 def test_contrast2_matching_failure_skips_probe_and_d401():
@@ -1086,11 +1122,55 @@ def test_contrast2_matching_failure_skips_probe_and_d401():
     assert controls.SHAM_TARGET_NEG_STO == 0.040751813942339433
 
 
+def test_contrast1_d400_projection_rejection_is_indeterminate_and_reports_diagnostics():
+    from types import SimpleNamespace
+
+    import numpy as np
+    import cccv_simulation.round5_cell8_controls as controls
+
+    rejection_reason = "EndpointStateProjectionInfeasible: scaled eps_s profile exceeds its physical upper bound"
+    rejection = controls._projection_rejection_diagnostics(
+        rejection_reason=rejection_reason,
+        out_of_bounds_rejected_without_clipping=True,
+    )
+    corrected_projection = SimpleNamespace(
+        eps_s_before=np.array([2.0]),
+        eps_s_after=np.array([1.0]),
+        eps_s_native_volume_mean=2.0,
+        c_s_before_mol_m3=np.array([[1.0]]),
+        c_s_after_mol_m3=np.array([[3.0]]),
+        c_offset_mol_m3=2.0,
+    )
+    accepted_projection = SimpleNamespace(mapping=(corrected_projection, corrected_projection))
+    request = SimpleNamespace(
+        physical_parameters_by_name={"eps_s_n": 1.0, "eps_s_p": 1.0}
+    )
+    assert rejection["anchored_projection_accepted"] is False
+    assert rejection["rejection_reason"] == rejection_reason
+    assert rejection["clipping_performed"] is False
+    assert rejection["out_of_bounds_rejected_without_clipping"] is True
+    assert controls._projection_clipping_performed(accepted_projection, request) is False
+
+    corrected_projection_clipped = SimpleNamespace(
+        **{
+            **vars(corrected_projection),
+            "eps_s_after": np.array([0.9]),
+        }
+    )
+    clipped_result = SimpleNamespace(mapping=(corrected_projection_clipped, corrected_projection))
+    assert controls._projection_clipping_performed(clipped_result, request) is True
+    probe_ok = {"probe": {"status": "completed"}}
+    assert controls._contrast1_status(
+        anchored_projection_accepted=False,
+        unanchored=probe_ok,
+        anchored={"probe": None},
+    ) == "indeterminate"
+
+
 @pytest.mark.parametrize(
     ("runner_name", "artifact_name"),
     [
         ("run_contrast1", "contrast1_result.json"),
-        ("run_contrast1", "full_charge_state"),
         ("run_contrast2", "contrast2_result.json"),
         ("run_contrast2", "sham_conditioned_state"),
         ("run_contrast2", "sham_d401_state"),
@@ -1153,3 +1233,142 @@ def test_controls_cli_refuses_repeated_preflight_write(tmp_path, monkeypatch, ca
     assert code == 2
     assert "refusing to overwrite preflight output" in capsys.readouterr().err
     assert target.read_text(encoding="utf-8") == '{"sentinel": true}\n'
+
+
+def test_controls_cli_rejects_non_single_slurm_cpu_and_sets_thread_caps(tmp_path, monkeypatch, capsys):
+    from scripts import joule_mj1_round5_controls as controls_cli
+
+    monkeypatch.setenv("SLURM_CPUS_PER_TASK", "2")
+    for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        monkeypatch.setenv(name, "8")
+
+    code = controls_cli.main(
+        [
+            "--run-contrast2",
+            "--data-root",
+            str(tmp_path),
+            "--results-root",
+            str(tmp_path),
+            "--output-dir",
+            str(tmp_path / "no_output"),
+        ]
+    )
+
+    assert code == 2
+    assert "SLURM_CPUS_PER_TASK=1" in capsys.readouterr().err
+    assert {name: __import__("os").environ[name] for name in (
+        "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"
+    )} == {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+
+
+@pytest.mark.parametrize(
+    ("contrast2_status", "d401_executed"),
+    [("completed_matched", True), ("indeterminate", False)],
+)
+def test_render_round2_controls_report_accepts_completed_and_indeterminate(
+    tmp_path, capsys, contrast2_status, d401_executed
+):
+    from scripts import joule_mj1_round5_controls as controls_cli
+
+    results_root = tmp_path / "results"
+    round5 = results_root / "CCCV/issue33_digital_twin/round5"
+    c1_path = round5 / "contrast1_11d_start_anchor/contrast1_result.json"
+    c2_path = round5 / "contrast2_rpt400_matched_sham/contrast2_result.json"
+    c1_path.parent.mkdir(parents=True)
+    c2_path.parent.mkdir(parents=True)
+    c1 = {
+        "status": "indeterminate",
+        "git_commit_sha": "integrated-sha",
+        "slurm_job_id": "111",
+        "source_checkpoint": "pre_rpt400_state/endpoint_checkpoint.json",
+        "source_phase": "rpt400_not_started_after_d400",
+        "anchored_projection_accepted": False,
+        "projection_rejection_reason": "EndpointStateProjectionInfeasible: D400 projection out of bounds",
+        "projection_audit": {
+            "clipping_performed": False,
+            "out_of_bounds_rejected_without_clipping": True,
+        },
+        "arms": {
+            "unanchored": {
+                "status": "completed",
+                "probe": {
+                    "status": "completed",
+                    "capacity_ah": 3.02,
+                    "encoded_qv_rmse_vs_cell8_rpt400": 0.1,
+                    "cutoff_events": [
+                        {"phase": phase, "event_completed": True}
+                        for phase in ("charge_CC", "charge_CV", "discharge_CC", "discharge_CV")
+                    ],
+                    "whole_cell_lithium_balance_residual_mol": 1e-12,
+                    "physical_pore_volume_conservation_residual_m3": 1e-15,
+                },
+            },
+            "anchored": {"status": "skipped_projection_rejected", "probe": None},
+        },
+        "comparison": {
+            "unanchored_0p1c_signed_error_mAh": -20.0,
+            "unanchored_0p1c_abs_error_mAh": 20.0,
+            "anchored_0p1c_signed_error_mAh": None,
+            "anchored_0p1c_abs_error_mAh": None,
+            "anchored_improves_absolute_error": None,
+            "anchored_abs_error_below_5_mAh": None,
+        },
+    }
+    c2 = {
+        "status": contrast2_status,
+        "git_commit_sha": "runner-sha",
+        "slurm_job_id": "222",
+        "source_checkpoint": "pre_rpt400_state/endpoint_checkpoint.json",
+        "d401_executed": d401_executed,
+        "reused_rpt400_treatment": {"accepted_batches": 38, "completed_steps": 144},
+        "matching_gate": {
+            "target_elapsed_s": 161081.856596848,
+            "time_residual_s": 0.0002,
+            "time_atol_s": 0.001,
+            "target_neg_sto": 0.040751813942339433,
+            "neg_sto_residual": 2e-6,
+            "neg_sto_atol": 1e-5,
+        },
+        "sham_conditioning": {
+            "trim_duration_s": 821.0,
+            "trim_coulomb_flux_c": 202.0,
+            "loss_increments_mol": {"negative_sei_lithium_loss_mol": 1e-9},
+            "lithium_balance_residual_mol": 1e-12,
+            "pore_volume_residual_m3": 1e-15,
+        },
+        "d401_comparison": {
+            "shared_q400_1c_ah": 3.0,
+            "reused_rpt_arm_q401_1c_ah": 2.99,
+            "sham_arm_q401_1c_ah": 2.98 if d401_executed else None,
+            "reused_rpt_arm_J_mAh": -10.0,
+            "sham_arm_J_mAh": -20.0 if d401_executed else None,
+            "rpt_minus_sham_J_mAh": 10.0 if d401_executed else None,
+            "sham_d401_lithium_residual_mol": 1e-12 if d401_executed else None,
+            "sham_d401_pore_volume_residual_m3": 1e-15 if d401_executed else None,
+        },
+    }
+    c1_path.write_text(json.dumps(c1), encoding="utf-8")
+    c2_path.write_text(json.dumps(c2), encoding="utf-8")
+
+    code = controls_cli.main(["--render-report", "--results-root", str(results_root)])
+
+    report_path = round5 / "round5_round2_controls_report.md"
+    report = report_path.read_text(encoding="utf-8")
+    assert code == 0
+    assert "Contrast 1 status / commit / Slurm job" in report
+    assert "indeterminate" in report
+    assert contrast2_status in report
+    assert "161081.856596848 s" in report
+    assert "negative_sei_lithium_loss_mol" in report
+    assert "ageing_forward.py" in report and ":.15g" in report
+
+    overwrite_dir = tmp_path / "report_overwrite"
+    overwrite_dir.mkdir()
+    overwrite_path = overwrite_dir / "round5_round2_controls_report.md"
+    overwrite_path.write_text("sentinel\n", encoding="utf-8")
+    overwrite_code = controls_cli.main(
+        ["--render-report", "--results-root", str(results_root), "--output-dir", str(overwrite_dir)]
+    )
+    assert overwrite_code == 2
+    assert "refusing to overwrite scientific output" in capsys.readouterr().err
+    assert overwrite_path.read_text(encoding="utf-8") == "sentinel\n"

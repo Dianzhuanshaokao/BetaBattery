@@ -9,6 +9,14 @@ import os
 from pathlib import Path
 import sys
 
+
+def _set_single_thread_environment() -> None:
+    for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[name] = "1"
+
+
+_set_single_thread_environment()
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -18,6 +26,7 @@ if str(ROOT / "src") not in sys.path:
 from cccv_simulation.round5_cell8_controls import (
     preflight_contrast1,
     preflight_contrast2,
+    publish_round2_controls_report,
     run_contrast1,
     run_contrast2,
 )
@@ -32,6 +41,7 @@ def _parser() -> argparse.ArgumentParser:
     group.add_argument("--run-contrast1", action="store_true")
     group.add_argument("--preflight-contrast2", action="store_true")
     group.add_argument("--run-contrast2", action="store_true")
+    group.add_argument("--render-report", action="store_true")
     parser.add_argument(
         "--data-root",
         type=Path,
@@ -53,10 +63,33 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
+    _set_single_thread_environment()
+    is_run = args.run_contrast1 or args.run_contrast2
+    if is_run:
+        slurm_cpus = os.environ.get("SLURM_CPUS_PER_TASK")
+        if slurm_cpus is not None and slurm_cpus != "1":
+            print(
+                f"round5 controls require SLURM_CPUS_PER_TASK=1; got {slurm_cpus!r}",
+                file=sys.stderr,
+            )
+            return 2
     data_root = args.data_root.expanduser().resolve()
     results_root = args.results_root.expanduser().resolve()
     round5_root = results_root / "CCCV/issue33_digital_twin/round5"
     try:
+        if args.render_report:
+            report_path = (
+                args.output_dir.expanduser().resolve() / "round5_round2_controls_report.md"
+                if args.output_dir
+                else round5_root / "round5_round2_controls_report.md"
+            )
+            published = publish_round2_controls_report(
+                results_root=results_root,
+                output_path=report_path,
+            )
+            print(json.dumps({"status": "completed", "report_path": str(published)}, ensure_ascii=False))
+            return 0
+
         if args.preflight_contrast1 or args.run_contrast1:
             out = (
                 args.output_dir.expanduser().resolve()

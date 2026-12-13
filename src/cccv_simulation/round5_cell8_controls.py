@@ -21,6 +21,7 @@ import json
 import math
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import time
@@ -44,6 +45,17 @@ NOMINAL_CAPACITY_AH = 3.5
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _git_commit_sha(repo_root: Path) -> str:
+    completed = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=Path(repo_root).resolve(),
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return completed.stdout.strip()
 
 
 def _jsonable(value: Any) -> Any:
@@ -358,10 +370,54 @@ def _fixed_11d_phase_audit(context: Mapping[str, Any]) -> dict[str, Any]:
         "source_key": "fixed_model.eleven_d_sampling_coordinates",
         "coordinates": _registered_fixed_11d_coordinates(context).tolist(),
         "pre_rpt400_state_event": pre_event,
-        "common_fork_phase": "rpt400_full_charge_after_soc_pulses",
+        "common_fork_phase": pre_event,
         "treatment_checkpoint_event": post_event,
         "conditional_inference_performed": False,
     }
+
+
+def _projection_clipping_performed(corrected: Any, request: Any) -> bool:
+    """Derive whether returned projection arrays differ from the registered raw transform."""
+    checks = []
+    for projection, suffix in zip(corrected.mapping, ("n", "p"), strict=True):
+        target_eps = float(request.physical_parameters_by_name[f"eps_s_{suffix}"])
+        expected_eps = projection.eps_s_before * (
+            target_eps / projection.eps_s_native_volume_mean
+        )
+        expected_c = projection.c_s_before_mol_m3 + projection.c_offset_mol_m3
+        checks.extend(
+            (
+                np.array_equal(projection.eps_s_after, expected_eps),
+                np.array_equal(projection.c_s_after_mol_m3, expected_c),
+            )
+        )
+    return not all(checks)
+
+
+def _projection_rejection_diagnostics(
+    *,
+    rejection_reason: str,
+    out_of_bounds_rejected_without_clipping: bool,
+) -> dict[str, Any]:
+    return {
+        "anchored_projection_accepted": False,
+        "rejection_reason": rejection_reason,
+        "clipping_performed": False if out_of_bounds_rejected_without_clipping else None,
+        "out_of_bounds_rejected_without_clipping": out_of_bounds_rejected_without_clipping,
+    }
+
+
+def _contrast1_status(
+    *,
+    anchored_projection_accepted: bool,
+    unanchored: Mapping[str, Any],
+    anchored: Mapping[str, Any],
+) -> str:
+    probes_completed = all(
+        (arm.get("probe") or {}).get("status") == "completed"
+        for arm in (unanchored, anchored)
+    )
+    return "completed" if anchored_projection_accepted and probes_completed else "indeterminate"
 
 
 def _check_batch_conservation(record: Mapping[str, Any], engine: Any, *, label: str) -> None:
@@ -377,112 +433,144 @@ def _check_batch_conservation(record: Mapping[str, Any], engine: Any, *, label: 
         raise RuntimeError(f"{label} reported invalid physical state")
 
 
-def _run_isolated_0p1c_discharge_probe(
+def _run_isolated_0p1c_qv_probe(
     *,
     engine: Any,
-    forward: Any,
-    boundary: Any,
-    handoff: Any,
-    lam: float,
-    provenance: Mapping[str, Any],
-    reference: Mapping[str, Any],
     obs_qv: np.ndarray,
     arm_label: str,
 ) -> dict[str, Any]:
-    """Run exactly one isolated 0.1C batch-18 discharge probe."""
+    """Run one isolated four-step 0.1C charge/discharge probe from the arm state."""
     from cccv_simulation.endpoint_initial_state import compute_0p1c_qv_summary
-    from cccv_simulation.rpt_protocol import nominal_rpt_batch_plan, rebuild_boundary_and_handoff
+    from cccv_simulation.rpt_protocol import rebuild_boundary_and_handoff, rpt_mode_list
     from cccv_simulation.spatial_average import corrected_spatial_averages
     from cccv_simulation.wetted_domain_forward import _run_coupled_boundary_cycle
 
-    plan = nominal_rpt_batch_plan(RPT400_CYCLE, reference, mode_c_rates=(0.1,))
-    discharge_batch = dict(plan["batches"][18])
-    if discharge_batch["kind"] != "full_discharge":
-        raise RuntimeError("expected batch 18 to be 0.1C full_discharge")
-    expected_phases = ["discharge_CC", "discharge_CV"]
-    if [step.get("phase") for step in discharge_batch["steps"]] != expected_phases:
-        raise RuntimeError("batch 18 must contain exactly the registered CC-CV discharge steps")
+    mode = next(item for item in rpt_mode_list() if float(item["charge_c_rate"]) == 0.1)
+    specs = [dict(step) for group in ("full_charge_steps", "full_discharge_steps") for step in mode[group]]
+    for step in specs:
+        step["termination_kind"] = "event"
+    expected_phases = [
+        "RPT_charge_CC",
+        "RPT_charge_CV",
+        "RPT_discharge_CC",
+        "RPT_discharge_CV",
+    ]
+    if len(specs) != 4 or [step.get("phase") for step in specs] != expected_phases:
+        raise RuntimeError("registered 0.1C probe must contain exactly four CC/CV steps")
 
-    inventories_before = _extract_solution_inventories(engine.state, boundary, handoff)
-
-    with corrected_spatial_averages():
-        t0 = time.perf_counter()
-        discharge_coupled = _run_coupled_boundary_cycle(
+    snapshot_before = engine._snapshot()
+    inventories_before = _extract_solution_inventories(
+        engine.state, engine.boundary, engine._pending_handoff
+    )
+    started = time.perf_counter()
+    try:
+        forward = _make_engine_forward(engine)
+        provenance = dict(engine.state_provenance)
+        coupled = _run_coupled_boundary_cycle(
             forward,
             cycle_number=RPT400_CYCLE,
             rpt_cycle=RPT400_CYCLE,
-            boundary=deepcopy(boundary),
-            mechanical_lam_increment_mol=float(lam),
+            boundary=deepcopy(engine.boundary),
+            mechanical_lam_increment_mol=float(engine.mechanical_lam_increment_mol),
             ec_partial_molar_volume_m3_mol=engine.ec_partial_molar_volume_m3_mol,
             forward_call=lambda: forward._run(
-                key=f"r5_contrast1_{arm_label}_0p1c_discharge",
-                phase="rpt_protocol_batch",
+                key=f"r5_contrast1_{arm_label}_d400_qv_probe",
+                phase="capacity_probe",
                 cycle_number=RPT400_CYCLE,
-                protocol_code=str(discharge_batch.get("history_code", "DMMHD")),
-                specs=discharge_batch["steps"],
+                protocol_code="D",
+                specs=specs,
                 starting_solution=engine.state,
-                starting_state_provenance=dict(provenance),
+                starting_state_provenance=provenance,
                 completion_provenance={
+                    **provenance,
                     "cell_id": CELL8_ID,
                     "completed_cycle": RPT400_CYCLE,
                     "rpt_cycle": RPT400_CYCLE,
-                    "completed_event": f"r5_contrast1_{arm_label}_0p1c_discharge_complete",
-                    "protocol_code": str(discharge_batch.get("history_code", "DMMHD")),
+                    "completed_event": f"r5_contrast1_{arm_label}_d400_qv_probe_complete",
                     "state_kind": "pybamm_solution",
                     "is_counterfactual": True,
                     "full_rpt_protocol_complete": False,
-                    "source": "r5_contrast1_isolated_0p1c_discharge",
+                    "source": "r5_d400_isolated_0p1c_four_step_probe",
                 },
             ),
         )
-        discharge_wall_s = time.perf_counter() - t0
-        _check_batch_conservation(discharge_coupled, engine, label=f"{arm_label}_0p1c_discharge")
-        discharge_steps = discharge_coupled["forward"]["step_results"]
-        discharge_qv = compute_0p1c_qv_summary(discharge_steps, observation_qv=obs_qv)
-        if discharge_qv.get("status") != "completed":
-            raise RuntimeError(f"{arm_label} 0.1C full_discharge Q-V summary failed: {discharge_qv}")
-        if len(discharge_steps) != 2 or any(
-            step.get("event_completed") is not True for step in discharge_steps
-        ):
-            raise RuntimeError(f"{arm_label} batch 18 did not reach both CC-CV cutoff events")
-
-        post_disc_solution = discharge_coupled["forward"]["continuation_solution"].last_state
-        post_disc_boundary, post_disc_handoff = rebuild_boundary_and_handoff(discharge_coupled)
+        _check_batch_conservation(coupled, engine, label=f"{arm_label}_d400_qv_probe")
+        step_results = coupled["forward"]["step_results"]
+        if len(step_results) != 4 or [step.get("phase") for step in step_results] != expected_phases:
+            raise RuntimeError(f"{arm_label} probe did not execute exactly four registered steps")
+        if any(step.get("event_completed") is not True for step in step_results):
+            raise RuntimeError(f"{arm_label} probe did not reach all four cutoff events")
+        qv_summary = compute_0p1c_qv_summary(step_results[2:], observation_qv=obs_qv)
+        if qv_summary.get("status") != "completed":
+            raise RuntimeError(f"{arm_label} probe Q-V summary failed: {qv_summary}")
+        final_solution = coupled["forward"]["continuation_solution"].last_state
+        final_boundary, final_handoff = rebuild_boundary_and_handoff(coupled)
         inventories_after = _extract_solution_inventories(
-            post_disc_solution, post_disc_boundary, post_disc_handoff
+            final_solution, final_boundary, final_handoff
         )
-
-    return {
-        "arm": arm_label,
-        "probe": {
+        snapshot_after = engine._snapshot()
+        state_isolated = (
+            snapshot_after.state is snapshot_before.state
+            and snapshot_after.boundary is snapshot_before.boundary
+            and snapshot_after.handoff is snapshot_before.handoff
+            and snapshot_after.model_time_s == snapshot_before.model_time_s
+            and snapshot_after.mechanical_lam_increment_mol
+            == snapshot_before.mechanical_lam_increment_mol
+            and dict(snapshot_after.provenance) == dict(snapshot_before.provenance)
+        )
+        boundary_update = coupled["boundary_update"]
+        pore_residual = float(
+            boundary_update["diagnostics"]["physical_pore_volume_conservation_residual_m3"]
+        )
+        li_residual = float(coupled["whole_cell_lithium_balance_residual_mol"])
+        li_deltas = {
+            name: float(inventories_after["solution"][name] - inventories_before["solution"][name])
+            for name in inventories_before["solution"]
+            if name.endswith("_mol") and name in inventories_after["solution"]
+        }
+        return {
+            "arm": arm_label,
             "status": "completed",
-            "protocol": "rpt400_batch_18_0p1c_cc_cv_full_discharge",
-            "batch_index": 18,
-            "wall_time_s": discharge_wall_s,
-            "raw_net_ah": float(discharge_qv["model_capacity_ah"]),
-            "encoded_qv_rmse_vs_cell8_rpt400": discharge_qv["encoded_qv_rmse"],
-            "qv_summary": discharge_qv,
-            "cutoff_events": [
-                {
-                    "phase": step.get("phase"),
-                    "expected_termination": step.get("expected_termination"),
-                    "actual_termination": step.get("actual_termination"),
-                    "event_completed": step.get("event_completed"),
-                }
-                for step in discharge_steps
-            ],
-            "lithium_balance_residual_mol": float(
-                discharge_coupled["whole_cell_lithium_balance_residual_mol"]
-            ),
-            "pore_volume_residual_m3": float(
-                discharge_coupled["boundary_update"]["diagnostics"][
-                    "physical_pore_volume_conservation_residual_m3"
-                ]
-            ),
-            "inventories_before": inventories_before,
-            "inventories_after": inventories_after,
-        },
-    }
+            "probe": {
+                "status": "completed",
+                "protocol": "registered_0p1c_four_step_charge_discharge",
+                "step_count": len(step_results),
+                "wall_time_s": time.perf_counter() - started,
+                "capacity_ah": float(qv_summary["model_capacity_ah"]),
+                "raw_net_ah": float(qv_summary["model_capacity_ah"]),
+                "encoded_qv_rmse_vs_cell8_rpt400": qv_summary["encoded_qv_rmse"],
+                "qv_summary": qv_summary,
+                "cutoff_events": [
+                    {
+                        "phase": step.get("phase"),
+                        "expected_termination": step.get("expected_termination"),
+                        "actual_termination": step.get("actual_termination"),
+                        "event_completed": step.get("event_completed"),
+                    }
+                    for step in step_results
+                ],
+                "inventories_before": inventories_before,
+                "inventories_after": inventories_after,
+                "lithium_pool_deltas_mol": li_deltas,
+                "whole_cell_lithium_balance_residual_mol": li_residual,
+                "physical_pore_volume_conservation_residual_m3": pore_residual,
+                "boundary_update_diagnostics": boundary_update["diagnostics"],
+                "handoff_before": inventories_before.get("handoff"),
+                "handoff_after": inventories_after.get("handoff"),
+                "main_state_isolated": state_isolated,
+            },
+        }
+    except Exception as exc:
+        return {
+            "arm": arm_label,
+            "status": "failed",
+            "failure_reason": f"{type(exc).__name__}: {exc}",
+            "probe": {
+                "status": "failed",
+                "step_count": len(specs),
+                "wall_time_s": time.perf_counter() - started,
+            },
+        }
 
 
 def preflight_contrast1(
@@ -499,7 +587,6 @@ def preflight_contrast1(
         repo_root=repo_root, data_root=data_root, results_root=results_root
     )
     fixed_11d_audit = _fixed_11d_phase_audit(ctx)
-    saved_batch17 = ctx["rpt400_json"]["rpt"]["batches"][17]["forward"]["step_results"][-1]
     payload = {
         "created_at_utc": _utc_now(),
         "status": "passed",
@@ -510,20 +597,20 @@ def preflight_contrast1(
         "frozen_7d_log10": list(ctx["pre_ckpt"].seven_d_log10_values),
         "phase_and_fixed_11d": fixed_11d_audit,
         "plan": {
-            "prefix_batch_indices": list(range(18)),
-            "prefix_to_full_charge": "Run RPT400 0.1C batches 0..17 from pre_rpt400_state",
-            "common_fork_phase": "rpt400_full_charge_after_soc_pulses",
-            "saved_batch17_check": {
-                "event_completed": saved_batch17.get("event_completed"),
-                "actual_termination": saved_batch17.get("actual_termination"),
-                "end_voltage_v": saved_batch17.get("end_voltage_v"),
-                "replay_comparison": "recorded after executing the common prefix",
-            },
-            "probe_batch_index": 18,
+            "shared_fork_phase": ctx["pre_ckpt"].provenance.get("completed_event"),
+            "common_input_checkpoint": str(ctx["pre_path"]),
+            "rpt_batches_replayed": 0,
+            "unanchored_arm": "Use pre_rpt400_state unchanged",
+            "anchored_arm": "Project the same D400 state using fixed registered 11D coordinates and its frozen 7D",
+            "probe_steps": [
+                "0.1C CC charge to 4.2 V",
+                "4.2 V CV charge to 0.05C",
+                "0.1C CC discharge to 2.5 V",
+                "2.5 V CV discharge to 0.05C",
+            ],
+            "probe_step_count_per_arm": 4,
             "probe_per_arm_count": 1,
-            "probe_protocol": "0.1C CC discharge to 2.5 V, then CV to 0.05C",
-            "unanchored_arm": "Fork the common full-charge state unchanged and execute batch 18 once",
-            "anchored_arm": "Map the same fork with registered fixed 11D coordinates and frozen pre_rpt400_state 7D; reject out of bounds without clipping; execute batch 18 once",
+            "probe_isolation": "Each arm forks directly from the shared saved D400 endpoint; probes never rejoin",
         },
         **QUALITY_FLAGS,
     }
@@ -538,14 +625,10 @@ def run_contrast1(
     results_root: Path,
     output_dir: Path,
 ) -> dict[str, Any]:
-    """Execute Contrast 1 on CPUcompute single core."""
+    """Run the frozen D400-phase anchor probe on one CPUcompute core."""
     output_dir = Path(output_dir).expanduser().resolve()
     result_path = output_dir / "contrast1_result.json"
-    fc_ckpt_dir = output_dir / "full_charge_state"
-    _require_outputs_absent(
-        [result_path, fc_ckpt_dir],
-        label="Contrast 1 outputs",
-    )
+    _require_outputs_absent([result_path], label="Contrast 1 result")
 
     from cccv_simulation.endpoint_initial_state import (
         build_endpoint_corrected_state,
@@ -553,14 +636,10 @@ def run_contrast1(
     )
     from cccv_simulation.endpoint_state import (
         EndpointCheckpoint,
+        EndpointStateProjectionInfeasible,
         NativeEndpointContext,
-        save_endpoint_checkpoint,
     )
-    from cccv_simulation.endpoint_target import (
-        DEFAULT_PRIOR_CONFIG,
-        load_observation_qv,
-    )
-    from cccv_simulation.rpt_protocol import nominal_rpt_batch_plan, rebuild_boundary_and_handoff
+    from cccv_simulation.endpoint_target import DEFAULT_PRIOR_CONFIG, load_observation_qv
     from cccv_simulation.spatial_average import corrected_spatial_averages
     from cccv_simulation.wetted_domain_forward import evaluate_wetted_initial_state
     from data_processing.mj1_raw_qv import load_config as load_prior_config
@@ -578,284 +657,252 @@ def run_contrast1(
     coords_11d = _registered_fixed_11d_coordinates(ctx)
     base_engine = ctx["base_engine"]
     pre_ckpt = ctx["pre_ckpt"]
+    pre_provenance = dict(pre_ckpt.provenance)
+    source_phase = str(pre_provenance.get("completed_event", ""))
+    if source_phase != "rpt400_not_started_after_d400":
+        raise ValueError(f"Contrast 1 requires the D400 cutoff phase, got {source_phase!r}")
 
-    # 1. Reach rpt400_full_charge_after_soc_pulses from pre_rpt400_state (batches 0..17).
-    plan_0p1 = nominal_rpt_batch_plan(RPT400_CYCLE, ctx["reference"], mode_c_rates=(0.1,))
-    batches_to_full_charge = plan_0p1["batches"][:18]
-    if batches_to_full_charge[-1]["kind"] != "full_charge":
-        raise RuntimeError("expected batch 17 to be 0.1C full_charge")
-
-    state = pre_ckpt.native_solution
-    boundary = deepcopy(pre_ckpt.boundary)
-    handoff = deepcopy(pre_ckpt.pending_handoff)
-    lam = float(pre_ckpt.mechanical_lam_increment_mol)
-    model_time_s = float(pre_ckpt.model_time_s)
-    provenance = dict(pre_ckpt.provenance)
-    provenance.update(
-        completed_event="m_cycle_complete",
-        state_kind="pybamm_solution",
-        counterfactual_action_history=list(ctx["action_history"]),
-        incoming_protocol_code="D",
-    )
-
-    with corrected_spatial_averages():
-        t_prefix = time.perf_counter()
-        prefix_model_time_delta_s = 0.0
-        for batch in batches_to_full_charge:
-            runner = _make_engine_forward(base_engine, handoff=handoff)
-            coupled = runner.run_coupled_rpt_batch(
-                batch=batch,
-                starting_solution=state,
-                starting_state_provenance=provenance,
-                boundary=boundary,
-                mechanical_lam_increment_mol=lam,
-                ec_partial_molar_volume_m3_mol=base_engine.ec_partial_molar_volume_m3_mol,
-                incoming_protocol_mode="counterfactual_cccv",
-            )
-            _check_batch_conservation(coupled, base_engine, label=f"rpt400_batch_{batch['batch_index']}")
-            solved = coupled["forward"]
-            state = solved["continuation_solution"].last_state
-            boundary, handoff = rebuild_boundary_and_handoff(coupled)
-            lam = float(coupled["mechanical_lam_increment_mol"])
-            dt = sum(float(s["end_time_s"]) - float(s["start_time_s"]) for s in solved["step_results"])
-            prefix_model_time_delta_s += dt
-            model_time_s += dt
-            provenance = dict(solved["continuation_state_provenance"])
-            provenance["material_volume_porosity_candidate"] = True
-            provenance["positive_current_candidate"] = True
-            provenance["counterfactual_action_history"] = list(ctx["action_history"])
-            replayed_batch17 = dict(solved["step_results"][-1])
-
-        full_charge_wall_s = time.perf_counter() - t_prefix
-
-    provenance["batch_completed_event"] = provenance.get("completed_event")
-    provenance["completed_event"] = "rpt400_full_charge_after_soc_pulses"
-    provenance["completed_cycle"] = RPT400_CYCLE
-    provenance["rpt_cycle"] = RPT400_CYCLE
-    provenance["full_rpt_protocol_complete"] = False
-    provenance["positive_current_candidate"] = True
-
-    save_endpoint_checkpoint(
-        fc_ckpt_dir,
-        {
-            "cell_id": CELL8_ID,
-            "rpt_cycle": RPT400_CYCLE,
-            "batch": dict(batches_to_full_charge[-1]),
-            "provenance": provenance,
-            "solution": state,
-            "boundary": boundary,
-            "handoff": handoff,
-            "mechanical_lam_increment_mol": lam,
-            "model_time_s": model_time_s,
-            "seven_d_log10_values": tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
-            "sei_reference_thickness_m": float(pre_ckpt.sei_reference_thickness_m),
-        },
-    )
-
-    # Cross-check batch 17 against saved rpt400.json batch 17
-    saved_b17 = ctx["rpt400_json"]["rpt"]["batches"][17]["forward"]["step_results"][-1]
-    batch17_voltage_delta_v = float(replayed_batch17["end_voltage_v"]) - float(saved_b17["end_voltage_v"])
     obs_qv = load_observation_qv(ctx["data_root"], cell_id=CELL8_ID, rpt_cycle=RPT400_CYCLE)
     obs_report = _read_json(ctx["repo_root"] / "data/LG_MJ1/observations/cell_8/rpt_400/report.json")
     obs_0p1c_ah = float(obs_report["endpoint_capacity_ah"])
+    action_history = list(ctx["action_history"])
 
-    # 2. Fork Unanchored arm from full_charge_state unchanged
-    fc_engine = _adopt_checkpoint_on_engine(
+    unanchored_engine = _adopt_checkpoint_on_engine(
         base_engine,
-        EndpointCheckpoint(
-            metadata={"cell_id": CELL8_ID, "rpt_cycle": RPT400_CYCLE},
-            provenance=provenance,
-            native_solution=state,
-            boundary=boundary,
-            pending_handoff=handoff,
-            mechanical_lam_increment_mol=lam,
-            model_time_s=model_time_s,
-            seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
-            sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
-        ),
-        action_history=ctx["action_history"],
-        provenance_updates=provenance,
+        pre_ckpt,
+        action_history=action_history,
     )
-    unanchored_forward = _make_engine_forward(base_engine, handoff=handoff)
-    unanchored_res = _run_isolated_0p1c_discharge_probe(
-        engine=fc_engine,
-        forward=unanchored_forward,
-        boundary=boundary,
-        handoff=handoff,
-        lam=lam,
-        provenance=provenance,
-        reference=ctx["reference"],
+    unanchored_result = _run_isolated_0p1c_qv_probe(
+        engine=unanchored_engine,
         obs_qv=obs_qv,
         arm_label="unanchored",
     )
 
-    # 3. Fork Anchored arm from IDENTICAL full_charge_state
-    prior_cfg = load_prior_config(ctx["repo_root"] / DEFAULT_PRIOR_CONFIG)
-    native_ctx = NativeEndpointContext(
-        cell_id=CELL8_ID,
-        rpt_cycle=RPT400_CYCLE,
-        source_phase="rpt400_full_charge_after_soc_pulses",
-        source_status="pybamm_solution",
-        source_member=str(obs_report["source_member"]),
-        source_state_provenance=dict(provenance),
-        native_solution=state,
-        boundary=boundary,
-        pending_handoff=handoff,
-        mechanical_lam_increment_mol=lam,
-        model_time_s=model_time_s,
-        seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
-        sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
-        soc_zero_anchor_discharge_capacity_ah=None,
-        source_input_metadata={},
-    )
-    condition = EndpointRPTCondition(observation_qv=obs_qv, native_context=native_ctx)
-    mapping_request = build_endpoint_state_mapping_request(
-        condition, coords_11d, prior_config=prior_cfg
-    )
-    target_candidate = build_endpoint_fixed_parameter_candidate(
-        source_parameter_values=base_engine.candidate.parameter_values,
-        sampling_parameter_names=tuple(mapping_request.sampling_parameter_names),
-        physical_parameters_by_name=dict(mapping_request.physical_parameters_by_name),
-        seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
-        seven_d_role="frozen_from_pre_rpt400_state",
-        sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
-    )
-
-    with corrected_spatial_averages():
-        target_forward_init = _make_engine_forward(
-            base_engine, handoff=handoff, parameter_values=target_candidate.parameter_values
+    corrected = None
+    mapping_request = None
+    target_candidate = None
+    target_forward_init = None
+    candidate_boundary = None
+    identity_handoff = None
+    candidate_projection_delta = None
+    accepted_handoff_record = None
+    projection_error = None
+    try:
+        prior_cfg = load_prior_config(ctx["repo_root"] / DEFAULT_PRIOR_CONFIG)
+        native_ctx = NativeEndpointContext(
+            cell_id=CELL8_ID,
+            rpt_cycle=RPT400_CYCLE,
+            source_phase=source_phase,
+            source_status=str(pre_provenance.get("state_kind", "pybamm_solution")),
+            source_member=str(obs_report["source_member"]),
+            source_state_provenance=pre_provenance,
+            native_solution=pre_ckpt.native_solution,
+            boundary=pre_ckpt.boundary,
+            pending_handoff=pre_ckpt.pending_handoff,
+            mechanical_lam_increment_mol=float(pre_ckpt.mechanical_lam_increment_mol),
+            model_time_s=float(pre_ckpt.model_time_s),
+            seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
+            sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
+            soc_zero_anchor_discharge_capacity_ah=None,
+            source_input_metadata={},
         )
-        corrected = build_endpoint_corrected_state(
-            mapping_request,
-            forward=target_forward_init,
-            accessible_fraction=float(boundary.accessible_fraction),
+        condition = EndpointRPTCondition(observation_qv=obs_qv, native_context=native_ctx)
+        mapping_request = build_endpoint_state_mapping_request(
+            condition, coords_11d, prior_config=prior_cfg
+        )
+        target_candidate = build_endpoint_fixed_parameter_candidate(
+            source_parameter_values=base_engine.candidate.parameter_values,
+            sampling_parameter_names=tuple(mapping_request.sampling_parameter_names),
+            physical_parameters_by_name=dict(mapping_request.physical_parameters_by_name),
+            seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
             seven_d_role="frozen_from_pre_rpt400_state",
+            sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
         )
-        audit_target = evaluate_wetted_initial_state(
-            target_forward_init.model,
-            target_candidate.parameter_values,
-            target_forward_init.solver,
-            target_forward_init.var_pts,
-            fraction=float(boundary.accessible_fraction),
-        )
-        (
-            identity_handoff,
-            candidate_boundary,
-            candidate_projection_delta,
-            accepted_handoff_record,
-        ) = rebuild_endpoint_candidate_target_state(
-            boundary,
-            handoff,
-            accessible_fraction=float(boundary.accessible_fraction),
-            audit=audit_target,
-        )
+        with corrected_spatial_averages():
+            target_forward_init = _make_engine_forward(
+                base_engine,
+                handoff=pre_ckpt.pending_handoff,
+                parameter_values=target_candidate.parameter_values,
+            )
+            corrected = build_endpoint_corrected_state(
+                mapping_request,
+                forward=target_forward_init,
+                accessible_fraction=float(pre_ckpt.boundary.accessible_fraction),
+                seven_d_role="frozen_from_pre_rpt400_state",
+            )
+            audit_target = evaluate_wetted_initial_state(
+                target_forward_init.model,
+                target_candidate.parameter_values,
+                target_forward_init.solver,
+                target_forward_init.var_pts,
+                fraction=float(pre_ckpt.boundary.accessible_fraction),
+            )
+            (
+                identity_handoff,
+                candidate_boundary,
+                candidate_projection_delta,
+                accepted_handoff_record,
+            ) = rebuild_endpoint_candidate_target_state(
+                pre_ckpt.boundary,
+                pre_ckpt.pending_handoff,
+                accessible_fraction=float(pre_ckpt.boundary.accessible_fraction),
+                audit=audit_target,
+            )
         anchored_forward = _make_engine_forward(
-            base_engine, handoff=identity_handoff, parameter_values=target_candidate.parameter_values
+            base_engine,
+            handoff=identity_handoff,
+            parameter_values=target_candidate.parameter_values,
         )
+        anchored_engine = _adopt_checkpoint_on_engine(
+            base_engine,
+            EndpointCheckpoint(
+                metadata={"cell_id": CELL8_ID, "rpt_cycle": RPT400_CYCLE},
+                provenance=dict(corrected.provenance),
+                native_solution=corrected.solution,
+                boundary=candidate_boundary,
+                pending_handoff=identity_handoff,
+                mechanical_lam_increment_mol=float(pre_ckpt.mechanical_lam_increment_mol),
+                model_time_s=float(pre_ckpt.model_time_s),
+                seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
+                sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
+            ),
+            action_history=action_history,
+            provenance_updates=corrected.provenance,
+        )
+        anchored_engine.candidate = target_candidate
+        anchored_engine.parameter_values = target_candidate.parameter_values
+        anchored_engine._state_provenance["counterfactual_action_history"] = action_history
+    except Exception as exc:
+        projection_error = exc
 
-    anchored_engine = base_engine.fork_counterfactual(protocol_code="D")
-    anchored_engine.candidate = target_candidate
-    anchored_engine.parameter_values = target_candidate.parameter_values
-    anchored_engine.boundary = candidate_boundary
-    anchored_engine._pending_handoff = identity_handoff
-    anchored_engine.mechanical_lam_increment_mol = lam
-    anchored_engine._model_time_s = model_time_s
-    anchored_engine._state = corrected.solution
-    anchored_prov = dict(corrected.provenance)
-    anchored_prov["positive_current_candidate"] = True
-    anchored_prov["counterfactual_action_history"] = list(ctx["action_history"])
-    anchored_engine._state_provenance = anchored_prov
-    anchored_engine._counterfactual_action_history = list(ctx["action_history"])
-
-    anchored_res = _run_isolated_0p1c_discharge_probe(
-        engine=anchored_engine,
-        forward=anchored_forward,
-        boundary=candidate_boundary,
-        handoff=identity_handoff,
-        lam=lam,
-        provenance=anchored_prov,
-        reference=ctx["reference"],
-        obs_qv=obs_qv,
-        arm_label="anchored",
-    )
-
-    un_ah = float(unanchored_res["probe"]["raw_net_ah"])
-    an_ah = float(anchored_res["probe"]["raw_net_ah"])
-    un_error_mAh = 1000.0 * (un_ah - obs_0p1c_ah)
-    an_error_mAh = 1000.0 * (an_ah - obs_0p1c_ah)
-    un_abs_error_mAh = abs(un_error_mAh)
-    an_abs_error_mAh = abs(an_error_mAh)
-    fc_inventories = _extract_solution_inventories(state, boundary, handoff)
-    payload = {
-        "created_at_utc": _utc_now(),
-        "status": "completed",
-        "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
-        "slurm_partition": os.environ.get("SLURM_JOB_PARTITION"),
-        "slurm_node": os.environ.get("SLURM_NODELIST"),
-        "cell_id": CELL8_ID,
-        "rpt_cycle": RPT400_CYCLE,
-        "source_checkpoint": str(ctx["pre_path"]),
-        "frozen_7d_log10": list(pre_ckpt.seven_d_log10_values),
-        "phase_and_fixed_11d": fixed_11d_audit,
-        "full_charge_prefix": {
-            "batches_executed": len(batches_to_full_charge),
-            "model_time_delta_s": prefix_model_time_delta_s,
-            "wall_time_s": full_charge_wall_s,
-            "batch17_end_voltage_v": float(fc_inventories["solution"]["terminal_voltage_v"]),
-            "saved_rpt400_batch17_end_voltage_v": float(saved_b17["end_voltage_v"]),
-            "batch17_crosscheck": {
-                "replayed_event_completed": replayed_batch17.get("event_completed"),
-                "saved_event_completed": saved_b17.get("event_completed"),
-                "replayed_actual_termination": replayed_batch17.get("actual_termination"),
-                "saved_actual_termination": saved_b17.get("actual_termination"),
-                "end_voltage_delta_v": batch17_voltage_delta_v,
-                "end_voltage_exactly_equal": batch17_voltage_delta_v == 0.0,
-            },
-            "full_charge_inventories": fc_inventories,
-        },
-        "projection_audit": {
+    if projection_error is None:
+        clipping_performed = _projection_clipping_performed(corrected, mapping_request)
+        projection_audit = {
+            "anchored_projection_accepted": True,
+            "rejection_reason": None,
+            "clipping_performed": clipping_performed,
+            "out_of_bounds_rejected_without_clipping": False,
             "mapping_name": corrected.provenance.get("mapping_name"),
-            "clipping_performed": False,
-            "out_of_bounds_rejected_without_clipping": True,
-            "sampling_coordinates_11d": list(coords_11d),
+            "source_phase": source_phase,
+            "sampling_coordinates_source": fixed_11d_audit["source_path"],
+            "sampling_coordinates_11d": coords_11d.tolist(),
             "inventories_before": corrected.inventories_before,
             "inventories_after_handoff_before_projection": corrected.provenance.get(
                 "inventories_after_handoff_before_projection"
             ),
             "inventories_after_projection": corrected.inventories_after,
             "source_to_handoff_delta": corrected.provenance.get("source_to_handoff_delta"),
-            "candidate_projection_delta_initial_state": corrected.provenance.get(
-                "candidate_projection_delta"
-            ),
+            "candidate_projection_delta": corrected.provenance.get("candidate_projection_delta"),
             "candidate_projection_delta_rebound": candidate_projection_delta,
             "delta_particle_lithium_mol": corrected.delta_particle_lithium_mol,
             "accepted_handoff": accepted_handoff_record,
+        }
+        anchored_result = _run_isolated_0p1c_qv_probe(
+            engine=anchored_engine,
+            obs_qv=obs_qv,
+            arm_label="anchored",
+        )
+    else:
+        is_bounds_rejection = isinstance(projection_error, EndpointStateProjectionInfeasible)
+        rejection_reason = f"{type(projection_error).__name__}: {projection_error}"
+        if corrected is None:
+            projection_audit = _projection_rejection_diagnostics(
+                rejection_reason=rejection_reason,
+                out_of_bounds_rejected_without_clipping=is_bounds_rejection,
+            )
+        else:
+            projection_audit = {
+                "anchored_projection_accepted": False,
+                "rejection_reason": rejection_reason,
+                "clipping_performed": (
+                    _projection_clipping_performed(corrected, mapping_request)
+                    if mapping_request is not None
+                    else None
+                ),
+                "out_of_bounds_rejected_without_clipping": False,
+            }
+        projection_audit.update(
+            source_phase=source_phase,
+            sampling_coordinates_source=fixed_11d_audit["source_path"],
+            sampling_coordinates_11d=coords_11d.tolist(),
+        )
+        anchored_result = {
+            "arm": "anchored",
+            "status": "skipped_projection_rejected",
+            "failure_reason": rejection_reason,
+            "probe": None,
+        }
+
+    un_capacity = (unanchored_result.get("probe") or {}).get("capacity_ah")
+    anchored_capacity = (anchored_result.get("probe") or {}).get("capacity_ah")
+    un_error_mAh = None if un_capacity is None else 1000.0 * (float(un_capacity) - obs_0p1c_ah)
+    an_error_mAh = None if anchored_capacity is None else 1000.0 * (float(anchored_capacity) - obs_0p1c_ah)
+    un_abs_error_mAh = None if un_error_mAh is None else abs(un_error_mAh)
+    an_abs_error_mAh = None if an_error_mAh is None else abs(an_error_mAh)
+    anchored_improves = (
+        None
+        if an_abs_error_mAh is None or un_abs_error_mAh is None
+        else an_abs_error_mAh < un_abs_error_mAh
+    )
+    anchored_below_5 = None if an_abs_error_mAh is None else an_abs_error_mAh < 5.0
+    status = _contrast1_status(
+        anchored_projection_accepted=projection_audit["anchored_projection_accepted"],
+        unanchored=unanchored_result,
+        anchored=anchored_result,
+    )
+    shared_state_inventories = _extract_solution_inventories(
+        pre_ckpt.native_solution, pre_ckpt.boundary, pre_ckpt.pending_handoff
+    )
+    payload = {
+        "created_at_utc": _utc_now(),
+        "status": status,
+        "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
+        "slurm_partition": os.environ.get("SLURM_JOB_PARTITION"),
+        "slurm_node": os.environ.get("SLURM_NODELIST"),
+        "git_commit_sha": _git_commit_sha(ctx["repo_root"]),
+        "cell_id": CELL8_ID,
+        "rpt_cycle": RPT400_CYCLE,
+        "source_checkpoint": str(ctx["pre_path"]),
+        "source_phase": source_phase,
+        "frozen_7d_log10": list(pre_ckpt.seven_d_log10_values),
+        "fixed_11d_coordinates_source": fixed_11d_audit["source_path"],
+        "fixed_11d_sampling_coordinates": coords_11d.tolist(),
+        "shared_input_state": {
+            "checkpoint": str(ctx["pre_path"]),
+            "phase": source_phase,
+            "model_time_s": float(pre_ckpt.model_time_s),
+            "frozen_7d_log10": list(pre_ckpt.seven_d_log10_values),
+            "inventories": shared_state_inventories,
         },
+        "anchored_projection_accepted": projection_audit["anchored_projection_accepted"],
+        "projection_rejection_reason": projection_audit.get("rejection_reason"),
+        "projection_audit": projection_audit,
         "observed_cell8_rpt400_0p1c_ah": obs_0p1c_ah,
-        "arms": {
-            "unanchored": unanchored_res,
-            "anchored": anchored_res,
-        },
+        "arms": {"unanchored": unanchored_result, "anchored": anchored_result},
         "comparison": {
             "observed_cell8_rpt400_0p1c_ah": obs_0p1c_ah,
             "unanchored_0p1c_signed_error_mAh": un_error_mAh,
             "unanchored_0p1c_abs_error_mAh": un_abs_error_mAh,
             "anchored_0p1c_signed_error_mAh": an_error_mAh,
             "anchored_0p1c_abs_error_mAh": an_abs_error_mAh,
-            "anchored_minus_unanchored_0p1c_mAh": 1000.0 * (an_ah - un_ah),
-            "anchored_improves_absolute_error": an_abs_error_mAh < un_abs_error_mAh,
-            "anchored_abs_error_below_5_mAh": an_abs_error_mAh < 5.0,
-            "anchored_improves_and_below_5_mAh": (
-                an_abs_error_mAh < un_abs_error_mAh and an_abs_error_mAh < 5.0
+            "anchored_minus_unanchored_0p1c_mAh": (
+                None
+                if un_capacity is None or anchored_capacity is None
+                else 1000.0 * (float(anchored_capacity) - float(un_capacity))
             ),
-            "scientific_conclusion_scope": "fixed_registered_11d_coordinate_projection_sensitivity_only",
+            "anchored_improves_absolute_error": anchored_improves,
+            "anchored_abs_error_below_5_mAh": anchored_below_5,
+            "anchored_improves_and_below_5_mAh": (
+                None if anchored_improves is None or anchored_below_5 is None
+                else anchored_improves and anchored_below_5
+            ),
+            "scientific_conclusion_scope": "fixed_registered_11d_d400_projection_sensitivity_only",
         },
         "total_wall_time_s": time.perf_counter() - started_total,
         **QUALITY_FLAGS,
     }
     write_json_exclusive(result_path, payload)
     return payload
-
 
 def compute_sham_conditioning_plan(
     *,
@@ -1292,6 +1339,7 @@ def run_contrast2(
         "created_at_utc": _utc_now(),
         "status": status,
         "d401_executed": continuation["d401_executed"],
+        "git_commit_sha": _git_commit_sha(ctx["repo_root"]),
         "matching_gate": {
             "passed": matching_passed,
             "time_matched": time_matched,
@@ -1388,3 +1436,119 @@ def run_contrast2(
     }
     write_json_exclusive(result_path, payload)
     return payload
+
+
+def _report_value(value: Any, *, unit: str = "") -> str:
+    if value is None:
+        return "未记录"
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, (int, float, np.number)):
+        return f"{float(value):.15g}{unit}"
+    return str(value)
+
+
+def render_round2_controls_report(
+    contrast1: Mapping[str, Any],
+    contrast2: Mapping[str, Any],
+) -> str:
+    """Render the two cell-8 control result JSON objects as a compact Markdown report."""
+    if not isinstance(contrast1, Mapping) or not isinstance(contrast2, Mapping):
+        raise TypeError("round-two report inputs must be JSON-object mappings")
+    c1_arms = contrast1.get("arms") if isinstance(contrast1.get("arms"), Mapping) else {}
+    c1_effective = sum(
+        1
+        for arm in c1_arms.values()
+        if isinstance(arm, Mapping)
+        and isinstance(arm.get("probe"), Mapping)
+        and arm["probe"].get("status") == "completed"
+    )
+    c2_d401_executed = contrast2.get("d401_executed") is True
+    c2_gate = contrast2.get("matching_gate") or {}
+    c2_sham = contrast2.get("sham_conditioning") or {}
+    c2_comparison = contrast2.get("d401_comparison") or {}
+    lines = [
+        "# Issue #33 R5 round-two cell-8 controls",
+        "",
+        f"Generated at: {_utc_now()}",
+        "",
+        "## Run provenance",
+        "",
+        f"- Contrast 1 status / commit / Slurm job: `{contrast1.get('status', 'missing')}` / `{contrast1.get('git_commit_sha', 'not recorded')}` / `{contrast1.get('slurm_job_id', 'not recorded')}`",
+        f"- Contrast 2 status / commit / Slurm job: `{contrast2.get('status', 'missing')}` / `{contrast2.get('git_commit_sha', 'not recorded')}` / `{contrast2.get('slurm_job_id', 'not recorded')}`",
+        f"- Contrast 1 input checkpoint: `{contrast1.get('source_checkpoint', 'not recorded')}`",
+        f"- Contrast 2 input checkpoint: `{contrast2.get('source_checkpoint', 'not recorded')}`",
+        "- Denominators: Contrast 1 probes completed/expected `"
+        f"{c1_effective}/2` (failed or skipped `{2 - c1_effective}/2`); "
+        f"Contrast 2 sham D401 executed/expected `{int(c2_d401_executed)}/1`.",
+        "",
+        "## Contrast 1 — D400-phase fixed-coordinate anchor",
+        "",
+        f"- Status: `{contrast1.get('status', 'missing')}`; anchored projection accepted: `{contrast1.get('anchored_projection_accepted', 'not recorded')}`.",
+        f"- Rejection reason: `{contrast1.get('projection_rejection_reason') or 'none'}`.",
+        f"- Shared phase: `{contrast1.get('source_phase', 'not recorded')}`; fixed 11D source: `{contrast1.get('fixed_11d_coordinates_source', 'not recorded')}`.",
+    ]
+    for arm_name in ("unanchored", "anchored"):
+        arm = c1_arms.get(arm_name) or {}
+        probe = arm.get("probe") or {}
+        comparison = contrast1.get("comparison") or {}
+        signed_key = f"{arm_name}_0p1c_signed_error_mAh"
+        abs_key = f"{arm_name}_0p1c_abs_error_mAh"
+        cutoff_events = probe.get("cutoff_events") or []
+        cutoff_text = ", ".join(
+            f"{item.get('phase')}={item.get('event_completed')}"
+            for item in cutoff_events
+            if isinstance(item, Mapping)
+        ) or "not recorded"
+        ledger = probe.get("inventory_ledger") or probe
+        lines.extend(
+            [
+                f"- {arm_name}: status `{arm.get('status', probe.get('status', 'not run'))}`, capacity `{_report_value(probe.get('capacity_ah'), unit=' Ah')}`, signed/absolute error `{_report_value(comparison.get(signed_key), unit=' mAh')}` / `{_report_value(comparison.get(abs_key), unit=' mAh')}`, Q–V RMSE `{_report_value(probe.get('encoded_qv_rmse_vs_cell8_rpt400'))}`, cutoffs `{cutoff_text}`.",
+                f"  Lithium/pore closure residuals: `{_report_value(ledger.get('whole_cell_lithium_balance_residual_mol'), unit=' mol')}` / `{_report_value(ledger.get('physical_pore_volume_conservation_residual_m3'), unit=' m3')}`.",
+            ]
+        )
+    comparison = contrast1.get("comparison") or {}
+    lines.extend(
+        [
+            f"- Anchored absolute error improved: `{_report_value(comparison.get('anchored_improves_absolute_error'))}`; anchored error `<5 mAh`: `{_report_value(comparison.get('anchored_abs_error_below_5_mAh'))}`.",
+            f"- Projection diagnostics: clipping `{_report_value((contrast1.get('projection_audit') or {}).get('clipping_performed'))}`; out-of-bounds rejected without clipping `{_report_value((contrast1.get('projection_audit') or {}).get('out_of_bounds_rejected_without_clipping'))}`.",
+            "",
+            "## Contrast 2 — equal-time, anode-stoichiometry-matched sham",
+            "",
+            f"- Status / D401 executed: `{contrast2.get('status', 'missing')}` / `{_report_value(c2_d401_executed)}`; reused treatment: `{(contrast2.get('reused_rpt400_treatment') or {}).get('accepted_batches', 'not recorded')} batches / {(contrast2.get('reused_rpt400_treatment') or {}).get('completed_steps', 'not recorded')} steps`.",
+            f"- Elapsed-time target / residual: `{_report_value(c2_gate.get('target_elapsed_s'), unit=' s')}` / `{_report_value(c2_gate.get('time_residual_s'), unit=' s')}` (atol `{_report_value(c2_gate.get('time_atol_s'), unit=' s')}`).",
+            f"- Negative stoichiometry target / residual: `{_report_value(c2_gate.get('target_neg_sto'))}` / `{_report_value(c2_gate.get('neg_sto_residual'))}` (atol `{_report_value(c2_gate.get('neg_sto_atol'))}`).",
+            f"- Trim duration / signed charge flux: `{_report_value(c2_sham.get('trim_duration_s'), unit=' s')}` / `{_report_value(c2_sham.get('trim_coulomb_flux_c'), unit=' C')}`; side-reaction loss increments: `{json.dumps(c2_sham.get('loss_increments_mol'), ensure_ascii=False, sort_keys=True)}`.",
+            f"- Sham-conditioning lithium/pore residuals: `{_report_value(c2_sham.get('lithium_balance_residual_mol'), unit=' mol')}` / `{_report_value(c2_sham.get('pore_volume_residual_m3'), unit=' m3')}`.",
+            f"- Shared Q400 / reused RPT Q401 / sham Q401: `{_report_value(c2_comparison.get('shared_q400_1c_ah'), unit=' Ah')}` / `{_report_value(c2_comparison.get('reused_rpt_arm_q401_1c_ah'), unit=' Ah')}` / `{_report_value(c2_comparison.get('sham_arm_q401_1c_ah'), unit=' Ah')}`.",
+            f"- Reused RPT J / sham J / RPT-minus-sham J: `{_report_value(c2_comparison.get('reused_rpt_arm_J_mAh'), unit=' mAh')}` / `{_report_value(c2_comparison.get('sham_arm_J_mAh'), unit=' mAh')}` / `{_report_value(c2_comparison.get('rpt_minus_sham_J_mAh'), unit=' mAh')}`.",
+            f"- D401 lithium/pore residuals: `{_report_value(c2_comparison.get('sham_d401_lithium_residual_mol'), unit=' mol')}` / `{_report_value(c2_comparison.get('sham_d401_pore_volume_residual_m3'), unit=' m3')}`.",
+            "",
+            "## Implementation note",
+            "",
+            "`ageing_forward.py` duration steps now format REST and C-rate durations with `:.15g`; this global precision change preserves the registered 161081.856596848 s target.",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def publish_round2_controls_report(
+    *,
+    results_root: Path,
+    output_path: Path | None = None,
+) -> Path:
+    """Render and exclusively publish the two persisted round-two control results."""
+    results_root = Path(results_root).expanduser().resolve()
+    round5_root = results_root / "CCCV/issue33_digital_twin/round5"
+    contrast1_path = round5_root / "contrast1_11d_start_anchor/contrast1_result.json"
+    contrast2_path = round5_root / "contrast2_rpt400_matched_sham/contrast2_result.json"
+    contrast1 = _read_json(contrast1_path)
+    contrast2 = _read_json(contrast2_path)
+    report = render_round2_controls_report(contrast1, contrast2)
+    destination = (
+        round5_root / "round5_round2_controls_report.md"
+        if output_path is None
+        else Path(output_path).expanduser().resolve()
+    )
+    return write_text_exclusive(destination, report)
