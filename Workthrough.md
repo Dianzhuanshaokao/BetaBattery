@@ -1,8 +1,12 @@
 # 当前任务
 
-Issue #33 第四轮从 `feat/digital-twin @ a624c62` 接续。已完成连续 CCCV 数值运行、现有物理误差复算、RPT 对照及真实数据锚，等待跨家族审查。 [科学证据与复现](results/CCCV/issue33_digital_twin/round4/summary.md) · [第四轮科研指引](https://github.com/Dianzhuanshaokao/BetaBattery/issues/33#issuecomment-7550217273)
+Issue #33 第五轮 `issue33-r5-start-anchor-j-and-early-1c` 首轮诊断与预登记评分基础设施已完成。本 worktree 新增只读源/检查点审计和评分 CLI；60492 基线已复核，预登记六芯仅核对动作码、Retention 圈号行和 Q–V 记录存在性。
 
-- **原生动作与灵敏度**　八个单圈、三具名动作同源等价、三原生起点及 D_SEI 配对完成。`60498` 完成 A5 百圈、双模式 RPT300 和重载后第 301 圈。同起点 M 对照的模拟时长差为 42.34 分钟/圈，0.1C 末端差为 −0.940 mAh。十圈健康损失排序随 D_SEI 翻转。 [Issue #33 R4-C 连续 CCCV 引擎与首批原生动作](t3-thread://v2/cea9093d-8592-4b09-b64f-87eec55a2bab/thread:delegated-task:command%3Amcp%3Afb19f6fb-8162-4cf2-a03a-45aa32b1b4e1%3Adelegate-task%3Abd9a4a87-8630-4441-85d5-9f06fc7b14fd)
-- **RPT 边界**　共享前缀与处理臂复用 `60494`。原 Worker 第二次因额度限制中断；主控接续余下对照，`62218` 完成 D401 和隔离探针，处理/无处理 J 为 −2.503/−0.254 mAh，时间和精确 SOC 未配平。 [Issue #33 R4-B 物理误差复算与 RPT 边界判别](t3-thread://v2/cea9093d-8592-4b09-b64f-87eec55a2bab/thread:delegated-task:command%3Amcp%3Afb19f6fb-8162-4cf2-a03a-45aa32b1b4e1%3Adelegate-task%3A56118b21-7493-4603-a109-1065e11eb12c) · [对照复现](results/CCCV/issue33_digital_twin/round4/physical_accuracy/coupled_comparison.md)
-- **真实数据锚**　原 Luna 会话完成 A0/A1/A2，复现 57 芯事实账本和 168/168 生产支持判定。A2 在共同覆盖事实集的 MAE 高于 A1，个体行为概率和条件可交换性未核验，OPE HOLD。 [Issue #33 R4-A 真实数据锚与 OPE 资格](t3-thread://v2/cea9093d-8592-4b09-b64f-87eec55a2bab/thread:delegated-task:command%3Amcp%3Afb19f6fb-8162-4cf2-a03a-45aa32b1b4e1%3Adelegate-task%3A443dcb0e-5287-4426-a037-6b0daaa1b8fb) · [恢复记录](results/CCCV/issue33_digital_twin/round4/recovery_summary.md)
-- **结论及审查断点**　数值研究采用有限候选直接枚举。连续代理、真实动作排序及 OPE 保持 HOLD。集成回归 119 项通过，A 轨复算匹配。T3 当前目录未列指定 Claude Opus 5.5；Antigravity 按 TEAM 由 Dispatcher 启动。复核以 `a62ae78` 为准，Issue 保持开放。 [只读复核简报](results/CCCV/issue33_digital_twin/round4/review_brief.md) · [阶段评论](https://github.com/Dianzhuanshaokao/BetaBattery/issues/33#issuecomment-7667585368)
+- 主树结果：`/home/zxsun/BetaBattery/results/CCCV/issue33_digital_twin/round5/round5_source_and_state_audit.json`、`round5_60492_scorer_check.json`、`round5_round1_diagnostic_report.md`。
+- 60492 的 0.1C 起/终误差、1C 曲线、J、raw Q1−Q10、冻结 Wave E10、斜率和曲率均由原始归档复算；除 50–100 圈斜率外未过门槛。J 的 Q200 来源为 60377 已接受 M200，后续经完整 RPT200 检查点续入 60492。
+- 实测 Q–V 不含电流、时间或 Step，Retention 只记录每个实际 `CYC` 的单值容量；source/protocol 边界及 CC/CV 可验证范围见 round5 审计产物。
+- 下一切片已登记为两个 cell 8 开发对照：RPT400 同一前态上的 11D 物理起点锚定/未锚定隔离容量探针，以及完整 RPT 与等时、负极平均颗粒化学计量匹配的 no-RPT sham。规格含输入检查点、固定 7D、协议、观测、单核 CPUcompute 预算；本轮没有提交 Slurm 或运行前向模拟。
+
+## 尚待下一切片
+
+只按 round5 产物中已写明的规格运行 cell 8 两项开发对照。六芯 cell 9/13/69/80/77/21 仍禁止拟合、选模、评分或前向模拟；其源表预检不得用于设计决策。现有 SOC 只以保存的两极平均颗粒化学计量作代理，不能称为校准的全电芯 SOC；0.1C Q–V 的实际 CC/CV 分段和源端截止事件仍无法从文件恢复。

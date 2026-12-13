@@ -41,6 +41,15 @@
 - 八个 C1/V1 单圈动作、三具名动作等价、三原生起点的 M/A5 敏感性已实跑。`60498` A5 百圈、双模式 RPT300、重载与第 301 圈获接纳。与相同原生态 M 模拟相比，A5 平均充电时间低 **42.34 min/圈**，RPT300 的 0.1C 容量低 **0.940 mAh**。十圈健康损失排序随 D_SEI 翻转。 [第四轮原生证据](results/CCCV/issue33_digital_twin/round4/summary.md)
 - RPT400 同前态、同 D401 配对的 J 为完整 RPT **−2.503 mAh**、跳过 RPT **−0.254 mAh**，时间与精确 SOC 未配平。真实数据控制门 168/168 一致，57 芯保留事实标签，A2 在同域事实风险高于 A1，OPE HOLD。 [RPT 对照](results/CCCV/issue33_digital_twin/round4/physical_accuracy/coupled_comparison.md) · [真实数据锚](results/CCCV/issue33_digital_twin/round4/real_data_anchor/summary.md)
 
+## Issue #33 第五轮首轮源审计与评分基础设施
+
+- 新增[round5 只读源/检查点审计与预登记评分 CLI](scripts/joule_mj1_round5_diagnostic.py)、[评分与审计模块](src/cccv_simulation/round5_preregistration.py)及[正式单元测试](tests/test_joule_mj1_round5_diagnostic.py)。评分复用 R4 的曲线形状/RMSE 函数；严格执行 0.1C `<5 mAh`、未平移 1C/J/raw/Wave/斜率/曲率门槛，固定 cohort 分母 6，并要求 J 的前圈读数与通过 RPT 检查点接续的同一已接受模拟链相连。
+- cell 8 原始源核对：Q–V RPT200/300 终点为 3.132914/3.092233 Ah，终点约 2.5 V；Retention 实测 CYC200→201 容量跳变为 +21.338 mAh。Q–V 源不含实测 I、时间或 Step，Retention 仅保存逐圈容量值和动作码；纸面/名义 CC-CV 规则与可核实的源事实分开记录。
+- 60492 重新评分与归档数值在 `1e-8` 内相符：起点 −17.049 mAh、终点 −12.275 mAh、1C RMSE 13.315698 mAh、J_sim −4.131919 / J_obs +21.338 mAh、raw Q1−Q10 3.941314 / 19.818000 mAh、Wave E10 1.043666 / 14.179101 mAh。只有 50–100 圈斜率过门槛；本结果不是六芯 cohort 评分。
+- 六个预登记 cell 9/13/69/80/77/21 只核了 history code、Retention 圈号行和起终点 Q–V 记录存在性；未读取其容量值、未拟合/选模/前向模拟。`test48_read=false`。RPT400 前态是反事实 H50+D50 后的 D400 截止态；已有 RPT 后 SOC 只保存为两极平均颗粒化学计量代理，旧 62218 no-RPT 控制未配平时间和 SOC。
+- 下一切片的两个 cell 8 最小对照、SOC 配平定义、隔离探针和 CPUcompute 单核预算见[源与状态审计 JSON](</home/zxsun/BetaBattery/results/CCCV/issue33_digital_twin/round5/round5_source_and_state_audit.json>)；60492 逐项门槛见[评分 JSON](</home/zxsun/BetaBattery/results/CCCV/issue33_digital_twin/round5/round5_60492_scorer_check.json>)和[诊断报告](</home/zxsun/BetaBattery/results/CCCV/issue33_digital_twin/round5/round5_round1_diagnostic_report.md>)。
+- `pp` 环境 `py_compile` 通过，新增回归 **9 passed**，CLI `--help` 与只读 `run` 通过，`git diff --check` 通过。输出元数据保持 `release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。
+
 ## 尚未满足的阶段条件
 
 - 逐圈非线性轨迹预测精度、未见数据上的泛化和实芯策略收益仍缺直接证据。80% EOL 受 500 圈观测窗口和高比例右删失限制。
