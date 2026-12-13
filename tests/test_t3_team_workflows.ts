@@ -690,6 +690,7 @@ import {
   validateVerifiedWorkerEvidence,
 } from "../workflows/team-loop.ts";
 import {
+  buildBoundReceiptFromAcp,
   buildIntegrationSignal,
   buildWorkerEvidenceSignal,
   canonicalSignalId,
@@ -700,8 +701,12 @@ import {
   evaluateVerifyGate,
   hasSentForWait,
   hasSentSignal,
+  normalizeModelSelectionOptions,
+  receiptStoreKey,
   recordSentSignal,
+  validateBoundThreadReceipt,
 } from "../workflows/coordinator-core.ts";
+import { callAcpMcpReadOnly, ensureBoundReceiptWithLedger } from "../scripts/t3_receipt_bridge.ts";
 
 test("V2.4.2 bound verify, worker evidence, and integration reject untrusted/failing/mismatched inputs", () => {
   assert.equal(validateBoundVerifyMetadata({
@@ -1130,6 +1135,261 @@ if (args[0] === "workflow" && args[1] === "show") {
     assert.equal(runDedupe.status, 0, runDedupe.stderr);
     const outDedupe = JSON.parse(runDedupe.stdout) as { actions: string[] };
     assert.deepEqual(outDedupe.actions, ["deduplicated:worker-evidence/0"]);
+  } finally {
+    rmSync(workRoot, { recursive: true, force: true });
+  }
+});
+
+test("V2.4.2 ACP-MCP receipt bridge: normalizes options, fails closed when omitted, and auto-refreshes normal mode on demand", () => {
+  const nowIso = "2026-12-13T10:20:00Z";
+  assert.deepEqual(normalizeModelSelectionOptions({ thought_level: "high" }), [{ id: "thought_level", value: "high" }]);
+  assert.deepEqual(normalizeModelSelectionOptions(undefined), []);
+
+  const readOk = {
+    structuredContent: {
+      thread: {
+        threadId: "t-leader",
+        worktreePath: "/wt/leader",
+        providerInstanceId: "antigravity",
+        model: "gemini-4-neon",
+        snoozed: false,
+        status: "idle",
+      },
+      error: null,
+    },
+  };
+  const cfgWithOpts = {
+    structuredContent: {
+      threadId: "t-leader",
+      modelSelection: {
+        instanceId: "antigravity",
+        model: "gemini-4-neon",
+        options: { thought_level: "high" },
+      },
+    },
+  };
+  const cfgWithoutOpts = {
+    structuredContent: {
+      threadId: "t-leader",
+      modelSelection: {
+        instanceId: "antigravity",
+        model: "gemini-4-neon",
+      },
+    },
+  };
+
+  // Explicit options pass and bind runId/round/gate
+  const builtOk = buildBoundReceiptFromAcp({
+    runId: "r-normal-1", round: 1, gate: "verify/leader/1", seatId: "neonHigh",
+    expectedThreadId: "t-leader", expectedWorktree: "/wt/leader",
+    configureResponse: cfgWithOpts, readResponse: readOk, nowIso, maxFreshMinutes: 60,
+  });
+  assert.equal(builtOk.ok, true);
+  assert.equal(builtOk.receipt?.runId, "r-normal-1");
+  assert.equal(builtOk.receipt?.round, 1);
+  assert.equal(builtOk.receipt?.gate, "verify/leader/1");
+  assert.deepEqual(builtOk.receipt?.modelSelection.options, [{ id: "thought_level", value: "high" }]);
+
+  // Cross-round or cross-run replay must be rejected
+  assert.equal(validateBoundThreadReceipt(builtOk.receipt, {
+    runId: "r-other", round: 1, gate: "verify/leader/1", seatId: "neonHigh",
+    threadId: "t-leader", worktree: "/wt/leader", nowIso, maxFreshMinutes: 60,
+  }).ok, false);
+  assert.equal(validateBoundThreadReceipt(builtOk.receipt, {
+    runId: "r-normal-1", round: 0, gate: "verify/leader/1", seatId: "neonHigh",
+    threadId: "t-leader", worktree: "/wt/leader", nowIso, maxFreshMinutes: 60,
+  }).ok, false);
+
+  // Missing options in t3_thread_configure readback MUST fail closed (never guess default High)
+  const builtMissing = buildBoundReceiptFromAcp({
+    runId: "r-normal-1", round: 1, gate: "verify/leader/1", seatId: "neonHigh",
+    expectedThreadId: "t-leader", expectedWorktree: "/wt/leader",
+    configureResponse: cfgWithoutOpts, readResponse: readOk, nowIso, maxFreshMinutes: 60,
+  });
+  assert.equal(builtMissing.ok, false);
+  assert.match(builtMissing.error ?? "", /not one of the allowed execution seats/);
+
+  // Write calls to t3_thread_configure must be rejected by callAcpMcpReadOnly
+  assert.throws(() => callAcpMcpReadOnly("t3_thread_configure", { threadId: "t-leader", modelSelection: { model: "x" } }), /Refusing write call/);
+
+  // Isolated end-to-end test: normal mode coordinator with NO pre-seeded threadReceipts
+  // invokes mock acp-mcp-call on demand, deduplicates ledger, and fails closed if options vanish.
+  const workRoot = mkdtempSync(join(tmpdir(), "bb-v242-bridge-"));
+  try {
+    const stateDir = join(workRoot, "state");
+    const mockDir = join(workRoot, "mock");
+    mkdirSync(stateDir, { recursive: true });
+    mkdirSync(mockDir, { recursive: true });
+
+    const acpLogFile = join(mockDir, "acp-calls.json");
+    const acpModeFile = join(mockDir, "acp-mode.txt");
+    writeFileSync(acpLogFile, "[]");
+    writeFileSync(acpModeFile, "with-options");
+
+    const mockAcpPath = join(mockDir, "mock-acp");
+    writeFileSync(mockAcpPath, `#!/usr/bin/env node
+import { readFileSync, writeFileSync } from "node:fs";
+const logFile = ${JSON.stringify(acpLogFile)};
+const modeFile = ${JSON.stringify(acpModeFile)};
+const args = process.argv.slice(2);
+const mode = readFileSync(modeFile, "utf8").trim();
+const tool = args[1];
+const payload = JSON.parse(args[2]);
+const logs = JSON.parse(readFileSync(logFile, "utf8"));
+logs.push({ tool, payload });
+writeFileSync(logFile, JSON.stringify(logs));
+if (tool === "t3_thread_configure") {
+  if ("modelSelection" in payload) process.exit(2);
+  console.log(JSON.stringify({
+    isError: false,
+    structuredContent: {
+      threadId: payload.threadId,
+      modelSelection: {
+        instanceId: "antigravity",
+        model: "gemini-4-neon",
+        ...(mode === "with-options" ? { options: { thought_level: "high" } } : {}),
+      },
+    },
+  }));
+} else if (tool === "t3_thread_read") {
+  console.log(JSON.stringify({
+    isError: false,
+    structuredContent: {
+      thread: {
+        threadId: payload.threadId,
+        worktreePath: "/wt/leader",
+        providerInstanceId: "antigravity",
+        model: "gemini-4-neon",
+        snoozed: false,
+        status: "idle",
+      },
+      error: null,
+    },
+  }));
+} else {
+  process.exit(1);
+}
+`);
+    chmodSync(mockAcpPath, 0o755);
+
+    const runId = "normal-run-bridge-1";
+    const mockT3State = join(mockDir, "t3-state.json");
+    writeFileSync(mockT3State, JSON.stringify({
+      stepIndex: 0,
+      sequence: ["verify/leader/1", "closure-authorization"],
+      signals: [],
+      workflowState: {
+        runId,
+        workflow: "betabattery-team-v242",
+        taskId: "normal-bridge-check",
+        mode: "normal",
+        issueKey: "33",
+        issueScope: "Dianzhuanshaokao/BetaBattery",
+        branch: "feat/digital-twin",
+        baseSha: SHA,
+        round: 1,
+        phase: "verify-leader",
+        leader: { seat: "neonHigh", threadId: "t-leader", worktree: "/wt/leader" },
+        advisor: { seat: "solXhigh", threadId: "t-advisor", worktree: "/wt/adv" },
+        reviewer: { seat: "deepseekFlashHigh", threadId: "t-reviewer", worktree: "/wt/rev" },
+        activeRoster: [{ seat: "lunaMax", threadId: "t-w1", worktree: "/wt/w1" }],
+        pendingTasks: [],
+        updatedAt: nowIso,
+      },
+    }));
+
+    const mockT3Path = join(mockDir, "t3");
+    writeFileSync(mockT3Path, `#!/usr/bin/env node
+import { readFileSync, writeFileSync } from "node:fs";
+const stateFile = ${JSON.stringify(mockT3State)};
+const args = process.argv.slice(2);
+const data = JSON.parse(readFileSync(stateFile, "utf8"));
+if (args[0] === "workflow" && args[1] === "show") {
+  const steps = data.sequence.slice(0, data.stepIndex + 1).map((name, idx) => ({
+    name, kind: "wait", status: idx < data.stepIndex ? "completed" : "running",
+  }));
+  console.log(JSON.stringify({ run: { runId: data.workflowState.runId, workflow: "betabattery-team-v242", status: "waiting" }, steps }));
+} else if (args[0] === "workflow" && args[1] === "store" && args[2] === "list") {
+  console.log(JSON.stringify([{ key: "betabattery/team-v242/" + data.workflowState.runId + "/state", value: JSON.stringify(data.workflowState) }]));
+} else if (args[0] === "workflow" && args[1] === "signal") {
+  const payload = JSON.parse(args[2]);
+  const waitName = args[args.indexOf("--wait") + 1];
+  const sigId = args[args.indexOf("--id") + 1];
+  data.signals.push({ waitName, sigId, payload });
+  if (data.sequence[data.stepIndex] === waitName && data.stepIndex + 1 < data.sequence.length) data.stepIndex += 1;
+  writeFileSync(stateFile, JSON.stringify(data));
+  console.log("ok");
+} else if (args[0] === "thread" && args[1] === "show") {
+  console.log(JSON.stringify({
+    thread: {
+      threadId: "t-leader", worktreePath: "/wt/leader",
+      providerInstanceId: "antigravity", model: "gemini-4-neon", snoozed: false, status: "idle",
+    },
+    error: null,
+  }));
+} else {
+  process.exit(1);
+}
+`);
+    chmodSync(mockT3Path, 0o755);
+
+    const configPath = join(workRoot, "empty-receipts-config.json");
+    writeFileSync(configPath, JSON.stringify({}));
+
+    const coordinatorScript = resolve("scripts/t3_team_coordinator.ts");
+    const runPass = spawnSync(process.execPath, [
+      coordinatorScript, "--run", runId, "--once", "--json",
+      "--state-dir", stateDir, "--config", configPath, "--t3-bin", mockT3Path, "--acp-bin", mockAcpPath,
+    ], { encoding: "utf8" });
+    assert.equal(runPass.status, 0, runPass.stderr);
+    const parsedPass = JSON.parse(runPass.stdout) as { status: string; actions: string[]; checkpoint: { holdGate?: string } };
+    assert.equal(parsedPass.status, "paused_hold");
+    assert.equal(parsedPass.checkpoint.holdGate, "closure-authorization");
+    assert.ok(parsedPass.actions.includes("signaled:verify/leader/1"));
+
+    const acpLogs = JSON.parse(readFileSync(acpLogFile, "utf8")) as { tool: string }[];
+    assert.equal(acpLogs.length, 2);
+    assert.deepEqual(acpLogs.map((l) => l.tool), ["t3_thread_configure", "t3_thread_read"]);
+
+    // Second bridge ensure for exact same (runId, round, gate, threadId, seatId) hits deduplicated ledger (0 new ACP calls)
+    const deduped = ensureBoundReceiptWithLedger({
+      workflowName: "betabattery-team-v242",
+      runId, round: 1, gate: "verify/leader/1", seatId: "neonHigh",
+      threadId: "t-leader", worktree: "/wt/leader", stateDir, publishStore: false,
+      acpOptions: { acpNode: mockAcpPath },
+    });
+    assert.equal(deduped.ok, true);
+    assert.equal(deduped.deduplicated, true);
+    assert.equal((JSON.parse(readFileSync(acpLogFile, "utf8")) as unknown[]).length, 2);
+
+    // When t3_thread_configure returns no options on a fresh gate, coordinator fails closed
+    writeFileSync(acpModeFile, "missing-options");
+    const failRunId = "normal-run-bridge-missing-opts";
+    writeFileSync(mockT3State, JSON.stringify({
+      stepIndex: 0,
+      sequence: ["verify/leader/0"],
+      signals: [],
+      workflowState: {
+        runId: failRunId, workflow: "betabattery-team-v242", taskId: "normal-fail", mode: "normal",
+        issueKey: "33", issueScope: "Dianzhuanshaokao/BetaBattery", branch: "feat/digital-twin",
+        baseSha: SHA, round: 0, phase: "verify-leader",
+        leader: { seat: "neonHigh", threadId: "t-leader", worktree: "/wt/leader" },
+        advisor: { seat: "solXhigh", threadId: "t-advisor", worktree: "/wt/adv" },
+        reviewer: { seat: "deepseekFlashHigh", threadId: "t-reviewer", worktree: "/wt/rev" },
+        activeRoster: [{ seat: "lunaMax", threadId: "t-w1", worktree: "/wt/w1" }],
+        pendingTasks: [], updatedAt: nowIso,
+      },
+    }));
+    const runFail = spawnSync(process.execPath, [
+      coordinatorScript, "--run", failRunId, "--once", "--json",
+      "--state-dir", stateDir, "--config", configPath, "--t3-bin", mockT3Path, "--acp-bin", mockAcpPath,
+    ], { encoding: "utf8" });
+    assert.equal(runFail.status, 0, runFail.stderr);
+    const parsedFail = JSON.parse(runFail.stdout) as { status: string; checkpoint: { holdGate?: string; actionRequests: { kind: string }[] } };
+    assert.equal(parsedFail.status, "paused_hold");
+    assert.equal(parsedFail.checkpoint.holdGate, "verify/leader/0");
+    assert.equal(parsedFail.checkpoint.actionRequests[0].kind, "thread-configure");
+    assert.equal(receiptStoreKey("betabattery-team-v242", runId, 1, "verify/leader/1"), `betabattery/team-v242/${runId}/receipts/verify/1/verify/leader/1`);
   } finally {
     rmSync(workRoot, { recursive: true, force: true });
   }

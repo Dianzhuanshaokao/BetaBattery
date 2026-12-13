@@ -447,10 +447,8 @@ workflow(
         });
         const event = yield* wait(waitName, { returns: BoundVerifySchema, timeout: GATE_TIMEOUT });
         if (Option.isNone(event)) return yield* stop(`Verification gate expired: ${suffix}`);
-        if (event.value.runId !== undefined || event.value.round !== undefined || event.value.gate !== undefined) {
-          const bound = validateBoundVerifyMetadata(event.value, { runId: run.id, round, gate: waitName });
-          if (!bound.ok) return yield* stop(`Verification binding rejected at ${suffix}: ${bound.error}`);
-        }
+        const bound = validateBoundVerifyMetadata(event.value, { runId: run.id, round, gate: waitName });
+        if (!bound.ok) return yield* stop(`Verification binding rejected at ${suffix}: ${bound.error}`);
         const check = verifyThreadEvent(event.value, { seatId: seat as never, threadId, worktree });
         if (!check.ok) return yield* stop(`Verification failed at ${suffix}: ${check.error}`);
         if (isApiSeat(seat) && (!p.paidRun || allowance < 1)) return yield* stop(`API seat ${seat} requires paid run`);
@@ -480,13 +478,13 @@ workflow(
         const event = yield* wait(waitName, { returns: BoundQuotaSchema, timeout: GATE_TIMEOUT });
         if (Option.isNone(event)) return yield* stop(`Quota preflight expired: ${suffix}`);
         let current = event.value;
-        if (current.runId !== undefined && current.runId !== run.id) {
+        if (current.runId !== run.id) {
           return yield* stop(`Quota preflight runId mismatch at ${suffix}`);
         }
-        if (current.round !== undefined && current.round !== round) {
+        if (current.round !== round) {
           return yield* stop(`Quota preflight round mismatch at ${suffix}`);
         }
-        if (current.gate !== undefined && current.gate !== waitName) {
+        if (current.gate !== waitName) {
           return yield* stop(`Quota preflight gate mismatch at ${suffix}`);
         }
         if (current.status !== "available") {

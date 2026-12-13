@@ -325,13 +325,19 @@ instead of relying on the user's main session to signal every wait gate.
     `smoke`/`dryRun`).
   - Adds `mode: "smoke"` (forbids `smokeScript` in `normal`/`resume-review`, makes zero agent/GitHub/paid
     calls) to exercise the real `t3 workflow` engine + coordinator end-to-end.
-- **Standalone durable coordinator (`scripts/t3_team_coordinator.ts`)**:
+- **Standalone durable coordinator & ACP-MCP receipt bridge (`scripts/t3_team_coordinator.ts`, `scripts/t3_receipt_bridge.ts`)**:
   - Single-instance PID lockfile per run (`<stateDir>/<runId>.lock`, recovers stale dead-PID locks)
     and atomic checkpoint (`<stateDir>/<runId>.json`) with `t3 workflow signal --id` deduplication.
   - Cross-checks live `t3 thread show --json` (`threadId`, `worktreePath`, `providerInstanceId`,
-    `model`, `snoozed`, `error`) against fresh `t3_thread_configure:read` receipts (fails closed
-    with a `thread-configure` or `unsnooze` action request if missing, stale, or mismatched — `t3`
-    v0.1.15 CLI does not expose thread `options` or configure).
+    `model`, `snoozed`, `error`) against bound receipts (`runId`, `round`, `gate`, `seatId`,
+    `threadId`, `worktree`, `options`, freshness).
+  - When `T3_ACP_MCP_NODE` + `T3_ACP_MCP_ENDPOINT` + `T3_ACP_MCP_AUTHORIZATION` are present (e.g.
+    inside a dedicated T3 coordinator thread or `schedule_task`, never the research main session),
+    the coordinator invokes `t3_receipt_bridge.ts` on demand via official `acp-mcp-call` read-only
+    `t3_thread_configure` + `t3_thread_read`, deduplicates in `<runId>.bridge.json`, and publishes
+    valid receipts to `betabattery/team-v242/<runId>/receipts/verify/<round>/<gate>`.
+  - Still fails closed (`paused_hold` + `thread-configure` action request) if `t3_thread_configure`
+    readback omits `options`, drifts, is `snoozed`, or if ACP-MCP bridge env is absent outside T3.
   - Runs real `git` checks and non-shell test commands (`spawnSync`) in worker worktrees and an
     isolated integration worktree (refusing `mainWorktree`).
   - Pauses cleanly (`paused_hold`) at `closure-authorization`, `push-receipt`, `round-checkpoint/*`,
@@ -347,12 +353,20 @@ node workflows/deploy.mjs --variant=v242
 Bind a new session/run:
 
 ```sh
+# 1. Start run (autoCommentEnabled defaults to false)
 t3 workflow start betabattery-team-v242 --key <task>-<round> --input '<payload JSON>' --json
+
+# 2a. Inside a dedicated T3 coordinator thread or T3 schedule_task (has T3_ACP_MCP_* env):
+node scripts/t3_team_coordinator.ts --run <runId> --watch --config <coord-config.json> --json
+
+# 2b. Or split: external shell coordinator + narrow T3-hosted receipt bridge publishing to store:
+node scripts/t3_receipt_bridge.ts --run <runId> --watch --json   # inside T3 thread / schedule_task
 node scripts/t3_team_coordinator.ts --run <runId> --watch --config <coord-config.json> --json
 ```
 
 Model-free real T3 smoke runs (isolated temp git worktrees, `autoCommentEnabled: false`, zero LLM/GitHub writes):
 - Auto-handoff 2 rounds (`P0` -> `continue` -> `round 1` -> `approve` -> `closure-authorization`): run `127722e2a1952dd728535b64d4443d2e` (`completed`, 26 coordinator signals).
+- Strict bound `verify`/`preflight` check on updated V2.4.2: run `2271c24510cc92814e6c3204595ef30a` (`completed`, 14 coordinator signals).
 - Dirty-tree hold + `--id` dedupe: run `74213bf73b1e417789122c8cacb23d8f` (`stopped` after verifying `hold/worker-evidence/0/1` and duplicate signal idempotency).
 - Quota recovery (`lunaMax` -> `thread-configure` pause -> `hydrogenHigh` same-thread completion): run `9cb2a5cbf5aaa3312041e31146871459` (`completed`).
 

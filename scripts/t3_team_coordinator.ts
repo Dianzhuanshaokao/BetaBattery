@@ -32,8 +32,10 @@ import {
   findActiveWaitingSteps,
   hasSentForWait,
   hasSentSignal,
+  receiptStoreKey,
   recordSentSignal,
   resolveExpectedTargetForGate,
+  validateBoundThreadReceipt,
   type CoordinatorCheckpoint,
   type CoordinatorStateSnapshot,
   type GitWorkerObservation,
@@ -41,6 +43,10 @@ import {
   type T3RunShowSnapshot,
   type VerifiedThreadReceipt,
 } from "../workflows/coordinator-core.ts";
+import {
+  ensureBoundReceiptWithLedger,
+  hasAcpMcpBridgeEnv,
+} from "./t3_receipt_bridge.ts";
 import { parsePaidState } from "../workflows/team-runtime.ts";
 import type { QuotaEvidence } from "../workflows/quota-evidence.ts";
 import type { VerifiedWorkerTest } from "../workflows/team-loop.ts";
@@ -67,6 +73,8 @@ interface CliArgs {
   pollMs: number;
   maxCycles?: number;
   t3Bin: string;
+  acpBin?: string;
+  noAcpBridge: boolean;
   baseDir?: string;
   allowSmokeFixtures: boolean;
   json: boolean;
@@ -81,6 +89,8 @@ function parseArgs(argv: string[]): CliArgs {
   let pollMs = 2000;
   let maxCycles: number | undefined;
   let t3Bin = process.env.T3_BIN || "t3";
+  let acpBin: string | undefined;
+  let noAcpBridge = false;
   let baseDir: string | undefined;
   let allowSmokeFixtures = false;
   let json = false;
@@ -101,6 +111,9 @@ function parseArgs(argv: string[]): CliArgs {
     else if (arg.startsWith("--max-cycles=")) maxCycles = Number(arg.slice("--max-cycles=".length));
     else if (arg === "--t3-bin" && argv[i + 1]) t3Bin = argv[++i];
     else if (arg.startsWith("--t3-bin=")) t3Bin = arg.slice("--t3-bin=".length);
+    else if (arg === "--acp-bin" && argv[i + 1]) acpBin = argv[++i];
+    else if (arg.startsWith("--acp-bin=")) acpBin = arg.slice("--acp-bin=".length);
+    else if (arg === "--no-acp-bridge") noAcpBridge = true;
     else if (arg === "--base-dir" && argv[i + 1]) baseDir = argv[++i];
     else if (arg.startsWith("--base-dir=")) baseDir = arg.slice("--base-dir=".length);
     else if (arg === "--allow-smoke-fixtures") allowSmokeFixtures = true;
@@ -116,6 +129,8 @@ function parseArgs(argv: string[]): CliArgs {
         "  --poll-ms <ms>            Poll interval in --watch mode (default 2000)",
         "  --max-cycles <n>          Maximum poll iterations in --watch mode",
         "  --t3-bin <path>           Override t3 CLI binary (testing)",
+        "  --acp-bin <path>          Override ACP-MCP binary for receipt bridge (testing)",
+        "  --no-acp-bridge           Disable automatic on-demand ACP-MCP receipt refresh",
         "  --base-dir <path>         Forward --base-dir to t3 CLI",
         "  --allow-smoke-fixtures    Allow smokeThreadFixtures ONLY when run mode is smoke",
         "  --json                    Print JSON summary",
@@ -133,7 +148,10 @@ function parseArgs(argv: string[]): CliArgs {
     const t3Home = process.env.T3CODE_HOME || process.env.T3_HOME || join(process.env.HOME || ".", ".t3");
     stateDir = join(t3Home, "caches", "betabattery-coordinator");
   }
-  return { runId, stateDir: resolve(stateDir), configPath, once, watch, pollMs, maxCycles, t3Bin, baseDir, allowSmokeFixtures, json };
+  return {
+    runId, stateDir: resolve(stateDir), configPath, once, watch, pollMs, maxCycles,
+    t3Bin, acpBin, noAcpBridge, baseDir, allowSmokeFixtures, json,
+  };
 }
 
 function sha256Hex(value: unknown): string {
@@ -230,6 +248,7 @@ function readRunShow(args: CliArgs): T3RunShowSnapshot {
 function readStoreEntries(args: CliArgs, workflowName: string): {
   state?: CoordinatorStateSnapshot;
   storedQuota: QuotaEvidence[];
+  storedReceipts: Record<string, VerifiedThreadReceipt>;
   paidUsed: number;
 } {
   const prefix = workflowName === "betabattery-team-v241"
@@ -239,6 +258,7 @@ function readStoreEntries(args: CliArgs, workflowName: string): {
   const entries = JSON.parse(out) as { key: string; value: unknown }[];
   let state: CoordinatorStateSnapshot | undefined;
   const storedQuota: QuotaEvidence[] = [];
+  const storedReceipts: Record<string, VerifiedThreadReceipt> = {};
   let paidUsed = 0;
 
   for (const entry of entries) {
@@ -253,11 +273,93 @@ function readStoreEntries(args: CliArgs, workflowName: string): {
       } catch {
         // ignore malformed evidence entry
       }
+    } else if (entry.key.startsWith(`${prefix}receipts/verify/`) && typeof entry.value === "string") {
+      try {
+        const parsed = JSON.parse(entry.value) as VerifiedThreadReceipt;
+        if (parsed && typeof parsed.threadId === "string" && typeof parsed.checkedAt === "string") {
+          storedReceipts[entry.key] = parsed;
+        }
+      } catch {
+        // ignore malformed receipt entry
+      }
     } else if (entry.key === `${prefix}paid-state` && typeof entry.value === "string") {
       paidUsed = parsePaidState(entry.value, 0).used;
     }
   }
-  return { state, storedQuota, paidUsed };
+  return { state, storedQuota, storedReceipts, paidUsed };
+}
+
+function resolveThreadAndReceipt(input: {
+  args: CliArgs;
+  config: CoordinatorConfig;
+  workflowName: string;
+  runMode: string;
+  round: number;
+  gate: string;
+  seatId: string;
+  threadId: string;
+  worktree: string;
+  storedReceipts: Record<string, VerifiedThreadReceipt>;
+  nowIso: string;
+  maxFreshMinutes: number;
+}): { liveThread?: LiveThreadInfo; configureReceipt?: VerifiedThreadReceipt; bridgeError?: string } {
+  let liveThread = readLiveThread(input.args, input.threadId, input.config, input.runMode);
+  const storeKey = receiptStoreKey(input.workflowName, input.args.runId, input.round, input.gate);
+  const candidates: (VerifiedThreadReceipt | undefined)[] = [
+    input.storedReceipts[storeKey],
+    ...(input.config.threadReceipts ?? []).filter((r) => r.threadId === input.threadId),
+  ];
+
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const valid = validateBoundThreadReceipt(candidate, {
+      runId: input.args.runId,
+      round: input.round,
+      gate: input.gate,
+      seatId: input.seatId,
+      threadId: input.threadId,
+      worktree: input.worktree,
+      nowIso: input.nowIso,
+      maxFreshMinutes: input.maxFreshMinutes,
+    });
+    if (valid.ok && valid.normalized) {
+      return { liveThread, configureReceipt: valid.normalized };
+    }
+  }
+
+  const hasSmokeOptions = Boolean(
+    input.runMode === "smoke"
+    && input.args.allowSmokeFixtures
+    && liveThread?.modelSelection?.options !== undefined,
+  );
+  if (!hasSmokeOptions && !input.args.noAcpBridge && hasAcpMcpBridgeEnv({ acpNode: input.args.acpBin })) {
+    const bridged = ensureBoundReceiptWithLedger({
+      workflowName: input.workflowName,
+      runId: input.args.runId,
+      round: input.round,
+      gate: input.gate,
+      seatId: input.seatId,
+      threadId: input.threadId,
+      worktree: input.worktree,
+      stateDir: input.args.stateDir,
+      publishStore: false,
+      nowIso: input.nowIso,
+      maxFreshMinutes: input.maxFreshMinutes,
+      acpOptions: {
+        acpNode: input.args.acpBin,
+        t3Bin: input.args.t3Bin,
+        baseDir: input.args.baseDir,
+        maxFreshMinutes: input.maxFreshMinutes,
+      },
+    });
+    if (bridged.liveThread) liveThread = bridged.liveThread;
+    if (bridged.ok && bridged.receipt) {
+      return { liveThread, configureReceipt: bridged.receipt };
+    }
+    return { liveThread, bridgeError: bridged.error };
+  }
+
+  return { liveThread };
 }
 
 function readLiveThread(
@@ -555,7 +657,7 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
     if (waitingSteps.length === 0) {
       return { status: "active", actions, checkpoint };
     }
-    const { state, storedQuota, paidUsed } = readStoreEntries(args, runShow.run.workflow);
+    const { state, storedQuota, storedReceipts, paidUsed } = readStoreEntries(args, runShow.run.workflow);
     if (!state) {
       checkpoint = {
         ...checkpoint,
@@ -614,8 +716,20 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
         actions.push(`hold:${waitName}`);
         return { status: checkpoint.status, actions, checkpoint };
       }
-      const liveThread = readLiveThread(args, target.threadId, config, state.mode);
-      const configureReceipt = (config.threadReceipts ?? []).find((r) => r.threadId === target.threadId);
+      const resolved = resolveThreadAndReceipt({
+        args,
+        config,
+        workflowName: runShow.run.workflow,
+        runMode: state.mode,
+        round: target.round,
+        gate: waitName,
+        seatId: target.seat,
+        threadId: target.threadId,
+        worktree: target.worktree,
+        storedReceipts,
+        nowIso,
+        maxFreshMinutes,
+      });
       const decision = evaluateVerifyGate({
         runId: args.runId,
         round: target.round,
@@ -624,8 +738,8 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
         expectedSeat: target.seat,
         expectedThreadId: target.threadId,
         expectedWorktree: target.worktree,
-        liveThread,
-        configureReceipt,
+        liveThread: resolved.liveThread,
+        configureReceipt: resolved.configureReceipt,
         nowIso,
         maxFreshMinutes,
       });
@@ -633,10 +747,11 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
         const nextReqs = decision.actionRequest
           ? [...checkpoint.actionRequests.filter((r) => r.requestKey !== decision.actionRequest!.requestKey), decision.actionRequest]
           : checkpoint.actionRequests;
+        const holdReason = resolved.bridgeError ? `${decision.reason} (${resolved.bridgeError})` : decision.reason;
         checkpoint = {
           ...checkpoint,
           status: "paused_hold",
-          holdReason: decision.reason,
+          holdReason,
           holdNeedsUser: true,
           holdGate: waitName,
           actionRequests: nextReqs,
@@ -713,10 +828,37 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
         actions.push(`hold:${waitName}`);
         return { status: checkpoint.status, actions, checkpoint };
       }
-      const liveThread = readLiveThread(args, gate.threadId, config, state.mode);
-      const configureReceipt = (config.threadReceipts ?? []).find((r) => r.threadId === gate.threadId);
       const paidRunEnabled = config.paidRunEnabled === true;
       const paidRemaining = Math.max(0, (config.paidCallAllowance ?? 0) - paidUsed);
+      const recoveryCandidates = ["lunaMax", "lunaApiMax", "hydrogenHigh", "deepseekFlashHigh"].filter((id) => id !== failedWorker.seat);
+      let resolvedRecovery: { liveThread?: LiveThreadInfo; configureReceipt?: VerifiedThreadReceipt; bridgeError?: string } = {
+        liveThread: readLiveThread(args, gate.threadId, config, state.mode),
+        configureReceipt: (config.threadReceipts ?? []).find((r) => r.threadId === gate.threadId),
+      };
+      if (!resolvedRecovery.configureReceipt && !args.noAcpBridge && hasAcpMcpBridgeEnv({ acpNode: args.acpBin })) {
+        const probeSeat = resolvedRecovery.liveThread
+          ? recoveryCandidates.find((id) => {
+            const seatModel = id === "lunaMax" || id === "lunaApiMax" ? "gpt-6-luna" : (id === "hydrogenHigh" ? "gemini-4-hydrogen" : "deepseek-v4-flash");
+            return seatModel === resolvedRecovery.liveThread?.model;
+          })
+          : recoveryCandidates[0];
+        if (probeSeat) {
+          resolvedRecovery = resolveThreadAndReceipt({
+            args,
+            config,
+            workflowName: runShow.run.workflow,
+            runMode: state.mode,
+            round: gate.round,
+            gate: waitName,
+            seatId: probeSeat,
+            threadId: gate.threadId,
+            worktree: failedWorker.worktree,
+            storedReceipts,
+            nowIso,
+            maxFreshMinutes,
+          });
+        }
+      }
       const decision = evaluateRecoveryGate({
         runId: args.runId,
         round: gate.round,
@@ -728,8 +870,8 @@ function runOnce(args: CliArgs, config: CoordinatorConfig, checkpointPath: strin
         paidRunEnabled,
         paidRemaining,
         evidencePool,
-        liveThread,
-        configureReceipt,
+        liveThread: resolvedRecovery.liveThread,
+        configureReceipt: resolvedRecovery.configureReceipt,
         nowIso,
         maxFreshMinutes,
       });

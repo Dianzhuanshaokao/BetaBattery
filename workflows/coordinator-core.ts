@@ -10,6 +10,7 @@ import {
   verifySeatSelection,
   verifyThreadEvent,
   workerMigration,
+  type ModelOption,
   type ModelSelection,
   type SeatId,
 } from "./model-policy.ts";
@@ -20,6 +21,7 @@ import {
   type QuotaEvidence,
 } from "./quota-evidence.ts";
 import {
+  isTrustedSource,
   validateIntegrationEvidence,
   validateRepoState,
   validateVerifiedWorkerEvidence,
@@ -135,11 +137,234 @@ export interface LiveThreadInfo {
 }
 
 export interface VerifiedThreadReceipt {
+  runId?: string;
+  round?: number;
+  gate?: string;
+  seatId?: string;
   threadId: string;
   worktree: string;
   modelSelection: ModelSelection;
+  snoozed?: boolean;
   checkedAt: string;
   source: string;
+}
+
+export interface BoundReceiptLedgerEntry {
+  key: string;
+  runId: string;
+  round: number;
+  gate: string;
+  seatId: string;
+  threadId: string;
+  worktree: string;
+  ok: boolean;
+  error?: string;
+  receipt?: VerifiedThreadReceipt;
+  observedAt: string;
+}
+
+export interface ReceiptBridgeCheckpoint {
+  version: 1;
+  runId: string;
+  entries: Record<string, BoundReceiptLedgerEntry>;
+  updatedAt: string;
+}
+
+export function normalizeModelSelectionOptions(raw: unknown): ModelOption[] {
+  if (Array.isArray(raw)) {
+    const out: ModelOption[] = [];
+    for (const item of raw) {
+      if (item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string") {
+        const val = (item as { value?: unknown }).value;
+        if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+          out.push({ id: (item as { id: string }).id, value: String(val) });
+        }
+      }
+    }
+    return out;
+  }
+  if (raw && typeof raw === "object") {
+    const out: ModelOption[] = [];
+    for (const [id, val] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+        out.push({ id, value: String(val) });
+      }
+    }
+    return out;
+  }
+  return [];
+}
+
+export function receiptStoreKey(workflowName: string, runId: string, round: number, gate: string): string {
+  const prefix = workflowName === "betabattery-team-v241"
+    ? `betabattery/team-v241/${runId}`
+    : `betabattery/team-v242/${runId}`;
+  return `${prefix}/receipts/verify/${round}/${sanitizeIdSegment(gate)}`;
+}
+
+export function bridgeLedgerKey(runId: string, round: number, gate: string, threadId: string, seatId: string): string {
+  return [runId, String(round), sanitizeIdSegment(gate), sanitizeIdSegment(threadId), seatId].join("::");
+}
+
+export function validateBoundThreadReceipt(
+  receipt: unknown,
+  expected: {
+    runId: string;
+    round: number;
+    gate: string;
+    seatId: string;
+    threadId: string;
+    worktree: string;
+    nowIso: string;
+    maxFreshMinutes: number;
+  },
+): { ok: boolean; normalized?: VerifiedThreadReceipt; error?: string } {
+  if (!receipt || typeof receipt !== "object") return { ok: false, error: "thread receipt is missing" };
+  const rec = receipt as Partial<VerifiedThreadReceipt>;
+  if (!isSeatId(expected.seatId)) return { ok: false, error: `invalid expected seat: ${expected.seatId}` };
+  if (rec.runId !== undefined && rec.runId !== expected.runId) {
+    return { ok: false, error: `receipt runId mismatch: ${String(rec.runId)} != ${expected.runId}` };
+  }
+  if (rec.round !== undefined && rec.round !== expected.round) {
+    return { ok: false, error: `receipt round mismatch: ${String(rec.round)} != ${expected.round}` };
+  }
+  if (rec.gate !== undefined && rec.gate !== expected.gate) {
+    return { ok: false, error: `receipt gate mismatch: ${String(rec.gate)} != ${expected.gate}` };
+  }
+  if (rec.seatId !== undefined && rec.seatId !== expected.seatId) {
+    return { ok: false, error: `receipt seatId mismatch: ${String(rec.seatId)} != ${expected.seatId}` };
+  }
+  if (!isTrustedSource(rec.source)) {
+    return { ok: false, error: "receipt source is untrusted" };
+  }
+  if (rec.snoozed === true) {
+    return { ok: false, error: `thread ${expected.threadId} is snoozed` };
+  }
+  const normalizedSelection: ModelSelection = {
+    instanceId: String(rec.modelSelection?.instanceId ?? ""),
+    model: String(rec.modelSelection?.model ?? ""),
+    options: normalizeModelSelectionOptions(rec.modelSelection?.options),
+  };
+  const candidate: VerifiedThreadReceipt = {
+    runId: expected.runId,
+    round: expected.round,
+    gate: expected.gate,
+    seatId: expected.seatId,
+    threadId: String(rec.threadId ?? ""),
+    worktree: String(rec.worktree ?? ""),
+    modelSelection: normalizedSelection,
+    snoozed: rec.snoozed === true,
+    checkedAt: String(rec.checkedAt ?? ""),
+    source: String(rec.source ?? ""),
+  };
+  const verified = verifyThreadEvent(candidate, {
+    seatId: expected.seatId,
+    threadId: expected.threadId,
+    worktree: expected.worktree,
+  });
+  if (!verified.ok) return { ok: false, error: verified.error };
+  const fresh = freshnessDecision(candidate.checkedAt, expected.nowIso, expected.maxFreshMinutes);
+  if (!fresh.fresh) return { ok: false, error: `thread receipt is stale: ${fresh.reason}` };
+  return { ok: true, normalized: candidate };
+}
+
+export function buildBoundReceiptFromAcp(input: {
+  runId: string;
+  round: number;
+  gate: string;
+  seatId: string;
+  expectedThreadId: string;
+  expectedWorktree: string;
+  configureResponse: unknown;
+  readResponse: unknown;
+  nowIso: string;
+  maxFreshMinutes: number;
+}): { ok: boolean; receipt?: VerifiedThreadReceipt; liveThread?: LiveThreadInfo; error?: string } {
+  const cfgRoot = (input.configureResponse as { structuredContent?: unknown })?.structuredContent ?? input.configureResponse;
+  const readRoot = (input.readResponse as { structuredContent?: unknown })?.structuredContent ?? input.readResponse;
+  if (!cfgRoot || typeof cfgRoot !== "object") {
+    return { ok: false, error: "t3_thread_configure response missing structuredContent" };
+  }
+  if (!readRoot || typeof readRoot !== "object" || !(readRoot as { thread?: unknown }).thread) {
+    return { ok: false, error: "t3_thread_read response missing thread" };
+  }
+  const cfg = cfgRoot as {
+    threadId?: unknown;
+    modelSelection?: { instanceId?: unknown; model?: unknown; options?: unknown };
+  };
+  const thread = (readRoot as {
+    thread: {
+      threadId?: unknown;
+      worktreePath?: unknown;
+      providerInstanceId?: unknown;
+      model?: unknown;
+      snoozed?: unknown;
+      status?: unknown;
+    };
+    error?: unknown;
+  }).thread;
+
+  const threadId = String(thread.threadId ?? "");
+  const worktreePath = String(thread.worktreePath ?? "");
+  const liveInstance = String(thread.providerInstanceId ?? "");
+  const liveModel = String(thread.model ?? "");
+  const cfgThreadId = String(cfg.threadId ?? "");
+  const cfgInstance = String(cfg.modelSelection?.instanceId ?? "");
+  const cfgModel = String(cfg.modelSelection?.model ?? "");
+  const normalizedOptions = normalizeModelSelectionOptions(cfg.modelSelection?.options);
+
+  const liveThread: LiveThreadInfo = {
+    threadId,
+    worktreePath,
+    providerInstanceId: liveInstance,
+    model: liveModel,
+    snoozed: thread.snoozed === true,
+    status: String(thread.status ?? ""),
+    error: typeof (readRoot as { error?: unknown }).error === "string" ? String((readRoot as { error?: string }).error) : null,
+    modelSelection: {
+      instanceId: cfgInstance,
+      model: cfgModel,
+      options: normalizedOptions,
+    },
+  };
+
+  if (cfgThreadId !== input.expectedThreadId || threadId !== input.expectedThreadId) {
+    return { ok: false, liveThread, error: `threadId mismatch (${cfgThreadId}/${threadId} != ${input.expectedThreadId})` };
+  }
+  if (cfgInstance !== liveInstance || cfgModel !== liveModel) {
+    return { ok: false, liveThread, error: `t3_thread_configure (${cfgInstance}/${cfgModel}) disagrees with t3_thread_read (${liveInstance}/${liveModel})` };
+  }
+
+  const candidate: VerifiedThreadReceipt = {
+    runId: input.runId,
+    round: input.round,
+    gate: input.gate,
+    seatId: input.seatId,
+    threadId,
+    worktree: worktreePath,
+    modelSelection: {
+      instanceId: cfgInstance,
+      model: cfgModel,
+      options: normalizedOptions,
+    },
+    snoozed: thread.snoozed === true,
+    checkedAt: input.nowIso,
+    source: "t3_thread_configure:read+t3_thread_read",
+  };
+  const checked = validateBoundThreadReceipt(candidate, {
+    runId: input.runId,
+    round: input.round,
+    gate: input.gate,
+    seatId: input.seatId,
+    threadId: input.expectedThreadId,
+    worktree: input.expectedWorktree,
+    nowIso: input.nowIso,
+    maxFreshMinutes: input.maxFreshMinutes,
+  });
+  if (!checked.ok || !checked.normalized) {
+    return { ok: false, liveThread, error: checked.error ?? "receipt validation failed" };
+  }
+  return { ok: true, liveThread, receipt: checked.normalized };
 }
 
 export type GateClassification =
@@ -430,19 +655,32 @@ export function evaluateVerifyGate(input: {
   let checkedAt = input.nowIso;
   let source = "t3_thread_show:read";
 
-  if (input.liveThread.modelSelection && input.liveThread.modelSelection.options !== undefined) {
-    selectionToVerify = input.liveThread.modelSelection;
+  const normalizedLiveOptions = input.liveThread.modelSelection?.options !== undefined
+    ? normalizeModelSelectionOptions(input.liveThread.modelSelection.options)
+    : [];
+  if (input.liveThread.modelSelection && normalizedLiveOptions.length > 0) {
+    selectionToVerify = {
+      instanceId: input.liveThread.modelSelection.instanceId,
+      model: input.liveThread.modelSelection.model,
+      options: normalizedLiveOptions,
+    };
     source = "t3_thread_show:read";
   } else if (input.configureReceipt) {
     const rec = input.configureReceipt;
-    if (rec.threadId !== input.expectedThreadId || rec.worktree !== input.expectedWorktree) {
-      return { action: "hold", reason: `configure receipt identity mismatch for ${input.expectedThreadId}` };
-    }
     if (rec.modelSelection.instanceId !== input.liveThread.providerInstanceId || rec.modelSelection.model !== input.liveThread.model) {
       return { action: "hold", reason: `configure receipt disagrees with live thread ${input.expectedThreadId}` };
     }
-    const fresh = freshnessDecision(rec.checkedAt, input.nowIso, input.maxFreshMinutes);
-    if (!fresh.fresh) {
+    const validated = validateBoundThreadReceipt(rec, {
+      runId: input.runId,
+      round: input.round,
+      gate: input.gate,
+      seatId: seat.seatId,
+      threadId: input.expectedThreadId,
+      worktree: input.expectedWorktree,
+      nowIso: input.nowIso,
+      maxFreshMinutes: input.maxFreshMinutes,
+    });
+    if (!validated.ok || !validated.normalized) {
       const expectedSel = modelSelectionFor(seat.seatId);
       const built = buildActionRequest({
         kind: "thread-configure",
@@ -459,13 +697,13 @@ export function evaluateVerifyGate(input: {
       });
       return {
         action: "hold",
-        reason: `thread configure receipt is stale for ${input.expectedThreadId}: ${fresh.reason}`,
+        reason: `thread configure receipt rejected for ${input.expectedThreadId}: ${validated.error}`,
         actionRequest: built.request,
       };
     }
-    selectionToVerify = rec.modelSelection;
-    checkedAt = rec.checkedAt;
-    source = rec.source;
+    selectionToVerify = validated.normalized.modelSelection;
+    checkedAt = validated.normalized.checkedAt;
+    source = validated.normalized.source;
   } else {
     const expectedSel = modelSelectionFor(seat.seatId);
     const built = buildActionRequest({
@@ -503,12 +741,26 @@ export function evaluateVerifyGate(input: {
     threadId: input.expectedThreadId,
     worktree: input.expectedWorktree,
   });
-  if (!checked.ok) {
-    return { action: "hold", reason: `seat verification failed for ${input.expectedThreadId}: ${checked.error}` };
-  }
-  const optCheck = verifySeatSelection(selectionToVerify);
-  if (!optCheck.ok) {
-    return { action: "hold", reason: `seat option check failed: ${optCheck.error}` };
+  if (!checked.ok || !verifySeatSelection(selectionToVerify).ok) {
+    const expectedSel = modelSelectionFor(seat.seatId);
+    const built = buildActionRequest({
+      kind: "thread-configure",
+      requestKey: sanitizeIdSegment(`cfg/${input.runId}/${input.gate}/${input.expectedThreadId}`),
+      issueKey: input.issueKey,
+      threadId: input.expectedThreadId,
+      payload: {
+        instanceId: expectedSel.instanceId,
+        model: expectedSel.model,
+        optionId: expectedSel.options[0]?.id ?? "",
+        optionValue: expectedSel.options[0]?.value ?? "",
+      },
+      createdAt: input.nowIso,
+    });
+    return {
+      action: "hold",
+      reason: `seat verification failed for ${input.expectedThreadId}: ${checked.error ?? verifySeatSelection(selectionToVerify).error}`,
+      actionRequest: built.request,
+    };
   }
   return { action: "signal", payload: candidateEvent };
 }
@@ -638,7 +890,14 @@ export function evaluateRecoveryGate(input: {
     action: "signal",
     targetSeat,
     payload: {
-      preflight: { ...latestAvail.evidence, threadId: input.threadId, worktree: input.worktree },
+      preflight: {
+        ...latestAvail.evidence,
+        runId: input.runId,
+        round: input.round,
+        gate: input.gate,
+        threadId: input.threadId,
+        worktree: input.worktree,
+      },
       verification: verify.payload,
       snoozed: input.liveThread?.snoozed === true,
     },
