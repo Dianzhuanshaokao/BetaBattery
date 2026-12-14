@@ -448,6 +448,11 @@ def _residual_gates(value: Any, path: str = "") -> list[dict[str, Any]]:
     if not _finite_float(value) or "residual" not in path.lower():
         return []
     lower = path.lower()
+    if lower.endswith("inventory_vs_total_lost_residual"):
+        # PyBaMM's non-LAM-adjusted diagnostic (paired diff is checked separately in
+        # ledger_numeric_diffs <= 1e-11 mol); whole-cell closure uses
+        # whole_cell_lithium_balance_residual_mol and inventory_vs_side_reactions_plus_lam_residual.
+        return []
     if "mol" in lower or "lithium" in lower:
         tolerance = TOLERANCES["lithium_closure_mol"]
     elif "m3" in lower or "volume" in lower:
@@ -1583,15 +1588,18 @@ def _render_report(summary: Mapping[str, Any]) -> str:
         lines.append(f"- `{arm}` vs baseline: A `{item['benchmark_a']['passed']}`, B `{item['benchmark_b']['passed']}`.")
         if "continuation_switch_fork_ranking" in item:
             extra = item["continuation_switch_fork_ranking"]
-            lines.append(f"  - D401/checkpoint/switch/fork/ranking: `{extra['passed']}`.")
-            lines.append(f"  - Action order: `{extra['action_ranking']['pairwise_order']}`; score deltas (Arm 3 − Arm 1), Ah: `{extra['action_ranking']['score_q_start_minus_q_end_arm3_minus_arm1_ah']}`.")
-            lines.append(f"  - M/D/H pairwise score gaps (Ah): `{extra['action_ranking']['pairwise_score_differences_ah']}`.")
-            lines.append(f"  - M/D/H charging times (s): `{extra['action_ranking']['charging_time_s']}`; Arm 3 − Arm 1: `{extra['action_ranking']['charging_time_arm3_minus_arm1_s']}`.")
-            lines.append(
-                "  - Additional timings (D401, M→H→D→M + continuous, warm fork child advances, ranking), s: "
-                f"`{extra['d401']['wall_s_total']}`, `{extra['protocol_switch']['wall_s_total']}`, "
-                f"`{extra['forks']['child_advance_wall_s']}`, `{extra['action_ranking']['wall_s_total']}`."
-            )
+            lines.append(f"  - D401/checkpoint/switch/fork/ranking: `{extra.get('passed')}`.")
+            if "action_ranking" in extra:
+                lines.append(f"  - Action order: `{extra['action_ranking']['pairwise_order']}`; score deltas (Arm 3 − Arm 1), Ah: `{extra['action_ranking']['score_q_start_minus_q_end_arm3_minus_arm1_ah']}`.")
+                lines.append(f"  - M/D/H pairwise score gaps (Ah): `{extra['action_ranking']['pairwise_score_differences_ah']}`.")
+                lines.append(f"  - M/D/H charging times (s): `{extra['action_ranking']['charging_time_s']}`; Arm 3 − Arm 1: `{extra['action_ranking']['charging_time_arm3_minus_arm1_s']}`.")
+                lines.append(
+                    "  - Additional timings (D401, M→H→D→M + continuous, warm fork child advances, ranking), s: "
+                    f"`{extra['d401']['wall_s_total']}`, `{extra['protocol_switch']['wall_s_total']}`, "
+                    f"`{extra['forks']['child_advance_wall_s']}`, `{extra['action_ranking']['wall_s_total']}`."
+                )
+            elif extra.get("reason"):
+                lines.append(f"  - Failure reason: `{extra['reason']}`.")
     if not comparison:
         lines.append("- Paired comparisons are unavailable because one or more arm workers did not finish.")
     lines.extend(["", "## Runtime counters", ""])

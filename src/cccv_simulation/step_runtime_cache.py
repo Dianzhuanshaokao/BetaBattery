@@ -259,6 +259,9 @@ class StepRuntimeCache:
     def padding_rest_key(context_key: str) -> str:
         return _digest({"context": context_key, "step": {"padding_rest": True}})
 
+    def has_step(self, key: str) -> bool:
+        return key in self._step_entries
+
     def lookup_step(self, key: str) -> dict[str, Any] | None:
         return self._step_entries.get(key)
 
@@ -527,6 +530,76 @@ def install_step_runtime_cache(
     if isinstance(padding_key, str):
         repr_to_keys.setdefault(padding_key, [cache.padding_rest_key(context_key)])
 
+    def set_up_and_parameterise_experiment(solve_kwargs=None) -> None:
+        import pybamm
+
+        parameter_values = simulation._parameter_values.copy()
+        simulation._check_experiment_input_parameters(parameter_values)
+
+        if (
+            solve_kwargs is not None
+            and "calculate_sensitivities" in solve_kwargs
+            and solve_kwargs["calculate_sensitivities"]
+        ):
+            for step in simulation.experiment.steps:
+                if any(
+                    isinstance(
+                        term,
+                        pybamm.experiment.step.step_termination.BaseTermination,
+                    )
+                    for term in step.termination
+                ):
+                    pybamm.logger.warning(
+                        f"Step '{step}' has a termination condition based on an event. "
+                        "Sensitivity calculation will be inaccurate if the time of each "
+                        "step event changes rapidly with respect to the parameters. "
+                    )
+                    break
+
+        init_temp = simulation.experiment.steps[0].temperature
+        if init_temp is not None:
+            parameter_values[simulation._INITIAL_TEMPERATURE_INPUT] = init_temp
+
+        if simulation._experiment_model_mode == "unified":
+            raise ValueError("step runtime reuse does not support unified experiment models")
+
+        simulation._experiment_uses_unified_model = False
+        simulation._built_experiment_model = None
+        simulation._built_experiment_solver = None
+        simulation._experiment_step_indices = []
+        simulation._experiment_padding_rest_index = None
+        simulation._experiment_includes_padding_rest = False
+
+        simulation.experiment_unique_steps_to_model = {}
+        for step in simulation.experiment.unique_steps:
+            step_repr = step.basic_repr()
+            physical_keys = repr_to_keys.get(step_repr)
+            if physical_keys and any(cache.has_step(pk) for pk in physical_keys):
+                # Skip discarded ParameterValues.process_model on cached step hits;
+                # discretise_experiment_models will still perform cache lookup and validation.
+                simulation.experiment_unique_steps_to_model[step_repr] = None
+            else:
+                simulation.experiment_unique_steps_to_model[step_repr] = step.process_model(
+                    simulation._model,
+                    parameter_values,
+                    delayed_variable_processing=True,
+                )
+
+        if simulation.experiment.initial_start_time:
+            padding_keys = repr_to_keys.get(simulation._PADDING_REST_KEY)
+            if padding_keys and any(cache.has_step(pk) for pk in padding_keys):
+                simulation.experiment_unique_steps_to_model[simulation._PADDING_REST_KEY] = None
+            else:
+                rest_step = pybamm.step.Rest(duration=1)
+                parameter_values[simulation._AMBIENT_TEMPERATURE_INPUT] = "[input]"
+                simulation.experiment_unique_steps_to_model[simulation._PADDING_REST_KEY] = (
+                    rest_step.process_model(
+                        simulation._model,
+                        parameter_values,
+                        delayed_variable_processing=True,
+                    )
+                )
+
     def discretise_experiment_models() -> None:
         simulation._built_experiment_model = None
         simulation._built_experiment_solver = None
@@ -549,6 +622,10 @@ def install_step_runtime_cache(
             if existing_entries:
                 entry = existing_entries[0]
             else:
+                if processed_model is None:
+                    raise RuntimeError(
+                        f"missing parameterised model on step cache miss for {step_repr!r}"
+                    )
                 built_model = simulation._disc.process_model(
                     processed_model,
                     inplace=True,
@@ -662,5 +739,6 @@ def install_step_runtime_cache(
                         add_mapper(model, rest_model, model_key, padding_physical_key)
                         add_mapper(rest_model, model, padding_physical_key, model_key)
 
+    simulation._set_up_and_parameterise_experiment = set_up_and_parameterise_experiment
     simulation._discretise_experiment_models = discretise_experiment_models
     simulation._build_experiment_state_mappers = build_state_mappers

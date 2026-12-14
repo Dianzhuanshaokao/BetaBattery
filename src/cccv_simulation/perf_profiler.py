@@ -627,6 +627,11 @@ class RuntimeProfiler:
         self._wrap(state_transfer, "cache_physical_state", self._phase_detail_wrapper("post_solve_extraction_and_boundary_s", "cache_physical_state_s"))
         self._wrap(rpt, "cache_physical_state", self._phase_detail_wrapper("post_solve_extraction_and_boundary_s", "cache_physical_state_s"))
         self._wrap(rpt, "rebuild_boundary_and_handoff", self._phase_detail_wrapper("post_solve_extraction_and_boundary_s", "rebuild_boundary_and_handoff_s"))
+        self._wrap(rpt, "_validate_rpt_batch_record", self._outer_only_phase_detail_wrapper("post_solve_extraction_and_boundary_s", "rpt_validate_batch_record_s"))
+        self._wrap(rpt, "_negative_jtot_atol_audit_matches_batch", self._outer_only_phase_detail_wrapper("post_solve_extraction_and_boundary_s", "rpt_jtot_audit_match_s"))
+        self._wrap(rpt, "_progress_snapshot", self._outer_only_phase_detail_wrapper("post_solve_extraction_and_boundary_s", "rpt_progress_snapshot_s"))
+        if hasattr(rpt, "asdict"):
+            self._wrap(rpt, "asdict", self._outer_only_phase_detail_wrapper("post_solve_extraction_and_boundary_s", "rpt_record_asdict_s"))
         self._wrap(endpoint_state, "save_endpoint_checkpoint", self._detail_wrapper("checkpoint_save_hook_s"))
 
         # cccv_engine imported this function directly before the profiler starts.
@@ -785,6 +790,22 @@ class RuntimeProfiler:
         def wrapper_factory(original):
             @functools.wraps(original)
             def wrapped(*args, **kwargs):
+                started = time.perf_counter()
+                try:
+                    return original(*args, **kwargs)
+                finally:
+                    elapsed = time.perf_counter() - started
+                    self.record_phase(phase_name, elapsed)
+                    self.record_detail(detail_name, elapsed)
+            return wrapped
+        return wrapper_factory
+
+    def _outer_only_phase_detail_wrapper(self, phase_name: str, detail_name: str):
+        def wrapper_factory(original):
+            @functools.wraps(original)
+            def wrapped(*args, **kwargs):
+                if self.current is None or self._solve_stack:
+                    return original(*args, **kwargs)
                 started = time.perf_counter()
                 try:
                     return original(*args, **kwargs)
