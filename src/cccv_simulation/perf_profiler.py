@@ -632,6 +632,15 @@ class RuntimeProfiler:
         self._wrap(rpt, "_progress_snapshot", self._outer_only_phase_detail_wrapper("post_solve_extraction_and_boundary_s", "rpt_progress_snapshot_s"))
         if hasattr(rpt, "asdict"):
             self._wrap(rpt, "asdict", self._outer_only_phase_detail_wrapper("post_solve_extraction_and_boundary_s", "rpt_record_asdict_s"))
+        last_state_prop = getattr(pybamm.Solution, "last_state", None)
+        if hasattr(last_state_prop, "func") and callable(last_state_prop.func):
+            self._patch(
+                last_state_prop,
+                "func",
+                self._outer_only_phase_detail_wrapper(
+                    "post_solve_extraction_and_boundary_s", "solution_last_state_s"
+                )(last_state_prop.func),
+            )
         self._wrap(endpoint_state, "save_endpoint_checkpoint", self._detail_wrapper("checkpoint_save_hook_s"))
 
         # cccv_engine imported this function directly before the profiler starts.

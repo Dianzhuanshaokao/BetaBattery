@@ -1593,10 +1593,13 @@ def _render_report(summary: Mapping[str, Any]) -> str:
                 lines.append(f"  - Action order: `{extra['action_ranking']['pairwise_order']}`; score deltas (Arm 3 − Arm 1), Ah: `{extra['action_ranking']['score_q_start_minus_q_end_arm3_minus_arm1_ah']}`.")
                 lines.append(f"  - M/D/H pairwise score gaps (Ah): `{extra['action_ranking']['pairwise_score_differences_ah']}`.")
                 lines.append(f"  - M/D/H charging times (s): `{extra['action_ranking']['charging_time_s']}`; Arm 3 − Arm 1: `{extra['action_ranking']['charging_time_arm3_minus_arm1_s']}`.")
+                arm_val = (summary.get("arms", {}).get(arm, {}).get("validations") or {})
                 lines.append(
                     "  - Additional timings (D401, M→H→D→M + continuous, warm fork child advances, ranking), s: "
-                    f"`{extra['d401']['wall_s_total']}`, `{extra['protocol_switch']['wall_s_total']}`, "
-                    f"`{extra['forks']['child_advance_wall_s']}`, `{extra['action_ranking']['wall_s_total']}`."
+                    f"`{(arm_val.get('d401') or {}).get('wall_s_total')}`, "
+                    f"`{(arm_val.get('protocol_switch') or {}).get('wall_s_total')}`, "
+                    f"`{(arm_val.get('forks') or {}).get('child_advance_wall_s')}`, "
+                    f"`{(arm_val.get('action_ranking') or {}).get('wall_s_total')}`."
                 )
             elif extra.get("reason"):
                 lines.append(f"  - Failure reason: `{extra['reason']}`.")
