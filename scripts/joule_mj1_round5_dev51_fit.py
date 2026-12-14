@@ -16,7 +16,8 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 from identification_11d.dev51_clean_pool import (  # noqa: E402
-    OUTPUT_JSON_NAMES,
+    OUTPUT_FILE_NAMES,
+    publish_missing_dev51_reports,
     run_dev51_clean_pool_fit,
 )
 
@@ -50,6 +51,14 @@ def _parser() -> argparse.ArgumentParser:
             "round5/round3_dev51)"
         ),
     )
+    parser.add_argument(
+        "--publish-missing-reports",
+        action="store_true",
+        help=(
+            "read the persisted condition-scaler and 7D Stage 1 JSON files, then "
+            "publish only missing dev51_pool_audit.json and dev51_round3_report.md"
+        ),
+    )
     return parser
 
 
@@ -61,7 +70,26 @@ def main(argv: list[str] | None = None) -> int:
         if args.output_dir
         else results_root / DEFAULT_OUTPUT_RELATIVE
     )
-    existing = [str(output_dir / name) for name in OUTPUT_JSON_NAMES if (output_dir / name).exists()]
+    if args.publish_missing_reports:
+        try:
+            result = publish_missing_dev51_reports(output_dir)
+        except FileExistsError as exc:
+            print(
+                json.dumps(
+                    {"status": "refused_overwrite", "error": str(exc)},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ),
+                file=sys.stderr,
+            )
+            return 2
+        except Exception as exc:
+            print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+        return 0
+
+    existing = [str(output_dir / name) for name in OUTPUT_FILE_NAMES if (output_dir / name).exists()]
     if existing:
         print(
             json.dumps(

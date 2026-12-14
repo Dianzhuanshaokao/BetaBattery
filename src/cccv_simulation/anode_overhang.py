@@ -156,6 +156,58 @@ def project_negative_concentration(
     return projected, shift
 
 
+def merge_coincident_trajectory_points(
+    times_s: Any,
+    theta_n: Any,
+    *,
+    time_atol_s: float = 1e-9,
+    theta_atol: float = 1e-6,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Merge adjacent near-coincident points after checking state continuity."""
+    times = np.asarray(times_s, dtype=np.float64).reshape(-1)
+    theta = np.asarray(theta_n, dtype=np.float64).reshape(-1)
+    time_atol = float(time_atol_s)
+    theta_tolerance = float(theta_atol)
+    if times.size != theta.size or times.size == 0:
+        raise ValueError("times_s and theta_n need at least one matching sample")
+    if not math.isfinite(time_atol) or time_atol < 0.0:
+        raise ValueError("time_atol_s must be finite and nonnegative")
+    if not math.isfinite(theta_tolerance) or theta_tolerance < 0.0:
+        raise ValueError("theta_atol must be finite and nonnegative")
+    if not np.isfinite(times).all() or not np.isfinite(theta).all():
+        raise ValueError("trajectory samples must be finite")
+
+    merged_times = [float(times[0])]
+    merged_theta = [float(theta[0])]
+    previous_input_time = float(times[0])
+    previous_input_theta = float(theta[0])
+    for time_s, theta_v in zip(times[1:], theta[1:], strict=True):
+        current_time = float(time_s)
+        current_theta = float(theta_v)
+        dt = current_time - previous_input_time
+        if dt < -time_atol:
+            raise ValueError(
+                "trajectory times decrease beyond time_atol_s: "
+                f"previous={previous_input_time:.17g}, current={current_time:.17g}"
+            )
+        if dt <= time_atol:
+            if abs(current_theta - previous_input_theta) > theta_tolerance:
+                raise ValueError(
+                    "near-coincident trajectory points are discontinuous in theta_n: "
+                    f"previous={previous_input_theta:.17g}, current={current_theta:.17g}, "
+                    f"time_delta_s={dt:.17g}"
+                )
+        else:
+            merged_times.append(current_time)
+            merged_theta.append(current_theta)
+        previous_input_time = current_time
+        previous_input_theta = current_theta
+    return (
+        np.asarray(merged_times, dtype=np.float64),
+        np.asarray(merged_theta, dtype=np.float64),
+    )
+
+
 def integrate_overhang_trajectory(
     times_s: Any,
     theta_n: Any,
@@ -232,7 +284,7 @@ def integrate_overhang_trajectory(
 
 
 def extract_native_negative_stoichiometry(solution: Any, *, c_n_max_mol_m3: float) -> dict[str, Any]:
-    """Extract theta from the extensive solid-Li integral and cross-check PyBaMM's mean."""
+    """Extract inventory theta and cross-check the unweighted PyBaMM spatial mean."""
     from configs.cell_specs.lg_mj1_spec import AREA, L_N
     from cccv_simulation.dryout_observables import (
         _normalized_axial_weights,
@@ -250,7 +302,7 @@ def extract_native_negative_stoichiometry(solution: Any, *, c_n_max_mol_m3: floa
     eps_var, _ = _read_solution_spatial_variable(
         solution, "Negative electrode active material volume fraction"
     )
-    rav_var, _ = _read_solution_spatial_variable(
+    rav_var, rav = _read_solution_spatial_variable(
         solution, "R-averaged negative particle concentration [mol.m-3]"
     )
     all_models = getattr(solution, "all_models", None) or ()
@@ -266,36 +318,32 @@ def extract_native_negative_stoichiometry(solution: Any, *, c_n_max_mol_m3: floa
         solution, "negative", accessible_fraction=fraction
     )
     theta_integral = np.asarray(lithium, dtype=np.float64) / (cmax * volume)
+    theta_unweighted = np.mean(rav, axis=0) / cmax
     avg_var = np.asarray(solution["Average negative particle stoichiometry"].entries, dtype=np.float64).reshape(-1)
-    if avg_var.size != theta_integral.size:
+    if avg_var.size != theta_integral.size or theta_unweighted.size != theta_integral.size:
         raise ValueError("negative stoichiometry variables have inconsistent time dimensions")
-    residual = theta_integral - avg_var
+    residual = theta_unweighted - avg_var
     max_abs = float(np.max(np.abs(residual)))
-    if max_abs > 2e-7:
+    if max_abs > 1e-10:
         raise ValueError(
-            "integrated negative solid lithium and Average negative particle stoichiometry disagree: "
+            "unweighted negative particle stoichiometry and PyBaMM Average negative particle "
+            "stoichiometry disagree: "
             f"max_abs={max_abs:.6g}"
         )
     times = np.asarray(solution.t, dtype=np.float64).reshape(-1)
     if times.size != theta_integral.size:
         raise ValueError("solution times and negative stoichiometry samples differ in length")
-    # Experiment step joins may repeat a boundary time; retain one endpoint only.
-    unique_times = []
-    unique_theta = []
-    for time_s, theta_v in zip(times, theta_integral, strict=True):
-        if unique_times and time_s == unique_times[-1]:
-            if abs(float(theta_v) - unique_theta[-1]) > 2e-7:
-                raise ValueError("duplicate-time solution states disagree at a step boundary")
-            unique_theta[-1] = float(theta_v)
-        else:
-            unique_times.append(float(time_s))
-            unique_theta.append(float(theta_v))
+    unique_times, unique_theta = merge_coincident_trajectory_points(times, theta_integral)
     return {
-        "times_s": np.asarray(unique_times, dtype=np.float64),
-        "theta_n": np.asarray(unique_theta, dtype=np.float64),
+        "times_s": unique_times,
+        "theta_n": unique_theta,
         "theta_n_from_integrated_inventory": theta_integral,
+        "theta_n_unweighted": theta_unweighted,
         "average_negative_particle_stoichiometry": avg_var,
         "max_abs_stoichiometry_consistency_residual": max_abs,
+        "max_abs_eps_weighted_vs_unweighted_diff": float(
+            np.max(np.abs(theta_integral - theta_unweighted))
+        ),
         "accessible_negative_active_solid_volume_m3": volume,
         "accessible_fraction": fraction,
         "c_n_max_mol_m3": cmax,

@@ -10,6 +10,7 @@ import math
 import os
 from pathlib import Path
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,8 +95,11 @@ def _telemetry_for_solution(
             ) / (times[-1] - times[0])
         ),
         "theta_eff_by_tau_h": parameters_by_tau,
-        "max_abs_integrated_vs_pybamm_theta_residual": native[
+        "max_abs_unweighted_vs_pybamm_theta_residual": native[
             "max_abs_stoichiometry_consistency_residual"
+        ],
+        "max_abs_eps_weighted_vs_unweighted_diff": native[
+            "max_abs_eps_weighted_vs_unweighted_diff"
         ],
         "accessible_negative_active_solid_volume_start_m3": float(
             native["accessible_negative_active_solid_volume_m3"][0]
@@ -123,6 +127,8 @@ def _adapt_pre_rpt_provenance(provenance: dict) -> dict:
 
 def _run_cycle_telemetry(context: dict, protocol_code: str) -> tuple[dict, float]:
     from cccv_simulation.anode_overhang import extract_native_negative_stoichiometry
+    from cccv_simulation.rpt_protocol import cycle_step_list
+    from cccv_simulation.wetted_domain_forward import _run_coupled_boundary_cycle
 
     engine = context["base_engine"].fork_counterfactual(protocol_code=protocol_code)
     checkpoint = context["pre_ckpt"]
@@ -131,26 +137,53 @@ def _run_cycle_telemetry(context: dict, protocol_code: str) -> tuple[dict, float
     engine._pending_handoff = checkpoint.pending_handoff
     engine.mechanical_lam_increment_mol = float(checkpoint.mechanical_lam_increment_mol)
     engine._model_time_s = float(checkpoint.model_time_s)
-    engine._state_provenance = _adapt_pre_rpt_provenance(dict(checkpoint.provenance))
-    engine._counterfactual_action_history = list(context["action_history"])
-    runner = engine._make_forward()
-    coupled = runner.run_coupled_m_cycle(
-        cycle_number=401,
-        starting_solution=engine.state,
-        starting_state_provenance=dict(engine._state_provenance),
-        boundary=engine.boundary,
-        mechanical_lam_increment_mol=engine.mechanical_lam_increment_mol,
-        ec_partial_molar_volume_m3_mol=engine.ec_partial_molar_volume_m3_mol,
-        protocol_code=protocol_code,
+    pre_prov = _adapt_pre_rpt_provenance(dict(checkpoint.provenance))
+    pre_prov.update(
         cell_id=8,
-        history_code=engine.protocol_history,
-        allow_counterfactual_transition=True,
+        material_volume_porosity_candidate=True,
+        positive_current_candidate=True,
+    )
+    engine._state_provenance = pre_prov
+    engine._counterfactual_action_history = list(context["action_history"])
+    forward_runner = engine._make_forward()
+    completion_provenance = {
+        **pre_prov,
+        "cell_id": 8,
+        "completed_cycle": 401,
+        "completed_event": "m_cycle_complete",
+        "protocol_code": protocol_code,
+        "state_kind": "pybamm_solution",
+        "is_counterfactual": True,
+        "full_rpt_protocol_complete": False,
+        "source": "r5_overhang_diagnostic_cycle_telemetry",
+        "history_code": engine.protocol_history,
+    }
+    coupled = _run_coupled_boundary_cycle(
+        forward_runner,
+        cycle_number=401,
+        forward_call=lambda: forward_runner._run(
+            key=f"r5_overhang_telemetry_{protocol_code.lower()}",
+            phase="ageing_cycle",
+            cycle_number=401,
+            protocol_code=protocol_code,
+            specs=cycle_step_list(protocol_code),
+            starting_solution=checkpoint.native_solution,
+            starting_state_provenance=pre_prov,
+            completion_provenance=completion_provenance,
+        ),
+        boundary=checkpoint.boundary,
+        mechanical_lam_increment_mol=float(checkpoint.mechanical_lam_increment_mol),
+        ec_partial_molar_volume_m3_mol=engine.ec_partial_molar_volume_m3_mol,
     )
     if coupled.get("accepted_for_continuation") is not True:
         raise RuntimeError(f"{protocol_code} telemetry arm was not accepted: {coupled.get('status')}")
-    forward = coupled["forward"]
-    solution = forward["continuation_solution"].cycles[-1]
-    cmax = float(runner.parameter_values["Maximum concentration in negative electrode [mol.m-3]"])
+    forward_result = coupled["forward"]
+    solution = forward_result["continuation_solution"].cycles[-1]
+    cmax = float(
+        forward_runner.parameter_values[
+            "Maximum concentration in negative electrode [mol.m-3]"
+        ]
+    )
     reference_volume = float(
         extract_native_negative_stoichiometry(
             engine.state,
@@ -161,11 +194,12 @@ def _run_cycle_telemetry(context: dict, protocol_code: str) -> tuple[dict, float
         solution,
         c_n_max_mol_m3=cmax,
         reference_volume_m3=reference_volume,
-        protocol_step_count=int(forward["completed_event_count"]),
+        protocol_step_count=int(forward_result["completed_event_count"]),
     )
     result.update(
         status="completed",
         cycle_number=401,
+        cell_id=8,
         protocol_code=protocol_code,
         accepted_for_continuation=True,
         lithium_balance_residual_mol=float(coupled["whole_cell_lithium_balance_residual_mol"]),
@@ -179,7 +213,10 @@ def _run_cycle_telemetry(context: dict, protocol_code: str) -> tuple[dict, float
 
 
 def _rpt400_telemetry(context: dict, *, c_n_max_mol_m3: float) -> dict:
-    from cccv_simulation.anode_overhang import extract_native_negative_stoichiometry
+    from cccv_simulation.anode_overhang import (
+        extract_native_negative_stoichiometry,
+        merge_coincident_trajectory_points,
+    )
     from cccv_simulation.rpt_protocol import run_nominal_rpt
 
     checkpoint = context["pre_ckpt"]
@@ -204,11 +241,16 @@ def _rpt400_telemetry(context: dict, *, c_n_max_mol_m3: float) -> dict:
         if stitched_times:
             if abs(float(theta[0]) - stitched_theta[-1]) > 2e-7:
                 raise ValueError("RPT batch boundary theta is discontinuous")
-            stitched_times.extend(float(v) for v in global_times[1:])
-            stitched_theta.extend(float(v) for v in theta[1:])
-        else:
-            stitched_times.extend(float(v) for v in global_times)
-            stitched_theta.extend(float(v) for v in theta)
+        stitched_times.extend(float(v) for v in global_times)
+        stitched_theta.extend(float(v) for v in theta)
+        merged_times, merged_theta = merge_coincident_trajectory_points(
+            stitched_times,
+            stitched_theta,
+            time_atol_s=1e-9,
+            theta_atol=2e-7,
+        )
+        stitched_times[:] = merged_times.tolist()
+        stitched_theta[:] = merged_theta.tolist()
         batch = record["batch"]
         batch_samples.append({
             "batch_index": int(batch["batch_index"]),
@@ -220,8 +262,11 @@ def _rpt400_telemetry(context: dict, *, c_n_max_mol_m3: float) -> dict:
             "theta_n_start": float(theta[0]),
             "theta_n_end": float(theta[-1]),
             "theta_n_sample_count": int(theta.size),
-            "max_abs_integrated_vs_pybamm_theta_residual": float(
+            "max_abs_unweighted_vs_pybamm_theta_residual": float(
                 native["max_abs_stoichiometry_consistency_residual"]
+            ),
+            "max_abs_eps_weighted_vs_unweighted_diff": float(
+                native["max_abs_eps_weighted_vs_unweighted_diff"]
             ),
         })
         time_offset += local_duration
@@ -257,9 +302,44 @@ def _rpt400_telemetry(context: dict, *, c_n_max_mol_m3: float) -> dict:
         or rpt.get("completed_step_count") != 144
         or len(batch_samples) != 38
     ):
+        failed_batches = []
+        for batch_record in rpt.get("batches") or ():
+            forward_record = batch_record.get("forward") or {}
+            if (
+                batch_record.get("accepted_for_continuation") is not True
+                or forward_record.get("status") != "completed"
+            ):
+                failed_batches.append({
+                    "batch_index": (batch_record.get("batch") or {}).get("batch_index"),
+                    "status": batch_record.get("status"),
+                    "forward_status": forward_record.get("status"),
+                    "failure_message": forward_record.get(
+                        "failure_message", batch_record.get("failure_message")
+                    ),
+                    "failure_traceback": forward_record.get(
+                        "failure_traceback", batch_record.get("failure_traceback")
+                    ),
+                    "failure_step_diagnostic": forward_record.get(
+                        "failure_step_diagnostic",
+                        batch_record.get("failure_step_diagnostic"),
+                    ),
+                    "solver_error_event": forward_record.get(
+                        "solver_error_event", batch_record.get("solver_error_event")
+                    ),
+                })
+        failure_details = {
+            "status": rpt.get("status"),
+            "accepted_batch_count": rpt.get("accepted_batch_count"),
+            "completed_step_count": rpt.get("completed_step_count"),
+            "failure_message": rpt.get("failure_message"),
+            "failure_traceback": rpt.get("failure_traceback"),
+            "failure_step_diagnostic": rpt.get("failure_step_diagnostic"),
+            "solver_error_event": rpt.get("solver_error_event"),
+            "failed_batches": failed_batches,
+        }
         raise RuntimeError(
-            f"status={rpt.get('status')}, batches={rpt.get('accepted_batch_count')}, "
-            f"steps={rpt.get('completed_step_count')}"
+            "RPT400 telemetry failed; full solver diagnostics follow:\n"
+            + json.dumps(failure_details, ensure_ascii=False, indent=2, default=str)
         )
     reference_volume = float(
         extract_native_negative_stoichiometry(
@@ -292,8 +372,12 @@ def _rpt400_telemetry(context: dict, *, c_n_max_mol_m3: float) -> dict:
             ))
             for batch in rpt["batches"]
         ),
-        max_abs_integrated_vs_pybamm_theta_residual=max(
-            item["max_abs_integrated_vs_pybamm_theta_residual"]
+        max_abs_unweighted_vs_pybamm_theta_residual=max(
+            item["max_abs_unweighted_vs_pybamm_theta_residual"]
+            for item in batch_samples
+        ),
+        max_abs_eps_weighted_vs_unweighted_diff=max(
+            item["max_abs_eps_weighted_vs_unweighted_diff"]
             for item in batch_samples
         ),
     )
@@ -627,6 +711,37 @@ def _cycle_capacity_ah(record: dict) -> float:
     return float(sum(float(step["discharge_capacity_change_ah"]) for step in discharge))
 
 
+def _uniform_extraction_bound(context: dict, *, c_n_max_mol_m3: float) -> dict:
+    """Return the strict uniform-shift extraction limit on the post-RPT state."""
+    from cccv_simulation.anode_overhang import extract_native_negative_stoichiometry
+    from cccv_simulation.endpoint_initial_state import extract_native_particle_fields
+
+    checkpoint = context["post_ckpt"]
+    runner = context["base_engine"]._make_forward()
+    source = getattr(checkpoint.native_solution, "last_state", None) or checkpoint.native_solution
+    fields = extract_native_particle_fields(
+        source,
+        target_model=runner.model.new_copy(),
+    )
+    native = extract_native_negative_stoichiometry(
+        checkpoint.native_solution,
+        c_n_max_mol_m3=c_n_max_mol_m3,
+    )
+    accessible_volume = float(
+        np.asarray(native["accessible_negative_active_solid_volume_m3"], dtype=np.float64)
+        .reshape(-1)[-1]
+    )
+    minimum_concentration = float(np.min(fields.negative_c_s_mol_m3))
+    bound = accessible_volume * minimum_concentration
+    if not math.isfinite(bound) or bound <= 0.0:
+        raise ValueError("post-RPT uniform extraction bound must be finite and positive")
+    return {
+        "uniform_extraction_bound_mol": bound,
+        "accessible_negative_active_solid_volume_m3": accessible_volume,
+        "minimum_negative_particle_concentration_mol_m3": minimum_concentration,
+    }
+
+
 def _paired_smoke(context: dict, pair: dict, output_dir: Path) -> dict:
     from cccv_simulation.round5_cell8_controls import _adopt_checkpoint_on_engine
 
@@ -656,6 +771,8 @@ def _paired_smoke(context: dict, pair: dict, output_dir: Path) -> dict:
                     f"{record.get('failure_message')}"
                 )
             q = _cycle_capacity_ah(record)
+            if not math.isfinite(q):
+                raise RuntimeError(f"{label} smoke cycle {cycle} has nonfinite discharge capacity")
             boundary_diagnostics = (
                 record["boundary_update"].get("diagnostics") or {}
             )
@@ -673,6 +790,10 @@ def _paired_smoke(context: dict, pair: dict, output_dir: Path) -> dict:
                     f"{pore_residual}"
                 )
             anode = record.get("anode_overhang")
+            if enabled and not anode:
+                raise RuntimeError(
+                    f"enabled smoke cycle {cycle} did not report anode-overhang exchange"
+                )
             if anode and anode.get("clipping_performed") is not False:
                 raise RuntimeError(f"{label} smoke cycle {cycle} reports concentration clipping")
             records.append({
@@ -726,6 +847,11 @@ def _paired_smoke(context: dict, pair: dict, output_dir: Path) -> dict:
     arms["J405_shift_enabled_minus_disabled_mAh"] = (
         arms["enabled"]["J405_mAh"] - arms["disabled"]["J405_mAh"]
     )
+    if not all(math.isfinite(float(arms[key])) for key in (
+        "J_shift_enabled_minus_disabled_mAh",
+        "J405_shift_enabled_minus_disabled_mAh",
+    )):
+        raise RuntimeError("paired smoke J shifts must be finite")
     return {
         "status": "completed",
         "cell_id": 8,
@@ -750,6 +876,32 @@ def _write_exclusive(path: Path, text: str) -> None:
         stream.write(text)
         stream.flush()
         os.fsync(stream.fileno())
+
+
+def _write_atomic_exclusive(path: Path, text: str) -> None:
+    """Atomically publish one output without replacing an existing file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        raise FileExistsError(f"refusing to overwrite output: {path}")
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".pending", dir=path.parent
+    )
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temp_path, path)
+        directory_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except FileExistsError:
+        raise FileExistsError(f"refusing to overwrite output: {path}") from None
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 def _render_report(payload: dict) -> str:
@@ -778,53 +930,89 @@ def _render_report(payload: dict) -> str:
         "",
         f"Driving-sign ordering verdict: `{payload['driving_sign_hypothesis']['verdict']}`.",
         "",
-        "| tau (h) | H > D > M > RPT400 theta_eff |",
-        "| ---: | :--- |",
+        "| tau (h) | D mean(theta_n) | RPT400 theta_eff | D minus RPT400 | D drive positive | H > D > M > RPT400 |",
+        "| ---: | ---: | ---: | ---: | :--- | :--- |",
     ])
     for tau in TAU_HOURS:
+        key = f"{tau:g}"
+        rpt_eff = float(tele["RPT400"]["theta_eff_by_tau_h"][key]["theta_eff"])
+        d_mean = float(tele["D"]["theta_n_mean"])
         lines.append(
-            f"| {tau:g} | {str(payload['driving_sign_hypothesis']['by_tau_h'][f'{tau:g}']).lower()} |"
+            f"| {tau:g} | {d_mean:.12g} | {rpt_eff:.12g} | {d_mean-rpt_eff:.12g} | "
+            f"{str(payload['driving_sign_hypothesis']['positive_drive_by_tau_h'][key]).lower()} | "
+            f"{str(payload['driving_sign_hypothesis']['by_tau_h'][key]).lower()} |"
         )
     inference = payload["implied_overhang_pair"]
-    lines.extend([
-        "",
-        "## Implied overhang pair",
-        "",
-        f"- J gap: `{inference['gap_observed_mAh']:.6g} mAh` = `{inference['gap_lithium_mol']:.9g} mol`.",
-        f"- Selected pair: `f_ov={inference['f_ov_selected_clamped']:.9g}`, `tau_ov={inference['tau_ov_selected_h']:.9g} h`; unclamped f: `{inference['f_ov_required_unclamped']:.9g}`.",
-        f"- 4–7 D-cycle relaxation interval: `{inference['tau_ov_inferred_range_h'][0]:.9g}–{inference['tau_ov_inferred_range_h'][1]:.9g} h`.",
-        f"- Unclamped action-fit sum of squared errors: `{inference['pair_fit_residual_sum_squares_mAh2_unclamped']:.9g} mAh^2`.",
-        f"- RPT release predicted at selected pair: `{inference['predicted_rpt_release_mAh']:.9g} mAh` (relative error `{inference['release_relative_error']:.9g}`).",
-        "",
-        "| J observation | observed (mAh) | predicted (mAh) | residual (mAh) |",
-        "| --- | ---: | ---: | ---: |",
-    ])
-    for label, item in inference["predicted_j_by_observation_mAh"].items():
+    lines.extend(["", "## Implied overhang pair", ""])
+    if inference.get("status") == "completed":
+        lines.extend([
+            f"- J gap: `{inference['gap_observed_mAh']:.6g} mAh` = `{inference['gap_lithium_mol']:.9g} mol`.",
+            f"- Selected pair: `f_ov={inference['f_ov_selected_clamped']:.9g}`, `tau_ov={inference['tau_ov_selected_h']:.9g} h`; unclamped f: `{inference['f_ov_required_unclamped']:.9g}`.",
+            f"- 4–7 D-cycle relaxation interval: `{inference['tau_ov_inferred_range_h'][0]:.9g}–{inference['tau_ov_inferred_range_h'][1]:.9g} h`.",
+            f"- Unclamped action-fit sum of squared errors: `{inference['pair_fit_residual_sum_squares_mAh2_unclamped']:.9g} mAh^2`.",
+            f"- RPT release predicted at selected pair: `{inference['predicted_rpt_release_mAh']:.9g} mAh` (relative error `{inference['release_relative_error']:.9g}`).",
+            "",
+            "| J observation | observed (mAh) | predicted (mAh) | residual (mAh) |",
+            "| --- | ---: | ---: | ---: |",
+        ])
+        for label, item in inference["predicted_j_by_observation_mAh"].items():
+            lines.append(
+                f"| {label} | {item['observed_j_mAh']:.9g} | "
+                f"{item['predicted_j_mAh_at_selected_clamped_pair']:.9g} | "
+                f"{item['residual_mAh_at_selected_clamped_pair']:.9g} |"
+            )
+        feasibility = inference.get("uniform_extraction_feasibility") or {}
+        if "uniform_extraction_bound_mol" in feasibility:
+            lines.append(
+                f"- Post-RPT uniform extraction bound: `{feasibility['uniform_extraction_bound_mol']:.9g} mol`; "
+                f"initial exchange `n_ov={feasibility['initial_exchange_mol']:.9g} mol`, "
+                f"shift `{feasibility['concentration_shift_mol_m3']:.9g} mol m^-3`; "
+                f"strictly feasible: `{str(feasibility['strictly_below_bound']).lower()}`."
+            )
+        else:
+            lines.append(
+                f"- Post-RPT uniform extraction bound was unavailable: `{feasibility.get('bound_error', 'not checked')}`."
+            )
+    else:
+        lines.append(f"Status: `{inference.get('status')}`. {inference.get('physical_explanation', '')}")
+
+    lines.extend(["", "## Paired D401–D405 conservative smoke", ""])
+    smoke = payload["smoke"]
+    if smoke.get("status") == "completed":
         lines.append(
-            f"| {label} | {item['observed_j_mAh']:.9g} | "
-            f"{item['predicted_j_mAh_at_selected_clamped_pair']:.9g} | "
-            f"{item['residual_mAh_at_selected_clamped_pair']:.9g} |"
+            f"Shared Q400: `{smoke['shared_Q400_ah']:.12g} Ah`; "
+            f"J401 enabled-minus-disabled: `{smoke['arms']['J_shift_enabled_minus_disabled_mAh']:.9g} mAh`."
         )
-    lines.extend([
-        "",
-        "## Paired D401–D405 conservative smoke",
-        "",
-        f"Shared Q400: `{payload['smoke']['shared_Q400_ah']:.12g} Ah`; J401 enabled-minus-disabled: `{payload['smoke']['arms']['J_shift_enabled_minus_disabled_mAh']:.9g} mAh`.",
-        "",
-        "| Arm | Q401 | Q402 | Q403 | Q404 | Q405 | J401 | max |Li residual| (mol) | max |pore residual| (m3) | clipping |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
-    ])
-    for name in ("disabled", "enabled"):
-        arm = payload["smoke"]["arms"][name]
+        lines.extend([
+            "",
+            "| Arm | Q401 | Q402 | Q403 | Q404 | Q405 | J401 | max |Li residual| (mol) | max |pore residual| (m3) | clipping |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
+        ])
+        for name in ("disabled", "enabled"):
+            arm = smoke["arms"][name]
+            lines.append(
+                f"| {name} | "
+                + " | ".join(f"{q:.12g}" for q in arm["Q401_Q405_ah"])
+                + f" | {arm['J401_mAh']:.9g} | {arm['max_abs_lithium_residual_mol']:.9g} | "
+                + f"{arm['max_abs_pore_residual_m3']:.9g} | {str(not arm['zero_clipping']).lower()} |"
+            )
         lines.append(
-            f"| {name} | "
-            + " | ".join(f"{q:.12g}" for q in arm["Q401_Q405_ah"])
-            + f" | {arm['J401_mAh']:.9g} | {arm['max_abs_lithium_residual_mol']:.9g} | "
-            + f"{arm['max_abs_pore_residual_m3']:.9g} | {str(not arm['zero_clipping']).lower()} |"
+            f"Enabled n_ov trajectory (mol): `{json.dumps(smoke['arms']['enabled']['n_overhang_trajectory_mol'])}`."
         )
+    else:
+        lines.append(
+            f"Smoke status: `{payload['smoke_status']}`. "
+            f"{smoke.get('physical_explanation', '')}"
+        )
+        feasibility = smoke.get("uniform_extraction_feasibility")
+        if feasibility:
+            lines.append(
+                f"Post-RPT uniform extraction bound: `{feasibility['uniform_extraction_bound_mol']:.9g} mol`; "
+                f"requested initial exchange: `{feasibility['initial_exchange_mol']:.9g} mol`."
+            )
     lines.extend([
         "",
-        f"Enabled n_ov trajectory (mol): `{json.dumps(payload['smoke']['arms']['enabled']['n_overhang_trajectory_mol'])}`.",
+        "Stoichiometry checks report the unweighted PyBaMM spatial-mean residual; the epsilon-weighted minus unweighted difference is retained as a heterogeneity diagnostic.",
         "",
         "Quality flags: `parameter_truth_available=false`, `verdict_emitted=false`, `release_ready=false`, `exact_waveform_match=false`.",
         "",
@@ -888,28 +1076,137 @@ def main(argv: list[str] | None = None) -> int:
         "by_tau_h": ordering,
         "tested_relation": "theta_n_mean(H) > theta_n_mean(D) > theta_n_mean(M) > theta_eff(RPT400; tau)",
     }
-    pair = _derive_overhang_pair(
-        rpt=rpt,
-        cycle_telemetry=arms,
-        d_mean=float(arms["D"]["theta_n_mean"]),
-        c_n_max_mol_m3=float(cmax),
-        reference_volume_m3=float(d_reference_volume),
-        d_cycle_duration_s=float(arms["D"]["duration_s"]),
-    )
-    from cccv_simulation.anode_overhang import (
-        AnodeOverhangParameters,
-        AnodeOverhangState,
-    )
+    d_mean = float(arms["D"]["theta_n_mean"])
+    positive_drive = {
+        f"{tau:g}": (
+            d_mean > float(rpt["theta_eff_by_tau_h"][f"{tau:g}"]["theta_eff"])
+        )
+        for tau in TAU_HOURS
+    }
+    sign_payload["positive_drive_by_tau_h"] = positive_drive
+    sign_payload["any_positive_d_cycle_drive"] = any(positive_drive.values())
 
-    pair["parameters_object"] = AnodeOverhangParameters.from_dict(pair["parameters"])
-    pair["rpt_post_state_object"] = AnodeOverhangState.from_dict(pair["rpt_post_state"])
-    smoke = _paired_smoke(context, pair, output_dir)
-    pair.pop("parameters_object")
-    pair.pop("rpt_post_state_object")
+    if not any(positive_drive.values()):
+        explanation = (
+            "For every registered tau, theta_n_mean(D) is less than or equal to "
+            "theta_eff(RPT400; tau), so the selected relaxation model has no positive "
+            "D-cycle driving force for lithium release to the active anode. No overhang "
+            "was installed and D401–D405 were not run."
+        )
+        pair = {
+            "status": "no_positive_drive",
+            "physical_explanation": explanation,
+            "positive_drive_by_tau_h": positive_drive,
+        }
+        smoke_status = "skipped_no_positive_drive"
+        smoke = {
+            "status": smoke_status,
+            "physical_explanation": explanation,
+            "positive_drive_by_tau_h": positive_drive,
+        }
+    else:
+        try:
+            pair = _derive_overhang_pair(
+                rpt=rpt,
+                cycle_telemetry=arms,
+                d_mean=d_mean,
+                c_n_max_mol_m3=float(cmax),
+                reference_volume_m3=float(d_reference_volume),
+                d_cycle_duration_s=float(arms["D"]["duration_s"]),
+            )
+        except ValueError as exc:
+            explanation = f"Telemetry has positive D-cycle drive, but no complete overhang fit is feasible: {exc}"
+            pair = {
+                "status": "no_feasible_pair",
+                "physical_explanation": explanation,
+                "positive_drive_by_tau_h": positive_drive,
+            }
+            smoke_status = "skipped_no_feasible_pair"
+            smoke = {
+                "status": smoke_status,
+                "physical_explanation": explanation,
+            }
+        else:
+            pair["status"] = "completed"
+            try:
+                feasibility = _uniform_extraction_bound(
+                    context,
+                    c_n_max_mol_m3=float(cmax),
+                )
+            except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
+                pair["uniform_extraction_feasibility"] = {
+                    "strictly_below_bound": False,
+                    "bound_error": f"{type(exc).__name__}: {exc}",
+                }
+                pair.pop("parameters_object", None)
+                pair.pop("rpt_post_state_object", None)
+                explanation = (
+                    "The post-RPT uniform extraction bound could not be verified; "
+                    "the enabled smoke was skipped. "
+                    + pair["uniform_extraction_feasibility"]["bound_error"]
+                )
+                smoke_status = "skipped_extraction_bound_unavailable"
+                smoke = {
+                    "status": smoke_status,
+                    "physical_explanation": explanation,
+                }
+            else:
+                from cccv_simulation.anode_overhang import (
+                    AnodeOverhangParameters,
+                    AnodeOverhangState,
+                )
+
+                state = AnodeOverhangState.from_dict(pair["rpt_post_state"])
+                exchange = float(state.lithium_mol)
+                shift = -exchange / float(
+                    feasibility["accessible_negative_active_solid_volume_m3"]
+                )
+                strictly_below = exchange < float(
+                    feasibility["uniform_extraction_bound_mol"]
+                )
+                feasibility.update(
+                    initial_exchange_mol=exchange,
+                    concentration_shift_mol_m3=shift,
+                    strictly_below_bound=strictly_below,
+                    bound_margin_mol=(
+                        float(feasibility["uniform_extraction_bound_mol"]) - exchange
+                    ),
+                )
+                pair["uniform_extraction_feasibility"] = feasibility
+                if not strictly_below:
+                    pair.pop("parameters_object", None)
+                    pair.pop("rpt_post_state_object", None)
+                    explanation = (
+                        "The selected initial overhang exchange is not strictly below "
+                        "the post-RPT per-grid uniform extraction bound; the enabled "
+                        "smoke was skipped before projection."
+                    )
+                    smoke_status = "skipped_exchange_exceeds_uniform_bound"
+                    smoke = {
+                        "status": smoke_status,
+                        "physical_explanation": explanation,
+                        "uniform_extraction_feasibility": {
+                            key: feasibility[key]
+                            for key in (
+                                "uniform_extraction_bound_mol",
+                                "initial_exchange_mol",
+                            )
+                        },
+                    }
+                else:
+                    pair["parameters_object"] = AnodeOverhangParameters.from_dict(
+                        pair["parameters"]
+                    )
+                    pair["rpt_post_state_object"] = state
+                    smoke = _paired_smoke(context, pair, output_dir)
+                    smoke["uniform_extraction_feasibility"] = feasibility
+                    smoke_status = smoke["status"]
+                    pair.pop("parameters_object")
+                    pair.pop("rpt_post_state_object")
     payload = {
         "status": "completed",
-        "task_contract_digest": "fnv1a64-utf16:2a34a5dacfe31e01",
-        "subtask": "r5-r3-overhang-physics-and-telemetry",
+        "task_contract_digest": "fnv1a64-utf16:bb00fce5ee0ff0ce",
+        "subtask": "r5-r4-fix-p1s-and-run-overhang-slurm",
         "created_at_utc": __import__("datetime").datetime.now(
             __import__("datetime").timezone.utc
         ).isoformat(),
@@ -921,6 +1218,7 @@ def main(argv: list[str] | None = None) -> int:
         "telemetry": {**arms, "RPT400": rpt},
         "driving_sign_hypothesis": sign_payload,
         "implied_overhang_pair": pair,
+        "smoke_status": smoke_status,
         "smoke": smoke,
         "wall_time_s": time.perf_counter() - started,
         "QUALITY_FLAGS": {
@@ -936,14 +1234,18 @@ def main(argv: list[str] | None = None) -> int:
     output_dir.mkdir(parents=True, exist_ok=False)
     json_path = output_dir / "overhang_telemetry_and_smoke.json"
     report_path = output_dir / "overhang_telemetry_and_smoke_report.md"
-    _write_exclusive(json_path, json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
     _write_exclusive(report_path, _render_report(payload))
+    _write_atomic_exclusive(
+        json_path,
+        json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+    )
     print(json.dumps({
         "status": payload["status"],
         "output_json": str(json_path),
         "output_report": str(report_path),
         "wall_time_s": payload["wall_time_s"],
         "driving_sign_hypothesis": sign_payload["verdict"],
+        "smoke_status": smoke_status,
     }, ensure_ascii=False))
     return 0
 

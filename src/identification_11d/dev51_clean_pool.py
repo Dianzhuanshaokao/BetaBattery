@@ -50,8 +50,10 @@ NOMINAL_CAPACITY_AH = 3.5
 OUTPUT_JSON_NAMES = (
     "dev51_11d_condition_scaler_projector.json",
     "dev51_7d_stage1_fit.json",
-    "summary.md",
+    "dev51_pool_audit.json",
 )
+OUTPUT_MARKDOWN_NAMES = ("summary.md", "dev51_round3_report.md")
+OUTPUT_FILE_NAMES = (*OUTPUT_JSON_NAMES, *OUTPUT_MARKDOWN_NAMES)
 
 _CELL_PATH_PATTERN = re.compile(r"(?<![A-Za-z0-9])cell[_-](\d+)(?!\d)", re.IGNORECASE)
 _CSV_CELL_PATTERN = re.compile(r"_(\d+)\.csv(?:$|[?#])", re.IGNORECASE)
@@ -1327,17 +1329,21 @@ def publish_dev51_artifacts(
     condition_payload: Mapping[str, Any],
     stage1_payload: Mapping[str, Any],
     summary_markdown: str,
+    pool_audit_payload: Mapping[str, Any],
+    round3_report_markdown: str,
 ) -> dict[str, Any]:
-    """Publish the two JSON artifacts and summary with exclusive atomic links."""
+    """Publish the complete Dev51 artifact set with exclusive atomic links."""
 
-    targets = [Path(output_dir) / name for name in OUTPUT_JSON_NAMES]
+    targets = [Path(output_dir) / name for name in OUTPUT_FILE_NAMES]
     existing = [str(path) for path in targets if path.exists()]
     if existing:
         raise FileExistsError("refusing to overwrite existing Dev51 output(s): " + ", ".join(existing))
     documents = (
         json.dumps(_jsonable(condition_payload), ensure_ascii=False, indent=2, allow_nan=False) + "\n",
         json.dumps(_jsonable(stage1_payload), ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        json.dumps(_jsonable(pool_audit_payload), ensure_ascii=False, indent=2, allow_nan=False) + "\n",
         summary_markdown,
+        round3_report_markdown,
     )
     for path, body in zip(targets, documents, strict=True):
         _atomic_write_exclusive(path, body)
@@ -1378,6 +1384,99 @@ def _render_summary_markdown(
         f"(7D): `{stage1_payload.get('fit_selection_provenance', {}).get('heldout_cells_excluded_verified')}`\n"
         "- Slurm jobs: 0\n"
     )
+
+
+def _build_pool_audit_artifact(condition_payload: Mapping[str, Any]) -> dict[str, Any]:
+    pool_audit = condition_payload.get("pool_audit")
+    if not isinstance(pool_audit, Mapping):
+        raise ValueError("condition-scaler artifact lacks a pool_audit object")
+    return {
+        "artifact_kind": "dev51_pool_audit",
+        "created_at_utc": condition_payload.get("created_at_utc"),
+        "git_commit_sha": condition_payload.get("git_commit_sha"),
+        "condition_fit_status": condition_payload.get("status"),
+        "heldout_cells_excluded_verified": bool(
+            (condition_payload.get("fit_selection_provenance") or {}).get(
+                "heldout_cells_excluded_verified", False
+            )
+        ),
+        "QUALITY_FLAGS": dict(condition_payload.get("QUALITY_FLAGS") or {}),
+        **dict(pool_audit),
+    }
+
+
+def _render_round3_report(
+    *,
+    condition_payload: Mapping[str, Any],
+    stage1_payload: Mapping[str, Any],
+) -> str:
+    pool_audit = _build_pool_audit_artifact(condition_payload)
+    split = condition_payload.get("split") or stage1_payload.get("split") or {}
+    cv = stage1_payload.get("whole_cell_cv") or {}
+    holdout = stage1_payload.get("holdout") or {}
+    cv_overall = cv.get("overall") or {}
+    holdout_overall = holdout.get("overall") or {}
+    cell8 = holdout.get("cell_8") or {}
+    lines = [
+        "# Round 3 Dev51 report",
+        "",
+        "This report is rendered from the persisted Dev51 condition-scaler and 7D Stage 1 artifacts.",
+        f"Commit: `{condition_payload.get('git_commit_sha')}`; created: `{condition_payload.get('created_at_utc')}`.",
+        "",
+        "## 11D pool audit",
+        "",
+        f"- Condition fit status: `{condition_payload.get('status')}`.",
+        f"- Pools audited: {pool_audit.get('pool_count', 0)}; clean prior pools: {pool_audit.get('clean_prior_pool_count', 0)}; contaminated pools: {pool_audit.get('contaminated_pool_count', 0)}.",
+        f"- Pools verified for Dev51 condition fitting: `{pool_audit.get('heldout_cells_excluded_verified')}`.",
+        "",
+        "## 7D Stage 1 fit",
+        "",
+        f"- Fit status: `{stage1_payload.get('status')}`; valid intervals: {stage1_payload.get('valid_interval_count')}/{stage1_payload.get('expected_interval_denominator', stage1_payload.get('fixed_denominator'))}; missing intervals: {stage1_payload.get('missing_interval_count')}.",
+        f"- Whole-cell CV ({cv_overall.get('scored_count', 0)}/{cv_overall.get('expected_count', 0)} scored): MAE `{cv_overall.get('mae_mah')}` mAh; RMSE `{cv_overall.get('rmse_mah')}` mAh.",
+        f"- Dev51 validation ({holdout_overall.get('scored_count', 0)}/{holdout_overall.get('expected_count', 0)} scored): MAE `{holdout_overall.get('mae_mah')}` mAh; RMSE `{holdout_overall.get('rmse_mah')}` mAh.",
+        f"- Cell 8 validation ({cell8.get('scored_count', 0)}/{cell8.get('expected_count', 0)} scored): MAE `{cell8.get('mae_mah')}` mAh; RMSE `{cell8.get('rmse_mah')}` mAh.",
+        f"- Cell 8 is in the Dev51 validation split: `{bool(split.get('cell_8_in_validation', 8 in split.get('val_cell_ids', ())))}`.",
+        f"- Heldout-cell exclusion verified for 7D Stage 1: `{(stage1_payload.get('fit_selection_provenance') or {}).get('heldout_cells_excluded_verified')}`.",
+        "",
+        "The 11D pool audit and 7D Stage 1 fit have separate provenance and exclusion verdicts. `summary.md` remains the compact run summary.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def publish_missing_dev51_reports(output_dir: str | Path) -> dict[str, Any]:
+    """Publish only missing canonical reports from the two persisted fit inputs."""
+    output_dir = Path(output_dir).expanduser().resolve()
+    targets = [output_dir / "dev51_pool_audit.json", output_dir / "dev51_round3_report.md"]
+    existing = [str(path) for path in targets if path.exists()]
+    if existing:
+        raise FileExistsError(
+            "refusing to overwrite existing canonical Dev51 report(s): " + ", ".join(existing)
+        )
+    condition_path = output_dir / "dev51_11d_condition_scaler_projector.json"
+    stage1_path = output_dir / "dev51_7d_stage1_fit.json"
+    missing_inputs = [str(path) for path in (condition_path, stage1_path) if not path.is_file()]
+    if missing_inputs:
+        raise FileNotFoundError("persisted Dev51 report inputs are missing: " + ", ".join(missing_inputs))
+    condition_payload = json.loads(condition_path.read_text(encoding="utf-8"))
+    stage1_payload = json.loads(stage1_path.read_text(encoding="utf-8"))
+    if not isinstance(condition_payload, Mapping) or not isinstance(stage1_payload, Mapping):
+        raise ValueError("persisted Dev51 report inputs must be JSON objects")
+    pool_audit_payload = _build_pool_audit_artifact(condition_payload)
+    round3_report = _render_round3_report(
+        condition_payload=condition_payload,
+        stage1_payload=stage1_payload,
+    )
+    documents = (
+        json.dumps(_jsonable(pool_audit_payload), ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        round3_report,
+    )
+    for path, body in zip(targets, documents, strict=True):
+        _atomic_write_exclusive(path, body)
+    return {
+        "status": "published_missing_reports",
+        "output_files": {str(path): path.stat().st_size for path in targets},
+    }
 
 
 def run_dev51_clean_pool_fit(
@@ -1503,11 +1602,18 @@ def run_dev51_clean_pool_fit(
         commit_sha=commit_sha,
         created_at_utc=created_at_utc,
     )
+    pool_audit_artifact = _build_pool_audit_artifact(condition_artifact)
+    round3_report_markdown = _render_round3_report(
+        condition_payload=condition_artifact,
+        stage1_payload=stage1_artifact,
+    )
     sizes = publish_dev51_artifacts(
         output_dir=output_dir,
         condition_payload=condition_artifact,
         stage1_payload=stage1_artifact,
         summary_markdown=summary_markdown,
+        pool_audit_payload=pool_audit_artifact,
+        round3_report_markdown=round3_report_markdown,
     )
     return {
         "status": "completed",

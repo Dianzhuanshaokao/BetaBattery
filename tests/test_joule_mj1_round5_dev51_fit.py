@@ -166,3 +166,112 @@ def test_cli_refuses_to_overwrite_existing_artifact(tmp_path, capsys):
     assert status == 2
     assert existing.read_text(encoding="utf-8") == "existing"
     assert "refused_overwrite" in capsys.readouterr().err
+
+
+def test_cli_publishes_only_missing_canonical_reports_from_persisted_fit_inputs(tmp_path):
+    import hashlib
+
+    from scripts.joule_mj1_round5_dev51_fit import main
+
+    output_dir = tmp_path / "round3_dev51"
+    output_dir.mkdir()
+    condition = {
+        "git_commit_sha": "abc123",
+        "created_at_utc": "2026-12-14T00:00:00+00:00",
+        "status": "not_fitted_no_verified_clean_contexts",
+        "QUALITY_FLAGS": {"heldout_cells_excluded_verified": False},
+        "fit_selection_provenance": {"heldout_cells_excluded_verified": False},
+        "pool_audit": {
+            "pool_count": 1,
+            "clean_prior_pool_count": 0,
+            "contaminated_pool_count": 1,
+            "pools": [{"clean_for_dev51_condition_fit": False}],
+        },
+        "split": {
+            "cell_8_in_validation": True,
+            "training_cell_ids": [10],
+            "val_cell_ids": [8],
+        },
+    }
+    stage1 = {
+        "status": "fitted",
+        "git_commit_sha": "abc123",
+        "created_at_utc": "2026-12-14T00:00:00+00:00",
+        "fixed_denominator": 153,
+        "expected_interval_denominator": 153,
+        "valid_interval_count": 152,
+        "missing_interval_count": 1,
+        "whole_cell_cv": {
+            "overall": {
+                "expected_count": 120,
+                "scored_count": 119,
+                "mae_mah": 12.7,
+                "rmse_mah": 18.8,
+            }
+        },
+        "holdout": {
+            "overall": {
+                "expected_count": 33,
+                "scored_count": 33,
+                "mae_mah": 10.0,
+                "rmse_mah": 15.5,
+            },
+            "cell_8": {
+                "expected_count": 3,
+                "scored_count": 3,
+                "mae_mah": 8.4,
+                "rmse_mah": 10.4,
+            },
+        },
+        "fit_selection_provenance": {"heldout_cells_excluded_verified": True},
+        "split": condition["split"],
+    }
+    condition_path = output_dir / "dev51_11d_condition_scaler_projector.json"
+    stage1_path = output_dir / "dev51_7d_stage1_fit.json"
+    summary_path = output_dir / "summary.md"
+    condition_path.write_text(json.dumps(condition), encoding="utf-8")
+    stage1_path.write_text(json.dumps(stage1), encoding="utf-8")
+    summary_path.write_text("existing compact summary\n", encoding="utf-8")
+    original_hashes = {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in (condition_path, stage1_path, summary_path)
+    }
+
+    status = main([
+        "--publish-missing-reports",
+        "--results-root", str(tmp_path / "unused-results"),
+        "--output-dir", str(output_dir),
+    ])
+
+    audit_path = output_dir / "dev51_pool_audit.json"
+    report_path = output_dir / "dev51_round3_report.md"
+    assert status == 0
+    assert audit_path.is_file() and report_path.is_file()
+    audit = json.loads(audit_path.read_text(encoding="utf-8"))
+    report = report_path.read_text(encoding="utf-8")
+    assert audit["pool_count"] == 1
+    assert audit["condition_fit_status"] == "not_fitted_no_verified_clean_contexts"
+    assert "152/153" in report
+    assert "10.4" in report
+    assert {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in (condition_path, stage1_path, summary_path)
+    } == original_hashes
+
+
+def test_cli_publish_missing_reports_refuses_existing_canonical_target(tmp_path, capsys):
+    from scripts.joule_mj1_round5_dev51_fit import main
+
+    output_dir = tmp_path / "round3_dev51"
+    output_dir.mkdir()
+    existing = output_dir / "dev51_pool_audit.json"
+    existing.write_text("preserve this report\n", encoding="utf-8")
+    status = main([
+        "--publish-missing-reports",
+        "--results-root", str(tmp_path / "unused-results"),
+        "--output-dir", str(output_dir),
+    ])
+    assert status == 2
+    assert existing.read_text(encoding="utf-8") == "preserve this report\n"
+    assert not (output_dir / "dev51_round3_report.md").exists()
+    assert "refused_overwrite" in capsys.readouterr().err
