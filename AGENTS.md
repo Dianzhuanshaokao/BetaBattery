@@ -4,7 +4,8 @@
 
 ## 1. 范围与工程适度性
 
-- 主线为 25°C Joule MJ1 原生 11D+7D P2D。Stage A 的交付目标是按各芯名义两段 CCCV 历史完成区间闭环，验收见 [Stage A CCCV 闭环](#stage-a-cccv-闭环)（Issue #31 已关单，成果保留）。本分支（`feat/digital-twin`，Issue #33）在既有 CCCV 引擎及 11D/7D 基线上扩展通用观测与状态接口、反事实分叉与多区间自主前推、动作条件化退化预测及早期寿命预测与智能充电衔接；旧控制研究与 MSCC 独立工程分别在独立分支、Issue #30 及 Git 历史中复现。
+- 主线为 25°C Joule MJ1 原生 11D+7D P2D。Stage A 按各芯名义两段 CCCV 历史完成区间闭环，验收见 [Stage A CCCV 闭环](#stage-a-cccv-闭环)（Issue #31 已验收关单，成果保留）。Issue #33 已按 Path 1 科学边界收口并合入 `feat/digital-twin`，并非全精度通过，保持 `release_ready=false`，成果保留。当前 CCCV `src/cccv_simulation` 主线按 #36（数值等价的单核与吞吐优化）、#37（双支路局部损伤/非线性拐点机理）、#38（非等温/可逆容量机制与干净 Dev51 11D+7D 重建、条件六芯评估）推进；MSCC 独立工程（`worktrees/mscc_simulation/src/mscc_simulation`，独立 worktree/分支；当前主树无 `src/mscc_simulation`）保持既有冻结基线，暂不切向。旧控制研究在 Issue #30 及 Git 历史中复现。
+- 数字孪生与边界文件：[twin_observation.py](src/cccv_simulation/twin_observation.py)（观测/信念/动作合同）、[twin_rollout.py](src/cccv_simulation/twin_rollout.py)（原生反事实前推）、[action_conditioned_degradation.py](src/identification_7d/action_conditioned_degradation.py)（动作支持域、Mahalanobis OOD、Conformal 与轨迹评分）、[early_rul_control.py](src/cccv_simulation/early_rul_control.py)（删失审计、多区间 SOH 传播与早期 RUL/控制）、[round5_cell8_controls.py](src/cccv_simulation/round5_cell8_controls.py)（Round5 cell-8 开发态 RPT400 投影与等时 sham 对照）、[anode_overhang.py](src/cccv_simulation/anode_overhang.py)（可选负极 overhang，默认 `None`）。7D-E v7 仅 `log10(D_SEI)` 单轴有效，其余六轴冻结且 `second_mechanism_supported=false`，不宣称微观参数真值。K20/50 在线同化与真实观测绑定同芯/同轨迹/已执行窗口的因果观测；Conformal 与 Mahalanobis OOD 仅在 dev57/纯开发特征支持域内作为探索性诊断与 fail-closed 保护，不夸大已验证覆盖或外部泛化。早期寿命使用 `SOH@500` 固定视界与 85%/90% 删失感知里程碑，不外推伪 80% EOL 标签。
 - 分开记录 DFN 前向与原生续接能力、完整引擎验收和后续推广。前向可行性按实跑范围交付。Stage A 的完整引擎验收由同一条区间运行的 M1、M2、M3 联合决定。
 - 最小修复、复用入口，不增未来框架、冗余审计、SHA/job强绑定或手动放行字段。硬阻断限于必需输入/语义不兼容或求解/结果失效；研究指标及非必要metadata仅评价/诊断。
 - 验证与改动相称，通过即收尾；适用旧证据直接引用，不自动全量重跑。常规实现自主推进，只有新增科学取舍或已确认范围/资源约束变化再询问；失败不造值、不改标成功。
@@ -12,7 +13,7 @@
 ## 2. 数据与证据
 
 - 主数据Mendeley `10.17632/p5vbbytz3x.1`，discharge分卷Zenodo `10.5281/zenodo.17844207`/官方v1.0.4；raw只读。Joule/VITO不混源，已用于开发称Joule-adapted，不称外部盲验证。
-- 405 条 Q–V 为 81 颗 × RPT100–500，无 fresh 完整 Q–V。放电 Q–V 源缺实测 I、时间和 Step，不重造时钟、寿命波形、首行 OCV 或未知静置。`cleaned` 非标准 SBI 入口，按[数据规范](data/LG_MJ1/AGENTS.md)保留。
+- 405 条 Q–V 为 81 颗 × RPT100–500，无 fresh 完整 Q–V。放电 Q–V 源缺实测 I、时间和 Step，不重造时钟、寿命波形、首行 OCV 或未知静置。`cleaned` 非标准 SBI 入口，按[数据规范](data/LG_MJ1/AGENTS.md)保留。Stage A 已消耗的 `test48` 永久封存，不再用于新模型开发或选择；预登记六芯 `9, 13, 69, 80, 77, 21` 仅在用户明确授权下访问。
 - 编码`(100,2) float32`：Q从0到源末端均匀100点、线性插值V，通道`[Q_Ah/3.5,(V-2.5)/1.7]`，展平200D；不按自身容量归一化、clip、裁尾或加实验噪声。缺LLI/LAM不补零/插值/借用，异常及excluded保留在预期分母。
 - 整cell切分，区间用本cell/RPT起点；电流对外充电正，PyBaMM显式转换。脉冲R保留倍率/SOC/静置/来源，不混同Joule 2C/10s与VITO 1C/30s。
 - 拟合不证明参数真值/可辨识性，无真值评价保留`parameter_truth_available:false, verdict_emitted:false`；隐态/储液假设不冒充辨识结果。
@@ -63,9 +64,9 @@
 ## 7. 执行
 
 - 手工 worktree 使用项目根的 `worktrees/<任务名>/`。T3 委派使用工具管理的隔离检出。每个检出同一时间只有一个写者。科学输出统一写入主工作树的 `results/`，运行时通过项目路径参数或 `BETABATTERY_RESULTS_DIR` 指向该目录。[Worktree 规则](TEAM.md#5-worktree-规则)
-- 委派须获用户明确授权。阶段团队授权覆盖该阶段内符合条件的后续切片和复核，直到阶段收口、授权撤回或范围改变。仅批准方案或仅授权一批 Worker 时，按该授权的实际范围执行。越界前须获新授权。[团队宪章](TEAM.md)
+- 委派须获用户明确授权。阶段团队授权覆盖该阶段内符合条件的后续切片和复核，直到阶段收口、授权撤回或范围改变。仅批准方案或仅授权一批 Worker 时，按该授权的实际范围执行。越界前须获新授权。团队协作沿用 [团队宪章](TEAM.md) 与 `betabattery-team-v25` 的 single-leader-subagent / `leader-ledger` 模式。
 - 科学选择须确认，常规实现按既有授权推进。固定尝试的预算按原授权执行，禁止自动复用已消耗预算或重试、补抽。
-- pp、`PYTHONPATH=src:.`；CPUcompute仿真/GPUcompute训练，禁登录节点耗时计算及rtk proxy。集群预检沿用全局，mem省略或0；单个仿真实际仅占 1 核，Slurm 按 `--cpus-per-task=1` 申请，多分配核数无益。
+- pp、`PYTHONPATH=src:.`；CPUcompute仿真/GPUcompute训练，禁登录节点耗时计算及rtk proxy。集群预检沿用全局，mem省略或0；单个仿真实际仅占 1 核，Slurm 按 `--cpus-per-task=1` 申请，多分配核数无益；作业使用 `CPUcompute` 单核单线程（`OMP_NUM_THREADS=OPENBLAS_NUM_THREADS=MKL_NUM_THREADS=1`）、`--no-requeue`、省略 `--mem`。
 - 计算/数据按RED→GREEN→REFACTOR、保留traceback。src用相对路径或BETABATTERY_DATA_DIR/BETABATTERY_RESULTS_DIR，CLI拒绝覆盖科学输出。
 
 ## 8. 按需读取
