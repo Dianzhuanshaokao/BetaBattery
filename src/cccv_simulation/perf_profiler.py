@@ -910,7 +910,8 @@ class RuntimeProfiler:
         @functools.wraps(original)
         def wrapped(*args, **kwargs):
             frame = self._solve_stack[-1] if self._solve_stack else None
-            positional_ics_only = args[3] if len(args) > 3 else False
+            # Bound method signature: set_up(self, model, inputs=None, t_eval=None, ics_only=False)
+            positional_ics_only = args[4] if len(args) > 4 else False
             ics_only = bool(kwargs.get("ics_only", positional_ics_only))
             if self.current is not None:
                 self.increment("solver_setup_count")
