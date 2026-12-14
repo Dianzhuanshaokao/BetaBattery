@@ -22,3 +22,8 @@ V2.5 架构重构 Slice 3（单主对话原生 `subagent` 树 + 多 Issue 并行
 - **已核验**：`node --test tests/test_t3_team_workflows.ts`（62/62）、`deploy --variant=v25`（SHA-256 `99929c9d46b5c10cc3f8075b6fc60cc52ddd33d93a9a60bf035911a806d887e9`）、`deploy --variant=v242 --check`、`git diff --check`、live T3 跨轮省略 pending 阻断反例（`b46159a345879c34fe275307e1e8a2ea`）与 Reviewer 消解 + 合流后闭环正例（`9c7c3a41a9dcd8a86ebe468231e2dbab`）。
 - **V2.4.2 保护**：活跃/历史 V2.4.2 归属、`2fa9a96e...`、主树、定时任务及 `~/.t3/workflows/betabattery-team-v242.ts`（`a89c5bb...`）均未改动。
 - **待办**：完成最终只读复核并收尾汇报。
+
+## 仓库维护（2026-12-14，已完成）
+
+- Issue #33 遗留工作树（A 组 R5 子代理 20 个；B 组早期 R1–R4 20 个）已全部清理：移除 40 个工作树、删除 40 个本地分支（其中 B 组 18 个 patch 等价分支经授权后 `-D`，2 个脏工作树经授权丢弃草稿后强制移除）。
+- 主工作树保持干净；#36 活跃工作树与其他受保护 worktree 未触碰。工作树总数 `59 → 19`。清单与归档日志见 `results/workflows_cleanup_v25/worktree_cleanup_issue33_postpush.json`（被 `.gitignore` 忽略）及 `results/workflows_cleanup_v25/preserved_slurm_logs/`。
