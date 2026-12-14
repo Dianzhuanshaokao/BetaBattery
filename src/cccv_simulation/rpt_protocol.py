@@ -462,8 +462,6 @@ def run_nominal_rpt(
     m1_only: bool = False,
     counterfactual_action_history: Sequence[Any] | None = None,
     allow_beyond_rpt500: bool = False,
-    reuse_step_runtime: bool = False,
-    reuse_audit_model: bool = False,
     anode_overhang_params=None,
     anode_overhang_state=None,
 ):
@@ -495,8 +493,6 @@ def run_nominal_rpt(
         anode_overhang_state.validate(anode_overhang_params)
     if type(m1_only) is not bool:
         raise ValueError("m1_only must be boolean")
-    if type(reuse_step_runtime) is not bool or type(reuse_audit_model) is not bool:
-        raise ValueError("runtime reuse switches must be booleans")
     if m1_reference_capacity_ah is not None:
         if isinstance(m1_reference_capacity_ah, bool) or not isinstance(
             m1_reference_capacity_ah, Real
@@ -558,11 +554,9 @@ def run_nominal_rpt(
             "only the complete two-mode nominal RPT may stage a continuation checkpoint"
         )
     cell_id, history_code = reference["cell_id"], reference["protocol_code"]
-    step_runtime_cache = None
-    if reuse_step_runtime or reuse_audit_model:
-        from cccv_simulation.step_runtime_cache import StepRuntimeCache
+    from cccv_simulation.step_runtime_cache import StepRuntimeCache
 
-        step_runtime_cache = StepRuntimeCache()
+    step_runtime_cache = StepRuntimeCache()
     _incoming_state(
         rpt_cycle,
         anchor_at_0p1c_discharge,
@@ -657,8 +651,6 @@ def run_nominal_rpt(
                     handoff=handoff, solver=solver_factory(), amount_tolerance_mol=amount_tolerance_mol,
                     volume_tolerance_m3=volume_tolerance_m3, max_step_duration=max_step_duration,
                     var_pts=var_pts, progress_callback=solver_progress,
-                    reuse_step_runtime=reuse_step_runtime,
-                    reuse_audit_model=reuse_audit_model,
                     step_runtime_cache=step_runtime_cache,
                 )
                 if positive_current_candidate:

@@ -804,8 +804,6 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         negative_jtot_atol_mesh_aware=False,
         volume_diagnostic=False,
         material_volume_porosity_candidate=False,
-        reuse_step_runtime=False,
-        reuse_audit_model=False,
         step_runtime_cache=None,
         step_stderr_context=None,
         step_stderr_callback=None,
@@ -871,20 +869,28 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 solver=solver, max_step_duration=max_step_duration, var_pts=var_pts,
                 progress_callback=progress_callback,
                 capture_idaklu_failure_context=capture_idaklu_failure_context,
-                reuse_step_runtime=reuse_step_runtime,
-                reuse_audit_model=reuse_audit_model,
                 step_runtime_cache=step_runtime_cache,
                 **stderr_kwargs,
             )
-            # Keep the forward's opt-in fields explicit even for light-weight
+            # Keep the forward's runtime cache explicit even for light-weight
             # downstream test doubles that replace the base initializer.
-            self.reuse_step_runtime = reuse_step_runtime
-            self.reuse_audit_model = reuse_audit_model
-            self.step_runtime_cache = getattr(self, "step_runtime_cache", step_runtime_cache)
-            if (reuse_step_runtime or reuse_audit_model) and self.step_runtime_cache is None:
-                from cccv_simulation.step_runtime_cache import StepRuntimeCache
+            from cccv_simulation.step_runtime_cache import StepRuntimeCache
 
-                self.step_runtime_cache = StepRuntimeCache()
+            self.step_runtime_cache = getattr(self, "step_runtime_cache", None)
+            if not isinstance(self.step_runtime_cache, StepRuntimeCache):
+                self.step_runtime_cache = (
+                    step_runtime_cache if step_runtime_cache is not None else StepRuntimeCache()
+                )
+            base_ready = all(
+                hasattr(self, name)
+                for name in (
+                    "_runtime_full_parameter_values",
+                    "_runtime_log10_7d_parameters",
+                    "parameter_values",
+                    "solver",
+                    "var_pts",
+                )
+            )
             self.handoff = handoff
             self.positive_current_candidate = bool(positive_current_candidate)
             self.material_volume_porosity_candidate = material_volume_porosity_candidate
@@ -922,14 +928,10 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 }
                 def build_model():
                     return build_joule_mj1_wetted_domain_dfn(**model_kwargs)
-            runtime_key = (
-                self.runtime_context_key()
-                if getattr(self, "step_runtime_cache", None) is not None
-                else None
-            )
+            runtime_key = self.runtime_context_key() if base_ready else None
             template = (
                 self.step_runtime_cache.lookup_template(runtime_key)
-                if getattr(self, "reuse_audit_model", False)
+                if base_ready
                 else None
             )
             if template is None:
@@ -942,7 +944,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                         self.model, handoff.target_fraction,
                     )
                 self._wire_explicit_dead_lithium_state()
-                if getattr(self, "reuse_audit_model", False):
+                if base_ready:
                     self.step_runtime_cache.store_template(runtime_key, self.model)
             else:
                 self.model = template
@@ -1187,9 +1189,10 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 liquid_lithium_after_mol=h.target_liquid_lithium_mol,
             )
         audit_kwargs = {"fraction": h.target_fraction}
-        if getattr(self, "reuse_audit_model", False):
+        runtime_cache = getattr(self, "step_runtime_cache", None)
+        if runtime_cache is not None:
             audit_kwargs.update(
-                runtime_cache=self.step_runtime_cache,
+                runtime_cache=runtime_cache,
                 runtime_context_key=self.runtime_context_key(),
                 source_solution=source,
                 electrolyte_multiplier=(
@@ -1222,20 +1225,18 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         self._steps.clear()
         execution = dict(kwargs)
         execution["starting_solution"] = None
-        if getattr(self, "reuse_step_runtime", False):
-            self._runtime_source_solution = source
-            self._runtime_electrolyte_multiplier = (
-                mapping.get("electrolyte_concentration_multiplier")
-                if source is not None
-                else None
-            )
+        self._runtime_source_solution = source
+        self._runtime_electrolyte_multiplier = (
+            mapping.get("electrolyte_concentration_multiplier")
+            if source is not None
+            else None
+        )
         try:
             with corrected_spatial_averages():
                 result = super()._run(**execution)
         finally:
-            if getattr(self, "reuse_step_runtime", False):
-                self.__dict__.pop("_runtime_source_solution", None)
-                self.__dict__.pop("_runtime_electrolyte_multiplier", None)
+            self.__dict__.pop("_runtime_source_solution", None)
+            self.__dict__.pop("_runtime_electrolyte_multiplier", None)
         result.update({
             "model_form": "fully_wetted_accessible_domain_with_external_dry_pools",
             "accessible_domain_fraction": h.target_fraction,

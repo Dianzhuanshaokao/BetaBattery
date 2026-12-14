@@ -1105,7 +1105,7 @@ def _checkpoint_components(checkpoint: Any, cell_id: int) -> dict[str, Any]:
 
 
 def _make_engine(checkpoint: Any, components: Mapping[str, Any], *, cell_id: int,
-                 reuse_step_runtime: bool, reuse_audit_model: bool, action_code: str | None = None):
+                 action_code: str | None = None):
     from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
 
     return JouleMj1CCCVEngine(
@@ -1127,8 +1127,6 @@ def _make_engine(checkpoint: Any, components: Mapping[str, Any], *, cell_id: int
         seven_d_source=components["seven_d_source"],
         counterfactual_protocol_code=action_code,
         research_full_nominal_rpt_tail=True,
-        reuse_step_runtime=reuse_step_runtime,
-        reuse_audit_model=reuse_audit_model,
     )
 
 
@@ -1176,8 +1174,6 @@ def preflight(results_dir: str | Path) -> dict[str, Any]:
             checkpoint,
             components,
             cell_id=cell_id,
-            reuse_step_runtime=True,
-            reuse_audit_model=True,
             action_code=action_id if action_id in ("M", "D", "H") else None,
         )
         action_plan_validated = True
@@ -1255,8 +1251,6 @@ def run_child(
             checkpoint,
             components,
             cell_id=cell_id,
-            reuse_step_runtime=optimized,
-            reuse_audit_model=optimized,
             action_code=action_id if action_id in ("M", "D", "H") else None,
         )
         action = ContinuousCCCVAction(1.50, 3.90, "A5") if action_id == "A5" else None

@@ -1,4 +1,4 @@
-"""Focused regression checks for the opt-in single-variable runtime cache."""
+"""Focused regression checks for the mandatory single-variable runtime cache."""
 
 from __future__ import annotations
 
@@ -303,13 +303,11 @@ def test_cached_model_initial_condition_replacement_does_not_change_lazy_solutio
         np.testing.assert_array_equal(np.asarray(solution[name].entries), before)
 
 
-def test_reuse_switches_are_opt_in_and_profiler_retains_legacy_setup_phase():
-    assert inspect.signature(JouleMj1SevenDForward).parameters["reuse_step_runtime"].default is False
-    assert inspect.signature(JouleMj1SevenDForward).parameters["reuse_audit_model"].default is False
-    assert inspect.signature(JouleMj1WettedDomainForward).parameters["reuse_step_runtime"].default is False
-    assert inspect.signature(JouleMj1WettedDomainForward).parameters["reuse_audit_model"].default is False
-    assert inspect.signature(JouleMj1CCCVEngine).parameters["reuse_step_runtime"].default is False
-    assert inspect.signature(run_nominal_rpt).parameters["reuse_step_runtime"].default is False
+def test_runtime_reuse_is_mandatory_and_profiler_retains_setup_phase():
+    for target in (JouleMj1SevenDForward, JouleMj1WettedDomainForward, JouleMj1CCCVEngine, run_nominal_rpt):
+        params = inspect.signature(target).parameters
+        assert "reuse_step_runtime" not in params
+        assert "reuse_audit_model" not in params
     assert "solver_setup_count" in COUNT_NAMES
     assert "solver_full_setup_count" in COUNT_NAMES
     assert "solver_ic_only_setup_count" in COUNT_NAMES
@@ -318,8 +316,6 @@ def test_reuse_switches_are_opt_in_and_profiler_retains_legacy_setup_phase():
 
 def test_engine_forks_get_fresh_empty_runtime_caches():
     engine = object.__new__(JouleMj1CCCVEngine)
-    engine.reuse_step_runtime = True
-    engine.reuse_audit_model = True
     engine._step_runtime_cache = StepRuntimeCache()
     engine._state_provenance = {"completed_cycle": 2}
     engine._trajectory = []

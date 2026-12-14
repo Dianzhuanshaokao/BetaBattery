@@ -1100,7 +1100,9 @@ def _run_additional_validations(
 def _install_arm_switches(arm: str, capture: dict[str, Any]):
     if arm not in ARM_SWITCHES:
         raise ValueError(f"unknown ablation arm {arm!r}")
-    step_reuse, audit_reuse = ARM_SWITCHES[arm]
+    if arm == "baseline":
+        raise ValueError("baseline ablation arm is retired; runtime reuse is mandatory")
+    step_reuse, audit_reuse = True, True
     global _ACTIVE_CAPTURE
     _ACTIVE_CAPTURE = capture
     engine_module = _engine_module()
@@ -1113,8 +1115,6 @@ def _install_arm_switches(arm: str, capture: dict[str, Any]):
 
     class ArmForward(original_forward):
         def __init__(self, *args, **kwargs):
-            kwargs.setdefault("reuse_step_runtime", step_reuse)
-            kwargs.setdefault("reuse_audit_model", audit_reuse)
             super().__init__(*args, **kwargs)
 
         def run_coupled_rpt_batch(self, *args, **kwargs):
@@ -1172,15 +1172,11 @@ def _install_arm_switches(arm: str, capture: dict[str, Any]):
 
     class ArmEngine(original_engine):
         def __init__(self, *args, **kwargs):
-            kwargs.setdefault("reuse_step_runtime", step_reuse)
-            kwargs.setdefault("reuse_audit_model", audit_reuse)
             super().__init__(*args, **kwargs)
 
         pass
 
     def run_nominal_rpt_with_switches(*args, **kwargs):
-        kwargs.setdefault("reuse_step_runtime", step_reuse)
-        kwargs.setdefault("reuse_audit_model", audit_reuse)
         result = original_run_rpt(*args, **kwargs)
         if kwargs.get("rpt_cycle") == 400:
             capture["rpt_result"] = result
@@ -1705,8 +1701,6 @@ def _preflight(data_dir: Path, results_dir: Path, staging_dir: Path, output_dir:
             negative_jtot_atol_a_m2=1e-10,
             negative_jtot_atol_allow_cv=True,
             equation_diagnostic=components["equation_diagnostic"],
-            reuse_step_runtime=True,
-            reuse_audit_model=True,
             step_runtime_cache=runtime_cache,
         )
 
@@ -1782,7 +1776,6 @@ def _preflight(data_dir: Path, results_dir: Path, staging_dir: Path, output_dir:
         negative_jtot_atol_a_m2=1e-10,
         negative_jtot_atol_allow_cv=True,
         equation_diagnostic=rpt_components["equation_diagnostic"],
-        reuse_step_runtime=True,
         step_runtime_cache=rpt_step_cache,
     )
     rpt_simulation = pulse_runner._simulation("rpt400_preflight_pulse", pulse_batch["steps"])

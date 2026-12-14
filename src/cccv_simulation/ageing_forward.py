@@ -542,8 +542,6 @@ class JouleMj1SevenDForward:
         capture_idaklu_failure_context: bool = False,
         step_stderr_context: Mapping[str, Any] | None = None,
         step_stderr_callback=None,
-        reuse_step_runtime: bool = False,
-        reuse_audit_model: bool = False,
         step_runtime_cache=None,
     ) -> None:
         if step_stderr_context is None:
@@ -557,19 +555,13 @@ class JouleMj1SevenDForward:
         from identification_7d.prior import build_li2025_7d_dfn
         from cccv_simulation.step_runtime_cache import StepRuntimeCache
 
-        if type(reuse_step_runtime) is not bool or type(reuse_audit_model) is not bool:
-            raise TypeError("runtime reuse switches must be booleans")
         if step_runtime_cache is not None and not isinstance(step_runtime_cache, StepRuntimeCache):
             raise TypeError("step_runtime_cache must be a StepRuntimeCache or None")
-        if step_runtime_cache is not None and not (reuse_step_runtime or reuse_audit_model):
-            raise ValueError("a runtime cache requires at least one reuse switch")
 
         self.pybamm = pybamm
-        self.reuse_step_runtime = reuse_step_runtime
-        self.reuse_audit_model = reuse_audit_model
-        self.step_runtime_cache = step_runtime_cache
-        if (reuse_step_runtime or reuse_audit_model) and self.step_runtime_cache is None:
-            self.step_runtime_cache = StepRuntimeCache()
+        self.step_runtime_cache = (
+            step_runtime_cache if step_runtime_cache is not None else StepRuntimeCache()
+        )
         self._runtime_log10_7d_parameters = log10_7d_parameters
         if solver is None or not callable(getattr(solver, "step", None)):
             raise TypeError("solver must be an explicit PyBaMM solver with a step method")
@@ -579,9 +571,7 @@ class JouleMj1SevenDForward:
             base_values = pybamm.ParameterValues(dict(full_parameter_values))
         else:
             raise TypeError("full_parameter_values must be a complete PyBaMM ParameterValues set")
-        self._runtime_full_parameter_values = (
-            base_values.copy() if (reuse_step_runtime or reuse_audit_model) else None
-        )
+        self._runtime_full_parameter_values = base_values.copy()
 
         self.model, values = build_li2025_7d_dfn(base_values, log10_7d_parameters)
         if electrolyte_reaction_area_feedback and electrolyte_wetting_fraction is None:
@@ -665,8 +655,6 @@ class JouleMj1SevenDForward:
         }
 
     def runtime_context_key(self) -> str:
-        if self.step_runtime_cache is None:
-            raise RuntimeError("runtime context requested while runtime reuse is disabled")
         return self.step_runtime_cache.context_key(
             parameter_values={
                 "full_parameter_values": self._runtime_full_parameter_values,
@@ -1010,17 +998,16 @@ class JouleMj1SevenDForward:
         simulation = self.pybamm.Simulation(**kwargs)
         self._steps[key] = steps
         self._simulations[key] = simulation
-        if getattr(self, "reuse_step_runtime", False):
-            from cccv_simulation.step_runtime_cache import install_step_runtime_cache
+        from cccv_simulation.step_runtime_cache import install_step_runtime_cache
 
-            install_step_runtime_cache(
-                simulation,
-                cache=self.step_runtime_cache,
-                context_key=self.runtime_context_key(),
-                specs=specs,
-                steps=steps,
-                max_step_duration=self.max_step_duration,
-            )
+        install_step_runtime_cache(
+            simulation,
+            cache=self.step_runtime_cache,
+            context_key=self.runtime_context_key(),
+            specs=specs,
+            steps=steps,
+            max_step_duration=self.max_step_duration,
+        )
         return simulation
 
     def _new_cycle_steps(self, solution: Any, starting_solution: Any | None) -> list[Any]:
@@ -1202,7 +1189,7 @@ class JouleMj1SevenDForward:
             kwargs["callbacks"] = solver_error_callback
             if self._wetting_inputs is not None:
                 kwargs["inputs"] = dict(self._wetting_inputs)
-            if getattr(self, "reuse_step_runtime", False):
+            if getattr(self, "step_runtime_cache", None) is not None:
                 from cccv_simulation.step_runtime_cache import remap_solution_to_discretised_y0
 
                 runtime_inputs = dict(self._wetting_inputs or {})
