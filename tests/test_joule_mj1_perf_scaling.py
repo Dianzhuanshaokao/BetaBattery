@@ -92,6 +92,47 @@ def _payload(cell_id: int, action_id: str, *, shift: float = 0.0) -> dict:
     }
 
 
+def _cpu_binding(cpu: int, *, node: str | None = None, core: int | None = None) -> dict:
+    physical_core = cpu // 2 if core is None else core
+    return {
+        "single_cpu_affinity_verified": True,
+        "cpu_affinity": [cpu],
+        "logical_cpu": cpu,
+        "physical_package_id": 0,
+        "core_id": physical_core,
+        "physical_core_key": [0, physical_core],
+        "threads_per_core": 2,
+        "node_name": node or platform.node(),
+    }
+
+
+def _fake_node_topology(logical_cpu_count: int = 32) -> dict:
+    allocated = list(range(logical_cpu_count))
+    per_cpu = []
+    for cpu in allocated:
+        core = cpu // 2
+        siblings = [2 * core, 2 * core + 1]
+        per_cpu.append(
+            {
+                "logical_cpu": cpu,
+                "physical_package_id": 0,
+                "core_id": core,
+                "physical_core_key": [0, core],
+                "threads_per_core": 2,
+                "smt_siblings_all_logical_cpus": siblings,
+            }
+        )
+    physical = {tuple(item["physical_core_key"]) for item in per_cpu}
+    return {
+        "node_name": platform.node(),
+        "allocated_logical_cpus": allocated,
+        "allocated_logical_cpu_count": len(allocated),
+        "per_cpu_topology": per_cpu,
+        "distinct_allocated_physical_core_count": len(physical),
+        "threads_per_core": {str(item["logical_cpu"]): 2 for item in per_cpu},
+    }
+
+
 class ScalingHarnessTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory(prefix="perf-scaling-test-")
@@ -123,6 +164,25 @@ class ScalingHarnessTests(unittest.TestCase):
             scaling.validate_checkpoint_paths(foreign, root, 8)
         with self.assertRaisesRegex(ValueError, "development allowlist"):
             scaling.validate_checkpoint_paths(allowed["json"], root, 999)
+
+    def test_round3_contract_and_run_rank_cli_binding_arguments(self) -> None:
+        self.assertEqual(scaling.CONTRACT_DIGEST, "fnv1a64-utf16:e1c5ca5798dded7b")
+        self.assertEqual(scaling.LEDGER_ROUND, 3)
+        args = scaling._parse_args(
+            [
+                "--run-rank",
+                "--phase-name",
+                "optimized_p2",
+                "--concurrency",
+                "2",
+                "--rank",
+                "1",
+                "--pin-cpu",
+                "17",
+            ]
+        )
+        self.assertEqual(args.rank, 1)
+        self.assertEqual(args.pin_cpu, 17)
 
     def test_pickle_sidecar_canonical_resolution_rejects_symlink(self) -> None:
         root = self._fake_results_root()
@@ -178,38 +238,167 @@ class ScalingHarnessTests(unittest.TestCase):
             binding = scaling.verify_single_cpu_affinity()
         self.assertTrue(binding["single_cpu_affinity_verified"])
         self.assertEqual(binding["physical_core_key"], [1, 2])
-        good = [
+        with (
+            mock.patch.object(scaling.os, "sched_getaffinity", side_effect=[{4, 5}, {4}]),
+            mock.patch.object(scaling.os, "sched_setaffinity") as set_affinity,
+            mock.patch.object(scaling, "read_cpu_topology", return_value={
+                "logical_cpu": 4,
+                "physical_package_id": 1,
+                "core_id": 2,
+                "physical_core_key": [1, 2],
+                "threads_per_core": 2,
+            }),
+        ):
+            pinned = scaling.verify_single_cpu_affinity(4)
+        set_affinity.assert_called_once_with(0, {4})
+        self.assertEqual(pinned["cpu_affinity"], [4])
+        with (
+            mock.patch.object(scaling.os, "sched_getaffinity", side_effect=[{4, 5}, {5}]),
+            mock.patch.object(scaling.os, "sched_setaffinity"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "was not enforced"):
+                scaling.verify_single_cpu_affinity(4)
+        expected = [
             {
-                "rank": rank,
-                "single_cpu_affinity_verified": True,
-                "cpu_affinity": [rank],
+                "logical_cpu": 2 * rank,
                 "physical_core_key": [0, rank],
-                "node_name": "node-a",
             }
+            for rank in range(16)
+        ]
+        ranks = [
+            {"rank": rank, **_cpu_binding(2 * rank, node="node-a", core=rank)}
             for rank in range(4)
         ]
-        self.assertEqual(scaling.verify_phase_bindings(good, 4, "node-a"), (True, []))
-        duplicate = [dict(item) for item in good]
+        trajectories = []
+        attempts = []
+        for item in scaling.canonical_trajectories():
+            rank = item["index"] % 4
+            binding = _cpu_binding(2 * rank, node="node-a", core=rank)
+            trajectories.append(
+                {
+                    **item,
+                    "payload": {"cpu_binding": binding},
+                }
+            )
+            attempts.append({"trajectory_id": item["trajectory_id"], "cpu_binding": binding})
+        self.assertEqual(
+            scaling.verify_phase_bindings(ranks, 4, "node-a", expected, trajectories, attempts),
+            (True, []),
+        )
+        duplicate = [dict(item) for item in ranks]
         duplicate[-1]["physical_core_key"] = [0, 2]
-        ok, errors = scaling.verify_phase_bindings(duplicate, 4, "node-a")
+        ok, errors = scaling.verify_phase_bindings(
+            duplicate, 4, "node-a", expected, trajectories, attempts
+        )
         self.assertFalse(ok)
         self.assertTrue(any("distinct physical cores" in error for error in errors))
-        wide = [dict(item) for item in good]
+        wide = [dict(item) for item in ranks]
         wide[0]["cpu_affinity"] = [0, 8]
-        ok, errors = scaling.verify_phase_bindings(wide, 4, "node-a")
+        ok, errors = scaling.verify_phase_bindings(
+            wide, 4, "node-a", expected, trajectories, attempts
+        )
         self.assertFalse(ok)
-        self.assertTrue(any("single-CPU" in error for error in errors))
+        self.assertTrue(any("CPU affinity" in error for error in errors))
         with mock.patch.object(scaling, "read_cpu_topology", side_effect=lambda cpu: {
             "logical_cpu": cpu,
             "physical_package_id": 0,
             "core_id": cpu,
             "physical_core_key": [0, cpu],
             "threads_per_core": 2,
+            "smt_siblings_all_logical_cpus": [cpu],
         }):
             topology = scaling.build_node_topology([4, 7])
         self.assertEqual(topology["allocated_logical_cpus"], [4, 7])
         self.assertEqual(topology["distinct_allocated_physical_core_count"], 2)
         self.assertEqual(topology["threads_per_core"], {"4": 2, "7": 2})
+
+    def test_smt2_selection_deduplicates_logical_siblings_and_records_scope(self) -> None:
+        topology = _fake_node_topology(32)
+        selected = scaling.select_distinct_physical_core_cpus(topology)
+        self.assertEqual(selected["selected_physical_core_cpus"], list(range(0, 32, 2)))
+        self.assertEqual(len(selected["selected_physical_cores"]), 16)
+        self.assertEqual(
+            selected["selected_physical_cores"][0]["smt_siblings_all_logical_cpus"],
+            [0, 1],
+        )
+        self.assertEqual(
+            selected["selected_physical_cores"][0]["smt_siblings_in_allocation"],
+            [0, 1],
+        )
+        self.assertTrue(selected["selected_physical_cores"][0]["has_smt_sibling_in_allocation"])
+        self.assertEqual(
+            selected["no_smt_contention_scope"],
+            "concurrent ranks within this job only",
+        )
+
+    def test_phase_bindings_reject_child_wrong_cpu_wrong_core_and_missing_binding(self) -> None:
+        concurrency = 2
+        planned = [
+            {"logical_cpu": 2 * rank, "physical_core_key": [0, rank]}
+            for rank in range(16)
+        ]
+        ranks = [
+            {"rank": rank, **_cpu_binding(2 * rank, node="node-a", core=rank)}
+            for rank in range(concurrency)
+        ]
+        trajectories = []
+        attempts = []
+        for item in scaling.canonical_trajectories():
+            rank = item["index"] % concurrency
+            binding = _cpu_binding(2 * rank, node="node-a", core=rank)
+            trajectories.append({**item, "payload": {"cpu_binding": binding}})
+            attempts.append({"trajectory_id": item["trajectory_id"], "cpu_binding": binding})
+
+        def verify() -> tuple[bool, list[str]]:
+            return scaling.verify_phase_bindings(
+                ranks, concurrency, "node-a", planned, trajectories, attempts
+            )
+
+        self.assertTrue(verify()[0])
+        trajectories[0]["payload"]["cpu_binding"] = _cpu_binding(1, node="node-a", core=0)
+        ok, errors = verify()
+        self.assertFalse(ok)
+        self.assertTrue(any("trajectory cell_8_M CPU affinity" in error for error in errors))
+        trajectories[0]["payload"]["cpu_binding"] = _cpu_binding(0, node="node-a", core=9)
+        ok, errors = verify()
+        self.assertFalse(ok)
+        self.assertTrue(any("trajectory cell_8_M physical package/core" in error for error in errors))
+        trajectories[0]["payload"].pop("cpu_binding")
+        ok, errors = verify()
+        self.assertFalse(ok)
+        self.assertTrue(any("trajectory cell_8_M is missing CPU binding" in error for error in errors))
+        trajectories[0]["payload"]["cpu_binding"] = _cpu_binding(0, node="node-a", core=0)
+        attempts[0].pop("cpu_binding")
+        ok, errors = verify()
+        self.assertFalse(ok)
+        self.assertTrue(any("attempt cell_8_M is missing CPU binding" in error for error in errors))
+
+    def test_run_all_fails_before_preread_when_fewer_than_16_physical_cores(self) -> None:
+        staging = self.root / "issue36" / ".staging_round3_scaling"
+        output = self.root / "issue36" / "round3_scaling"
+        staging.parent.mkdir(parents=True)
+        launcher = mock.Mock(side_effect=AssertionError("must not launch ranks"))
+        with (
+            mock.patch.object(scaling, "build_node_topology", return_value=_fake_node_topology(30)),
+            mock.patch.object(scaling, "_pre_read_checkpoints") as preread,
+        ):
+            code = scaling.run_all(
+                staging_dir=staging,
+                output_dir=output,
+                contract_digest=scaling.CONTRACT_DIGEST,
+                ledger_round=3,
+                results_dir=self.root / "missing-results",
+                phase_launcher=launcher,
+            )
+        self.assertEqual(code, 1)
+        launcher.assert_not_called()
+        preread.assert_not_called()
+        summary = json.loads((staging / "scaling_summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["status"], "preliminary_failed")
+        self.assertEqual(len(summary["selected_physical_core_cpus"]), 15)
+        self.assertEqual(summary["node_cpu_topology"]["allocated_logical_cpu_count"], 30)
+        self.assertTrue(any("fewer than 16 distinct physical cores" in item for item in summary["failures"]))
+        self.assertTrue((staging / "scaling_report.md").is_file())
 
     def test_io_union_wait4_units_metrics_and_null_coverage(self) -> None:
         self.assertEqual(scaling.union_length([[0, 2], [1, 3], [2.5, 4], [6, 7]]), 5.0)
@@ -328,25 +517,34 @@ class ScalingHarnessTests(unittest.TestCase):
         self.assertFalse(report["passed"])
         self.assertTrue(any("capacity" in error for error in report["errors"]))
 
-    def _fake_launcher(self, *, fail_baseline_one: bool = False):
+    def _fake_launcher(
+        self,
+        *,
+        fail_baseline_one: bool = False,
+        fail_rank_process: tuple[str, int, int] | None = None,
+    ):
         self.launched_phases = []
 
-        def launch(command, env, phase_dir):
-            self.assertEqual(command[0], "srun")
-            self.assertIn("--exact", command)
-            self.assertIn("--cpu-bind=verbose,cores", command)
-            phase_name = command[command.index("--phase-name") + 1]
-            concurrency = int(command[command.index("--concurrency") + 1])
-            self.assertIn(f"--ntasks={concurrency}", command)
-            self.assertIn("--cpus-per-task=1", command)
+        def launch(commands, env, phase_dir):
+            self.assertTrue(commands)
+            phase_name = commands[0][commands[0].index("--phase-name") + 1]
+            concurrency = int(commands[0][commands[0].index("--concurrency") + 1])
+            self.assertEqual(len(commands), concurrency)
+            self.assertTrue(all(command[0] == scaling.sys.executable for command in commands))
             self.assertTrue(all(env.get(key) == "1" for key in scaling.THREAD_ENV_VARS))
             self.launched_phases.append(phase_name)
             all_trajectories = scaling.canonical_trajectories()
+            process_results = []
             for rank in range(concurrency):
+                command = commands[rank]
+                self.assertEqual(int(command[command.index("--rank") + 1]), rank)
+                pin_cpu = int(command[command.index("--pin-cpu") + 1])
+                binding = _cpu_binding(pin_cpu, core=pin_cpu // 2)
                 attempts = []
                 for index in scaling.static_round_robin_indices(rank, concurrency):
                     item = all_trajectories[index]
                     payload = _payload(item["cell_id"], item["action_id"])
+                    payload["cpu_binding"] = binding
                     failed = fail_baseline_one and phase_name == "baseline_p1" and index == 0
                     if failed:
                         payload["valid"] = False
@@ -369,6 +567,7 @@ class ScalingHarnessTests(unittest.TestCase):
                         "checkpoint_load_s": 0.5,
                         "atomic_json_write_s": 0.2,
                         "vmhwm_mib": payload.get("vmhwm_mib"),
+                        "cpu_binding": binding,
                     }
                     attempts.append(attempt)
                     scaling.atomic_json_write(
@@ -378,39 +577,59 @@ class ScalingHarnessTests(unittest.TestCase):
                         (phase_dir / "logs" / f"{item['trajectory_id']}.log").write_text(
                             payload["failure_traceback"], encoding="utf-8"
                         )
+                rank_exit_code = 1 if any(item["exit_code"] for item in attempts) else 0
                 rank_record = {
                     "rank": rank,
                     "concurrency": concurrency,
                     "phase_name": phase_name,
-                    "single_cpu_affinity_verified": True,
-                    "cpu_affinity": [rank],
-                    "logical_cpu": rank,
-                    "physical_package_id": 0,
-                    "core_id": rank,
-                    "physical_core_key": [0, rank],
-                    "node_name": platform.node(),
+                    **binding,
                     "attempt_count": len(attempts),
                     "attempts": attempts,
-                    "rank_exit_code": 1 if any(item["exit_code"] for item in attempts) else 0,
+                    "rank_exit_code": rank_exit_code,
                 }
                 scaling.atomic_json_write(phase_dir / "telemetry" / f"rank_{rank}.json", rank_record)
-            return 0
+                process_exit_code = rank_exit_code
+                if fail_rank_process and fail_rank_process[:2] == (phase_name, rank):
+                    process_exit_code = fail_rank_process[2]
+                    (phase_dir / "logs" / f"rank_{rank}.log").write_text(
+                        f"simulated rank exit {process_exit_code}\n", encoding="utf-8"
+                    )
+                else:
+                    (phase_dir / "logs" / f"rank_{rank}.log").write_text("", encoding="utf-8")
+                process_results.append(
+                    {
+                        "rank": rank,
+                        "exit_code": process_exit_code,
+                        "log_path": str(phase_dir / "logs" / f"rank_{rank}.log"),
+                    }
+                )
+            return process_results
 
         return launch
 
-    def _run_fake_batch(self, *, fail_baseline_one: bool = False):
+    def _run_fake_batch(
+        self,
+        *,
+        fail_baseline_one: bool = False,
+        fail_rank_process: tuple[str, int, int] | None = None,
+    ):
         results = self._fake_results_root()
         staging = self.root / "issue36" / ".staging_round3_scaling"
         output = self.root / "issue36" / "round3_scaling"
         staging.parent.mkdir(parents=True)
-        exit_code = scaling.run_all(
-            staging_dir=staging,
-            output_dir=output,
-            contract_digest=scaling.CONTRACT_DIGEST,
-            ledger_round=2,
-            results_dir=results,
-            phase_launcher=self._fake_launcher(fail_baseline_one=fail_baseline_one),
+        launcher = self._fake_launcher(
+            fail_baseline_one=fail_baseline_one,
+            fail_rank_process=fail_rank_process,
         )
+        with mock.patch.object(scaling, "build_node_topology", return_value=_fake_node_topology()):
+            exit_code = scaling.run_all(
+                staging_dir=staging,
+                output_dir=output,
+                contract_digest=scaling.CONTRACT_DIGEST,
+                ledger_round=3,
+                results_dir=results,
+                phase_launcher=launcher,
+            )
         return exit_code, staging, output
 
     def test_run_all_is_staging_only_then_finalize_atomically_publishes(self) -> None:
@@ -422,8 +641,10 @@ class ScalingHarnessTests(unittest.TestCase):
         summary = json.loads((staging / "scaling_summary.json").read_text(encoding="utf-8"))
         self.assertEqual(summary["status"], "preliminary_passed")
         self.assertEqual(len(summary["phases"]), 6)
+        self.assertEqual(summary["selected_physical_core_cpus"], list(range(0, 32, 2)))
         self.assertTrue(summary["gates"]["optimized_cross_concurrency_bit_exact"])
         self.assertTrue(summary["gates"]["baseline_vs_optimized_p1_round2_tolerances"])
+        self.assertTrue(summary["gates"]["all_phase_launchers_exit_zero"])
         finalized = scaling.finalize(
             staging_dir=staging,
             output_dir=output,
@@ -432,16 +653,100 @@ class ScalingHarnessTests(unittest.TestCase):
             sacct_exit_code="0:0",
             sacct_elapsed_s=1800,
             sacct_nodelist="c4",
+            sacct_alloc_cpus=32,
+            sacct_alloc_tres="cpu=32,mem=120G,billing=32",
         )
         self.assertFalse(staging.exists())
         self.assertTrue(output.is_dir())
         self.assertEqual(finalized["status"], "finalized")
-        self.assertEqual(finalized["job_allocated_core_hours"], 8.0)
+        self.assertEqual(finalized["slurm_allocated_cpu_hours"], 16.0)
+        self.assertEqual(finalized["slurm_billed_cpu_hours"], 16.0)
+        self.assertEqual(finalized["selected_physical_core_capacity_hours"], 8.0)
+        self.assertEqual(
+            finalized["slurm_accounting"]["alloc_cpus"], 32
+        )
+        self.assertEqual(
+            finalized["slurm_accounting"]["alloc_tres"],
+            "cpu=32,mem=120G,billing=32",
+        )
+        expected_active_core_hours = sum(
+            phase["concurrency"] * phase["wall_s"]
+            for phase in finalized["phases"].values()
+        ) / 3600.0
+        self.assertEqual(finalized["active_phase_physical_core_hours"], expected_active_core_hours)
+        self.assertEqual(
+            finalized["slurm_accounting"]["active_phase_physical_core_hours"],
+            expected_active_core_hours,
+        )
         self.assertGreaterEqual(finalized["report_publish_time_s"], 0.0)
         report_text = (output / "scaling_report.md").read_text(encoding="utf-8")
         self.assertIn("Slurm accounting", report_text)
         self.assertIn("12345", report_text)
         self.assertIn("8.0", report_text)
+        self.assertIn("Slurm allocated CPU-hours: `16.0`", report_text)
+        self.assertIn("Slurm billed CPU-hours: `16.0`", report_text)
+
+    def test_finalize_without_alloc_tres_billing_keeps_billed_cpu_hours_null(self) -> None:
+        _, staging, output = self._run_fake_batch()
+        finalized = scaling.finalize(
+            staging_dir=staging,
+            output_dir=output,
+            slurm_job_id="12346",
+            sacct_state="COMPLETED",
+            sacct_exit_code="0:0",
+            sacct_elapsed_s=900,
+            sacct_nodelist="c4",
+            sacct_alloc_cpus=32,
+            sacct_alloc_tres="cpu=32,mem=120G",
+        )
+        self.assertEqual(finalized["slurm_allocated_cpu_hours"], 8.0)
+        self.assertIsNone(finalized["slurm_billed_cpu_hours"])
+        self.assertIsNone(finalized["slurm_accounting"]["billing_cpus"])
+        self.assertEqual(finalized["slurm_accounting"]["alloc_tres"], "cpu=32,mem=120G")
+        report_text = (output / "scaling_report.md").read_text(encoding="utf-8")
+        self.assertIn("Slurm billed CPU-hours: `None`", report_text)
+
+    def test_default_popen_launcher_preserves_each_rank_exit_code_and_log(self) -> None:
+        phase_dir = self.root / "phase"
+        commands = [
+            ["python", "scaling.py", "--rank", "0"],
+            ["python", "scaling.py", "--rank", "1"],
+        ]
+        processes = [mock.Mock(), mock.Mock()]
+        processes[0].wait.return_value = 0
+        processes[1].wait.return_value = 23
+        with mock.patch.object(scaling.subprocess, "Popen", side_effect=processes) as popen:
+            result = scaling._default_phase_launcher(commands, {"OMP_NUM_THREADS": "1"}, phase_dir)
+        self.assertEqual([item["exit_code"] for item in result], [0, 23])
+        self.assertEqual([item["rank"] for item in result], [0, 1])
+        self.assertEqual(
+            [Path(item["log_path"]).name for item in result],
+            ["rank_0.log", "rank_1.log"],
+        )
+        self.assertTrue(all(Path(item["log_path"]).is_file() for item in result))
+        self.assertEqual(popen.call_count, 2)
+        self.assertTrue(all(call.kwargs["stderr"] == scaling.subprocess.STDOUT for call in popen.call_args_list))
+
+    def test_nonzero_rank_process_fails_phase_launcher_gate_and_preserves_details(self) -> None:
+        code, staging, output = self._run_fake_batch(
+            fail_rank_process=("baseline_p1", 0, 23)
+        )
+        self.assertEqual(code, 1)
+        self.assertFalse(output.exists())
+        summary = json.loads((staging / "scaling_summary.json").read_text(encoding="utf-8"))
+        baseline = summary["phases"]["baseline_p1"]
+        self.assertEqual(baseline["rank_exit_codes"]["0"], 23)
+        self.assertEqual(baseline["rank_processes"][0]["exit_code"], 23)
+        self.assertEqual(
+            baseline["rank_processes"][0]["log_path"],
+            str(staging / "baseline_p1" / "logs" / "rank_0.log"),
+        )
+        self.assertIn(
+            "simulated rank exit 23",
+            Path(baseline["rank_processes"][0]["log_path"]).read_text(encoding="utf-8"),
+        )
+        self.assertFalse(summary["gates"]["all_phase_launchers_exit_zero"])
+        self.assertTrue(any("rank 0 process exit code was 23" in item for item in summary["failures"]))
 
     def test_failed_fake_child_preserves_staging_traceback_and_fixed_denominator(self) -> None:
         code, staging, output = self._run_fake_batch(fail_baseline_one=True)
@@ -469,6 +774,7 @@ class ScalingHarnessTests(unittest.TestCase):
                 sacct_exit_code="1:0",
                 sacct_elapsed_s=10,
                 sacct_nodelist="c4",
+                sacct_alloc_cpus=32,
             )
         with self.assertRaisesRegex(ValueError, "sacct"):
             scaling.finalize(
@@ -479,6 +785,7 @@ class ScalingHarnessTests(unittest.TestCase):
                 sacct_exit_code="0:0",
                 sacct_elapsed_s=3601,
                 sacct_nodelist="c4",
+                sacct_alloc_cpus=32,
             )
         output.mkdir()
         with self.assertRaisesRegex(FileExistsError, "output-dir"):
@@ -490,6 +797,7 @@ class ScalingHarnessTests(unittest.TestCase):
                 sacct_exit_code="0:0",
                 sacct_elapsed_s=10,
                 sacct_nodelist="c4",
+                sacct_alloc_cpus=32,
             )
         self.assertTrue(staging.is_dir())
 

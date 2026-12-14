@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Issue 36 Round 2 single-node, multi-process scaling harness.
+"""Issue 36 Round 3 single-node, multi-process scaling harness.
 
 The module intentionally imports only the Python standard library at import
 time. Slurm ranks and trajectory children establish their CPU affinity and
@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import ExitStack
 from datetime import datetime, timezone
 import json
 import math
 import os
 from pathlib import Path
 import platform
+import re
 import statistics
 import subprocess
 import sys
@@ -33,8 +35,8 @@ CHECKPOINT_ROOT_RELATIVE = Path(
 CELL_ORDER = (8, 33, 47, 60)
 ACTION_ORDER = ("M", "D", "H", "A5")
 CONCURRENCY_LEVELS = (1, 2, 4, 8, 16)
-CONTRACT_DIGEST = "fnv1a64-utf16:3368cea09135f7b7"
-LEDGER_ROUND = 2
+CONTRACT_DIGEST = "fnv1a64-utf16:e1c5ca5798dded7b"
+LEDGER_ROUND = 3
 DENOMINATOR = 16
 THREAD_ENV_VARS = (
     "OMP_NUM_THREADS",
@@ -236,6 +238,10 @@ def verify_single_cpu_affinity(pin_cpu: int | None = None) -> dict[str, Any]:
             raise RuntimeError("requested pin CPU is outside the inherited affinity mask")
         os.sched_setaffinity(0, {pin_cpu})
         current = set(os.sched_getaffinity(0))
+        if current != {pin_cpu}:
+            raise RuntimeError(
+                f"requested CPU {pin_cpu} affinity was not enforced; observed {sorted(current)}"
+            )
     if len(current) != 1:
         raise RuntimeError(f"expected a single-CPU affinity mask, observed {sorted(current)}")
     logical_cpu = next(iter(current))
@@ -259,7 +265,7 @@ def read_cpu_topology(logical_cpu: int) -> dict[str, Any]:
         core = int((topology_dir / "core_id").read_text().strip())
     except (OSError, ValueError) as exc:
         raise RuntimeError(f"physical topology unavailable for logical CPU {logical_cpu}") from exc
-    siblings = 0
+    sibling_cpus: list[int] = []
     for path in Path("/sys/devices/system/cpu").glob("cpu[0-9]*"):
         suffix = path.name[3:]
         if not suffix.isdigit():
@@ -270,13 +276,15 @@ def read_cpu_topology(logical_cpu: int) -> dict[str, Any]:
         except (OSError, ValueError):
             continue
         if (other_package, other_core) == (package, core):
-            siblings += 1
+            sibling_cpus.append(int(suffix))
+    sibling_cpus = sorted(set(sibling_cpus))
     return {
         "logical_cpu": logical_cpu,
         "physical_package_id": package,
         "core_id": core,
         "physical_core_key": [package, core],
-        "threads_per_core": siblings or None,
+        "threads_per_core": len(sibling_cpus) or None,
+        "smt_siblings_all_logical_cpus": sibling_cpus,
     }
 
 
@@ -299,6 +307,7 @@ def build_node_topology(allocated_cpus: Sequence[int] | None = None) -> dict[str
                     "core_id": None,
                     "physical_core_key": None,
                     "threads_per_core": None,
+                    "smt_siblings_all_logical_cpus": [],
                 }
             )
     physical = [tuple(item["physical_core_key"]) for item in per_cpu if item["physical_core_key"]]
@@ -314,27 +323,200 @@ def build_node_topology(allocated_cpus: Sequence[int] | None = None) -> dict[str
     }
 
 
-def verify_phase_bindings(rank_records: Sequence[Mapping[str, Any]], concurrency: int, node_name: str) -> tuple[bool, list[str]]:
+def select_distinct_physical_core_cpus(
+    node_topology: Mapping[str, Any], limit: int = 16
+) -> dict[str, Any]:
+    """Choose the lowest allocated logical CPU on each distinct physical core."""
+    allocated = sorted(set(int(cpu) for cpu in node_topology.get("allocated_logical_cpus", ())))
+    by_cpu = {
+        int(item["logical_cpu"]): item
+        for item in node_topology.get("per_cpu_topology", ())
+        if isinstance(item, Mapping) and isinstance(item.get("logical_cpu"), int)
+    }
+    candidates: list[tuple[int, int, int, Mapping[str, Any]]] = []
+    for cpu in allocated:
+        item = by_cpu.get(cpu)
+        if item is None:
+            continue
+        package = item.get("physical_package_id")
+        core = item.get("core_id")
+        if isinstance(package, int) and not isinstance(package, bool) and isinstance(core, int) and not isinstance(core, bool):
+            candidates.append((package, core, cpu, item))
+    candidates.sort(key=lambda entry: (entry[0], entry[1], entry[2]))
+    selected: list[dict[str, Any]] = []
+    seen: set[tuple[int, int]] = set()
+    for package, core, cpu, item in candidates:
+        key = (package, core)
+        if key in seen:
+            continue
+        seen.add(key)
+        siblings = item.get("smt_siblings_all_logical_cpus")
+        if not isinstance(siblings, (list, tuple)):
+            siblings = [candidate for candidate in allocated if tuple(by_cpu.get(candidate, {}).get("physical_core_key") or ()) == key]
+        sibling_cpus = sorted({int(sibling) for sibling in siblings if isinstance(sibling, int) and not isinstance(sibling, bool)})
+        siblings_in_allocation = sorted(set(sibling_cpus).intersection(allocated))
+        selected.append(
+            {
+                "logical_cpu": cpu,
+                "physical_package_id": package,
+                "core_id": core,
+                "physical_core_key": [package, core],
+                "smt_siblings_all_logical_cpus": sibling_cpus,
+                "smt_siblings_in_allocation": siblings_in_allocation,
+                "has_smt_sibling_in_allocation": any(sibling != cpu for sibling in siblings_in_allocation),
+                "threads_per_core": item.get("threads_per_core"),
+            }
+        )
+        if len(selected) == limit:
+            break
+    return {
+        "selected_physical_core_cpus": [item["logical_cpu"] for item in selected],
+        "selected_physical_cores": selected,
+        "no_smt_contention_scope": "concurrent ranks within this job only",
+    }
+
+
+def _binding_matches_expected(
+    binding: Any,
+    *,
+    expected_cpu: int,
+    expected_core_key: Sequence[int],
+    node_name: str,
+    label: str,
+) -> list[str]:
+    if not isinstance(binding, Mapping):
+        return [f"{label} is missing CPU binding telemetry"]
     errors: list[str] = []
-    by_rank = {record.get("rank"): record for record in rank_records}
+    if binding.get("single_cpu_affinity_verified") is not True:
+        errors.append(f"{label} did not verify single-CPU affinity")
+    logical_cpu = binding.get("logical_cpu")
+    affinity = binding.get("cpu_affinity")
+    if (
+        isinstance(logical_cpu, bool)
+        or not isinstance(logical_cpu, int)
+        or logical_cpu != expected_cpu
+        or not isinstance(affinity, list)
+        or len(affinity) != 1
+        or isinstance(affinity[0], bool)
+        or affinity[0] != expected_cpu
+    ):
+        errors.append(f"{label} CPU affinity does not match planned logical CPU {expected_cpu}")
+    key = binding.get("physical_core_key")
+    if (
+        not isinstance(key, list)
+        or len(key) != 2
+        or any(isinstance(value, bool) or not isinstance(value, int) for value in key)
+        or key != list(expected_core_key)
+    ):
+        errors.append(f"{label} physical package/core does not match its assigned rank")
+    package = binding.get("physical_package_id")
+    core = binding.get("core_id")
+    if (
+        isinstance(package, bool)
+        or not isinstance(package, int)
+        or package != expected_core_key[0]
+        or isinstance(core, bool)
+        or not isinstance(core, int)
+        or core != expected_core_key[1]
+    ):
+        errors.append(f"{label} physical package/core fields do not match its assigned rank")
+    if binding.get("node_name") != node_name:
+        errors.append(f"{label} ran on a different node from its assigned rank")
+    return errors
+
+
+def verify_phase_bindings(
+    rank_records: Sequence[Mapping[str, Any]],
+    concurrency: int,
+    node_name: str,
+    planned_physical_cores: Sequence[Mapping[str, Any]],
+    trajectory_records: Sequence[Mapping[str, Any]],
+    attempts: Sequence[Mapping[str, Any]],
+) -> tuple[bool, list[str]]:
+    errors: list[str] = []
+    by_rank: dict[Any, Mapping[str, Any]] = {}
+    for record in rank_records:
+        rank = record.get("rank")
+        if rank in by_rank:
+            errors.append(f"duplicate rank telemetry for rank {rank}")
+        by_rank[rank] = record
     if set(by_rank) != set(range(concurrency)):
         errors.append("rank telemetry does not cover every active rank")
     cores: list[tuple[int, int]] = []
+    planned_by_rank = list(planned_physical_cores[:concurrency])
+    if len(planned_by_rank) != concurrency:
+        errors.append("planned physical-core selection does not cover every active rank")
     for rank in range(concurrency):
         record = by_rank.get(rank)
         if record is None:
             continue
-        if record.get("single_cpu_affinity_verified") is not True or len(record.get("cpu_affinity") or ()) != 1:
-            errors.append(f"rank {rank} did not verify single-CPU affinity")
-        if record.get("node_name") != node_name:
-            errors.append(f"rank {rank} ran on a different node")
-        pair = record.get("physical_core_key")
-        if not isinstance(pair, list) or len(pair) != 2:
+        if rank >= len(planned_by_rank):
+            continue
+        planned = planned_by_rank[rank]
+        expected_cpu = planned.get("logical_cpu")
+        pair = planned.get("physical_core_key")
+        if isinstance(expected_cpu, bool) or not isinstance(expected_cpu, int) or not isinstance(pair, list) or len(pair) != 2:
+            errors.append(f"rank {rank} has an invalid planned physical-core binding")
+            continue
+        errors.extend(
+            _binding_matches_expected(
+                record,
+                expected_cpu=expected_cpu,
+                expected_core_key=pair,
+                node_name=node_name,
+                label=f"rank {rank}",
+            )
+        )
+        if record.get("physical_core_key") != pair:
             errors.append(f"rank {rank} has no physical package/core identity")
         else:
             cores.append((pair[0], pair[1]))
     if len(cores) != concurrency or len(set(cores)) != concurrency:
         errors.append("active ranks do not occupy distinct physical cores")
+
+    trajectory_by_id = {
+        record.get("trajectory_id"): record for record in trajectory_records
+    }
+    attempts_by_id: dict[Any, Mapping[str, Any]] = {}
+    for attempt in attempts:
+        trajectory_id = attempt.get("trajectory_id")
+        if trajectory_id in attempts_by_id:
+            errors.append(f"duplicate attempt telemetry for {trajectory_id}")
+        attempts_by_id[trajectory_id] = attempt
+    for trajectory in canonical_trajectories():
+        trajectory_id = trajectory["trajectory_id"]
+        rank = trajectory["index"] % concurrency
+        if rank >= len(planned_by_rank):
+            continue
+        planned = planned_by_rank[rank]
+        expected_cpu = planned.get("logical_cpu")
+        expected_pair = planned.get("physical_core_key")
+        record = trajectory_by_id.get(trajectory_id)
+        attempt = attempts_by_id.get(trajectory_id)
+        payload = record.get("payload") if isinstance(record, Mapping) else None
+        trajectory_binding = payload.get("cpu_binding") if isinstance(payload, Mapping) else None
+        attempt_binding = attempt.get("cpu_binding") if isinstance(attempt, Mapping) else None
+        if isinstance(expected_cpu, bool) or not isinstance(expected_cpu, int) or not isinstance(expected_pair, list) or len(expected_pair) != 2:
+            errors.append(f"{trajectory_id} has no planned rank binding")
+            continue
+        errors.extend(
+            _binding_matches_expected(
+                trajectory_binding,
+                expected_cpu=expected_cpu,
+                expected_core_key=expected_pair,
+                node_name=node_name,
+                label=f"trajectory {trajectory_id}",
+            )
+        )
+        errors.extend(
+            _binding_matches_expected(
+                attempt_binding,
+                expected_cpu=expected_cpu,
+                expected_core_key=expected_pair,
+                node_name=node_name,
+                label=f"attempt {trajectory_id}",
+            )
+        )
     return not errors, errors
 
 
@@ -1043,7 +1225,7 @@ def run_child(
     trajectory_path: Path,
     telemetry_path: Path,
     staging_dir: Path,
-    pin_cpu: int | None = None,
+    pin_cpu: int,
 ) -> int:
     _set_single_thread_environment()
     binding = verify_single_cpu_affinity(pin_cpu)
@@ -1178,7 +1360,8 @@ def run_rank(
     concurrency: int,
     staging_dir: Path,
     results_dir: Path,
-    rank_value: str | None = None,
+    rank_value: int | None = None,
+    pin_cpu: int,
 ) -> int:
     _set_single_thread_environment()
     if phase_name not in {phase[0] for phase in PHASES}:
@@ -1187,7 +1370,9 @@ def run_rank(
     if concurrency != phase[3]:
         raise ValueError("rank concurrency differs from the frozen phase plan")
     rank = int(os.environ["SLURM_PROCID"] if rank_value is None else rank_value)
-    binding = verify_single_cpu_affinity()
+    if not 0 <= rank < concurrency:
+        raise ValueError("rank is outside the frozen concurrency plan")
+    binding = verify_single_cpu_affinity(pin_cpu)
     phase_dir = staging_dir / phase_name
     logs_dir = phase_dir / "logs"
     traj_dir = phase_dir / "trajectories"
@@ -1223,7 +1408,7 @@ def run_rank(
         ]
         if phase[1]:
             command.append("--optimized")
-        command.extend(("--pin-cpu", str(binding["logical_cpu"])))
+        command.extend(("--pin-cpu", str(pin_cpu)))
         env = os.environ.copy()
         for name in THREAD_ENV_VARS:
             env[name] = "1"
@@ -1359,12 +1544,14 @@ def _attempt_schedule_gate(
 
 def _phase_report_markdown(summary: Mapping[str, Any]) -> str:
     lines = [
-        "# Issue 36 Round 2 Scaling Harness",
+        "# Issue 36 Round 3 Scaling Harness",
         "",
         f"- Status: `{summary.get('status')}`",
         f"- Contract digest: `{summary.get('contract_digest')}`",
         f"- Ledger round: `{summary.get('ledger_round')}`",
         f"- Fixed trajectory denominator: `{DENOMINATOR}`",
+        f"- Selected physical-core CPUs: `{summary.get('selected_physical_core_cpus')}`",
+        f"- No-SMT-contention scope: `{(summary.get('node_cpu_topology') or {}).get('no_smt_contention_scope')}`",
         f"- Warm-up pre-read: `{summary.get('warmup_preread_s')}` s",
         "",
         "| Phase | P | Valid/16 | Wall (s) | Valid trajectories/hour | Core-hour rate | Efficiency | Failure rate | Straggler ratio | RSS upper bound (MiB) | I/O union fraction |",
@@ -1401,25 +1588,77 @@ def _phase_report_markdown(summary: Mapping[str, Any]) -> str:
                 f"- Node(s): `{accounting.get('nodelist')}`",
                 f"- State / exit code: `{accounting.get('state')}` / `{accounting.get('exit_code')}`",
                 f"- Elapsed: `{accounting.get('elapsed_s')}` s",
-                f"- Allocated core-hours: `{summary.get('job_allocated_core_hours')}`",
+                f"- AllocCPUS / AllocTRES: `{accounting.get('alloc_cpus')}` / `{accounting.get('alloc_tres')}`",
+                f"- Billing CPUs: `{accounting.get('billing_cpus')}`",
+                f"- Slurm allocated CPU-hours: `{accounting.get('slurm_allocated_cpu_hours')}`",
+                f"- Slurm billed CPU-hours: `{accounting.get('slurm_billed_cpu_hours')}`",
+                f"- Selected physical-core capacity-hours: `{accounting.get('selected_physical_core_capacity_hours')}`",
+                f"- Active phase physical-core-hours: `{accounting.get('active_phase_physical_core_hours')}`",
             )
         )
+    failures = summary.get("failures") or []
+    if failures:
+        lines.extend(("", "## Failures", ""))
+        lines.extend(f"- {failure}" for failure in failures)
     lines.append("")
     return "\n".join(lines)
 
 
-def _default_phase_launcher(command: Sequence[str], env: Mapping[str, str], phase_dir: Path) -> int:
-    log_path = phase_dir / "srun.log"
-    with log_path.open("wb") as log_handle:
-        completed = subprocess.run(
-            list(command),
-            cwd=REPO_ROOT,
-            env=dict(env),
-            stdout=log_handle,
-            stderr=subprocess.STDOUT,
-            check=False,
-        )
-    return int(completed.returncode)
+def _default_phase_launcher(
+    commands: Sequence[Sequence[str]], env: Mapping[str, str], phase_dir: Path
+) -> list[dict[str, Any]]:
+    """Launch every planned rank directly and preserve its real process result."""
+    logs_dir = phase_dir / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    launched: list[tuple[int, subprocess.Popen[Any], Path]] = []
+    results: list[dict[str, Any]] = []
+    with ExitStack() as stack:
+        for command in commands:
+            argv = list(command)
+            try:
+                rank = int(argv[argv.index("--rank") + 1])
+            except (ValueError, IndexError):
+                rank = len(results) + len(launched)
+            log_path = logs_dir / f"rank_{rank}.log"
+            try:
+                log_handle = stack.enter_context(log_path.open("wb"))
+                process = subprocess.Popen(
+                    argv,
+                    cwd=REPO_ROOT,
+                    env=dict(env),
+                    stdout=log_handle,
+                    stderr=subprocess.STDOUT,
+                )
+            except Exception:
+                failure = traceback.format_exc()
+                try:
+                    with log_path.open("ab") as log_handle:
+                        log_handle.write(failure.encode("utf-8", errors="replace"))
+                except OSError:
+                    pass
+                results.append(
+                    {
+                        "rank": rank,
+                        "exit_code": 127,
+                        "log_path": str(log_path),
+                        "launcher_traceback": failure,
+                    }
+                )
+                continue
+            launched.append((rank, process, log_path))
+        for rank, process, log_path in launched:
+            try:
+                exit_code = int(process.wait())
+                result = {"rank": rank, "exit_code": exit_code, "log_path": str(log_path)}
+            except Exception:
+                result = {
+                    "rank": rank,
+                    "exit_code": 127,
+                    "log_path": str(log_path),
+                    "launcher_traceback": traceback.format_exc(),
+                }
+            results.append(result)
+    return sorted(results, key=lambda item: item["rank"])
 
 
 def _pre_read_checkpoints(results_dir: Path) -> float:
@@ -1441,7 +1680,9 @@ def run_all(
     contract_digest: str,
     ledger_round: int,
     results_dir: str | Path,
-    phase_launcher: Callable[[Sequence[str], Mapping[str, str], Path], int] | None = None,
+    phase_launcher: Callable[
+        [Sequence[Sequence[str]], Mapping[str, str], Path], Sequence[Mapping[str, Any]]
+    ] | None = None,
 ) -> int:
     if contract_digest != CONTRACT_DIGEST or ledger_round != LEDGER_ROUND:
         raise ValueError("run-all contract digest or ledger round differs from the frozen contract")
@@ -1451,8 +1692,53 @@ def run_all(
         raise FileExistsError("refusing run-all: staging-dir or output-dir already exists")
     staging.mkdir(parents=True, exist_ok=False)
     results = Path(results_dir).expanduser().resolve()
+    try:
+        topology = build_node_topology()
+    except Exception:
+        topology = {
+            "node_name": platform.node(),
+            "allocated_logical_cpus": [],
+            "allocated_logical_cpu_count": 0,
+            "per_cpu_topology": [],
+            "distinct_allocated_physical_core_count": 0,
+            "threads_per_core": {},
+            "topology_error": traceback.format_exc(),
+        }
+    selection = select_distinct_physical_core_cpus(topology)
+    selected_cpus = selection["selected_physical_core_cpus"]
+    topology["selected_physical_core_cpus"] = selected_cpus
+    topology["selected_physical_cores"] = selection["selected_physical_cores"]
+    topology["no_smt_contention_scope"] = selection["no_smt_contention_scope"]
+    if len(selected_cpus) < 16:
+        failure = (
+            "fewer than 16 distinct physical cores are available in the process affinity mask "
+            f"({len(selected_cpus)} selected; 16 required)"
+        )
+        if topology.get("topology_error"):
+            failure += "; topology inventory failed"
+        summary = {
+            "schema_version": 2,
+            "contract_version": 2,
+            "contract_digest": contract_digest,
+            "ledger_round": ledger_round,
+            "status": "preliminary_failed",
+            "published": False,
+            "created_at_utc": _utc_now(),
+            "fixed_denominator": DENOMINATOR,
+            "results_dir": str(results),
+            "node_cpu_topology": topology,
+            "selected_physical_core_cpus": selected_cpus,
+            "warmup_preread_s": None,
+            "phases": {},
+            "gates": {"at_least_16_distinct_physical_cores_available": False},
+            "failures": [failure],
+            "slurm_accounting": None,
+        }
+        atomic_json_write(staging / "scaling_summary.json", summary)
+        _write_text_atomic(staging / "scaling_report.md", _phase_report_markdown(summary))
+        return 1
+
     split_info = _split_membership(results)
-    topology = build_node_topology()
     warmup_s: float | None = None
     failures: list[str] = []
     try:
@@ -1466,38 +1752,60 @@ def run_all(
         (phase_dir / "logs").mkdir(parents=True, exist_ok=True)
         (phase_dir / "trajectories").mkdir(parents=True, exist_ok=True)
         (phase_dir / "telemetry").mkdir(parents=True, exist_ok=True)
-        command = [
-            "srun",
-            "--exact",
-            f"--ntasks={concurrency}",
-            "--cpus-per-task=1",
-            "--cpu-bind=verbose,cores",
-            sys.executable,
-            str(Path(__file__).resolve()),
-            "--run-rank",
-            "--phase-name",
-            phase_name,
-            "--concurrency",
-            str(concurrency),
-            "--staging-dir",
-            str(staging),
-            "--results-dir",
-            str(results),
+        commands = [
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--run-rank",
+                "--phase-name",
+                phase_name,
+                "--concurrency",
+                str(concurrency),
+                "--rank",
+                str(rank),
+                "--pin-cpu",
+                str(selected_cpus[rank]),
+                "--staging-dir",
+                str(staging),
+                "--results-dir",
+                str(results),
+            ]
+            for rank in range(concurrency)
         ]
         env = os.environ.copy()
         for name in THREAD_ENV_VARS:
             env[name] = "1"
         wall_started = time.perf_counter()
         launcher_traceback = None
+        rank_processes: list[dict[str, Any]] = []
         try:
-            code = (phase_launcher or _default_phase_launcher)(command, env, phase_dir)
+            rank_processes = [
+                dict(item)
+                for item in (phase_launcher or _default_phase_launcher)(commands, env, phase_dir)
+            ]
         except Exception:
-            code = 127
             launcher_traceback = traceback.format_exc()
+        rank_exit_codes = {
+            str(item.get("rank")): item.get("exit_code") for item in rank_processes
+        }
+        complete_process_set = (
+            len(rank_processes) == concurrency
+            and len(rank_exit_codes) == concurrency
+            and set(rank_exit_codes) == {str(rank) for rank in range(concurrency)}
+        )
+        all_processes_zero = complete_process_set and all(
+            item.get("exit_code") == 0 for item in rank_processes
+        )
+        code = 0 if all_processes_zero and launcher_traceback is None else 1
         rank_records, attempts = _read_phase_files(phase_dir)
         trajectory_records = _trajectory_records(phase_dir)
         bindings_ok, binding_errors = verify_phase_bindings(
-            rank_records, concurrency, topology["node_name"]
+            rank_records,
+            concurrency,
+            topology["node_name"],
+            selection["selected_physical_cores"],
+            trajectory_records,
+            attempts,
         )
         attempts_ok, attempt_errors = _attempt_schedule_gate(attempts, concurrency)
         valid_count = sum(item.get("valid") is True for item in trajectory_records)
@@ -1508,6 +1816,7 @@ def run_all(
             "optimized_audit_model": optimized_audit,
             "launcher_exit_code": code,
             "launcher_traceback": launcher_traceback,
+            "rank_processes": rank_processes,
             "rank_records": rank_records,
             "attempts": attempts,
             "trajectories": [
@@ -1515,7 +1824,7 @@ def run_all(
                 for item in trajectory_records
             ],
             "valid_trajectories": valid_count,
-            "rank_exit_codes": {str(item.get("rank")): item.get("rank_exit_code") for item in rank_records},
+            "rank_exit_codes": rank_exit_codes,
             "distinct_physical_core_binding_verified": bindings_ok,
             "binding_errors": binding_errors,
             "attempt_schedule_verified": attempts_ok,
@@ -1536,6 +1845,7 @@ def run_all(
             "optimized_step_runtime": optimized_step,
             "optimized_audit_model": optimized_audit,
             "launcher_exit_code": code,
+            "rank_processes": rank_processes,
             "phase_summary_write_interval": list(summary_write_interval),
             "phase_summary_write_start_mono": summary_write_interval[0],
             "phase_summary_write_end_mono": summary_write_interval[1],
@@ -1554,7 +1864,13 @@ def run_all(
         if launcher_traceback:
             failures.append(f"{phase_name} launcher failed: {launcher_traceback}")
         if code != 0:
-            failures.append(f"{phase_name} srun exit code was {code}")
+            failures.append(f"{phase_name} phase launcher exit code was {code}")
+        for process in rank_processes:
+            if process.get("exit_code") != 0:
+                failures.append(
+                    f"{phase_name} rank {process.get('rank')} process exit code was "
+                    f"{process.get('exit_code')} (log: {process.get('log_path')})"
+                )
         if valid_count != DENOMINATOR:
             failures.append(f"{phase_name} had {valid_count}/{DENOMINATOR} valid trajectories")
         if not bindings_ok:
@@ -1627,7 +1943,7 @@ def run_all(
             item["passed"] for item in pair_results["optimized_cross_concurrency"].values()
         ),
         "baseline_vs_optimized_p1_round2_tolerances": pair_results["baseline_vs_optimized_p1"]["passed"],
-        "all_srun_phases_exit_zero": all(item["launcher_exit_code"] == 0 for item in phase_summaries.values()),
+        "all_phase_launchers_exit_zero": all(item["launcher_exit_code"] == 0 for item in phase_summaries.values()),
         "all_rank_exit_codes_zero": all(
             all(code == 0 for code in item["rank_exit_codes"].values())
             and len(item["rank_exit_codes"]) == item["concurrency"]
@@ -1648,6 +1964,7 @@ def run_all(
         "results_dir": str(results),
         "split_membership": split_info,
         "node_cpu_topology": topology,
+        "selected_physical_core_cpus": selected_cpus,
         "warmup_preread_s": warmup_s,
         "phases": phase_summaries,
         "paired_comparisons": pair_results,
@@ -1669,6 +1986,8 @@ def finalize(
     sacct_exit_code: str,
     sacct_elapsed_s: float,
     sacct_nodelist: str,
+    sacct_alloc_cpus: int,
+    sacct_alloc_tres: str = "",
 ) -> dict[str, Any]:
     staging = Path(staging_dir).expanduser().resolve(strict=True)
     output = Path(output_dir).expanduser().resolve()
@@ -1677,6 +1996,10 @@ def finalize(
     if staging.parent != output.parent:
         raise ValueError("atomic finalization requires staging and output to share a parent directory")
     elapsed = float(sacct_elapsed_s)
+    if isinstance(sacct_alloc_cpus, bool) or not isinstance(sacct_alloc_cpus, int) or sacct_alloc_cpus <= 0:
+        raise ValueError("sacct AllocCPUS must be a positive integer")
+    if not isinstance(sacct_alloc_tres, str):
+        raise ValueError("sacct AllocTRES must be a string")
     if (
         sacct_state != "COMPLETED"
         or sacct_exit_code != "0:0"
@@ -1710,10 +2033,21 @@ def finalize(
         "one_attempt_per_trajectory_all_phases",
         "optimized_cross_concurrency_bit_exact",
         "baseline_vs_optimized_p1_round2_tolerances",
-        "all_srun_phases_exit_zero",
+        "all_phase_launchers_exit_zero",
         "all_rank_exit_codes_zero",
     )):
         raise ValueError("staging summary has a failed acceptance gate")
+    billing_match = re.search(r"(?:^|,)billing=(\d+)(?:,|$)", sacct_alloc_tres)
+    billing_cpus = int(billing_match.group(1)) if billing_match else None
+    allocated_cpu_hours = float(sacct_alloc_cpus) * elapsed / 3600.0
+    billed_cpu_hours = (
+        float(billing_cpus) * elapsed / 3600.0 if billing_cpus is not None else None
+    )
+    selected_capacity_hours = 16.0 * elapsed / 3600.0
+    active_core_hours = sum(
+        float(phase["concurrency"]) * float(phase["wall_s"])
+        for phase in phases.values()
+    ) / 3600.0
     summary["status"] = "finalized"
     summary["published"] = True
     summary["slurm_accounting"] = {
@@ -1722,8 +2056,18 @@ def finalize(
         "exit_code": sacct_exit_code,
         "elapsed_s": elapsed,
         "nodelist": sacct_nodelist,
+        "alloc_cpus": sacct_alloc_cpus,
+        "alloc_tres": sacct_alloc_tres,
+        "billing_cpus": billing_cpus,
+        "slurm_allocated_cpu_hours": allocated_cpu_hours,
+        "slurm_billed_cpu_hours": billed_cpu_hours,
+        "selected_physical_core_capacity_hours": selected_capacity_hours,
+        "active_phase_physical_core_hours": active_core_hours,
     }
-    summary["job_allocated_core_hours"] = 16.0 * elapsed / 3600.0
+    summary["slurm_allocated_cpu_hours"] = allocated_cpu_hours
+    summary["slurm_billed_cpu_hours"] = billed_cpu_hours
+    summary["selected_physical_core_capacity_hours"] = selected_capacity_hours
+    summary["active_phase_physical_core_hours"] = active_core_hours
     report_started = time.perf_counter()
     _write_text_atomic(report_path, _phase_report_markdown(summary))
     report_ended = time.perf_counter()
@@ -1748,6 +2092,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--results-dir", type=Path, default=_results_root())
     parser.add_argument("--phase-name")
     parser.add_argument("--concurrency", type=int)
+    parser.add_argument("--rank", type=int)
     parser.add_argument("--checkpoint-path", type=Path)
     parser.add_argument("--cell-id", type=int)
     parser.add_argument("--action-id")
@@ -1760,6 +2105,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--sacct-exit-code")
     parser.add_argument("--sacct-elapsed-s", type=float)
     parser.add_argument("--sacct-nodelist")
+    parser.add_argument("--sacct-alloc-cpus", type=int)
+    parser.add_argument("--sacct-alloc-tres", default="")
     return parser.parse_args(argv)
 
 
@@ -1783,11 +2130,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.run_rank:
         if args.staging_dir is None or args.phase_name is None or args.concurrency is None:
             raise ValueError("--run-rank requires staging-dir, phase-name, and concurrency")
+        if args.pin_cpu is None:
+            raise ValueError("--run-rank requires --pin-cpu")
         return run_rank(
             phase_name=args.phase_name,
             concurrency=args.concurrency,
             staging_dir=args.staging_dir,
             results_dir=args.results_dir,
+            rank_value=args.rank,
+            pin_cpu=args.pin_cpu,
         )
     if args.run_child:
         required = (
@@ -1800,6 +2151,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         if any(value is None for value in required):
             raise ValueError("--run-child is missing a required trajectory argument")
+        if args.pin_cpu is None:
+            raise ValueError("--run-child requires --pin-cpu")
         staging = args.staging_dir.expanduser().resolve(strict=True)
         target = args.trajectory_path.expanduser().resolve()
         telemetry = args.telemetry_path.expanduser().resolve()
@@ -1825,6 +2178,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.sacct_exit_code,
             args.sacct_elapsed_s,
             args.sacct_nodelist,
+            args.sacct_alloc_cpus,
         )
         if any(value is None for value in required):
             raise ValueError("--finalize requires staging/output paths and all sacct metadata")
@@ -1836,6 +2190,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             sacct_exit_code=args.sacct_exit_code,
             sacct_elapsed_s=args.sacct_elapsed_s,
             sacct_nodelist=args.sacct_nodelist,
+            sacct_alloc_cpus=args.sacct_alloc_cpus,
+            sacct_alloc_tres=args.sacct_alloc_tres,
         )
         print(json.dumps({"status": summary["status"], "output_dir": str(args.output_dir)}, indent=2))
         return 0
