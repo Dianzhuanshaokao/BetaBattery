@@ -140,12 +140,15 @@ def test_indeterminate_gates_withhold_scoped_verdict(change: str, reason_fragmen
 
 def test_sham_calibration_compensates_stripping_then_uses_secant():
     seen = []
+    residuals = []
 
     def evaluate(iteration: int, trim_li_mol: float) -> dict:
         seen.append((iteration, trim_li_mol))
+        residual = trim_li_mol - 0.3
+        residuals.append(residual)
         return {
             "time_residual_s": 0.0,
-            "neg_sto_residual": trim_li_mol - 1.0,
+            "neg_sto_residual": residual,
             "actual_rest_delta_plated_li_mol": -0.2,
         }
 
@@ -153,7 +156,103 @@ def test_sham_calibration_compensates_stripping_then_uses_secant():
     assert result["status"] == "completed"
     assert result["selected_iteration"] == 2
     assert [row[0] for row in seen] == [0, 1, 2]
-    assert [row[1] for row in seen] == pytest.approx([0.7, 0.9, 1.0])
+    assert [row[1] for row in seen] == pytest.approx([0.7, 0.5, 0.3])
+    assert residuals[0] > residuals[1] > 0.0
+    assert residuals[2] == pytest.approx(0.0)
+
+
+def _install_fake_sham_execution(monkeypatch, *, start_neg: float, target_neg: float,
+                                 stripping_delta: float, sto_per_trim: float):
+    calls = []
+
+    class FakeEngine:
+        def __init__(self):
+            self.state = object()
+            self.neg_sto = start_neg
+            self.plated_li_mol = 0.02
+            self.target_neg_sto = target_neg
+            self._counterfactual_action_history = []
+
+    base_engine = FakeEngine()
+    monkeypatch.setattr(hd, "_branch_copy", lambda _engine: FakeEngine())
+    monkeypatch.setattr(
+        hd,
+        "_record_end_inventory",
+        lambda engine: {
+            "neg_sto_end": engine.neg_sto,
+            "plated_li_mol_end": engine.plated_li_mol,
+        },
+    )
+    monkeypatch.setattr(hd, "_last_scalar", lambda _solution, _name: start_neg)
+
+    def run_specs(engine, *, specs, **_kwargs):
+        spec = specs[0]
+        duration = float(spec["duration_s"])
+        calls.append((spec["control"], spec.get("direction"), duration))
+        if spec["control"] == "REST":
+            engine.neg_sto = engine.target_neg_sto
+            engine.plated_li_mol += stripping_delta
+        else:
+            trim_li_mol = duration * float(spec["nominal_current_a"]) / hd.FARADAY_C_PER_MOL
+            if spec["direction"] == "discharge":
+                trim_li_mol = -trim_li_mol
+            engine.neg_sto += trim_li_mol * sto_per_trim
+        return {"duration_s": duration, "conservation_gate": hd.conservation_gate(0.0, 0.0)}
+
+    monkeypatch.setattr(hd, "_run_specs_on_engine", run_specs)
+    return base_engine, calls
+
+
+def test_zero_gross_trim_runs_a_pure_rest_trial_and_passes_match_gates(monkeypatch):
+    base_engine, calls = _install_fake_sham_execution(
+        monkeypatch,
+        start_neg=0.7,
+        target_neg=0.7,
+        stripping_delta=-0.1,
+        sto_per_trim=1.0,
+    )
+
+    result = hd._calibrate_branch_sham(
+        base_engine,
+        code="D",
+        arm_label="D_sham_zero_gross",
+        rpt={"duration_s": 600.0, "b37_end_state": {"neg_sto_end": 0.7}},
+    )
+
+    assert result["summary"]["status"] == "completed"
+    assert result["summary"]["candidate_trim_li_mol"] == 0.0
+    assert result["summary"]["trim_direction"] == "none"
+    assert result["summary"]["trim_duration_s"] == 0.0
+    assert result["summary"]["match_gate"]["passed"] is True
+    assert result["summary"]["conservation_gates"] == [hd.conservation_gate(0.0, 0.0)]
+    assert [call[0] for call in calls] == ["REST"]
+
+
+def test_exact_zero_secant_root_runs_a_pure_rest_trial_and_passes_match_gates(monkeypatch):
+    gross = 1.0 / 16384.0
+    base_engine, calls = _install_fake_sham_execution(
+        monkeypatch,
+        start_neg=0.5,
+        target_neg=0.5 + gross,
+        stripping_delta=-(gross / 2.0),
+        sto_per_trim=1.0,
+    )
+
+    result = hd._calibrate_branch_sham(
+        base_engine,
+        code="D",
+        arm_label="D_sham_zero_secant",
+        rpt={"duration_s": 600.0, "b37_end_state": {"neg_sto_end": 0.5 + gross}},
+    )
+
+    iterations = result["summary"]["calibration_iterations"]
+    assert [row["candidate_trim_li_mol"] for row in iterations] == pytest.approx([gross, gross / 2.0, 0.0])
+    assert iterations[2]["candidate_trim_li_mol"] == 0.0
+    assert iterations[2]["trim_direction"] == "none"
+    assert iterations[2]["trim_duration_s"] == 0.0
+    assert iterations[2]["match_gate"]["passed"] is True
+    assert all(gate["passed"] is True for gate in iterations[2]["conservation_gates"])
+    assert [call[0] for call in calls] == ["REST", "CC", "REST", "CC", "REST"]
 
 
 def test_sham_calibration_fails_closed_after_three_unmatched_iterations():
@@ -249,6 +348,80 @@ def real_one_cycle_h_d(cell8_context):
             )
             engines[code] = engine
     return rows, engines
+
+
+def test_real_checkpoint_isolated_0p1c_probe_runs_four_charge_discharge_steps(cell8_context):
+    from cccv_simulation.spatial_average import corrected_spatial_averages
+
+    engine = hd._branch_copy(cell8_context["base_engine"])
+    start_voltage = hd._last_scalar(engine.state, "Terminal voltage [V]")
+    assert start_voltage == pytest.approx(2.5, abs=0.05)
+
+    with corrected_spatial_averages():
+        probe = hd._run_isolated_0p1c_discharge_probe(engine, arm_label="D_probe_test")
+
+    assert probe["status"] == "completed"
+    assert probe["step_count"] == 4
+    assert probe["step_phases"] == [
+        "RPT_charge_CC",
+        "RPT_charge_CV",
+        "RPT_discharge_CC",
+        "RPT_discharge_CV",
+    ]
+    assert probe["all_events_completed"] is True
+    assert probe["q_total_ah"] > 2.5
+    assert probe["state_identity_unchanged"] is True
+    assert abs(probe["conservation_gate"]["lithium_balance_residual_mol"]) < 1e-12
+    assert abs(probe["conservation_gate"]["pore_volume_residual_m3"]) < 1e-15
+
+
+def test_real_checkpoint_short_sham_stripping_compensation_reduces_overshoot(cell8_context):
+    from cccv_simulation.spatial_average import corrected_spatial_averages
+
+    base_engine = hd._branch_copy(cell8_context["base_engine"])
+    start = hd._record_end_inventory(base_engine)
+    start_neg = start["neg_sto_end"]
+    n_neg_max = hd._last_scalar(
+        base_engine.state,
+        "Total lithium in primary phase in negative electrode [mol]",
+    ) / start_neg
+    gross = 2e-4
+    target_neg = start_neg + gross / n_neg_max
+    target_elapsed_s = 900.0  # about 624 s rest plus 276 s of 0.02C trim
+
+    with corrected_spatial_averages():
+        positive = hd._run_sham_trial(
+            base_engine,
+            code="D",
+            arm_label="D_sham_positive_trim_test",
+            target_elapsed_s=target_elapsed_s,
+            target_neg_sto=target_neg,
+            trim_li_mol=gross,
+            iteration=0,
+        )
+        rest_delta = positive["actual_rest_delta_plated_li_mol"]
+        compensated_trim = gross + rest_delta
+        assert rest_delta < 0.0
+        assert 0.0 < compensated_trim < gross
+        compensated = hd._run_sham_trial(
+            base_engine,
+            code="D",
+            arm_label="D_sham_stripping_compensated_test",
+            target_elapsed_s=target_elapsed_s,
+            target_neg_sto=target_neg,
+            trim_li_mol=compensated_trim,
+            iteration=1,
+        )
+
+    assert positive["trim_direction"] == "charge"
+    assert compensated["trim_direction"] == "charge"
+    assert positive["neg_sto_residual"] > 0.0
+    assert 0.0 <= compensated["neg_sto_residual"] < positive["neg_sto_residual"]
+    assert abs(compensated["neg_sto_residual"]) < abs(positive["neg_sto_residual"])
+    for trial in (positive, compensated):
+        assert trial["match_gate"]["time_matched"] is True
+        assert all(gate["passed"] is True for gate in trial["conservation_gates"])
+        assert trial["max_abs_lithium_residual_mol"] < 1e-12
 
 
 def test_real_checkpoint_one_cycle_h_and_d_cc_cv_and_conservation(cell8_context, real_one_cycle_h_d):

@@ -47,6 +47,7 @@ FARADAY_C_PER_MOL = 96485.33212331001
 LITHIUM_RESIDUAL_LIMIT_MOL = 1e-12
 PORE_RESIDUAL_LIMIT_M3 = 1e-15
 DEV51_RPT400_THRESHOLD_MAH = 5.4605
+TASK_CONTRACT_DIGEST = "fnv1a64-utf16:9098f77d0b5accba"
 OUTPUT_RELATIVE_PATH = Path("CCCV/issue33_digital_twin/round5/round5_hd_contrast")
 EXPECTED_DATA_ROOT = Path("/home/zxsun/BetaBattery/data")
 EXPECTED_RESULTS_ROOT = Path("/home/zxsun/BetaBattery/results")
@@ -157,8 +158,8 @@ def calibrate_sham_trim(
 ) -> dict[str, Any]:
     """Run uncompensated, stripping-compensated and optional secant trim trials."""
     gross = float(gross_trim_li_mol)
-    if not math.isfinite(gross) or gross == 0:
-        raise ValueError("gross sham trim must be finite and nonzero")
+    if not math.isfinite(gross):
+        raise ValueError("gross sham trim must be finite")
     if max_iterations != 3:
         raise ValueError("sham calibration uses the frozen maximum of three iterations")
     candidates: list[dict[str, Any]] = []
@@ -189,8 +190,9 @@ def calibrate_sham_trim(
             rest_delta = float(evaluated["actual_rest_delta_plated_li_mol"])
             if not math.isfinite(rest_delta):
                 break
-            # Plating loss is negative; subtracting it adds the observed loss back.
-            trim_li_mol = gross - rest_delta
+            # Stripping is negative and raises active negative stoichiometry,
+            # so the charge trim must be reduced by the observed amount.
+            trim_li_mol = gross + rest_delta
         elif iteration == 1 and len(candidates) >= 2:
             first, second = candidates[0], candidates[1]
             x0 = float(first["candidate_trim_li_mol"])
@@ -201,7 +203,7 @@ def calibrate_sham_trim(
             if not all(math.isfinite(v) for v in (x0, x1, y0, y1, denominator)) or abs(denominator) <= 1e-15:
                 break
             trim_li_mol = x1 - y1 * (x1 - x0) / denominator
-            if not math.isfinite(trim_li_mol) or abs(trim_li_mol) <= 1e-15:
+            if not math.isfinite(trim_li_mol):
                 break
     valid = [item for item in candidates if item.get("match_gate")]
     selected = min(
@@ -761,6 +763,8 @@ def _run_sham_trial(
 ) -> dict[str, Any]:
     import pybamm
 
+    if not math.isfinite(float(trim_li_mol)):
+        raise ValueError("sham trim must be finite")
     engine = _branch_copy(base_engine)
     start_inventory = _record_end_inventory(engine)
     start_neg = start_inventory["neg_sto_end"]
@@ -770,9 +774,11 @@ def _run_sham_trial(
     )
     faraday = float(pybamm.constants.F.value)
     current_a = SHAM_TRIM_C_RATE * NOMINAL_CAPACITY_AH
-    trim_direction = "charge" if trim_li_mol > 0 else "discharge"
-    trim_duration_s = abs(trim_li_mol) * faraday / current_a
-    rest_duration_s = target_elapsed_s - trim_duration_s
+    candidate_trim_duration_s = abs(trim_li_mol) * faraday / current_a
+    pure_rest = candidate_trim_duration_s <= 1e-9
+    trim_duration_s = 0.0 if pure_rest else candidate_trim_duration_s
+    trim_direction = "none" if pure_rest else "charge" if trim_li_mol > 0 else "discharge"
+    rest_duration_s = target_elapsed_s if pure_rest else target_elapsed_s - trim_duration_s
     if not math.isfinite(rest_duration_s) or rest_duration_s <= 0:
         raise ValueError("calibrated sham trim leaves no positive rest duration")
     history = list(engine._counterfactual_action_history)
@@ -796,34 +802,38 @@ def _run_sham_trial(
     )
     rest_after = _record_end_inventory(engine)
     rest_delta_plated = rest_after["plated_li_mol_end"] - start_inventory["plated_li_mol_end"]
-    trim = _run_specs_on_engine(
-        engine,
-        key=f"r5_hd_{arm_label.lower()}_sham_i{iteration}_trim",
-        phase="sham_conditioning",
-        cycle_number=TREATMENT_CYCLE,
-        protocol_code=code,
-        specs=[{
-            "phase": f"sham_rpt420_{code.lower()}_i{iteration}_trim_cc",
-            "control": "CC",
-            "direction": trim_direction,
-            "c_rate": SHAM_TRIM_C_RATE,
-            "nominal_current_a": current_a,
-            "termination_kind": "duration",
-            "duration_s": trim_duration_s,
-        }],
-        completion_event="sham_rpt420_matched_rest_and_trim_complete",
-        source="round5_hd_contrast.sham_cc_trim_calibration",
-        action_history=history,
-        completion_metadata={
-            "no_rpt_sham_control": True,
-            "production_continuation_eligible": False,
-            "trim_iteration": iteration,
-        },
-    )
+    trim = None
+    if not pure_rest:
+        trim = _run_specs_on_engine(
+            engine,
+            key=f"r5_hd_{arm_label.lower()}_sham_i{iteration}_trim",
+            phase="sham_conditioning",
+            cycle_number=TREATMENT_CYCLE,
+            protocol_code=code,
+            specs=[{
+                "phase": f"sham_rpt420_{code.lower()}_i{iteration}_trim_cc",
+                "control": "CC",
+                "direction": trim_direction,
+                "c_rate": SHAM_TRIM_C_RATE,
+                "nominal_current_a": current_a,
+                "termination_kind": "duration",
+                "duration_s": trim_duration_s,
+            }],
+            completion_event="sham_rpt420_matched_rest_and_trim_complete",
+            source="round5_hd_contrast.sham_cc_trim_calibration",
+            action_history=history,
+            completion_metadata={
+                "no_rpt_sham_control": True,
+                "production_continuation_eligible": False,
+                "trim_iteration": iteration,
+            },
+        )
     end_inventory = _record_end_inventory(engine)
-    elapsed = rest["duration_s"] + trim["duration_s"]
+    elapsed = rest["duration_s"] + (0.0 if trim is None else trim["duration_s"])
     gate = sham_match_gate(elapsed - target_elapsed_s, end_inventory["neg_sto_end"] - target_neg_sto)
-    gates = [rest["conservation_gate"], trim["conservation_gate"]]
+    gates = [rest["conservation_gate"]]
+    if trim is not None:
+        gates.append(trim["conservation_gate"])
     return {
         "status": "matched" if gate["passed"] else "unmatched",
         "engine": engine,
@@ -864,8 +874,8 @@ def _calibrate_branch_sham(
         / start_neg
     )
     gross = n_neg_max * (target_neg - start_neg)
-    if not math.isfinite(gross) or gross == 0:
-        raise ValueError(f"{arm_label} sham requires a nonzero CC lithium trim")
+    if not math.isfinite(gross):
+        raise ValueError(f"{arm_label} sham gross lithium trim must be finite")
     def evaluate(iteration: int, trim_li_mol: float) -> Mapping[str, Any]:
         return _run_sham_trial(
             base_engine,
@@ -903,12 +913,16 @@ def _run_isolated_0p1c_discharge_probe(engine: Any, *, arm_label: str) -> dict[s
     from cccv_simulation.wetted_domain_forward import _run_coupled_boundary_cycle
 
     mode = next(item for item in rpt_mode_list() if float(item["charge_c_rate"]) == 0.1)
-    specs = [dict(step) for step in mode["full_discharge_steps"]]
+    specs = [
+        dict(step)
+        for group in ("full_charge_steps", "full_discharge_steps")
+        for step in mode[group]
+    ]
     for step in specs:
         step["termination_kind"] = "event"
-    expected = ["RPT_discharge_CC", "RPT_discharge_CV"]
-    if [step["phase"] for step in specs] != expected:
-        raise RuntimeError("isolated 0.1C probe must use the registered full-discharge CC/CV pair")
+    expected = ["RPT_charge_CC", "RPT_charge_CV", "RPT_discharge_CC", "RPT_discharge_CV"]
+    if len(specs) != 4 or [step.get("phase") for step in specs] != expected:
+        raise RuntimeError("isolated 0.1C probe must use the registered charge/discharge CC/CV steps")
     before = engine._snapshot()
     runner = _make_engine_forward(engine)
     start_provenance = dict(engine.state_provenance)
@@ -941,9 +955,11 @@ def _run_isolated_0p1c_discharge_probe(engine: Any, *, arm_label: str) -> dict[s
         ),
     )
     steps = _accepted_steps(coupled, label=f"{arm_label}_isolated_0p1c_probe")
-    if [row.get("phase") for row in steps] != expected:
-        raise RuntimeError("isolated probe did not execute exactly the registered 0.1C discharge steps")
-    capacity = extract_cc_cv_discharge(steps)
+    if len(steps) != 4 or [row.get("phase") for row in steps] != expected:
+        raise RuntimeError("isolated probe did not execute exactly the registered four 0.1C CC/CV steps")
+    if any(row.get("event_completed") is not True for row in steps):
+        raise RuntimeError("isolated probe failed to complete every registered 0.1C cutoff event")
+    capacity = extract_cc_cv_discharge(steps[2:])
     after = engine._snapshot()
     identity_unchanged = bool(
         after.state is before.state
@@ -954,11 +970,17 @@ def _run_isolated_0p1c_discharge_probe(engine: Any, *, arm_label: str) -> dict[s
         and dict(after.provenance) == dict(before.provenance)
     )
     conservation = _coupled_residual_gate(coupled)
+    if conservation["passed"] is not True:
+        raise RuntimeError("isolated 0.1C probe failed strict lithium/pore conservation")
+    if identity_unchanged is not True:
+        raise RuntimeError("isolated 0.1C probe changed its source engine state")
     return {
         **{key: capacity[key] for key in ("q_cc_ah", "q_cv_ah", "q_total_ah", "duration_s")},
-        "status": "completed" if identity_unchanged else "failed",
-        "protocol": "registered_0p1c_discharge_CC_CV",
+        "status": "completed",
+        "protocol": "registered_0p1c_charge_and_discharge_CC_CV",
         "step_count": len(steps),
+        "step_phases": [str(row["phase"]) for row in steps],
+        "all_events_completed": True,
         "state_identity_unchanged": identity_unchanged,
         "conservation_gate": conservation,
     }
@@ -1259,6 +1281,7 @@ def run_four_arm_contrast(
         },
         "runtime_s": time.perf_counter() - started,
         "git_commit_sha": _git_head(repo_root),
+        "task_contract_digest": TASK_CONTRACT_DIGEST,
         "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
         "output_directory": str(output_dir),
         **QUALITY_FLAGS,
