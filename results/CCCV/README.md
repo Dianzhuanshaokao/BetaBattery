@@ -2,7 +2,9 @@
 
 ## Issue #33 第五轮实测精度
 
-固定六芯的起终点绝对误差及未平移 1C 联合验收门槛已预登记。 [预登记](issue33_digital_twin/round5/preregistration.md) · [持久工作流断点](issue33_digital_twin/round5/workflow_resume.md)
+第五轮对照未证明固定 RPT100 11D 投影可修复 `cell_8` RPT400 误差；清洁 Dev51 endpoint-conditional 11D 仍是待验证候选。零静置 H/D 四臂结果触发预冻结停止规则，结论限于 `controlled_unified_D_post_treatment_rpt_interaction_only`。相关归档：[RPT400 起点投影与 sham 控制](issue33_digital_twin/round5/round5_round2_controls_report.md)、[匹配 sham 结果](issue33_digital_twin/round5/round2_cell8_sham/contrast2_matched_result.json)、[Dev51 边界签名](issue33_digital_twin/round5/round2_dev51_signature/dev51_boundary_signature_report.md)、[overhang 遥测与 smoke](issue33_digital_twin/round5/round3_overhang/overhang_telemetry_and_smoke_report.md)、[Dev51 Round 3 拟合](issue33_digital_twin/round5/round3_dev51/dev51_round3_report.md)、[Track 2A 来源审计](issue33_digital_twin/round5/round5_track2a_audit/track2a_source_lineage_report.md)、[H/D 四臂对照](issue33_digital_twin/round5/round5_hd_contrast/hd_four_arm_contrast_report.md)。
+
+用户已批准 Path 1：`test48` 本阶段零新增读取或使用（Stage A Wave 9 已一次性使用并冻结）；六个预登记芯 `9/13/69/80/77/21` 本阶段仅做 R5 元数据存在性预检，未拟合、选模、前向模拟或评分。六芯评分与未执行的配对 overhang smoke 已退役。质量标志仍为 `parameter_truth_available=false`、`verdict_emitted=false`、`release_ready=false`、`exact_waveform_match=false`。
 
 ## Issue #33 第四轮连续 CCCV 研究
 

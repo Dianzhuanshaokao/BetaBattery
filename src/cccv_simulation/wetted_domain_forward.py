@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import math
 from typing import Any, Mapping
 
@@ -426,6 +426,8 @@ def _run_coupled_boundary_cycle(
     runner, *, cycle_number, forward_call, boundary, mechanical_lam_increment_mol,
     ec_partial_molar_volume_m3_mol, rpt_cycle=None,
     reaction_lithium_identity_policy: str = "reject",
+    anode_overhang_params=None,
+    anode_overhang_state=None,
 ) -> dict:
     """Apply the shared physical and inventory acceptance gates to one batch."""
     if reaction_lithium_identity_policy not in ("reject", "record"):
@@ -438,6 +440,19 @@ def _run_coupled_boundary_cycle(
         raise ValueError("mechanical LAM increment must be finite and nonnegative")
     if not math.isfinite(ec_volume) or ec_volume <= 0:
         raise ValueError("EC molar volume must be finite and positive")
+    if (anode_overhang_params is None) != (anode_overhang_state is None):
+        raise ValueError("anode overhang parameters and state must be supplied together")
+    if anode_overhang_params is not None:
+        from cccv_simulation.anode_overhang import (
+            AnodeOverhangParameters,
+            AnodeOverhangState,
+        )
+
+        if not isinstance(anode_overhang_params, AnodeOverhangParameters):
+            raise TypeError("anode_overhang_params must be AnodeOverhangParameters")
+        if not isinstance(anode_overhang_state, AnodeOverhangState):
+            raise TypeError("anode_overhang_state must be AnodeOverhangState")
+        anode_overhang_state.validate(anode_overhang_params)
     handoff = runner.handoff
     if (
         abs(boundary.accessible_fraction - handoff.target_fraction) > 1e-12
@@ -508,10 +523,101 @@ def _run_coupled_boundary_cycle(
         observed["loss_increments_mol"][name]
         for name in ("negative_lam_lithium_loss_mol", "positive_lam_lithium_loss_mol")
     )
-    residual = (
-        _total_lithium(transition.solid_transfer.wetted, transition.state, lam_after)
-        - _total_lithium(handoff.target_solid_lithium, boundary, lam_before)
-    )
+    if anode_overhang_params is None:
+        residual = (
+            _total_lithium(transition.solid_transfer.wetted, transition.state, lam_after)
+            - _total_lithium(handoff.target_solid_lithium, boundary, lam_before)
+        )
+    else:
+        from cccv_simulation.anode_overhang import (
+            extract_native_negative_stoichiometry,
+            integrate_overhang_trajectory,
+            project_solution_for_overhang,
+        )
+
+        raw_solution = forward["continuation_solution"].cycles[-1]
+        try:
+            cmax = float(
+                runner.parameter_values["Maximum concentration in negative electrode [mol.m-3]"]
+            )
+            trajectory = extract_native_negative_stoichiometry(
+                raw_solution, c_n_max_mol_m3=cmax
+            )
+            next_overhang_state, telemetry = integrate_overhang_trajectory(
+                trajectory["times_s"],
+                trajectory["theta_n"],
+                parameters=anode_overhang_params,
+                initial_state=anode_overhang_state,
+            )
+            projected_solution, projection = project_solution_for_overhang(
+                raw_solution,
+                runner=runner,
+                delta_overhang_lithium_mol=(
+                    next_overhang_state.lithium_mol - anode_overhang_state.lithium_mol
+                ),
+                target_boundary=transition.state,
+            )
+        except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
+            result.update(
+                status="anode_overhang_projection_rejected",
+                accepted_for_continuation=False,
+                failure_message=f"{type(exc).__name__}: {exc}",
+            )
+            return result
+
+        corrected_solid = extract_wetted_solid_lithium(
+            projected_solution,
+            lithium_per_sei_mole=float(
+                runner.parameter_values["Ratio of lithium moles to SEI moles"]
+            ),
+        )
+        corrected_transfer = replace(
+            transition.solid_transfer,
+            wetted=corrected_solid,
+        )
+        transition = replace(transition, solid_transfer=corrected_transfer)
+        result["boundary_update"] = transition
+        forward["continuation_solution"] = projected_solution
+        if forward.get("final_state") is not None:
+            forward["final_state"] = projected_solution.last_state
+
+        identity_handoff = WettedDomainHandoff(
+            source_fraction=transition.state.accessible_fraction,
+            target_fraction=transition.state.accessible_fraction,
+            source_liquid_lithium_mol=transition.state.local.jelly_roll_lithium_mol,
+            target_liquid_lithium_mol=transition.state.local.jelly_roll_lithium_mol,
+            target_pore_volume_m3=transition.state.local.pore_volume_m3,
+            target_solid_lithium=corrected_solid,
+        )
+        residual = (
+            _total_lithium(corrected_solid, transition.state, lam_after)
+            + next_overhang_state.lithium_mol
+            - _total_lithium(handoff.target_solid_lithium, boundary, lam_before)
+            - anode_overhang_state.lithium_mol
+        )
+        instantaneous = float(projection["instantaneous_lithium_residual_mol"])
+        cumulative = (
+            (next_overhang_state.cumulative_exchange_to_overhang_mol
+             - anode_overhang_state.cumulative_exchange_to_overhang_mol)
+            - (next_overhang_state.lithium_mol - anode_overhang_state.lithium_mol)
+            + instantaneous
+        )
+        result["anode_overhang"] = {
+            "parameters": anode_overhang_params.to_dict(),
+            "state_before": anode_overhang_state.to_dict(),
+            "state_after": next_overhang_state.to_dict(),
+            "trajectory": {
+                key: value for key, value in trajectory.items()
+                if not isinstance(value, np.ndarray)
+            },
+            "telemetry": telemetry,
+            "projection": projection,
+            "identity_handoff": asdict(identity_handoff),
+            "instantaneous_lithium_residual_mol": instantaneous,
+            "cumulative_lithium_residual_mol": float(cumulative),
+            "clipping_performed": False,
+        }
+        result["_anode_overhang_state"] = next_overhang_state
     result["whole_cell_lithium_balance_residual_mol"] = residual
     if not math.isfinite(residual) or (
         reaction_lithium_identity_policy == "reject"
@@ -911,6 +1017,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         cell_id=1, history_code="DMMMM",
         allow_counterfactual_transition: bool = False,
         continuous_action=None,
+        anode_overhang_params=None,
+        anode_overhang_state=None,
     ) -> dict:
         """Run one M cycle and accept its complete mass handoff atomically.
 
@@ -934,6 +1042,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             boundary=boundary,
             mechanical_lam_increment_mol=mechanical_lam_increment_mol,
             ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+            anode_overhang_params=anode_overhang_params,
+            anode_overhang_state=anode_overhang_state,
         )
 
     def run_coupled_rpt_discharge(
@@ -970,6 +1080,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         self, *, batch, starting_solution, starting_state_provenance,
         boundary, mechanical_lam_increment_mol, ec_partial_molar_volume_m3_mol,
         incoming_protocol_mode: str = "m_cycle", allow_beyond_rpt500: bool = False,
+        anode_overhang_params=None,
+        anode_overhang_state=None,
     ):
         """Accept one nominal RPT batch using exactly the M inventory gates."""
         result = _run_coupled_boundary_cycle(
@@ -982,6 +1094,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             ),
             boundary=boundary, mechanical_lam_increment_mol=mechanical_lam_increment_mol,
             ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+            anode_overhang_params=anode_overhang_params,
+            anode_overhang_state=anode_overhang_state,
         )
         result.update(batch=batch, scope="single_rpt_batch", full_rpt_protocol_complete=False)
         return result
@@ -989,6 +1103,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
     def run_coupled_rpt100_anchor(
         self, *, batch, starting_solution, starting_state_provenance,
         boundary, mechanical_lam_increment_mol, ec_partial_molar_volume_m3_mol,
+        anode_overhang_params=None,
+        anode_overhang_state=None,
     ):
         """Start RPT100 from its registered effective ParameterValues state.
 
@@ -1036,6 +1152,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             self, cycle_number=cycle, rpt_cycle=cycle, forward_call=call, boundary=boundary,
             mechanical_lam_increment_mol=mechanical_lam_increment_mol,
             ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+            anode_overhang_params=anode_overhang_params,
+            anode_overhang_state=anode_overhang_state,
         )
         result.update(batch=batch, scope="single_rpt_batch", full_rpt_protocol_complete=False)
         return result

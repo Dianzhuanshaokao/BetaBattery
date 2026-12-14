@@ -1,6 +1,6 @@
 # BetaBattery Joule MJ1 数字孪生与 CCCV 引擎
 
-本仓库主线为 25°C Joule LG MJ1 原生 11D + 7D P2D 建模。当前分支 `feat/digital-twin`（[Issue #33](https://github.com/Dianzhuanshaokao/BetaBattery/issues/33)）在已关单的 Stage A CCCV 引擎（`feat/cccv-engine @ 8cbd3ca`，[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31)）基础上，扩展通用观测与状态接口、反事实分叉与多区间自主前推、动作条件化退化预测及早期寿命预测与智能充电衔接。
+本仓库主线为 25°C Joule LG MJ1 原生 11D + 7D P2D 建模。当前分支 `feat/digital-twin` 已合入已关单的 Stage A CCCV 引擎（[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31)）与 [Issue #33](https://github.com/Dianzhuanshaokao/BetaBattery/issues/33) 数字孪生 Path 1 科学边界（保持 `release_ready=false`）；当前按 Issue #36/#37/#38 推进（见 [Workthrough](Workthrough.md)），涵盖通用观测与状态接口、反事实分叉与多区间自主前推、动作条件化退化预测及早期寿命预测与智能充电衔接。
 
 - 核心仿真与数字孪生模块：[src/cccv_simulation](src/cccv_simulation)（含 `twin_observation.py`、`cccv_engine.py`）
 - 7D 区间退化模型：[src/identification_7d](src/identification_7d)

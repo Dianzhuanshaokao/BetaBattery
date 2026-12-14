@@ -583,6 +583,8 @@ class ProbeSnapshot:
     handoff: Any
     mechanical_lam_increment_mol: float
     provenance: Mapping[str, Any]
+    anode_overhang_state: Any | None = None
+    anode_overhang_params: Any | None = None
 
 
 class JouleMj1CCCVEngine:
@@ -613,6 +615,8 @@ class JouleMj1CCCVEngine:
         research_full_nominal_rpt_tail: bool = False,
         reuse_step_runtime: bool = False,
         reuse_audit_model: bool = False,
+        anode_overhang_params: Any | None = None,
+        anode_overhang_state: Any | None = None,
     ) -> None:
         if state is None:
             raise ValueError("CCCV engine requires the native post-RPT PyBaMM state")
@@ -694,6 +698,19 @@ class JouleMj1CCCVEngine:
             raise TypeError("forward_factory must be callable")
         if progress_callback is not None and not callable(progress_callback):
             raise TypeError("progress_callback must be callable")
+        if (anode_overhang_params is None) != (anode_overhang_state is None):
+            raise ValueError("anode overhang parameters and state must be supplied together")
+        if anode_overhang_params is not None:
+            from cccv_simulation.anode_overhang import (
+                AnodeOverhangParameters,
+                AnodeOverhangState,
+            )
+
+            if not isinstance(anode_overhang_params, AnodeOverhangParameters):
+                raise TypeError("anode_overhang_params must be AnodeOverhangParameters")
+            if not isinstance(anode_overhang_state, AnodeOverhangState):
+                raise TypeError("anode_overhang_state must be AnodeOverhangState")
+            anode_overhang_state.validate(anode_overhang_params)
         self.candidate = candidate
         self.parameter_values = parameter_values
         self.log10_7d_parameters = seven_d
@@ -707,6 +724,8 @@ class JouleMj1CCCVEngine:
         self._model_time_s = model_time
         self._state = state
         self._state_provenance = dict(state_provenance)
+        self.anode_overhang_params = anode_overhang_params
+        self.anode_overhang_state = anode_overhang_state
         self.solver_factory = solver_factory
         self.var_pts = dict(var_pts)
         self.amount_tolerance_mol = float(amount_tolerance_mol)
@@ -791,6 +810,8 @@ class JouleMj1CCCVEngine:
             counterfactual_protocol_code=counterfactual_protocol_code,
             reuse_step_runtime=reuse_step_runtime,
             reuse_audit_model=reuse_audit_model,
+            anode_overhang_params=prepared_state.engine_kwargs.get("anode_overhang_params"),
+            anode_overhang_state=prepared_state.engine_kwargs.get("anode_overhang_state"),
         )
         engine._baseline_0p1c_discharge_capacity_ah = (
             prepared_state.baseline_0p1c_discharge_capacity_ah
@@ -921,6 +942,14 @@ class JouleMj1CCCVEngine:
                 reuse_step_runtime=reuse_step_runtime,
                 reuse_audit_model=reuse_audit_model,
             )
+            checkpoint_overhang = getattr(checkpoint, "anode_overhang", None)
+            if checkpoint_overhang is not None:
+                if engine.anode_overhang_params is None:
+                    raise ValueError("checkpoint contains overhang state; target parameters are required")
+                checkpoint_overhang.validate(engine.anode_overhang_params)
+                engine.anode_overhang_state = checkpoint_overhang
+            elif engine.anode_overhang_params is not None:
+                raise ValueError("target overhang parameters require checkpoint overhang state")
             engine.provenance_validation = validation
             engine.checkpoint_path = path
             return engine
@@ -947,6 +976,14 @@ class JouleMj1CCCVEngine:
             reuse_step_runtime=reuse_step_runtime,
             reuse_audit_model=reuse_audit_model,
         )
+        checkpoint_overhang = getattr(checkpoint, "anode_overhang", None)
+        if checkpoint_overhang is not None:
+            if engine.anode_overhang_params is None:
+                raise ValueError("checkpoint contains overhang state; target parameters are required")
+            checkpoint_overhang.validate(engine.anode_overhang_params)
+            engine.anode_overhang_state = checkpoint_overhang
+        elif engine.anode_overhang_params is not None:
+            raise ValueError("target overhang parameters require checkpoint overhang state")
         engine.provenance_validation = validation
         engine.post_rpt_state = prepared
         engine.checkpoint_path = path
@@ -961,6 +998,7 @@ class JouleMj1CCCVEngine:
         max_step_duration: str | float = "48 hours", forward_factory=None,
         progress_callback=None, equation_diagnostic=None,
         reuse_step_runtime: bool = False, reuse_audit_model: bool = False,
+        anode_overhang_params: Any | None = None,
     ) -> "JouleMj1CCCVEngine":
         """Restore an explicitly simulated native checkpoint without 11D remapping."""
         from cccv_simulation.endpoint_state import load_endpoint_checkpoint
@@ -976,6 +1014,10 @@ class JouleMj1CCCVEngine:
         checkpoint = load_endpoint_checkpoint(path)
         if tuple(checkpoint.seven_d_log10_values) != tuple(candidate.seven_d_log10_values):
             raise ValueError("checkpoint and frozen candidate 7D parameters differ")
+        if checkpoint.anode_overhang is not None and anode_overhang_params is None:
+            raise ValueError("checkpoint contains overhang state; matching parameters are required")
+        if checkpoint.anode_overhang is None and anode_overhang_params is not None:
+            raise ValueError("overhang parameters require a checkpoint overhang state")
         engine = cls(
             candidate=candidate, state=checkpoint.native_solution, boundary=checkpoint.boundary,
             pending_handoff=checkpoint.pending_handoff,
@@ -988,6 +1030,8 @@ class JouleMj1CCCVEngine:
             progress_callback=progress_callback, equation_diagnostic=equation_diagnostic,
             reuse_step_runtime=reuse_step_runtime,
             reuse_audit_model=reuse_audit_model,
+            anode_overhang_params=anode_overhang_params,
+            anode_overhang_state=checkpoint.anode_overhang,
         )
         engine.sei_reference_thickness_m = checkpoint.sei_reference_thickness_m
         engine.provenance_validation = validation
@@ -1074,6 +1118,8 @@ class JouleMj1CCCVEngine:
             branch._step_runtime_cache = StepRuntimeCache()
         else:
             branch._step_runtime_cache = None
+        branch.anode_overhang_state = self.anode_overhang_state
+        branch.anode_overhang_params = self.anode_overhang_params
         branch._terminal = False
         return branch
 
@@ -1085,6 +1131,8 @@ class JouleMj1CCCVEngine:
             handoff=self._pending_handoff,
             mechanical_lam_increment_mol=self.mechanical_lam_increment_mol,
             provenance=dict(self._state_provenance),
+            anode_overhang_state=getattr(self, "anode_overhang_state", None),
+            anode_overhang_params=getattr(self, "anode_overhang_params", None),
         )
 
     def _make_forward(self) -> Any:
@@ -1209,9 +1257,13 @@ class JouleMj1CCCVEngine:
             )
             if explicit_action is not None:
                 coupled_kwargs["continuous_action"] = explicit_action
+            if self.anode_overhang_params is not None:
+                coupled_kwargs["anode_overhang_params"] = self.anode_overhang_params
+                coupled_kwargs["anode_overhang_state"] = self.anode_overhang_state
             if is_counterfactual and isinstance(runner, JouleMj1WettedDomainForward):
                 coupled_kwargs["allow_counterfactual_transition"] = True
             coupled = runner.run_coupled_m_cycle(**coupled_kwargs)
+            next_anode_overhang_state = coupled.pop("_anode_overhang_state", None)
             record.update(_jsonable(coupled))
             record["protocol_code"] = code
             forward = coupled.get("forward")
@@ -1325,6 +1377,10 @@ class JouleMj1CCCVEngine:
             self.mechanical_lam_increment_mol = float(
                 coupled["mechanical_lam_increment_mol"]
             )
+            if self.anode_overhang_params is not None:
+                if next_anode_overhang_state is None:
+                    raise ValueError("accepted cycle did not return its overhang state")
+                self.anode_overhang_state = next_anode_overhang_state
             self._model_time_s = snapshot.model_time_s + elapsed_model_s
             record.update(
                 status="completed",
@@ -1361,6 +1417,8 @@ class JouleMj1CCCVEngine:
                 self.boundary = snapshot.boundary
                 self._pending_handoff = snapshot.handoff
                 self.mechanical_lam_increment_mol = snapshot.mechanical_lam_increment_mol
+                self.anode_overhang_state = snapshot.anode_overhang_state
+                self.anode_overhang_params = snapshot.anode_overhang_params
                 self._model_time_s = snapshot.model_time_s
 
     def probe_capacity(self, *, cycle_index: int, probe_rate_c: float = 0.1) -> dict[str, Any]:
@@ -2100,6 +2158,8 @@ class JouleMj1CCCVEngine:
             reuse_audit_model=self.reuse_audit_model,
             counterfactual_action_history=self._counterfactual_action_history,
             allow_beyond_rpt500=allow_beyond_rpt500,
+            anode_overhang_params=self.anode_overhang_params,
+            anode_overhang_state=self.anode_overhang_state,
         )
         status = rpt.get("status", "rpt_incomplete")
         if status == "completed" and (
@@ -2176,6 +2236,8 @@ class JouleMj1CCCVEngine:
                 "model_time_s": model_time_s,
                 "seven_d_log10_values": self.log10_7d_parameters,
                 "sei_reference_thickness_m": self.sei_reference_thickness_m,
+                **({"anode_overhang": rpt["anode_overhang_state"].to_dict()}
+                   if self.anode_overhang_params is not None else {}),
             }
             saved_path = str(save_endpoint_checkpoint(checkpoint_dir, save_payload))
         self._model_time_s = model_time_s
@@ -2183,6 +2245,8 @@ class JouleMj1CCCVEngine:
         self._state_provenance = provenance
         self.boundary, self._pending_handoff = rpt["final_boundary"], rpt["final_handoff"]
         self.mechanical_lam_increment_mol = mechanical_lam_increment_mol
+        if self.anode_overhang_params is not None:
+            self.anode_overhang_state = rpt["anode_overhang_state"]
         self._terminal = False
         return {"status": "completed", "rpt_cycle": rpt_cycle, "rpt": serialized_rpt,
                 "checkpoint_exported": saved_path is not None, "checkpoint_path": saved_path,
@@ -2259,6 +2323,8 @@ class JouleMj1CCCVEngine:
             equation_diagnostic=self.equation_diagnostic,
             reuse_step_runtime=self.reuse_step_runtime,
             reuse_audit_model=self.reuse_audit_model,
+            anode_overhang_params=self.anode_overhang_params,
+            anode_overhang_state=self.anode_overhang_state,
         )
         if rpt.get("status") != "completed":
             return {
@@ -2314,6 +2380,8 @@ class JouleMj1CCCVEngine:
                 "model_time_s": float(staged_checkpoint["model_time_s"]),
                 "seven_d_log10_values": tuple(staged_checkpoint["seven_d_log10_values"]),
                 "sei_reference_thickness_m": float(staged_checkpoint["sei_reference_thickness_m"]),
+                **({"anode_overhang": staged_checkpoint["anode_overhang_state"].to_dict()}
+                   if self.anode_overhang_params is not None else {}),
             }
             saved_path = str(save_endpoint_checkpoint(checkpoint_dir, save_payload))
         completed_time = float(rpt.get("completed_model_time_s", 0.0))
@@ -2323,6 +2391,8 @@ class JouleMj1CCCVEngine:
         self.boundary = rpt["final_boundary"]
         self._pending_handoff = rpt["final_handoff"]
         self.mechanical_lam_increment_mol = float(rpt["mechanical_lam_increment_mol"])
+        if self.anode_overhang_params is not None:
+            self.anode_overhang_state = rpt["anode_overhang_state"]
         self._terminal = True
         record = {
             "status": "completed",

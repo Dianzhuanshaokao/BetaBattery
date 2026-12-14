@@ -924,7 +924,7 @@ class JouleMj1SevenDForward:
             if control == "REST":
                 duration_s = self._duration_step_seconds(spec)
                 step = self.pybamm.step.rest(
-                    duration=f"{duration_s:.15g} seconds",
+                    duration=f"{duration_s:.17g} seconds",
                     description=phase,
                     tags=[phase],
                     skip_ok=False,
@@ -942,7 +942,7 @@ class JouleMj1SevenDForward:
                     raise ValueError(f"{phase} nominal current differs from its C-rate")
                 step = self.pybamm.step.c_rate(
                     -c_rate if direction == "charge" else c_rate,
-                    duration=f"{duration_s:.15g} seconds",
+                    duration=f"{duration_s:.17g} seconds",
                     description=phase,
                     tags=[phase],
                     direction=direction,

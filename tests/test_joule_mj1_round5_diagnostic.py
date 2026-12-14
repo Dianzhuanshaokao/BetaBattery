@@ -833,12 +833,16 @@ def test_render_round1_report_accepts_json_string_cycle_keys(tmp_path):
     assert "RPT200" in rendered and "RPT400" in rendered and "38/38 batches" in rendered
 
 
-def test_ageing_forward_duration_step_preserves_fifteen_significant_digits():
+@pytest.mark.parametrize(
+    "duration_s",
+    [600.0, 160836.0345929644, 161081.856596848, 245.8220038836011],
+)
+def test_ageing_forward_duration_step_preserves_float64_round_trip(duration_s):
+    import sys
     from types import SimpleNamespace
 
     from cccv_simulation.ageing_forward import JouleMj1SevenDForward
 
-    duration_s = 161081.856596848
     calls = []
 
     class FakeStep:
@@ -882,9 +886,15 @@ def test_ageing_forward_duration_step_preserves_fifteen_significant_digits():
 
     assert len(steps) == 2
     assert [kwargs["duration"] for _, kwargs in calls] == [
-        "161081.856596848 seconds",
-        "161081.856596848 seconds",
+        f"{duration_s:.17g} seconds",
+        f"{duration_s:.17g} seconds",
     ]
+    for _, kwargs in calls:
+        parsed_s = float(kwargs["duration"].removesuffix(" seconds"))
+        difference_s = abs(parsed_s - duration_s)
+        tolerance_s = 8 * sys.float_info.epsilon * max(1.0, duration_s)
+        assert difference_s == 0.0
+        assert difference_s <= tolerance_s
 
 
 def test_contrast1_preflight_uses_fixed_coordinates_and_d400_four_step_plan(tmp_path, monkeypatch):
@@ -961,12 +971,19 @@ def test_contrast1_preflight_uses_fixed_coordinates_and_d400_four_step_plan(tmp_
 
 
 @pytest.mark.parametrize("arm_label", ["unanchored", "anchored"])
-def test_contrast1_arm_executes_one_registered_four_step_probe(tmp_path, monkeypatch, arm_label):
+@pytest.mark.parametrize("state_isolated", [True, False])
+def test_contrast1_arm_executes_one_registered_four_step_probe(
+    tmp_path, monkeypatch, arm_label, state_isolated
+):
     from types import SimpleNamespace
     from contextlib import nullcontext
     import sys
 
     import cccv_simulation.round5_cell8_controls as controls
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.rpt_protocol import rebuild_boundary_and_handoff as real_rebuild_boundary_and_handoff
+    from cccv_simulation.wetted_domain import SolidDomainTransfer, SolidLithiumInventory
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary, AccessibleDomainBoundaryUpdate
 
     probe_steps = [
         {"phase": phase, "event_completed": True, "expected_termination": f"{phase} event", "actual_termination": f"{phase} event"}
@@ -977,13 +994,60 @@ def test_contrast1_arm_executes_one_registered_four_step_probe(tmp_path, monkeyp
             "RPT_discharge_CV",
         )
     ]
+    native_solution = SimpleNamespace(last_state=object())
+    solid = SolidLithiumInventory(1.0, 2.0, 0.0, 0.0, 0.0, 0.0)
+    local_boundary = DryoutBoundary(
+        pore_volume_m3=1.0,
+        jelly_roll_liquid_volume_m3=1.0,
+        reservoir_volume_m3=0.0,
+        jelly_roll_lithium_mol=1.0,
+        jelly_roll_ec_mol=1.0,
+        reservoir_lithium_mol=0.0,
+        reservoir_ec_mol=0.0,
+        effective_wetted_fraction=1.0,
+    )
+    next_boundary = AccessibleDomainBoundary(
+        accessible_fraction=0.9,
+        dry_pore_volume_m3=0.1,
+        local=local_boundary,
+        dry_solid_increment=solid,
+    )
+    boundary_update = AccessibleDomainBoundaryUpdate(
+        accepted=True,
+        state=next_boundary,
+        external_batch=None,
+        external_update=None,
+        solid_transfer=SolidDomainTransfer(
+            fraction_before=1.0,
+            fraction_after=0.9,
+            wetted=solid,
+            dry_increment=solid,
+            transferred=solid,
+        ),
+        diagnostics={
+            "physical_pore_volume_conservation_residual_m3": 0.0,
+            "pore_volume_delta_m3": 0.0,
+            "old_accessible_fraction": 1.0,
+        },
+        rejection_reasons=(),
+        source_dfn_end_liquid_lithium_mol=1.0,
+        target_mixed_liquid_lithium_mol=1.0,
+    )
+    rebuild_records = []
+
+    def tracking_rebuild(record):
+        rebuild_records.append(record)
+        assert record["forward"]["continuation_solution"] is native_solution
+        assert isinstance(record["boundary_update"], dict)
+        return real_rebuild_boundary_and_handoff(record)
+
     fake_rpt_protocol = SimpleNamespace(
         rpt_mode_list=lambda: [{
             "charge_c_rate": 0.1,
             "full_charge_steps": [dict(step) for step in probe_steps[:2]],
             "full_discharge_steps": [dict(step) for step in probe_steps[2:]],
         }],
-        rebuild_boundary_and_handoff=lambda _record: ("post-boundary", "post-handoff"),
+        rebuild_boundary_and_handoff=tracking_rebuild,
     )
     fake_endpoint_initial_state = SimpleNamespace(
         compute_0p1c_qv_summary=lambda _steps, observation_qv=None: {
@@ -1000,26 +1064,28 @@ def test_contrast1_arm_executes_one_registered_four_step_probe(tmp_path, monkeyp
     monkeypatch.setitem(sys.modules, "cccv_simulation.rpt_protocol", fake_rpt_protocol)
     monkeypatch.setitem(sys.modules, "cccv_simulation.spatial_average", fake_spatial_average)
     monkeypatch.setitem(sys.modules, "cccv_simulation.wetted_domain_forward", fake_wetted_domain_forward)
-    monkeypatch.setattr(
-        controls,
-        "_extract_solution_inventories",
-        lambda *_args: {
+    def extract_inventories(solution, boundary, handoff):
+        if solution is native_solution.last_state:
+            assert isinstance(boundary, AccessibleDomainBoundary)
+            assert boundary.accessible_fraction == pytest.approx(0.9)
+            assert handoff.target_fraction == pytest.approx(0.9)
+        return {
             "solution": {"total_lithium_mol": 1.0},
             "boundary": {"pore_volume_m3": 1.0},
             "handoff": {"source_liquid_lithium_mol": 1.0},
-        },
-    )
+        }
+
+    monkeypatch.setattr(controls, "_extract_solution_inventories", extract_inventories)
     coupled_calls = []
     forward_calls = []
 
     class FakeForward:
         def _run(self, **_kwargs):
             forward_calls.append(1)
-            solution = SimpleNamespace(last_state=object())
             return {
                 "status": "completed",
                 "step_results": probe_steps,
-                "continuation_solution": solution,
+                "continuation_solution": native_solution,
                 "continuation_state_provenance": {"completed_event": "discharge_complete"},
             }
 
@@ -1030,12 +1096,7 @@ def test_contrast1_arm_executes_one_registered_four_step_probe(tmp_path, monkeyp
             "status": "completed",
             "accepted_for_continuation": True,
             "whole_cell_lithium_balance_residual_mol": 0.0,
-            "boundary_update": {
-                "diagnostics": {
-                    "physical_pore_volume_conservation_residual_m3": 0.0,
-                    "pore_volume_delta_m3": 0.0,
-                }
-            },
+            "boundary_update": boundary_update,
             "forward": result,
             "mechanical_lam_increment_mol": 0.0,
             "dryout_observables": {"physical_state_valid": True},
@@ -1056,10 +1117,16 @@ def test_contrast1_arm_executes_one_registered_four_step_probe(tmp_path, monkeyp
             self.amount_tolerance_mol = 1e-8
             self.volume_tolerance_m3 = 1e-12
             self.state_provenance = {"protocol_code": "D", "completed_cycle": 400}
+            self.snapshot_count = 0
 
         def _snapshot(self):
+            self.snapshot_count += 1
             return SimpleNamespace(
-                state=self.state,
+                state=(
+                    self.state
+                    if state_isolated or self.snapshot_count == 1
+                    else object()
+                ),
                 boundary=self.boundary,
                 handoff=self._pending_handoff,
                 model_time_s=1.0,
@@ -1079,6 +1146,14 @@ def test_contrast1_arm_executes_one_registered_four_step_probe(tmp_path, monkeyp
     assert coupled_calls[0]["rpt_cycle"] == 400
     assert coupled_calls[0]["forward_call"] is not None
     assert result["arm"] == arm_label
+    assert result["probe"]["main_state_isolated"] is state_isolated
+    if not state_isolated:
+        assert result["status"] == "failed"
+        assert result["probe"]["status"] == "failed"
+        assert result["probe"]["capacity_ah"] is None
+        assert "main engine state" in result["failure_reason"]
+        return
+
     assert result["status"] == "completed"
     assert result["probe"]["step_count"] == 4
     assert result["probe"]["protocol"] == "registered_0p1c_four_step_charge_discharge"
@@ -1094,6 +1169,8 @@ def test_contrast1_arm_executes_one_registered_four_step_probe(tmp_path, monkeyp
     assert result["probe"]["whole_cell_lithium_balance_residual_mol"] == 0.0
     assert result["probe"]["physical_pore_volume_conservation_residual_m3"] == 0.0
     assert result["probe"]["main_state_isolated"] is True
+    assert len(rebuild_records) == 1
+    assert result["probe"]["inventories_after"]["boundary"]["pore_volume_m3"] == 1.0
 
 
 def test_contrast2_matching_failure_skips_probe_and_d401():
@@ -1159,12 +1236,90 @@ def test_contrast1_d400_projection_rejection_is_indeterminate_and_reports_diagno
     )
     clipped_result = SimpleNamespace(mapping=(corrected_projection_clipped, corrected_projection))
     assert controls._projection_clipping_performed(clipped_result, request) is True
-    probe_ok = {"probe": {"status": "completed"}}
+    probe_ok = {"probe": {"status": "completed", "main_state_isolated": True}}
     assert controls._contrast1_status(
         anchored_projection_accepted=False,
         unanchored=probe_ok,
         anchored={"probe": None},
     ) == "indeterminate"
+    assert controls._contrast1_status(
+        anchored_projection_accepted=True,
+        unanchored=probe_ok,
+        anchored={"probe": {"status": "completed", "main_state_isolated": False}},
+    ) == "indeterminate"
+    assert controls._contrast1_status(
+        anchored_projection_accepted=True,
+        unanchored=probe_ok,
+        anchored={"probe": {"status": "completed", "main_state_isolated": True}},
+    ) == "completed"
+
+
+def test_contrast1_preserves_registered_native_checkpoint_seven_d_role():
+    import ast
+    import inspect
+
+    import cccv_simulation.round5_cell8_controls as controls
+
+    tree = ast.parse(inspect.getsource(controls.run_contrast1))
+    role_arguments = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+            continue
+        if node.func.id not in {
+            "build_endpoint_fixed_parameter_candidate",
+            "build_endpoint_corrected_state",
+        }:
+            continue
+        role = next(keyword.value for keyword in node.keywords if keyword.arg == "seven_d_role")
+        role_arguments[node.func.id] = ast.literal_eval(role)
+
+    assert role_arguments == {
+        "build_endpoint_fixed_parameter_candidate": "native_checkpoint_preserved",
+        "build_endpoint_corrected_state": "native_checkpoint_preserved",
+    }
+
+
+@pytest.mark.parametrize(
+    "sham_probe",
+    [
+        {
+            "status": "failed",
+            "capacity_ah": 2.8,
+            "main_state_isolated": True,
+            "branch_state_isolated": True,
+        },
+        {
+            "status": "completed",
+            "capacity_ah": 2.8,
+            "main_state_isolated": True,
+            "branch_state_isolated": False,
+        },
+    ],
+)
+def test_contrast2_invalid_sham_probe_is_excluded_and_rendered(sham_probe):
+    import cccv_simulation.round5_cell8_controls as controls
+
+    isolated_probe = controls._isolated_sham_probe_comparison(
+        sham_probe=sham_probe,
+        rpt_capacity_ah=2.81,
+    )
+    assert isolated_probe["sham_conditioned_ah"] is None
+    assert isolated_probe["rpt_minus_sham_0p1c_mAh"] is None
+    assert isolated_probe["sham_probe_status"] == sham_probe["status"]
+
+    report = controls.render_round2_controls_report(
+        {},
+        {
+            "status": "completed_matched",
+            "d401_executed": True,
+            "isolated_0p1c_probes": isolated_probe,
+            "d401_comparison": {"rpt_minus_sham_J_mAh": 12.5},
+        },
+    )
+    assert f"`{sham_probe['status']}`" in report
+    assert f"`{str(sham_probe['main_state_isolated']).lower()}`" in report
+    assert f"`{str(sham_probe['branch_state_isolated']).lower()}`" in report
+    assert "`12.5 mAh`" in report
 
 
 @pytest.mark.parametrize(
@@ -1294,6 +1449,7 @@ def test_render_round2_controls_report_accepts_completed_and_indeterminate(
                 "probe": {
                     "status": "completed",
                     "capacity_ah": 3.02,
+                    "main_state_isolated": False,
                     "encoded_qv_rmse_vs_cell8_rpt400": 0.1,
                     "cutoff_events": [
                         {"phase": phase, "event_completed": True}
@@ -1336,6 +1492,13 @@ def test_render_round2_controls_report_accepts_completed_and_indeterminate(
             "lithium_balance_residual_mol": 1e-12,
             "pore_volume_residual_m3": 1e-15,
         },
+        "isolated_0p1c_probes": {
+            "sham_conditioned_ah": None,
+            "sham_probe_status": "failed",
+            "main_state_isolated": False,
+            "branch_state_isolated": True,
+            "rpt_minus_sham_0p1c_mAh": None,
+        },
         "d401_comparison": {
             "shared_q400_1c_ah": 3.0,
             "reused_rpt_arm_q401_1c_ah": 2.99,
@@ -1357,10 +1520,16 @@ def test_render_round2_controls_report_accepts_completed_and_indeterminate(
     assert code == 0
     assert "Contrast 1 status / commit / Slurm job" in report
     assert "indeterminate" in report
+    assert "completed/expected `0/2`" in report
+    assert (
+        "- unanchored: status `failed`, capacity `未记录`, "
+        "signed/absolute error `未记录` / `未记录`"
+    ) in report
     assert contrast2_status in report
+    assert "Sham 0.1C probe status / main-state isolated / branch-state isolated: `failed` / `false` / `true`" in report
     assert "161081.856596848 s" in report
     assert "negative_sei_lithium_loss_mol" in report
-    assert "ageing_forward.py" in report and ":.15g" in report
+    assert "ageing_forward.py" in report and ":.17g" in report
 
     overwrite_dir = tmp_path / "report_overwrite"
     overwrite_dir.mkdir()
@@ -1372,3 +1541,836 @@ def test_render_round2_controls_report_accepts_completed_and_indeterminate(
     assert overwrite_code == 2
     assert "refusing to overwrite scientific output" in capsys.readouterr().err
     assert overwrite_path.read_text(encoding="utf-8") == "sentinel\n"
+
+
+def _round5_boundary_update_dataclass():
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.wetted_domain import SolidDomainTransfer, SolidLithiumInventory
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary, AccessibleDomainBoundaryUpdate
+
+    solid = SolidLithiumInventory(1.0, 2.0, 0.0, 0.0, 0.0, 0.0)
+    local = DryoutBoundary(
+        pore_volume_m3=1.0,
+        jelly_roll_liquid_volume_m3=1.0,
+        reservoir_volume_m3=0.0,
+        jelly_roll_lithium_mol=1.0,
+        jelly_roll_ec_mol=1.0,
+        reservoir_lithium_mol=0.0,
+        reservoir_ec_mol=0.0,
+        effective_wetted_fraction=1.0,
+    )
+    return AccessibleDomainBoundaryUpdate(
+        accepted=True,
+        state=AccessibleDomainBoundary(
+            accessible_fraction=0.9,
+            dry_pore_volume_m3=0.1,
+            local=local,
+            dry_solid_increment=solid,
+        ),
+        external_batch=None,
+        external_update=None,
+        solid_transfer=SolidDomainTransfer(
+            fraction_before=1.0,
+            fraction_after=0.9,
+            wetted=solid,
+            dry_increment=solid,
+            transferred=solid,
+        ),
+        diagnostics={
+            "physical_pore_volume_conservation_residual_m3": 0.0,
+            "pore_volume_delta_m3": 0.0,
+            "old_accessible_fraction": 1.0,
+        },
+        rejection_reasons=(),
+        source_dfn_end_liquid_lithium_mol=1.0,
+        target_mixed_liquid_lithium_mol=1.0,
+    )
+
+
+def test_contrast2_normalizes_real_boundary_update_and_preserves_solution(monkeypatch):
+    from types import SimpleNamespace
+
+    import cccv_simulation.round5_cell8_controls as controls
+    from cccv_simulation.rpt_protocol import rebuild_boundary_and_handoff
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundaryUpdate
+
+    native_solution = SimpleNamespace(last_state=object())
+    forward = {"continuation_solution": native_solution, "step_results": []}
+    raw_record = {
+        "status": "completed",
+        "accepted_for_continuation": True,
+        "whole_cell_lithium_balance_residual_mol": 0.0,
+        "boundary_update": _round5_boundary_update_dataclass(),
+        "forward": forward,
+        "dryout_observables": {"physical_state_valid": True},
+    }
+    assert isinstance(raw_record["boundary_update"], AccessibleDomainBoundaryUpdate)
+
+    normalized = controls._normalize_coupled_record(raw_record)
+    assert normalized["forward"] is forward
+    assert normalized["forward"]["continuation_solution"] is native_solution
+    assert isinstance(normalized["boundary_update"], dict)
+
+    engine = SimpleNamespace(amount_tolerance_mol=1e-8, volume_tolerance_m3=1e-12)
+    controls._check_batch_conservation(normalized, engine, label="sham_conditioning")
+    boundary, handoff = rebuild_boundary_and_handoff(normalized)
+    assert boundary.accessible_fraction == pytest.approx(0.9)
+    assert handoff.target_fraction == pytest.approx(0.9)
+    assert normalized["boundary_update"]["diagnostics"][
+        "physical_pore_volume_conservation_residual_m3"
+    ] == 0.0
+
+    extracted = []
+
+    def extract_inventories(solution, rebuilt_boundary, rebuilt_handoff):
+        extracted.append((solution, rebuilt_boundary, rebuilt_handoff))
+        return {
+            "solution": {"total_lithium_mol": 3.0},
+            "boundary": {"pore_volume_m3": rebuilt_boundary.local.pore_volume_m3},
+            "handoff": {"target_liquid_lithium_mol": rebuilt_handoff.target_liquid_lithium_mol},
+        }
+
+    monkeypatch.setattr(controls, "_extract_solution_inventories", extract_inventories)
+    inventories = controls._extract_solution_inventories(native_solution.last_state, boundary, handoff)
+    assert extracted[0][0] is native_solution.last_state
+    assert inventories["boundary"]["pore_volume_m3"] == 1.0
+    assert inventories["handoff"]["target_liquid_lithium_mol"] == 1.0
+
+
+def test_batch_conservation_error_surfaces_nested_diagnostics_with_outer_precedence():
+    from types import SimpleNamespace
+
+    import cccv_simulation.round5_cell8_controls as controls
+
+    record = {
+        "status": "cycle_solver_failed",
+        "accepted_for_continuation": False,
+        "failure_message": "outer message wins",
+        "failure_traceback": None,
+        "forward": {
+            "status": "solver_failed",
+            "failure_message": "nested message",
+            "failure_traceback": "first traceback line\nsecond traceback line",
+            "solver_error_event": {"z": 2, "a": "错误"},
+            "failure_step_diagnostic": {"phase": "D401", "step": 3},
+        },
+    }
+
+    with pytest.raises(RuntimeError) as exc_info:
+        controls._check_batch_conservation(record, SimpleNamespace(), label="sham_conditioning")
+
+    message = str(exc_info.value)
+    assert "status=cycle_solver_failed" in message
+    assert "accepted_for_continuation=False" in message
+    assert "forward_status=solver_failed" in message
+    assert "failure_message=outer message wins" in message
+    assert 'solver_error_event={"a": "错误", "z": 2}' in message
+    assert 'failure_step_diagnostic={"phase": "D401", "step": 3}' in message
+    assert "failure_traceback=first traceback line\nsecond traceback line" in message
+
+
+def test_batch_conservation_error_falls_back_per_field_and_explicitly_reports_missing_json():
+    from types import SimpleNamespace
+
+    import cccv_simulation.round5_cell8_controls as controls
+
+    record = {
+        "status": "cycle_solver_failed",
+        "accepted_for_continuation": False,
+        "failure_message": None,
+        "failure_traceback": None,
+        "solver_error_event": None,
+        "forward": {
+            "status": "solver_failed",
+            "failure_message": "nested failure",
+            "failure_traceback": "line one\nline two",
+            "failure_step_diagnostic": {"event": "voltage cut-off", "index": 4},
+        },
+    }
+
+    with pytest.raises(RuntimeError) as exc_info:
+        controls._check_batch_conservation(record, SimpleNamespace(), label="sham_conditioning")
+
+    message = str(exc_info.value)
+    assert "failure_message=nested failure" in message
+    assert 'failure_step_diagnostic={"event": "voltage cut-off", "index": 4}' in message
+    assert "solver_error_event=null" in message
+    assert "failure_traceback=line one\nline two" in message
+
+    without_diagnostics = dict(record, forward={"status": "solver_failed"})
+    with pytest.raises(RuntimeError) as missing_info:
+        controls._check_batch_conservation(without_diagnostics, SimpleNamespace(), label="sham_conditioning")
+    assert "failure_message=None" in str(missing_info.value)
+    assert "failure_step_diagnostic=null" in str(missing_info.value)
+    assert "solver_error_event=null" in str(missing_info.value)
+    assert "failure_traceback=None" in str(missing_info.value)
+
+
+def test_contrast2_solver_failure_exits_two_before_creating_scientific_outputs(
+    tmp_path, monkeypatch, capsys
+):
+    from types import SimpleNamespace
+    import sys
+
+    import cccv_simulation.round5_cell8_controls as controls
+    from scripts import joule_mj1_round5_controls as controls_cli
+
+    pre_ckpt = SimpleNamespace(
+        provenance={"protocol_code": "D", "completed_cycle": 400},
+        boundary=object(),
+        pending_handoff=object(),
+        native_solution=object(),
+        mechanical_lam_increment_mol=0.0,
+        model_time_s=100.0,
+    )
+    context = {
+        "base_engine": SimpleNamespace(ec_partial_molar_volume_m3_mol=1.0),
+        "pre_ckpt": pre_ckpt,
+        "post_ckpt": SimpleNamespace(),
+        "rpt400_json": {"model_time_delta_s": 5.0},
+        "action_history": ["DMMH"],
+    }
+    failure_forward = {
+        "status": "solver_failed",
+        "failure_message": "synthetic sham solver failure",
+        "failure_traceback": "solver line one\nsolver line two",
+        "solver_error_event": {"event": "voltage failure", "step": 2},
+        "failure_step_diagnostic": {"phase": "sham_conditioning", "index": 2},
+    }
+    failed_record = {
+        "status": "cycle_solver_failed",
+        "accepted_for_continuation": False,
+        "forward": failure_forward,
+    }
+    fake_forward_module = SimpleNamespace(
+        _run_coupled_boundary_cycle=lambda *_args, **_kwargs: failed_record
+    )
+    monkeypatch.setitem(sys.modules, "cccv_simulation.spatial_average", SimpleNamespace(corrected_spatial_averages=lambda: __import__("contextlib").nullcontext()))
+    monkeypatch.setitem(sys.modules, "cccv_simulation.wetted_domain_forward", fake_forward_module)
+    monkeypatch.setattr(controls, "load_cell8_pre_rpt400_context", lambda **_kwargs: context)
+    monkeypatch.setattr(controls, "compute_sham_conditioning_plan", lambda **_kwargs: {"target_elapsed_model_time_s": 5.0})
+    monkeypatch.setattr(controls, "sham_step_specs", lambda _plan: [])
+    monkeypatch.setattr(controls, "_make_engine_forward", lambda *_args, **_kwargs: object())
+    monkeypatch.setenv("SLURM_CPUS_PER_TASK", "1")
+
+    output_dir = tmp_path / "contrast2_rpt400_matched_sham"
+    code = controls_cli.main(
+        [
+            "--run-contrast2",
+            "--data-root",
+            str(tmp_path / "data"),
+            "--results-root",
+            str(tmp_path / "results"),
+            "--output-dir",
+            str(output_dir),
+        ]
+    )
+
+    assert code == 2
+    stderr = capsys.readouterr().err
+    assert "round5 controls failed: RuntimeError: sham_conditioning failed" in stderr
+    assert "synthetic sham solver failure" in stderr
+    assert "solver line one\nsolver line two" in stderr
+    assert 'solver_error_event={"event": "voltage failure", "step": 2}' in stderr
+    assert 'failure_step_diagnostic={"index": 2, "phase": "sham_conditioning"}' in stderr
+    assert not (output_dir / "contrast2_result.json").exists()
+    assert not (output_dir / "sham_conditioned_state").exists()
+    assert not (output_dir / "sham_d401_state").exists()
+
+
+def _install_contrast1_projection_fixture(monkeypatch, tmp_path, *, failure_at=None, failure=None):
+    from types import SimpleNamespace
+    import sys
+
+    import numpy as np
+    import cccv_simulation.round5_cell8_controls as controls
+    from cccv_simulation.endpoint_state import EndpointCheckpoint, EndpointStateProjectionInfeasible
+
+    def trip(stage):
+        if failure_at == stage:
+            raise failure
+
+    projection = SimpleNamespace(
+        eps_s_before=np.array([1.0]),
+        eps_s_after=np.array([1.0]),
+        eps_s_native_volume_mean=1.0,
+        c_s_before_mol_m3=np.array([1.0]),
+        c_s_after_mol_m3=np.array([2.0]),
+        c_offset_mol_m3=1.0,
+    )
+    corrected = SimpleNamespace(
+        mapping=(projection, projection),
+        provenance={"mapping_name": "fixture"},
+        solution=object(),
+        inventories_before={},
+        inventories_after={},
+        delta_particle_lithium_mol=0.0,
+    )
+    request = SimpleNamespace(
+        sampling_parameter_names=("eps_s_n", "eps_s_p"),
+        physical_parameters_by_name={"eps_s_n": 1.0, "eps_s_p": 1.0},
+    )
+    candidate = SimpleNamespace(parameter_values={"candidate": 1.0})
+    target_forward = SimpleNamespace(model=object(), solver=object(), var_pts={})
+
+    def load_prior_config(_path):
+        trip("load_prior_config")
+        return {"prior": "decoded"}
+
+    def build_request(*_args, **_kwargs):
+        trip("build_endpoint_state_mapping_request")
+        return request
+
+    def build_candidate(*_args, **_kwargs):
+        trip("build_endpoint_fixed_parameter_candidate")
+        return candidate
+
+    def make_forward(*_args, **_kwargs):
+        trip("_make_engine_forward")
+        return target_forward
+
+    def build_corrected(*_args, **_kwargs):
+        trip("build_endpoint_corrected_state")
+        return corrected
+
+    def evaluate(*_args, **_kwargs):
+        trip("evaluate_wetted_initial_state")
+        return {"candidate": "audit"}
+
+    def rebuild(*_args, **_kwargs):
+        trip("rebuild_endpoint_candidate_target_state")
+        return object(), object(), {}, {"accepted": True}
+
+    fake_endpoint_initial_state = SimpleNamespace(
+        build_endpoint_corrected_state=build_corrected,
+        rebuild_endpoint_candidate_target_state=rebuild,
+    )
+    fake_endpoint_state = SimpleNamespace(
+        EndpointCheckpoint=EndpointCheckpoint,
+        EndpointStateProjectionInfeasible=EndpointStateProjectionInfeasible,
+        NativeEndpointContext=lambda **kwargs: SimpleNamespace(**kwargs),
+    )
+    fake_endpoint_target = SimpleNamespace(
+        DEFAULT_PRIOR_CONFIG="fixture_prior.json",
+        load_observation_qv=lambda *_args, **_kwargs: np.zeros((2, 2)),
+    )
+    fake_rpt_forward = SimpleNamespace(
+        evaluate_wetted_initial_state=lambda *args, **kwargs: evaluate(*args, **kwargs)
+    )
+    monkeypatch.setitem(sys.modules, "cccv_simulation.endpoint_initial_state", fake_endpoint_initial_state)
+    monkeypatch.setitem(sys.modules, "cccv_simulation.endpoint_state", fake_endpoint_state)
+    monkeypatch.setitem(sys.modules, "cccv_simulation.endpoint_target", fake_endpoint_target)
+    monkeypatch.setitem(sys.modules, "cccv_simulation.spatial_average", SimpleNamespace(corrected_spatial_averages=lambda: __import__("contextlib").nullcontext()))
+    monkeypatch.setitem(sys.modules, "cccv_simulation.wetted_domain_forward", fake_rpt_forward)
+    monkeypatch.setitem(sys.modules, "data_processing.mj1_raw_qv", SimpleNamespace(load_config=load_prior_config))
+    monkeypatch.setitem(
+        sys.modules,
+        "identification_11d.endpoint_sbi",
+        SimpleNamespace(
+            EndpointRPTCondition=lambda **kwargs: SimpleNamespace(**kwargs),
+            build_endpoint_state_mapping_request=build_request,
+        ),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "identification_7d.fixed_parameters",
+        SimpleNamespace(build_endpoint_fixed_parameter_candidate=build_candidate),
+    )
+
+    pre_ckpt = SimpleNamespace(
+        provenance={
+            "completed_event": "rpt400_not_started_after_d400",
+            "state_kind": "pybamm_solution",
+        },
+        native_solution=object(),
+        boundary=SimpleNamespace(accessible_fraction=0.9),
+        pending_handoff=object(),
+        mechanical_lam_increment_mol=0.0,
+        model_time_s=400.0,
+        seven_d_log10_values=tuple(float(i) for i in range(7)),
+        sei_reference_thickness_m=5e-9,
+    )
+    base_engine = SimpleNamespace(candidate=SimpleNamespace(parameter_values={"fixed": 1.0}))
+    context = {
+        "repo_root": tmp_path,
+        "data_root": tmp_path,
+        "pre_path": tmp_path / "pre_rpt400_state/endpoint_checkpoint.json",
+        "base_engine": base_engine,
+        "pre_ckpt": pre_ckpt,
+        "action_history": ["DMMH"],
+    }
+    monkeypatch.setattr(controls, "load_cell8_pre_rpt400_context", lambda **_kwargs: context)
+    monkeypatch.setattr(controls, "_fixed_11d_phase_audit", lambda _ctx: {"source_path": "fixture"})
+    monkeypatch.setattr(controls, "_registered_fixed_11d_coordinates", lambda _ctx: np.arange(11, dtype=float))
+    monkeypatch.setattr(controls, "_read_json", lambda _path: {"source_member": "cell8-rpt400", "endpoint_capacity_ah": 3.1})
+    monkeypatch.setattr(controls, "_make_engine_forward", make_forward)
+    monkeypatch.setattr(controls, "_adopt_checkpoint_on_engine", lambda *_args, **_kwargs: SimpleNamespace())
+    monkeypatch.setattr(
+        controls,
+        "_run_isolated_0p1c_qv_probe",
+        lambda *, arm_label, **_kwargs: {
+            "arm": arm_label,
+            "status": "completed",
+            "probe": {"status": "completed", "capacity_ah": 3.0},
+        },
+    )
+    monkeypatch.setattr(
+        controls,
+        "_extract_solution_inventories",
+        lambda *_args: {"solution": {}, "boundary": {}, "handoff": {}},
+    )
+    monkeypatch.setattr(controls, "_git_commit_sha", lambda _root: "fixture-sha")
+    return controls, EndpointStateProjectionInfeasible
+
+
+def test_contrast1_projection_infeasible_is_indeterminate_without_clipping(tmp_path, monkeypatch):
+    from cccv_simulation.endpoint_state import EndpointStateProjectionInfeasible
+
+    fake_failure = EndpointStateProjectionInfeasible("scaled porosity exceeds physical bound")
+    controls, _ = _install_contrast1_projection_fixture(
+        monkeypatch,
+        tmp_path,
+        failure_at="build_endpoint_corrected_state",
+        failure=fake_failure,
+    )
+    payload = controls.run_contrast1(
+        repo_root=tmp_path,
+        data_root=tmp_path,
+        results_root=tmp_path,
+        output_dir=tmp_path / "projection_infeasible",
+    )
+
+    assert payload["status"] == "indeterminate"
+    assert payload["projection_audit"]["anchored_projection_accepted"] is False
+    assert payload["projection_audit"]["out_of_bounds_rejected_without_clipping"] is True
+    assert payload["projection_audit"]["clipping_performed"] is False
+
+
+@pytest.mark.parametrize(
+    "candidate_error",
+    [
+        "candidate electrolyte lithium must be finite and positive",
+        "candidate accessible pore volume must be finite and positive",
+    ],
+)
+def test_contrast1_candidate_domain_value_error_is_indeterminate(tmp_path, monkeypatch, candidate_error):
+    controls, _ = _install_contrast1_projection_fixture(
+        monkeypatch,
+        tmp_path,
+        failure_at="rebuild_endpoint_candidate_target_state",
+        failure=ValueError(candidate_error),
+    )
+    payload = controls.run_contrast1(
+        repo_root=tmp_path,
+        data_root=tmp_path,
+        results_root=tmp_path,
+        output_dir=tmp_path / "candidate_domain_rejection",
+    )
+
+    assert payload["status"] == "indeterminate"
+    assert payload["projection_audit"]["anchored_projection_accepted"] is False
+    assert payload["projection_audit"]["out_of_bounds_rejected_without_clipping"] is False
+    assert candidate_error in payload["projection_audit"]["rejection_reason"]
+
+
+@pytest.mark.parametrize(
+    ("failure_at", "failure"),
+    [
+        ("load_prior_config", FileNotFoundError("missing prior config")),
+        ("load_prior_config", ValueError("prior decode error")),
+        ("build_endpoint_state_mapping_request", KeyError("missing sampling coordinate")),
+        ("build_endpoint_fixed_parameter_candidate", TypeError("candidate type mismatch")),
+        ("_make_engine_forward", TypeError("engine construction failed")),
+        ("evaluate_wetted_initial_state", ValueError("handoff fraction mismatch")),
+        ("rebuild_endpoint_candidate_target_state", ValueError("handoff fraction mismatch")),
+    ],
+)
+def test_contrast1_unrelated_anchor_errors_propagate(tmp_path, monkeypatch, failure_at, failure):
+    controls, _ = _install_contrast1_projection_fixture(
+        monkeypatch,
+        tmp_path,
+        failure_at=failure_at,
+        failure=failure,
+    )
+
+    with pytest.raises(type(failure)) as exc_info:
+        controls.run_contrast1(
+            repo_root=tmp_path,
+            data_root=tmp_path,
+            results_root=tmp_path,
+            output_dir=tmp_path / f"propagate_{failure_at}",
+        )
+    assert str(failure) in str(exc_info.value)
+
+
+def _mock_round5_slurm_python(tmp_path, monkeypatch):
+    import os
+    import sys
+
+    mock_python = tmp_path / "mock_python.sh"
+    call_log = tmp_path / "python_calls.log"
+    mock_python.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        "printf '%s\\n' \"$*\" >> \"$MOCK_PYTHON_LOG\"\n"
+        "if [[ \"${1:-}\" == \"-c\" ]]; then\n"
+        "  exec \"$MOCK_REAL_PYTHON\" \"$@\"\n"
+        "fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    mock_python.chmod(0o755)
+    monkeypatch.setenv("SLURM_CPUS_PER_TASK", "1")
+    monkeypatch.setenv("BETABATTERY_WORKTREE", str(Path(__file__).resolve().parents[1]))
+    monkeypatch.setenv("BETABATTERY_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("BETABATTERY_RESULTS_DIR", str(tmp_path / "results"))
+    monkeypatch.setenv("BETABATTERY_CONTROL_OUTPUT", str(tmp_path / "control_output"))
+    monkeypatch.setenv("BETABATTERY_PYTHON", str(mock_python))
+    monkeypatch.setenv("MOCK_REAL_PYTHON", sys.executable)
+    monkeypatch.setenv("MOCK_PYTHON_LOG", str(call_log))
+    return call_log, tmp_path / "control_output" / "preflight.json"
+
+
+@pytest.mark.parametrize(
+    ("contrast", "args", "plan_key"),
+    [
+        ("contrast1", ["contrast1", "--skip-preflight"], "plan"),
+        ("contrast1", ["--skip-preflight", "contrast1"], "plan"),
+        ("contrast2", ["contrast2", "--skip-preflight"], "pre_solve_fixed_plan"),
+        ("contrast2", ["--skip-preflight", "contrast2"], "pre_solve_fixed_plan"),
+        ("contrast2_matched", ["contrast2_matched", "--skip-preflight"], "pre_solve_fixed_plan"),
+        ("contrast2_matched", ["--skip-preflight", "contrast2_matched"], "pre_solve_fixed_plan"),
+    ],
+)
+def test_round5_slurm_skip_preflight_runs_without_modifying_preflight(
+    tmp_path, monkeypatch, contrast, args, plan_key
+):
+    import os
+    import subprocess
+
+    call_log, preflight_path = _mock_round5_slurm_python(tmp_path, monkeypatch)
+    preflight_path.parent.mkdir(parents=True)
+    preflight_bytes = json.dumps(
+        {"cell_id": 8, "status": "passed", plan_key: {"sentinel": "keep"}}
+    ).encode("utf-8") + b"\n"
+    preflight_path.write_bytes(preflight_bytes)
+
+    completed = subprocess.run(
+        ["bash", str(Path(__file__).resolve().parents[1] / "scripts/run_joule_mj1_round5_control_slurm.sh"), *args],
+        cwd=tmp_path,
+        env=os.environ.copy(),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert preflight_path.read_bytes() == preflight_bytes
+    invocations = call_log.read_text(encoding="utf-8").splitlines()
+    assert len(invocations) == 2
+    assert invocations[0].startswith("-c ")
+    cli_contrast = contrast.replace("_", "-")
+    assert f"--run-{cli_contrast}" in invocations[1]
+    assert f"--preflight-{cli_contrast}" not in "\n".join(invocations)
+
+
+@pytest.mark.parametrize(
+    "preflight_content",
+    [
+        None,
+        b"",
+        b"not-json\n",
+        b'{"status":"failed","cell_id":8}\n',
+        b'{"status":"passed","cell_id":9}\n',
+    ],
+)
+def test_round5_slurm_skip_preflight_fails_closed_for_bad_preflight(
+    tmp_path, monkeypatch, preflight_content
+):
+    import os
+    import subprocess
+
+    call_log, preflight_path = _mock_round5_slurm_python(tmp_path, monkeypatch)
+    preflight_path.parent.mkdir(parents=True)
+    if preflight_content is not None:
+        preflight_path.write_bytes(preflight_content)
+
+    completed = subprocess.run(
+        [
+            "bash",
+            str(Path(__file__).resolve().parents[1] / "scripts/run_joule_mj1_round5_control_slurm.sh"),
+            "contrast2",
+            "--skip-preflight",
+        ],
+        cwd=tmp_path,
+        env=os.environ.copy(),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert completed.returncode == 2
+    assert completed.stderr.strip()
+    assert "--run-contrast2" not in call_log.read_text(encoding="utf-8") if call_log.exists() else True
+    if preflight_content is None:
+        assert not preflight_path.exists()
+    else:
+        assert preflight_path.read_bytes() == preflight_content
+
+
+@pytest.mark.parametrize(
+    "preflight_content",
+    [
+        None,
+        b"not-json\n",
+        b'{"status":"passed","cell_id":8}\n',
+        b'{"status":"passed","cell_id":8,"pre_solve_fixed_plan":{}}\n',
+    ],
+)
+def test_round5_slurm_contrast1_skip_preflight_fails_closed_before_solver(
+    tmp_path, monkeypatch, preflight_content
+):
+    import os
+    import subprocess
+
+    call_log, preflight_path = _mock_round5_slurm_python(tmp_path, monkeypatch)
+    preflight_path.parent.mkdir(parents=True)
+    if preflight_content is not None:
+        preflight_path.write_bytes(preflight_content)
+
+    completed = subprocess.run(
+        [
+            "bash",
+            str(Path(__file__).resolve().parents[1] / "scripts/run_joule_mj1_round5_control_slurm.sh"),
+            "contrast1",
+            "--skip-preflight",
+        ],
+        cwd=tmp_path,
+        env=os.environ.copy(),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert completed.returncode == 2
+    assert completed.stderr.strip()
+    assert "--run-contrast1" not in call_log.read_text(encoding="utf-8") if call_log.exists() else True
+    if preflight_content is None:
+        assert not preflight_path.exists()
+    else:
+        assert preflight_path.read_bytes() == preflight_content
+
+
+@pytest.mark.parametrize("args", [["contrast2", "--unknown"], ["contrast2", "--skip-preflight", "--skip-preflight"], ["contrast1", "extra"]])
+def test_round5_slurm_rejects_unknown_or_extra_arguments(tmp_path, monkeypatch, args):
+    import os
+    import subprocess
+
+    call_log, _preflight_path = _mock_round5_slurm_python(tmp_path, monkeypatch)
+    completed = subprocess.run(
+        ["bash", str(Path(__file__).resolve().parents[1] / "scripts/run_joule_mj1_round5_control_slurm.sh"), *args],
+        cwd=tmp_path,
+        env=os.environ.copy(),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert completed.returncode == 2
+    assert "usage:" in completed.stderr
+    assert not call_log.exists()
+
+
+def _sham_plan_checkpoints():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    import cccv_simulation.round5_cell8_controls as controls
+
+    n_n_max = 0.14270
+    gross_delta_li_mol = 0.00017834358749846586
+    delta_neg_sto = gross_delta_li_mol / n_n_max
+    pre_neg_sto = controls.SHAM_TARGET_NEG_STO - delta_neg_sto
+
+    def solution(neg_sto, pos_sto, lithium_mol):
+        values = {
+            "Average negative particle stoichiometry": neg_sto,
+            "Average positive particle stoichiometry": pos_sto,
+            "Total lithium in primary phase in negative electrode [mol]": lithium_mol,
+        }
+        return {
+            name: SimpleNamespace(entries=np.asarray([value], dtype=np.float64))
+            for name, value in values.items()
+        }
+
+    pre_ckpt = SimpleNamespace(
+        native_solution=solution(pre_neg_sto, 0.51, n_n_max * pre_neg_sto)
+    )
+    post_ckpt = SimpleNamespace(
+        native_solution=solution(controls.SHAM_TARGET_NEG_STO, 0.21, 0.0)
+    )
+    return controls, pre_ckpt, post_ckpt
+
+
+def test_stripping_compensated_sham_plan_math_and_validation():
+    controls, pre_ckpt, post_ckpt = _sham_plan_checkpoints()
+    compensation_li_mol = 8.142407118475286e-05
+    plan = controls.compute_sham_conditioning_plan(
+        pre_ckpt=pre_ckpt,
+        post_ckpt=post_ckpt,
+        target_elapsed_s=controls.SHAM_TARGET_ELAPSED_S,
+        stripping_compensation_li_mol=compensation_li_mol,
+    )
+
+    assert plan["stripping_compensation_li_mol"] == compensation_li_mol
+    assert plan["gross_delta_li_mol"] == pytest.approx(0.00017834358749846586)
+    assert plan["net_trim_delta_li_mol"] == pytest.approx(
+        plan["gross_delta_li_mol"] - compensation_li_mol
+    )
+    assert plan["expected_trim_charge_c"] == pytest.approx(9.35131, abs=5e-5)
+    assert plan["trim_duration_s"] == pytest.approx(133.590, abs=0.002)
+    assert plan["rest_duration_s"] + plan["trim_duration_s"] == controls.SHAM_TARGET_ELAPSED_S
+
+    for invalid_compensation in (-1e-8, float("nan"), float("inf"), plan["gross_delta_li_mol"]):
+        with pytest.raises(ValueError, match="stripping_compensation|smaller than"):
+            controls.compute_sham_conditioning_plan(
+                pre_ckpt=pre_ckpt,
+                post_ckpt=post_ckpt,
+                target_elapsed_s=controls.SHAM_TARGET_ELAPSED_S,
+                stripping_compensation_li_mol=invalid_compensation,
+            )
+
+
+@pytest.mark.parametrize("observed_loss", [0.0, 1e-8, float("nan"), float("inf")])
+def test_stripping_provenance_rejects_non_negative_or_non_finite_loss(tmp_path, observed_loss):
+    import cccv_simulation.round5_cell8_controls as controls
+
+    source_path = (
+        tmp_path
+        / "CCCV/issue33_digital_twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
+    )
+    source_path.parent.mkdir(parents=True)
+    source_path.write_text(
+        json.dumps(
+            {
+                "cell_id": 8,
+                "status": "indeterminate",
+                "slurm_job_id": "62324",
+                "sham_conditioning": {
+                    "loss_increments_mol": {"plating_lithium_loss_mol": observed_loss}
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="finite and negative"):
+        controls._load_stripping_compensation_provenance(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("function_name", "artifact_name"),
+    [
+        ("preflight_contrast2_matched", "preflight.json"),
+        ("run_contrast2_matched", "contrast2_matched_result.json"),
+        ("run_contrast2_matched", "sham_conditioned_state"),
+        ("run_contrast2_matched", "sham_d401_state"),
+    ],
+)
+def test_contrast2_matched_refuses_existing_outputs_before_reading_source(
+    tmp_path, monkeypatch, function_name, artifact_name
+):
+    import cccv_simulation.round5_cell8_controls as controls
+
+    output_dir = tmp_path / "round2_cell8_sham"
+    target = output_dir / artifact_name
+    if artifact_name.endswith(".json"):
+        target.parent.mkdir(parents=True)
+        target.write_text('{"sentinel": true}\n', encoding="utf-8")
+    else:
+        target.mkdir(parents=True)
+        (target / "sentinel").write_text("keep\n", encoding="utf-8")
+    monkeypatch.setattr(
+        controls,
+        "_load_stripping_compensation_provenance",
+        lambda *_args, **_kwargs: pytest.fail("read source before refusing existing outputs"),
+    )
+
+    with pytest.raises(FileExistsError, match="refusing to overwrite"):
+        getattr(controls, function_name)(
+            repo_root=tmp_path,
+            data_root=tmp_path,
+            results_root=tmp_path,
+            output_dir=output_dir,
+        )
+    if target.is_dir():
+        assert (target / "sentinel").read_text(encoding="utf-8") == "keep\n"
+    else:
+        assert target.read_text(encoding="utf-8") == '{"sentinel": true}\n'
+
+
+@pytest.mark.parametrize(
+    ("flag", "function_name"),
+    [
+        ("--preflight-contrast2-matched", "preflight_contrast2_matched"),
+        ("--run-contrast2-matched", "run_contrast2_matched"),
+    ],
+)
+def test_controls_cli_matched_flags_select_function_and_default_output(
+    tmp_path, monkeypatch, capsys, flag, function_name
+):
+    from scripts import joule_mj1_round5_controls as controls_cli
+
+    monkeypatch.delenv("SLURM_CPUS_PER_TASK", raising=False)
+    selected = {}
+
+    def fake_control(**kwargs):
+        selected.update(kwargs)
+        return {"status": "passed"}
+
+    monkeypatch.setattr(controls_cli, function_name, fake_control)
+    code = controls_cli.main(
+        [
+            flag,
+            "--data-root",
+            str(tmp_path / "data"),
+            "--results-root",
+            str(tmp_path / "results"),
+        ]
+    )
+
+    assert code == 0
+    assert selected["output_dir"] == (
+        tmp_path / "results/CCCV/issue33_digital_twin/round5/round2_cell8_sham"
+    )
+    assert str(selected["output_dir"]) in capsys.readouterr().out
+
+
+def test_stripping_provenance_loads_fixed_round1_source(tmp_path):
+    import cccv_simulation.round5_cell8_controls as controls
+
+    source_path = (
+        tmp_path
+        / "CCCV/issue33_digital_twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
+    )
+    source_path.parent.mkdir(parents=True)
+    source_path.write_text(
+        json.dumps(
+            {
+                "cell_id": 8,
+                "status": "indeterminate",
+                "slurm_job_id": "62324",
+                "sham_conditioning": {
+                    "loss_increments_mol": {
+                        "plating_lithium_loss_mol": -8.142407118475286e-05
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    provenance = controls._load_stripping_compensation_provenance(tmp_path)
+    assert provenance["source_contrast2_result"] == str(source_path.resolve())
+    assert provenance["source_slurm_job_id"] == "62324"
+    assert provenance["observed_plating_lithium_loss_mol"] == -8.142407118475286e-05
+    assert provenance["stripping_compensation_li_mol"] == 8.142407118475286e-05
+    assert provenance["stripping_compensation_charge_c"] > 0

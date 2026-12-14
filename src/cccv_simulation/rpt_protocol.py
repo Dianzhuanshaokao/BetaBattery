@@ -464,6 +464,8 @@ def run_nominal_rpt(
     allow_beyond_rpt500: bool = False,
     reuse_step_runtime: bool = False,
     reuse_audit_model: bool = False,
+    anode_overhang_params=None,
+    anode_overhang_state=None,
 ):
     """Execute every required batch once; only whole success releases a next M.
 
@@ -478,6 +480,19 @@ def run_nominal_rpt(
         raise ValueError("positive_current_candidate must be boolean")
     if type(material_volume_porosity_candidate) is not bool:
         raise ValueError("material_volume_porosity_candidate must be boolean")
+    if (anode_overhang_params is None) != (anode_overhang_state is None):
+        raise ValueError("anode overhang parameters and state must be supplied together")
+    if anode_overhang_params is not None:
+        from cccv_simulation.anode_overhang import (
+            AnodeOverhangParameters,
+            AnodeOverhangState,
+        )
+
+        if not isinstance(anode_overhang_params, AnodeOverhangParameters):
+            raise TypeError("anode_overhang_params must be AnodeOverhangParameters")
+        if not isinstance(anode_overhang_state, AnodeOverhangState):
+            raise TypeError("anode_overhang_state must be AnodeOverhangState")
+        anode_overhang_state.validate(anode_overhang_params)
     if type(m1_only) is not bool:
         raise ValueError("m1_only must be boolean")
     if type(reuse_step_runtime) is not bool or type(reuse_audit_model) is not bool:
@@ -590,6 +605,7 @@ def run_nominal_rpt(
         if publish_progress is not None:
             publish_progress(_progress_snapshot(payload, current_batch))
     state, provenance, lam = starting_solution, dict(starting_state_provenance), mechanical_lam_increment_mol
+    current_anode_overhang_state = anode_overhang_state
     publish(result)
     with corrected_spatial_averages():
         if state is None:
@@ -658,6 +674,9 @@ def run_nominal_rpt(
                 kwargs = dict(starting_solution=state, starting_state_provenance=provenance,
                               boundary=boundary, mechanical_lam_increment_mol=lam,
                               ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol)
+                if anode_overhang_params is not None:
+                    kwargs["anode_overhang_params"] = anode_overhang_params
+                    kwargs["anode_overhang_state"] = current_anode_overhang_state
                 if state is None:
                     coupled = runner.run_coupled_rpt100_anchor(batch=batch, **kwargs)
                 else:
@@ -666,6 +685,7 @@ def run_nominal_rpt(
                         kwargs["allow_beyond_rpt500"] = allow_beyond_rpt500
                     coupled = runner.run_coupled_rpt_batch(batch=batch, **kwargs)
                 publish_jtot_atol_audit()
+                next_anode_overhang_state = coupled.pop("_anode_overhang_state", None)
                 solved = coupled.pop("forward")
                 record = {k: asdict(v) if hasattr(v, "__dataclass_fields__") else v for k, v in coupled.items()}
                 if negative_jtot_atol_a_m2 is not None:
@@ -719,6 +739,10 @@ def run_nominal_rpt(
                 result["completed_step_count"] += solved["completed_event_count"]
                 if on_accepted_batch is not None:
                     on_accepted_batch(attempt, solved)
+                if anode_overhang_params is not None:
+                    if next_anode_overhang_state is None:
+                        raise ValueError("accepted RPT batch did not return its overhang state")
+                    current_anode_overhang_state = next_anode_overhang_state
                 state = solved["continuation_solution"].last_state
                 cache_physical_state(state)
                 boundary, handoff = rebuild_boundary_and_handoff(record)
@@ -777,6 +801,8 @@ def run_nominal_rpt(
                         "sei_reference_thickness_m": float(
                             full_parameter_values["Initial SEI thickness [m]"]
                         ),
+                        **({"anode_overhang_state": current_anode_overhang_state}
+                           if anode_overhang_params is not None else {}),
                     })
                 if batch["kind"] == "full_discharge" and batch["mode_c_rate"] == .1:
                     result["capacity_observation_record"] = attempt
@@ -885,6 +911,8 @@ def run_nominal_rpt(
     result.update(status="completed", full_rpt_protocol_complete=full_rpt_protocol_complete,
                   continuation_state_provenance=completion, continuation_solution=state,
                   final_boundary=boundary, final_handoff=handoff, mechanical_lam_increment_mol=lam)
+    if anode_overhang_params is not None:
+        result["anode_overhang_state"] = current_anode_overhang_state
     publish(result)
     return result
 
@@ -1261,6 +1289,17 @@ def rebuild_boundary_and_handoff(
         boundary.local.pore_volume_m3,
         SolidLithiumInventory(**transition["solid_transfer"]["wetted"]),
     )
+    overhang = record.get("anode_overhang")
+    identity = overhang.get("identity_handoff") if isinstance(overhang, Mapping) else None
+    if isinstance(identity, Mapping):
+        handoff = WettedDomainHandoff(
+            source_fraction=identity["source_fraction"],
+            target_fraction=identity["target_fraction"],
+            source_liquid_lithium_mol=identity["source_liquid_lithium_mol"],
+            target_liquid_lithium_mol=identity["target_liquid_lithium_mol"],
+            target_pore_volume_m3=identity["target_pore_volume_m3"],
+            target_solid_lithium=SolidLithiumInventory(**identity["target_solid_lithium"]),
+        )
     return boundary, handoff
 
 
