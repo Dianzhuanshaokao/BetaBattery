@@ -1,14 +1,9 @@
 # 当前任务
 
-## Issue #33 Path 1 收尾（合并前）
+## 当前主线（`feat/digital-twin`）
 
-用户已批准路线 1，冻结本阶段科学边界。六芯 `9/13/69/80/77/21` 评分及未执行的配对 overhang smoke 已退役；本阶段没有再次使用 `test48`。科学证据与数据边界见 [CCCV 结果索引](results/CCCV/README.md#issue-33-第五轮实测精度)。
-
-### 剩余关单步骤
-
-1. 完成跨家族最终复核，要求 `0 P0 / 0 P1`。
-2. 由 Leader 核验并将 `feat/issue-33-v25` 干净、非强制合并到 `feat/digital-twin`。
-3. 取得 Issue #33 关单收据。
+- 已完成并合入：Stage A CCCV 引擎（[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31)，成果冻结保留）与数字孪生 Path 1 科学边界（Issue #33，保持 `release_ready=false`，并非全精度通过）。六芯 `9/13/69/80/77/21` 评分及未执行的配对 overhang smoke 已退役；本阶段没有再次使用 `test48`。科学证据与数据边界见 [CCCV 结果索引](results/CCCV/README.md#issue-33-第五轮实测精度)。
+- 当前主线按 Issue #36（数值等价的单核与吞吐优化）、#37（双支路局部损伤/非线性拐点机理）、#38（非等温/可逆容量机制与干净 Dev51 11D+7D 重建、条件六芯评估）推进；活动工作树、交接与阻塞见对应 Issue 与 T3 线程，Issue #36 活跃工作树保留。
 
 ### 后续事项（新 Issue）
 
