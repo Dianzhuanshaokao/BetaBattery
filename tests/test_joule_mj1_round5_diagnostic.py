@@ -833,12 +833,16 @@ def test_render_round1_report_accepts_json_string_cycle_keys(tmp_path):
     assert "RPT200" in rendered and "RPT400" in rendered and "38/38 batches" in rendered
 
 
-def test_ageing_forward_duration_step_preserves_fifteen_significant_digits():
+@pytest.mark.parametrize(
+    "duration_s",
+    [600.0, 160836.0345929644, 161081.856596848, 245.8220038836011],
+)
+def test_ageing_forward_duration_step_preserves_float64_round_trip(duration_s):
+    import sys
     from types import SimpleNamespace
 
     from cccv_simulation.ageing_forward import JouleMj1SevenDForward
 
-    duration_s = 161081.856596848
     calls = []
 
     class FakeStep:
@@ -882,9 +886,15 @@ def test_ageing_forward_duration_step_preserves_fifteen_significant_digits():
 
     assert len(steps) == 2
     assert [kwargs["duration"] for _, kwargs in calls] == [
-        "161081.856596848 seconds",
-        "161081.856596848 seconds",
+        f"{duration_s:.17g} seconds",
+        f"{duration_s:.17g} seconds",
     ]
+    for _, kwargs in calls:
+        parsed_s = float(kwargs["duration"].removesuffix(" seconds"))
+        difference_s = abs(parsed_s - duration_s)
+        tolerance_s = 8 * sys.float_info.epsilon * max(1.0, duration_s)
+        assert difference_s == 0.0
+        assert difference_s <= tolerance_s
 
 
 def test_contrast1_preflight_uses_fixed_coordinates_and_d400_four_step_plan(tmp_path, monkeypatch):
@@ -961,7 +971,10 @@ def test_contrast1_preflight_uses_fixed_coordinates_and_d400_four_step_plan(tmp_
 
 
 @pytest.mark.parametrize("arm_label", ["unanchored", "anchored"])
-def test_contrast1_arm_executes_one_registered_four_step_probe(tmp_path, monkeypatch, arm_label):
+@pytest.mark.parametrize("state_isolated", [True, False])
+def test_contrast1_arm_executes_one_registered_four_step_probe(
+    tmp_path, monkeypatch, arm_label, state_isolated
+):
     from types import SimpleNamespace
     from contextlib import nullcontext
     import sys
@@ -1104,10 +1117,16 @@ def test_contrast1_arm_executes_one_registered_four_step_probe(tmp_path, monkeyp
             self.amount_tolerance_mol = 1e-8
             self.volume_tolerance_m3 = 1e-12
             self.state_provenance = {"protocol_code": "D", "completed_cycle": 400}
+            self.snapshot_count = 0
 
         def _snapshot(self):
+            self.snapshot_count += 1
             return SimpleNamespace(
-                state=self.state,
+                state=(
+                    self.state
+                    if state_isolated or self.snapshot_count == 1
+                    else object()
+                ),
                 boundary=self.boundary,
                 handoff=self._pending_handoff,
                 model_time_s=1.0,
@@ -1127,6 +1146,14 @@ def test_contrast1_arm_executes_one_registered_four_step_probe(tmp_path, monkeyp
     assert coupled_calls[0]["rpt_cycle"] == 400
     assert coupled_calls[0]["forward_call"] is not None
     assert result["arm"] == arm_label
+    assert result["probe"]["main_state_isolated"] is state_isolated
+    if not state_isolated:
+        assert result["status"] == "failed"
+        assert result["probe"]["status"] == "failed"
+        assert result["probe"]["capacity_ah"] is None
+        assert "main engine state" in result["failure_reason"]
+        return
+
     assert result["status"] == "completed"
     assert result["probe"]["step_count"] == 4
     assert result["probe"]["protocol"] == "registered_0p1c_four_step_charge_discharge"
@@ -1209,12 +1236,90 @@ def test_contrast1_d400_projection_rejection_is_indeterminate_and_reports_diagno
     )
     clipped_result = SimpleNamespace(mapping=(corrected_projection_clipped, corrected_projection))
     assert controls._projection_clipping_performed(clipped_result, request) is True
-    probe_ok = {"probe": {"status": "completed"}}
+    probe_ok = {"probe": {"status": "completed", "main_state_isolated": True}}
     assert controls._contrast1_status(
         anchored_projection_accepted=False,
         unanchored=probe_ok,
         anchored={"probe": None},
     ) == "indeterminate"
+    assert controls._contrast1_status(
+        anchored_projection_accepted=True,
+        unanchored=probe_ok,
+        anchored={"probe": {"status": "completed", "main_state_isolated": False}},
+    ) == "indeterminate"
+    assert controls._contrast1_status(
+        anchored_projection_accepted=True,
+        unanchored=probe_ok,
+        anchored={"probe": {"status": "completed", "main_state_isolated": True}},
+    ) == "completed"
+
+
+def test_contrast1_preserves_registered_native_checkpoint_seven_d_role():
+    import ast
+    import inspect
+
+    import cccv_simulation.round5_cell8_controls as controls
+
+    tree = ast.parse(inspect.getsource(controls.run_contrast1))
+    role_arguments = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+            continue
+        if node.func.id not in {
+            "build_endpoint_fixed_parameter_candidate",
+            "build_endpoint_corrected_state",
+        }:
+            continue
+        role = next(keyword.value for keyword in node.keywords if keyword.arg == "seven_d_role")
+        role_arguments[node.func.id] = ast.literal_eval(role)
+
+    assert role_arguments == {
+        "build_endpoint_fixed_parameter_candidate": "native_checkpoint_preserved",
+        "build_endpoint_corrected_state": "native_checkpoint_preserved",
+    }
+
+
+@pytest.mark.parametrize(
+    "sham_probe",
+    [
+        {
+            "status": "failed",
+            "capacity_ah": 2.8,
+            "main_state_isolated": True,
+            "branch_state_isolated": True,
+        },
+        {
+            "status": "completed",
+            "capacity_ah": 2.8,
+            "main_state_isolated": True,
+            "branch_state_isolated": False,
+        },
+    ],
+)
+def test_contrast2_invalid_sham_probe_is_excluded_and_rendered(sham_probe):
+    import cccv_simulation.round5_cell8_controls as controls
+
+    isolated_probe = controls._isolated_sham_probe_comparison(
+        sham_probe=sham_probe,
+        rpt_capacity_ah=2.81,
+    )
+    assert isolated_probe["sham_conditioned_ah"] is None
+    assert isolated_probe["rpt_minus_sham_0p1c_mAh"] is None
+    assert isolated_probe["sham_probe_status"] == sham_probe["status"]
+
+    report = controls.render_round2_controls_report(
+        {},
+        {
+            "status": "completed_matched",
+            "d401_executed": True,
+            "isolated_0p1c_probes": isolated_probe,
+            "d401_comparison": {"rpt_minus_sham_J_mAh": 12.5},
+        },
+    )
+    assert f"`{sham_probe['status']}`" in report
+    assert f"`{str(sham_probe['main_state_isolated']).lower()}`" in report
+    assert f"`{str(sham_probe['branch_state_isolated']).lower()}`" in report
+    assert "`12.5 mAh`" in report
 
 
 @pytest.mark.parametrize(
@@ -1344,6 +1449,7 @@ def test_render_round2_controls_report_accepts_completed_and_indeterminate(
                 "probe": {
                     "status": "completed",
                     "capacity_ah": 3.02,
+                    "main_state_isolated": False,
                     "encoded_qv_rmse_vs_cell8_rpt400": 0.1,
                     "cutoff_events": [
                         {"phase": phase, "event_completed": True}
@@ -1386,6 +1492,13 @@ def test_render_round2_controls_report_accepts_completed_and_indeterminate(
             "lithium_balance_residual_mol": 1e-12,
             "pore_volume_residual_m3": 1e-15,
         },
+        "isolated_0p1c_probes": {
+            "sham_conditioned_ah": None,
+            "sham_probe_status": "failed",
+            "main_state_isolated": False,
+            "branch_state_isolated": True,
+            "rpt_minus_sham_0p1c_mAh": None,
+        },
         "d401_comparison": {
             "shared_q400_1c_ah": 3.0,
             "reused_rpt_arm_q401_1c_ah": 2.99,
@@ -1407,10 +1520,16 @@ def test_render_round2_controls_report_accepts_completed_and_indeterminate(
     assert code == 0
     assert "Contrast 1 status / commit / Slurm job" in report
     assert "indeterminate" in report
+    assert "completed/expected `0/2`" in report
+    assert (
+        "- unanchored: status `failed`, capacity `未记录`, "
+        "signed/absolute error `未记录` / `未记录`"
+    ) in report
     assert contrast2_status in report
+    assert "Sham 0.1C probe status / main-state isolated / branch-state isolated: `failed` / `false` / `true`" in report
     assert "161081.856596848 s" in report
     assert "negative_sei_lithium_loss_mol" in report
-    assert "ageing_forward.py" in report and ":.15g" in report
+    assert "ageing_forward.py" in report and ":.17g" in report
 
     overwrite_dir = tmp_path / "report_overwrite"
     overwrite_dir.mkdir()
@@ -1912,16 +2031,26 @@ def _mock_round5_slurm_python(tmp_path, monkeypatch):
     return call_log, tmp_path / "control_output" / "preflight.json"
 
 
-@pytest.mark.parametrize("args", [["contrast2", "--skip-preflight"], ["--skip-preflight", "contrast2"]])
-def test_round5_slurm_skip_preflight_runs_contrast2_without_modifying_preflight(
-    tmp_path, monkeypatch, args
+@pytest.mark.parametrize(
+    ("contrast", "args", "plan_key"),
+    [
+        ("contrast1", ["contrast1", "--skip-preflight"], "plan"),
+        ("contrast1", ["--skip-preflight", "contrast1"], "plan"),
+        ("contrast2", ["contrast2", "--skip-preflight"], "pre_solve_fixed_plan"),
+        ("contrast2", ["--skip-preflight", "contrast2"], "pre_solve_fixed_plan"),
+    ],
+)
+def test_round5_slurm_skip_preflight_runs_without_modifying_preflight(
+    tmp_path, monkeypatch, contrast, args, plan_key
 ):
     import os
     import subprocess
 
     call_log, preflight_path = _mock_round5_slurm_python(tmp_path, monkeypatch)
     preflight_path.parent.mkdir(parents=True)
-    preflight_bytes = b'{"cell_id": 8, "status": "passed", "sentinel": "keep"}\n'
+    preflight_bytes = json.dumps(
+        {"cell_id": 8, "status": "passed", plan_key: {"sentinel": "keep"}}
+    ).encode("utf-8") + b"\n"
     preflight_path.write_bytes(preflight_bytes)
 
     completed = subprocess.run(
@@ -1938,8 +2067,8 @@ def test_round5_slurm_skip_preflight_runs_contrast2_without_modifying_preflight(
     invocations = call_log.read_text(encoding="utf-8").splitlines()
     assert len(invocations) == 2
     assert invocations[0].startswith("-c ")
-    assert "--run-contrast2" in invocations[1]
-    assert "--preflight-contrast2" not in "\n".join(invocations)
+    assert f"--run-{contrast}" in invocations[1]
+    assert f"--preflight-{contrast}" not in "\n".join(invocations)
 
 
 @pytest.mark.parametrize(
@@ -1986,14 +2115,25 @@ def test_round5_slurm_skip_preflight_fails_closed_for_bad_preflight(
         assert preflight_path.read_bytes() == preflight_content
 
 
-def test_round5_slurm_rejects_contrast1_skip_preflight_before_python(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "preflight_content",
+    [
+        None,
+        b"not-json\n",
+        b'{"status":"passed","cell_id":8}\n',
+        b'{"status":"passed","cell_id":8,"pre_solve_fixed_plan":{}}\n',
+    ],
+)
+def test_round5_slurm_contrast1_skip_preflight_fails_closed_before_solver(
+    tmp_path, monkeypatch, preflight_content
+):
     import os
     import subprocess
 
     call_log, preflight_path = _mock_round5_slurm_python(tmp_path, monkeypatch)
     preflight_path.parent.mkdir(parents=True)
-    preflight_path.write_text('{"status":"passed","cell_id":8}\n', encoding="utf-8")
-    preflight_before = preflight_path.read_bytes()
+    if preflight_content is not None:
+        preflight_path.write_bytes(preflight_content)
 
     completed = subprocess.run(
         [
@@ -2010,9 +2150,12 @@ def test_round5_slurm_rejects_contrast1_skip_preflight_before_python(tmp_path, m
     )
 
     assert completed.returncode == 2
-    assert "usage:" in completed.stderr
-    assert not call_log.exists()
-    assert preflight_path.read_bytes() == preflight_before
+    assert completed.stderr.strip()
+    assert "--run-contrast1" not in call_log.read_text(encoding="utf-8") if call_log.exists() else True
+    if preflight_content is None:
+        assert not preflight_path.exists()
+    else:
+        assert preflight_path.read_bytes() == preflight_content
 
 
 @pytest.mark.parametrize("args", [["contrast2", "--unknown"], ["contrast2", "--skip-preflight", "--skip-preflight"], ["contrast1", "extra"]])

@@ -420,6 +420,35 @@ def test_make_steps_builds_named_duration_rest_and_discharge_pulse():
     assert calls[2][1]["duration"] == "1200 seconds"
 
 
+@pytest.mark.parametrize(
+    "duration_s",
+    [600.0, 160836.0345929644, 161081.856596848, 245.8220038836011],
+)
+@pytest.mark.parametrize("control", ["REST", "CC"])
+def test_real_pybamm_duration_steps_preserve_float64_round_trip(duration_s, control):
+    import pybamm
+
+    runner = object.__new__(JouleMj1SevenDForward)
+    runner.pybamm = pybamm
+    runner.max_step_duration = "48 hours"
+    spec = {
+        "phase": f"duration_{control.lower()}",
+        "control": control,
+        "direction": "rest" if control == "REST" else "charge",
+        "termination_kind": "duration",
+        "duration_s": duration_s,
+    }
+    if control == "CC":
+        spec.update(c_rate=0.02, nominal_current_a=0.07)
+
+    step = runner._make_steps([spec])[0]
+
+    difference_s = abs(float(step.duration) - duration_s)
+    tolerance_s = 8 * np.finfo(np.float64).eps * max(1.0, duration_s)
+    assert difference_s == 0.0
+    assert difference_s <= tolerance_s
+
+
 def test_make_steps_accepts_the_nominal_protocol_batch_shape():
     from cccv_simulation.rpt_protocol import nominal_rpt_batch_plan
 

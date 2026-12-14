@@ -42,7 +42,7 @@ for arg in "$@"; do
   esac
 done
 
-if [[ -z "$contrast" ]] || { [[ "$skip_preflight" -eq 1 ]] && [[ "$contrast" != "contrast2" ]]; }; then
+if [[ -z "$contrast" ]]; then
   usage
   exit 2
 fi
@@ -51,10 +51,12 @@ case "$contrast" in
   contrast1)
     preflight_flag=--preflight-contrast1
     run_flag=--run-contrast1
+    plan_key=plan
     ;;
   contrast2)
     preflight_flag=--preflight-contrast2
     run_flag=--run-contrast2
+    plan_key=pre_solve_fixed_plan
     ;;
 esac
 
@@ -70,8 +72,8 @@ if [[ "$skip_preflight" -eq 1 ]]; then
     echo "--skip-preflight requires a readable, non-empty preflight.json: $preflight_path" >&2
     exit 2
   fi
-  if ! "$BETABATTERY_PYTHON" -c 'import json, sys; p=json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(0 if isinstance(p, dict) and p.get("status") == "passed" and p.get("cell_id") == 8 else 1)' "$preflight_path"; then
-    echo "--skip-preflight requires valid preflight.json with status=passed and cell_id=8: $preflight_path" >&2
+  if ! "$BETABATTERY_PYTHON" -c 'import json, sys; p=json.load(open(sys.argv[1], encoding="utf-8")); key=sys.argv[2]; sys.exit(0 if isinstance(p, dict) and p.get("status") == "passed" and p.get("cell_id") == 8 and isinstance(p.get(key), dict) else 1)' "$preflight_path" "$plan_key"; then
+    echo "--skip-preflight requires valid preflight.json with status=passed, cell_id=8, and a $plan_key object: $preflight_path" >&2
     exit 2
   fi
 else

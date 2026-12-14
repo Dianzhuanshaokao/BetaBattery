@@ -415,6 +415,7 @@ def _contrast1_status(
 ) -> str:
     probes_completed = all(
         (arm.get("probe") or {}).get("status") == "completed"
+        and (arm.get("probe") or {}).get("main_state_isolated") is True
         for arm in (unanchored, anchored)
     )
     return "completed" if anchored_projection_accepted and probes_completed else "indeterminate"
@@ -569,16 +570,20 @@ def _run_isolated_0p1c_qv_probe(
             for name in inventories_before["solution"]
             if name.endswith("_mol") and name in inventories_after["solution"]
         }
+        probe_status = "completed" if state_isolated else "failed"
         return {
             "arm": arm_label,
-            "status": "completed",
+            "status": probe_status,
+            **({} if state_isolated else {
+                "failure_reason": "RuntimeError: isolated probe changed the main engine state",
+            }),
             "probe": {
-                "status": "completed",
+                "status": probe_status,
                 "protocol": "registered_0p1c_four_step_charge_discharge",
                 "step_count": len(step_results),
                 "wall_time_s": time.perf_counter() - started,
-                "capacity_ah": float(qv_summary["model_capacity_ah"]),
-                "raw_net_ah": float(qv_summary["model_capacity_ah"]),
+                "capacity_ah": float(qv_summary["model_capacity_ah"]) if state_isolated else None,
+                "raw_net_ah": float(qv_summary["model_capacity_ah"]) if state_isolated else None,
                 "encoded_qv_rmse_vs_cell8_rpt400": qv_summary["encoded_qv_rmse"],
                 "qv_summary": qv_summary,
                 "cutoff_events": [
@@ -755,7 +760,7 @@ def run_contrast1(
         sampling_parameter_names=tuple(mapping_request.sampling_parameter_names),
         physical_parameters_by_name=dict(mapping_request.physical_parameters_by_name),
         seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
-        seven_d_role="frozen_from_pre_rpt400_state",
+        seven_d_role="native_checkpoint_preserved",
         sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
     )
     with corrected_spatial_averages():
@@ -769,7 +774,7 @@ def run_contrast1(
                 mapping_request,
                 forward=target_forward_init,
                 accessible_fraction=float(pre_ckpt.boundary.accessible_fraction),
-                seven_d_role="frozen_from_pre_rpt400_state",
+                seven_d_role="native_checkpoint_preserved",
             )
         except EndpointStateProjectionInfeasible as exc:
             projection_error = exc
@@ -1132,6 +1137,33 @@ def _run_sham_probe_and_d401_if_matched(
     }
 
 
+def _isolated_sham_probe_comparison(
+    *, sham_probe: Mapping[str, Any] | None, rpt_capacity_ah: float
+) -> dict[str, Any]:
+    """Expose sham probe capacity only when both the engine and branch stayed isolated."""
+    probe = sham_probe if isinstance(sham_probe, Mapping) else {}
+    valid = (
+        probe.get("status") == "completed"
+        and probe.get("main_state_isolated") is True
+        and probe.get("branch_state_isolated") is True
+        and probe.get("capacity_ah") is not None
+    )
+    sham_capacity_ah = float(probe["capacity_ah"]) if valid else None
+    return {
+        "sham_conditioned_ah": sham_capacity_ah,
+        "sham_probe_status": (
+            probe.get("status") if probe else "skipped_matching_gate_failed"
+        ),
+        "main_state_isolated": probe.get("main_state_isolated"),
+        "branch_state_isolated": probe.get("branch_state_isolated"),
+        "rpt_minus_sham_0p1c_mAh": (
+            None
+            if sham_capacity_ah is None
+            else 1000.0 * (float(rpt_capacity_ah) - sham_capacity_ah)
+        ),
+    }
+
+
 def preflight_contrast2(
     *,
     repo_root: Path,
@@ -1385,6 +1417,10 @@ def run_contrast2(
 
     paired_probes = _read_json(ctx["r4_dir"] / "no_rpt_control_coupled/paired_0p1c_probes.json")
     old_score = _read_json(ctx["r4_dir"] / "no_rpt_control_coupled/control_score.json")
+    sham_probe_comparison = _isolated_sham_probe_comparison(
+        sham_probe=sham_probe,
+        rpt_capacity_ah=float(paired_probes["post_rpt400"]["capacity_ah"]),
+    )
     trim_step = sham_steps[1]
     rest_step = sham_steps[0]
     dry_sham = sham_coupled["dryout_observables"]["loss_increments_mol"]
@@ -1445,22 +1481,8 @@ def run_contrast2(
         "isolated_0p1c_probes": {
             "shared_pre_rpt400_ah": float(paired_probes["shared_pre_rpt400"]["capacity_ah"]),
             "reused_post_rpt400_ah": float(paired_probes["post_rpt400"]["capacity_ah"]),
-            "sham_conditioned_ah": None if sham_probe is None else sham_probe.get("capacity_ah"),
-            "sham_probe_status": (
-                "skipped_matching_gate_failed" if sham_probe is None else sham_probe.get("status")
-            ),
+            **sham_probe_comparison,
             "sham_probe_wall_time_s": None if sham_probe is None else sham_probe.get("wall_time_s"),
-            "main_state_isolated": None if sham_probe is None else sham_probe.get("main_state_isolated"),
-            "branch_state_isolated": None if sham_probe is None else sham_probe.get("branch_state_isolated"),
-            "rpt_minus_sham_0p1c_mAh": (
-                None
-                if sham_probe is None or sham_probe.get("capacity_ah") is None
-                else 1000.0
-                * (
-                    float(paired_probes["post_rpt400"]["capacity_ah"])
-                    - float(sham_probe["capacity_ah"])
-                )
-            ),
         },
         "d401_comparison": {
             "status": "completed" if matching_passed else "skipped_matching_gate_failed",
@@ -1517,11 +1539,13 @@ def render_round2_controls_report(
         if isinstance(arm, Mapping)
         and isinstance(arm.get("probe"), Mapping)
         and arm["probe"].get("status") == "completed"
+        and arm["probe"].get("main_state_isolated") is True
     )
     c2_d401_executed = contrast2.get("d401_executed") is True
     c2_gate = contrast2.get("matching_gate") or {}
     c2_sham = contrast2.get("sham_conditioning") or {}
     c2_comparison = contrast2.get("d401_comparison") or {}
+    c2_probes = contrast2.get("isolated_0p1c_probes") or {}
     lines = [
         "# Issue #33 R5 round-two cell-8 controls",
         "",
@@ -1546,6 +1570,11 @@ def render_round2_controls_report(
     for arm_name in ("unanchored", "anchored"):
         arm = c1_arms.get(arm_name) or {}
         probe = arm.get("probe") or {}
+        probe_is_valid = (
+            isinstance(probe, Mapping)
+            and probe.get("status") == "completed"
+            and probe.get("main_state_isolated") is True
+        )
         comparison = contrast1.get("comparison") or {}
         signed_key = f"{arm_name}_0p1c_signed_error_mAh"
         abs_key = f"{arm_name}_0p1c_abs_error_mAh"
@@ -1556,9 +1585,17 @@ def render_round2_controls_report(
             if isinstance(item, Mapping)
         ) or "not recorded"
         ledger = probe.get("inventory_ledger") or probe
+        if probe_is_valid:
+            probe_status = "completed"
+        elif not isinstance(probe, Mapping) or not probe:
+            probe_status = arm.get("status", "not run")
+        elif probe.get("status") == "failed" or probe.get("main_state_isolated") is False:
+            probe_status = "failed"
+        else:
+            probe_status = "indeterminate"
         lines.extend(
             [
-                f"- {arm_name}: status `{arm.get('status', probe.get('status', 'not run'))}`, capacity `{_report_value(probe.get('capacity_ah'), unit=' Ah')}`, signed/absolute error `{_report_value(comparison.get(signed_key), unit=' mAh')}` / `{_report_value(comparison.get(abs_key), unit=' mAh')}`, Q–V RMSE `{_report_value(probe.get('encoded_qv_rmse_vs_cell8_rpt400'))}`, cutoffs `{cutoff_text}`.",
+                f"- {arm_name}: status `{probe_status}`, capacity `{_report_value(probe.get('capacity_ah') if probe_is_valid else None, unit=' Ah')}`, signed/absolute error `{_report_value(comparison.get(signed_key) if probe_is_valid else None, unit=' mAh')}` / `{_report_value(comparison.get(abs_key) if probe_is_valid else None, unit=' mAh')}`, Q–V RMSE `{_report_value(probe.get('encoded_qv_rmse_vs_cell8_rpt400') if probe_is_valid else None)}`, cutoffs `{cutoff_text}`.",
                 f"  Lithium/pore closure residuals: `{_report_value(ledger.get('whole_cell_lithium_balance_residual_mol'), unit=' mol')}` / `{_report_value(ledger.get('physical_pore_volume_conservation_residual_m3'), unit=' m3')}`.",
             ]
         )
@@ -1575,13 +1612,14 @@ def render_round2_controls_report(
             f"- Negative stoichiometry target / residual: `{_report_value(c2_gate.get('target_neg_sto'))}` / `{_report_value(c2_gate.get('neg_sto_residual'))}` (atol `{_report_value(c2_gate.get('neg_sto_atol'))}`).",
             f"- Trim duration / signed charge flux: `{_report_value(c2_sham.get('trim_duration_s'), unit=' s')}` / `{_report_value(c2_sham.get('trim_coulomb_flux_c'), unit=' C')}`; side-reaction loss increments: `{json.dumps(c2_sham.get('loss_increments_mol'), ensure_ascii=False, sort_keys=True)}`.",
             f"- Sham-conditioning lithium/pore residuals: `{_report_value(c2_sham.get('lithium_balance_residual_mol'), unit=' mol')}` / `{_report_value(c2_sham.get('pore_volume_residual_m3'), unit=' m3')}`.",
+            f"- Sham 0.1C probe status / main-state isolated / branch-state isolated: `{_report_value(c2_probes.get('sham_probe_status'))}` / `{_report_value(c2_probes.get('main_state_isolated'))}` / `{_report_value(c2_probes.get('branch_state_isolated'))}`; capacity / RPT-minus-sham: `{_report_value(c2_probes.get('sham_conditioned_ah'), unit=' Ah')}` / `{_report_value(c2_probes.get('rpt_minus_sham_0p1c_mAh'), unit=' mAh')}`.",
             f"- Shared Q400 / reused RPT Q401 / sham Q401: `{_report_value(c2_comparison.get('shared_q400_1c_ah'), unit=' Ah')}` / `{_report_value(c2_comparison.get('reused_rpt_arm_q401_1c_ah'), unit=' Ah')}` / `{_report_value(c2_comparison.get('sham_arm_q401_1c_ah'), unit=' Ah')}`.",
             f"- Reused RPT J / sham J / RPT-minus-sham J: `{_report_value(c2_comparison.get('reused_rpt_arm_J_mAh'), unit=' mAh')}` / `{_report_value(c2_comparison.get('sham_arm_J_mAh'), unit=' mAh')}` / `{_report_value(c2_comparison.get('rpt_minus_sham_J_mAh'), unit=' mAh')}`.",
             f"- D401 lithium/pore residuals: `{_report_value(c2_comparison.get('sham_d401_lithium_residual_mol'), unit=' mol')}` / `{_report_value(c2_comparison.get('sham_d401_pore_volume_residual_m3'), unit=' m3')}`.",
             "",
             "## Implementation note",
             "",
-            "`ageing_forward.py` duration steps now format REST and C-rate durations with `:.15g`; this global precision change preserves the registered 161081.856596848 s target.",
+            "`ageing_forward.py` duration steps now format REST and C-rate durations with `:.17g`, preserving full IEEE-754 float64 round-trip precision, including 160836.0345929644 s and 161081.856596848 s.",
             "",
         ]
     )
