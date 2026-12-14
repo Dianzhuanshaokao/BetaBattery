@@ -54,3 +54,13 @@
 
 - 逐圈非线性轨迹预测精度、未见数据上的泛化和实芯策略收益仍缺直接证据。80% EOL 受 500 圈观测窗口和高比例右删失限制。
 - 正式合并、发布与关单依团队终审及 Dispatcher 签认。当前 `parameter_truth_available=false`、`verdict_emitted=false`、`release_ready=false`、`exact_waveform_match=false`。
+
+## V2.5 Workflow Engine（`betabattery-team-v25`）
+
+- **单主对话树状闭环（Slice 3）与多维门控**：重构为 `1 Issue = 1 Worktree = 1 Top-Level Leader Thread`（`t3_thread_launch` 起 `neonHigh` Leader；Advisor `solXhigh`、N 个写隔离并行 Worker `lunaMax` 与跨家族 Reviewer `deepseekFlashHigh` 均通过 `delegate_task` 原生 `subagent` 树派生与唤醒）；`betabattery-team-v25` `mode:"leader-ledger"` 承担持久化状态账本、多 `WorkerSubtask` 写隔离合同与 `baseSha`/Advisor+Leader 同摘要签认、Slurm 预授权与幂等台账（`CPUcompute` 1 核 `--no-requeue`、`OMP/OPENBLAS/MKL=1`、封存 `test48`/6 芯/`sac`）、每 3 轮 `round-checkpoint` 门控、结构化 GitHub 阶段评论、断点恢复（`priorRunId`）与达标后非强推合流 `targetDevBranch` 关单校验（`validateMergeAndCloseGate`）。同时保留既有 V2.5 `normal`/coordinator/outbox-ACK 能力。
+- **实测验证**：
+  - 本地回归与故障注入：`node --test tests/test_t3_team_workflows.ts` **62 passed, 0 failed**（含 Slice 3 `subtasks` 写隔离、动态 `dataManifest` 写封存检查、单主对话 `subagent` 树校验、跨轮 pending 超集强校验与 Reviewer 消解、先合流验证后关单及结构化阶段评论）；`deploy.mjs --variant=v25`（输出 SHA-256 `99929c9d46b5c10cc3f8075b6fc60cc52ddd33d93a9a60bf035911a806d887e9`）与 `--variant=v242 --check` 通过，V2.4.2 已部署产物 SHA-256（`a89c5bb53a66afb1ba366ed2607880905bae82a4781c5c6efb0d179472933da3`）未变且受 `--allow-replace-v242` 保护。
+  - live T3 无模型测试：22 轮 110 个机器门（`47be6b22f45e64c8a6d207a4c6a1632a`）**110/110 acked**，`p50=2413ms`、`p95=2615ms`、`max=2814ms`、`0 timeouts`、`0 missed`；Slice 3 单主对话 `singleLeaderSubagent` 冒烟（`5d44ba84d64736bdb4ae13ed3f760d9d`）、`leader-ledger` 跨轮断点恢复中省略 pending 阻断停机反例（`b46159a345879c34fe275307e1e8a2ea`）及携带 pending 经 Reviewer `resolvedPendingItems` 与非强推合流验证后闭环正例（`9c7c3a41a9dcd8a86ebe468231e2dbab`）均通过。
+  - 真实 Yanli 集群 Slurm 无害单核 smoke：先验证 `test48` / `cell_9` / `/data/sac/sample.csv` / 2 核 / `GPUcompute` 零 `sbatch` 拦截，随后提交并完成 `jobId: 62250`（`CPUcompute` 节点 `c8`，`1 core`、`OMP/OPENBLAS/MKL=1`、`sacct COMPLETED|0:0` 及原子完成工件通过）。
+  - 安全清理归档：已导出 294 个线程索引、37 条历史 run、16 条清理备份及前后 git worktree/branch 快照至主树 `/home/zxsun/BetaBattery/results/workflows_cleanup_v25/cleanup_manifest.md`，安全移除 18 个旧版部署文件、前后共计 40 个干净旧 worktree 与 37 个已合并旧分支，并归档 16 个旧版专属线程。
+- **边界与限制**：T3 v0.1.15 原生不提供出站 wait webhook 与线程/run 永久删除接口（`t3 workflow hooks` 仅限 run 启动，`t3_thread_organize` 仅支持 `archive`）；`t3_thread_read` 单独不暴露 `options`，需 `t3_thread_configure` 桥接验证。尚缺真实长时（>数小时）多模型无人值守全流程实跑（不虚报 10/10 长跑保证）。
