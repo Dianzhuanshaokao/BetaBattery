@@ -238,7 +238,8 @@ class ScalingHarnessTests(unittest.TestCase):
         self.assertEqual(metrics["child_vmhwm_median_mib"], 8.5)
         self.assertEqual(metrics["child_vmhwm_max_mib"], 16.0)
         self.assertEqual(metrics["wait4_ru_maxrss_max_mib"], 2.0)
-        self.assertEqual(metrics["concurrent_worker_rss_upper_bound_mib"], 31.0)
+        self.assertEqual(metrics["concurrent_worker_rss_upper_bound_mib"], 4.0)
+        self.assertEqual(metrics["child_vmhwm_upper_bound_mib"], 31.0)
         self.assertAlmostEqual(metrics["phase_wall_clock_io_union_fraction"], 0.5)
         empty = scaling.phase_metrics(2, 8.0, [], [], [2.0, 2.0])
         self.assertIsNone(empty["slowest_task_wall_s"])
@@ -437,7 +438,10 @@ class ScalingHarnessTests(unittest.TestCase):
         self.assertEqual(finalized["status"], "finalized")
         self.assertEqual(finalized["job_allocated_core_hours"], 8.0)
         self.assertGreaterEqual(finalized["report_publish_time_s"], 0.0)
-        self.assertTrue((output / "scaling_report.md").is_file())
+        report_text = (output / "scaling_report.md").read_text(encoding="utf-8")
+        self.assertIn("Slurm accounting", report_text)
+        self.assertIn("12345", report_text)
+        self.assertIn("8.0", report_text)
 
     def test_failed_fake_child_preserves_staging_traceback_and_fixed_denominator(self) -> None:
         code, staging, output = self._run_fake_batch(fail_baseline_one=True)

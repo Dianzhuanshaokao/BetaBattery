@@ -417,10 +417,14 @@ def phase_metrics(
         for attempt in attempts
         if (value := linux_wait4_rss_mib(attempt.get("ru_maxrss_kib"))) is not None
     ]
-    if len(worker_peaks) >= concurrency and len(worker_peaks) == DENOMINATOR:
-        concurrent_peak = sum(sorted(worker_peaks, reverse=True)[:concurrency])
+    if len(wait4_peaks) >= concurrency and len(wait4_peaks) == DENOMINATOR:
+        concurrent_peak = sum(sorted(wait4_peaks, reverse=True)[:concurrency])
     else:
         concurrent_peak = None
+    if len(worker_peaks) >= concurrency and len(worker_peaks) == DENOMINATOR:
+        vmhwm_upper_bound = sum(sorted(worker_peaks, reverse=True)[:concurrency])
+    else:
+        vmhwm_upper_bound = None
     child_intervals: list[Sequence[float]] = []
     child_io_s = 0.0
     for attempt in attempts:
@@ -455,6 +459,7 @@ def phase_metrics(
         "wait4_ru_maxrss_median_mib": statistics.median(wait4_peaks) if wait4_peaks else None,
         "wait4_ru_maxrss_max_mib": max(wait4_peaks) if wait4_peaks else None,
         "concurrent_worker_rss_upper_bound_mib": concurrent_peak,
+        "child_vmhwm_upper_bound_mib": vmhwm_upper_bound,
         "child_disk_io_s": child_io_s,
         "phase_summary_write_s": summary_write_s,
         "disk_io_s": child_io_s + summary_write_s,
@@ -1385,15 +1390,17 @@ def _phase_report_markdown(summary: Mapping[str, Any]) -> str:
     lines.extend(("", "## Gates", ""))
     for name, passed in summary.get("gates", {}).items():
         lines.append(f"- `{name}`: `{'PASS' if passed else 'FAIL'}`")
-    if summary.get("sacct"):
+    accounting = summary.get("slurm_accounting") or summary.get("sacct")
+    if accounting:
         lines.extend(
             (
                 "",
                 "## Slurm accounting",
                 "",
-                f"- Job ID: `{summary['sacct'].get('slurm_job_id')}`",
-                f"- State / exit code: `{summary['sacct'].get('state')}` / `{summary['sacct'].get('exit_code')}`",
-                f"- Elapsed: `{summary['sacct'].get('elapsed_s')}` s",
+                f"- Job ID: `{accounting.get('slurm_job_id')}`",
+                f"- Node(s): `{accounting.get('nodelist')}`",
+                f"- State / exit code: `{accounting.get('state')}` / `{accounting.get('exit_code')}`",
+                f"- Elapsed: `{accounting.get('elapsed_s')}` s",
                 f"- Allocated core-hours: `{summary.get('job_allocated_core_hours')}`",
             )
         )
