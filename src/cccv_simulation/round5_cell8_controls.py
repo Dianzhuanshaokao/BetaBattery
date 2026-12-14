@@ -84,6 +84,43 @@ def _read_json(path: Path) -> dict[str, Any]:
     return payload
 
 
+def _load_stripping_compensation_provenance(results_root: Path) -> dict[str, Any]:
+    """Load the registered cell-8 RPT400 sham's observed reversible stripping."""
+    source_path = (
+        Path(results_root).expanduser().resolve()
+        / "CCCV/issue33_digital_twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
+    )
+    source = _read_json(source_path)
+    if source.get("cell_id") != CELL8_ID:
+        raise ValueError("stripping compensation source must describe cell_id 8")
+    if source.get("status") != "indeterminate":
+        raise ValueError("stripping compensation source must have status=indeterminate")
+    if source.get("slurm_job_id") != "62324":
+        raise ValueError("stripping compensation source must have slurm_job_id=62324")
+    loss_increments = (source.get("sham_conditioning") or {}).get("loss_increments_mol") or {}
+    observed_loss = loss_increments.get("plating_lithium_loss_mol")
+    if isinstance(observed_loss, bool):
+        raise ValueError("observed plating lithium loss must be a finite negative number")
+    try:
+        observed_loss = float(observed_loss)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("observed plating lithium loss must be a finite negative number") from exc
+    if not math.isfinite(observed_loss) or observed_loss >= 0.0:
+        raise ValueError("observed plating lithium loss must be finite and negative")
+
+    import pybamm
+
+    stripping_compensation_li_mol = -observed_loss
+    faraday = float(pybamm.constants.F.value)
+    return {
+        "source_contrast2_result": str(source_path),
+        "source_slurm_job_id": "62324",
+        "observed_plating_lithium_loss_mol": observed_loss,
+        "stripping_compensation_li_mol": stripping_compensation_li_mol,
+        "stripping_compensation_charge_c": stripping_compensation_li_mol * faraday,
+    }
+
+
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
     with path.open(encoding="utf-8") as stream:
         return [json.loads(line) for line in stream if line.strip()]
@@ -415,14 +452,56 @@ def _contrast1_status(
 ) -> str:
     probes_completed = all(
         (arm.get("probe") or {}).get("status") == "completed"
+        and (arm.get("probe") or {}).get("main_state_isolated") is True
         for arm in (unanchored, anchored)
     )
     return "completed" if anchored_projection_accepted and probes_completed else "indeterminate"
 
 
+def _normalize_coupled_record(record: Mapping[str, Any]) -> dict[str, Any]:
+    """Convert top-level dataclass fields while preserving the native forward result."""
+    normalized = dict(record)
+    for key, value in record.items():
+        if key == "forward":
+            continue
+        if hasattr(value, "__dataclass_fields__"):
+            normalized[key] = asdict(value)
+    return normalized
+
+
 def _check_batch_conservation(record: Mapping[str, Any], engine: Any, *, label: str) -> None:
     if record.get("status") != "completed" or record.get("accepted_for_continuation") is not True:
-        raise RuntimeError(f"{label} failed: status={record.get('status')} msg={record.get('failure_message')}")
+        forward = record.get("forward")
+        forward = forward if isinstance(forward, Mapping) else {}
+
+        def diagnostic(key: str) -> Any:
+            value = record.get(key)
+            if value is None:
+                value = forward.get(key)
+            return value
+
+        failure_message = diagnostic("failure_message")
+        solver_error_event = json.dumps(
+            _jsonable(diagnostic("solver_error_event")),
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        failure_step_diagnostic = json.dumps(
+            _jsonable(diagnostic("failure_step_diagnostic")),
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        failure_traceback = diagnostic("failure_traceback")
+        raise RuntimeError(
+            f"{label} failed:\n"
+            f"status={record.get('status')}\n"
+            f"accepted_for_continuation={record.get('accepted_for_continuation')}\n"
+            f"forward_status={forward.get('status')}\n"
+            f"failure_message={failure_message}\n"
+            f"solver_error_event={solver_error_event}\n"
+            f"failure_step_diagnostic={failure_step_diagnostic}\n"
+            f"failure_traceback={failure_traceback}"
+        )
     li_res = float(record["whole_cell_lithium_balance_residual_mol"])
     pore_res = float(record["boundary_update"]["diagnostics"]["physical_pore_volume_conservation_residual_m3"])
     if not math.isfinite(li_res) or abs(li_res) > engine.amount_tolerance_mol:
@@ -466,7 +545,7 @@ def _run_isolated_0p1c_qv_probe(
     try:
         forward = _make_engine_forward(engine)
         provenance = dict(engine.state_provenance)
-        coupled = _run_coupled_boundary_cycle(
+        coupled = _normalize_coupled_record(_run_coupled_boundary_cycle(
             forward,
             cycle_number=RPT400_CYCLE,
             rpt_cycle=RPT400_CYCLE,
@@ -493,7 +572,7 @@ def _run_isolated_0p1c_qv_probe(
                     "source": "r5_d400_isolated_0p1c_four_step_probe",
                 },
             ),
-        )
+        ))
         _check_batch_conservation(coupled, engine, label=f"{arm_label}_d400_qv_probe")
         step_results = coupled["forward"]["step_results"]
         if len(step_results) != 4 or [step.get("phase") for step in step_results] != expected_phases:
@@ -528,16 +607,20 @@ def _run_isolated_0p1c_qv_probe(
             for name in inventories_before["solution"]
             if name.endswith("_mol") and name in inventories_after["solution"]
         }
+        probe_status = "completed" if state_isolated else "failed"
         return {
             "arm": arm_label,
-            "status": "completed",
+            "status": probe_status,
+            **({} if state_isolated else {
+                "failure_reason": "RuntimeError: isolated probe changed the main engine state",
+            }),
             "probe": {
-                "status": "completed",
+                "status": probe_status,
                 "protocol": "registered_0p1c_four_step_charge_discharge",
                 "step_count": len(step_results),
                 "wall_time_s": time.perf_counter() - started,
-                "capacity_ah": float(qv_summary["model_capacity_ah"]),
-                "raw_net_ah": float(qv_summary["model_capacity_ah"]),
+                "capacity_ah": float(qv_summary["model_capacity_ah"]) if state_isolated else None,
+                "raw_net_ah": float(qv_summary["model_capacity_ah"]) if state_isolated else None,
                 "encoded_qv_rmse_vs_cell8_rpt400": qv_summary["encoded_qv_rmse"],
                 "qv_summary": qv_summary,
                 "cutoff_events": [
@@ -687,49 +770,54 @@ def run_contrast1(
     candidate_projection_delta = None
     accepted_handoff_record = None
     projection_error = None
-    try:
-        prior_cfg = load_prior_config(ctx["repo_root"] / DEFAULT_PRIOR_CONFIG)
-        native_ctx = NativeEndpointContext(
-            cell_id=CELL8_ID,
-            rpt_cycle=RPT400_CYCLE,
-            source_phase=source_phase,
-            source_status=str(pre_provenance.get("state_kind", "pybamm_solution")),
-            source_member=str(obs_report["source_member"]),
-            source_state_provenance=pre_provenance,
-            native_solution=pre_ckpt.native_solution,
-            boundary=pre_ckpt.boundary,
-            pending_handoff=pre_ckpt.pending_handoff,
-            mechanical_lam_increment_mol=float(pre_ckpt.mechanical_lam_increment_mol),
-            model_time_s=float(pre_ckpt.model_time_s),
-            seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
-            sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
-            soc_zero_anchor_discharge_capacity_ah=None,
-            source_input_metadata={},
+    prior_cfg = load_prior_config(ctx["repo_root"] / DEFAULT_PRIOR_CONFIG)
+    native_ctx = NativeEndpointContext(
+        cell_id=CELL8_ID,
+        rpt_cycle=RPT400_CYCLE,
+        source_phase=source_phase,
+        source_status=str(pre_provenance.get("state_kind", "pybamm_solution")),
+        source_member=str(obs_report["source_member"]),
+        source_state_provenance=pre_provenance,
+        native_solution=pre_ckpt.native_solution,
+        boundary=pre_ckpt.boundary,
+        pending_handoff=pre_ckpt.pending_handoff,
+        mechanical_lam_increment_mol=float(pre_ckpt.mechanical_lam_increment_mol),
+        model_time_s=float(pre_ckpt.model_time_s),
+        seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
+        sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
+        soc_zero_anchor_discharge_capacity_ah=None,
+        source_input_metadata={},
+    )
+    condition = EndpointRPTCondition(observation_qv=obs_qv, native_context=native_ctx)
+    mapping_request = build_endpoint_state_mapping_request(
+        condition, coords_11d, prior_config=prior_cfg
+    )
+    target_candidate = build_endpoint_fixed_parameter_candidate(
+        source_parameter_values=base_engine.candidate.parameter_values,
+        sampling_parameter_names=tuple(mapping_request.sampling_parameter_names),
+        physical_parameters_by_name=dict(mapping_request.physical_parameters_by_name),
+        seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
+        seven_d_role="native_checkpoint_preserved",
+        sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
+    )
+    with corrected_spatial_averages():
+        target_forward_init = _make_engine_forward(
+            base_engine,
+            handoff=pre_ckpt.pending_handoff,
+            parameter_values=target_candidate.parameter_values,
         )
-        condition = EndpointRPTCondition(observation_qv=obs_qv, native_context=native_ctx)
-        mapping_request = build_endpoint_state_mapping_request(
-            condition, coords_11d, prior_config=prior_cfg
-        )
-        target_candidate = build_endpoint_fixed_parameter_candidate(
-            source_parameter_values=base_engine.candidate.parameter_values,
-            sampling_parameter_names=tuple(mapping_request.sampling_parameter_names),
-            physical_parameters_by_name=dict(mapping_request.physical_parameters_by_name),
-            seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
-            seven_d_role="frozen_from_pre_rpt400_state",
-            sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
-        )
-        with corrected_spatial_averages():
-            target_forward_init = _make_engine_forward(
-                base_engine,
-                handoff=pre_ckpt.pending_handoff,
-                parameter_values=target_candidate.parameter_values,
-            )
+        try:
             corrected = build_endpoint_corrected_state(
                 mapping_request,
                 forward=target_forward_init,
                 accessible_fraction=float(pre_ckpt.boundary.accessible_fraction),
-                seven_d_role="frozen_from_pre_rpt400_state",
+                seven_d_role="native_checkpoint_preserved",
             )
+        except EndpointStateProjectionInfeasible as exc:
+            projection_error = exc
+
+    if projection_error is None:
+        with corrected_spatial_averages():
             audit_target = evaluate_wetted_initial_state(
                 target_forward_init.model,
                 target_candidate.parameter_values,
@@ -737,22 +825,28 @@ def run_contrast1(
                 target_forward_init.var_pts,
                 fraction=float(pre_ckpt.boundary.accessible_fraction),
             )
-            (
-                identity_handoff,
-                candidate_boundary,
-                candidate_projection_delta,
-                accepted_handoff_record,
-            ) = rebuild_endpoint_candidate_target_state(
-                pre_ckpt.boundary,
-                pre_ckpt.pending_handoff,
-                accessible_fraction=float(pre_ckpt.boundary.accessible_fraction),
-                audit=audit_target,
-            )
-        anchored_forward = _make_engine_forward(
-            base_engine,
-            handoff=identity_handoff,
-            parameter_values=target_candidate.parameter_values,
-        )
+            try:
+                (
+                    identity_handoff,
+                    candidate_boundary,
+                    candidate_projection_delta,
+                    accepted_handoff_record,
+                ) = rebuild_endpoint_candidate_target_state(
+                    pre_ckpt.boundary,
+                    pre_ckpt.pending_handoff,
+                    accessible_fraction=float(pre_ckpt.boundary.accessible_fraction),
+                    audit=audit_target,
+                )
+            except ValueError as exc:
+                candidate_domain_errors = (
+                    "candidate electrolyte lithium must be finite and positive",
+                    "candidate accessible pore volume must be finite and positive",
+                )
+                if not any(message in str(exc) for message in candidate_domain_errors):
+                    raise
+                projection_error = exc
+
+    if projection_error is None:
         anchored_engine = _adopt_checkpoint_on_engine(
             base_engine,
             EndpointCheckpoint(
@@ -772,8 +866,6 @@ def run_contrast1(
         anchored_engine.candidate = target_candidate
         anchored_engine.parameter_values = target_candidate.parameter_values
         anchored_engine._state_provenance["counterfactual_action_history"] = action_history
-    except Exception as exc:
-        projection_error = exc
 
     if projection_error is None:
         clipping_performed = _projection_clipping_performed(corrected, mapping_request)
@@ -910,6 +1002,7 @@ def compute_sham_conditioning_plan(
     post_ckpt: Any,
     target_elapsed_s: float,
     trim_c_rate: float = SHAM_TRIM_C_RATE,
+    stripping_compensation_li_mol: float = 0.0,
 ) -> dict[str, Any]:
     """Compute pre-solve fixed sham rest and low-rate CC trim durations."""
     import pybamm
@@ -922,6 +1015,8 @@ def compute_sham_conditioning_plan(
         raise ValueError("RPT400 elapsed-time target differs from the frozen registered value")
     if not math.isfinite(trim_c_rate) or trim_c_rate <= 0:
         raise ValueError("trim_c_rate must be finite and positive")
+    if not math.isfinite(stripping_compensation_li_mol) or stripping_compensation_li_mol < 0:
+        raise ValueError("stripping_compensation_li_mol must be finite and non-negative")
 
     pre_sol = pre_ckpt.native_solution
     post_sol = post_ckpt.native_solution
@@ -939,8 +1034,12 @@ def compute_sham_conditioning_plan(
     if delta_theta <= 0:
         raise ValueError("pre-RPT400 neg stoichiometry must be below post-RPT400 target for charge trim")
     delta_li_mol = n_n_max * delta_theta
+    if stripping_compensation_li_mol >= delta_li_mol and stripping_compensation_li_mol > 0:
+        raise ValueError("stripping compensation must be smaller than the gross lithium trim")
+    net_trim_delta_li_mol = delta_li_mol - stripping_compensation_li_mol
     faraday = float(pybamm.constants.F.value)
-    charge_coulombs = delta_li_mol * faraday
+    charge_coulombs = net_trim_delta_li_mol * faraday
+    stripping_compensation_charge_c = stripping_compensation_li_mol * faraday
     trim_current_a = float(trim_c_rate) * NOMINAL_CAPACITY_AH
     trim_duration_s = charge_coulombs / trim_current_a
     rest_duration_s = float(target_elapsed_s) - trim_duration_s
@@ -954,7 +1053,11 @@ def compute_sham_conditioning_plan(
         "n_n_max_pre_mol": n_n_max,
         "delta_neg_sto": delta_theta,
         "faraday_c_per_mol": faraday,
-        "expected_trim_delta_li_mol": delta_li_mol,
+        "stripping_compensation_li_mol": float(stripping_compensation_li_mol),
+        "stripping_compensation_charge_c": stripping_compensation_charge_c,
+        "gross_delta_li_mol": delta_li_mol,
+        "net_trim_delta_li_mol": net_trim_delta_li_mol,
+        "expected_trim_delta_li_mol": net_trim_delta_li_mol,
         "expected_trim_charge_c": charge_coulombs,
         "expected_trim_charge_mah": charge_coulombs / 3.6,
         "trim_c_rate": float(trim_c_rate),
@@ -1082,6 +1185,33 @@ def _run_sham_probe_and_d401_if_matched(
     }
 
 
+def _isolated_sham_probe_comparison(
+    *, sham_probe: Mapping[str, Any] | None, rpt_capacity_ah: float
+) -> dict[str, Any]:
+    """Expose sham probe capacity only when both the engine and branch stayed isolated."""
+    probe = sham_probe if isinstance(sham_probe, Mapping) else {}
+    valid = (
+        probe.get("status") == "completed"
+        and probe.get("main_state_isolated") is True
+        and probe.get("branch_state_isolated") is True
+        and probe.get("capacity_ah") is not None
+    )
+    sham_capacity_ah = float(probe["capacity_ah"]) if valid else None
+    return {
+        "sham_conditioned_ah": sham_capacity_ah,
+        "sham_probe_status": (
+            probe.get("status") if probe else "skipped_matching_gate_failed"
+        ),
+        "main_state_isolated": probe.get("main_state_isolated"),
+        "branch_state_isolated": probe.get("branch_state_isolated"),
+        "rpt_minus_sham_0p1c_mAh": (
+            None
+            if sham_capacity_ah is None
+            else 1000.0 * (float(rpt_capacity_ah) - sham_capacity_ah)
+        ),
+    }
+
+
 def preflight_contrast2(
     *,
     repo_root: Path,
@@ -1128,21 +1258,78 @@ def preflight_contrast2(
     return payload
 
 
-def run_contrast2(
+def preflight_contrast2_matched(
+    *,
+    repo_root: Path,
+    data_root: Path,
+    results_root: Path,
+    output_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Preflight the stripping-compensated equal-time cell-8 sham without solving."""
+    round5_root = Path(results_root).expanduser().resolve() / "CCCV/issue33_digital_twin/round5"
+    output_dir = Path(output_dir or round5_root / "round2_cell8_sham").expanduser().resolve()
+    _require_outputs_absent([output_dir / "preflight.json"], label="preflight output")
+    stripping_provenance = _load_stripping_compensation_provenance(results_root)
+    ctx = load_cell8_pre_rpt400_context(
+        repo_root=repo_root, data_root=data_root, results_root=results_root
+    )
+    target_elapsed = float(ctx["rpt400_json"]["model_time_delta_s"])
+    plan = compute_sham_conditioning_plan(
+        pre_ckpt=ctx["pre_ckpt"],
+        post_ckpt=ctx["post_ckpt"],
+        target_elapsed_s=target_elapsed,
+        stripping_compensation_li_mol=float(
+            stripping_provenance["stripping_compensation_li_mol"]
+        ),
+    )
+    payload = {
+        "created_at_utc": _utc_now(),
+        "status": "passed",
+        "simulation_executed": False,
+        "cell_id": CELL8_ID,
+        "reused_artifacts": {
+            "pre_rpt400_state": str(ctx["pre_path"]),
+            "rpt400_treatment_state": str(ctx["post_path"]),
+            "rpt400_report": str(ctx["rpt400_path"]),
+            "rpt400_treatment_completed_batches": ctx["rpt400_json"]["rpt"]["accepted_batch_count"],
+            "rpt400_treatment_completed_steps": ctx["rpt400_json"]["rpt"]["completed_step_count"],
+            "shared_q400_1c_ah": ctx["q400_1c_ah"],
+            "shared_q400_record_accepted": True,
+            "reused_rpt_arm_q401_1c_ah": ctx["rpt_arm_q401_1c_ah"],
+            "reused_rpt_arm_q401_record_accepted": True,
+        },
+        "fixed_7d_log10": list(ctx["pre_ckpt"].seven_d_log10_values),
+        "pre_solve_fixed_plan": plan,
+        "sham_step_specs": sham_step_specs(plan),
+        **stripping_provenance,
+        "cannot_derive_from_single_cycle": ["raw_Q1_Q10", "wave_frozen_E10"],
+        **QUALITY_FLAGS,
+    }
+    write_json_exclusive(output_dir / "preflight.json", payload)
+    return payload
+
+
+def _run_contrast2(
     *,
     repo_root: Path,
     data_root: Path,
     results_root: Path,
     output_dir: Path,
+    matched_control: bool,
 ) -> dict[str, Any]:
-    """Execute Contrast 2 (equal-time & anode-stoichiometry sham + D401) on CPUcompute."""
+    """Execute the equal-time & anode-stoichiometry sham + D401 control."""
     output_dir = Path(output_dir).expanduser().resolve()
-    result_path = output_dir / "contrast2_result.json"
+    result_path = output_dir / (
+        "contrast2_matched_result.json" if matched_control else "contrast2_result.json"
+    )
     sham_ckpt_dir = output_dir / "sham_conditioned_state"
     d401_ckpt_dir = output_dir / "sham_d401_state"
     _require_outputs_absent(
         [result_path, sham_ckpt_dir, d401_ckpt_dir],
-        label="Contrast 2 outputs",
+        label="Contrast 2 matched outputs" if matched_control else "Contrast 2 outputs",
+    )
+    stripping_provenance = (
+        _load_stripping_compensation_provenance(results_root) if matched_control else None
     )
 
     from cccv_simulation.endpoint_state import EndpointCheckpoint, save_endpoint_checkpoint
@@ -1159,7 +1346,14 @@ def run_contrast2(
     post_ckpt = ctx["post_ckpt"]
     target_elapsed = float(ctx["rpt400_json"]["model_time_delta_s"])
     plan = compute_sham_conditioning_plan(
-        pre_ckpt=pre_ckpt, post_ckpt=post_ckpt, target_elapsed_s=target_elapsed
+        pre_ckpt=pre_ckpt,
+        post_ckpt=post_ckpt,
+        target_elapsed_s=target_elapsed,
+        stripping_compensation_li_mol=(
+            0.0
+            if stripping_provenance is None
+            else float(stripping_provenance["stripping_compensation_li_mol"])
+        ),
     )
     specs = sham_step_specs(plan)
 
@@ -1174,7 +1368,7 @@ def run_contrast2(
     with corrected_spatial_averages():
         sham_runner = _make_engine_forward(base_engine, handoff=pre_ckpt.pending_handoff)
         t0 = time.perf_counter()
-        sham_coupled = _run_coupled_boundary_cycle(
+        sham_coupled = _normalize_coupled_record(_run_coupled_boundary_cycle(
             sham_runner,
             cycle_number=RPT400_CYCLE,
             boundary=pre_ckpt.boundary,
@@ -1204,7 +1398,7 @@ def run_contrast2(
                     "production_continuation_eligible": False,
                 },
             ),
-        )
+        ))
         sham_wall_s = time.perf_counter() - t0
 
     _check_batch_conservation(sham_coupled, base_engine, label="sham_conditioning")
@@ -1236,22 +1430,23 @@ def run_contrast2(
 
     sham_end_prov = dict(sham_forward["continuation_state_provenance"])
     sham_end_prov["counterfactual_action_history"] = list(ctx["action_history"])
-    save_endpoint_checkpoint(
-        sham_ckpt_dir,
-        {
-            "cell_id": CELL8_ID,
-            "rpt_cycle": RPT400_CYCLE,
-            "batch": {"kind": "sham_matched_conditioning", "cell_id": CELL8_ID, "cycle": RPT400_CYCLE},
-            "provenance": sham_end_prov,
-            "solution": sham_sol,
-            "boundary": sham_boundary,
-            "handoff": sham_handoff,
-            "mechanical_lam_increment_mol": sham_lam,
-            "model_time_s": sham_model_time_s,
-            "seven_d_log10_values": tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
-            "sei_reference_thickness_m": float(pre_ckpt.sei_reference_thickness_m),
-        },
-    )
+    if not matched_control or matching_passed:
+        save_endpoint_checkpoint(
+            sham_ckpt_dir,
+            {
+                "cell_id": CELL8_ID,
+                "rpt_cycle": RPT400_CYCLE,
+                "batch": {"kind": "sham_matched_conditioning", "cell_id": CELL8_ID, "cycle": RPT400_CYCLE},
+                "provenance": sham_end_prov,
+                "solution": sham_sol,
+                "boundary": sham_boundary,
+                "handoff": sham_handoff,
+                "mechanical_lam_increment_mol": sham_lam,
+                "model_time_s": sham_model_time_s,
+                "seven_d_log10_values": tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
+                "sei_reference_thickness_m": float(pre_ckpt.sei_reference_thickness_m),
+            },
+        )
 
     shared_q400_ah = float(ctx["q400_1c_ah"])
     rpt_q401_ah = float(ctx["rpt_arm_q401_1c_ah"])
@@ -1289,7 +1484,12 @@ def run_contrast2(
         sham_forward_cls=sham_forward_cls,
     )
     sham_probe = continuation["sham_probe"]
-    d401_record = continuation["d401_record"]
+    raw_d401_record = continuation["d401_record"]
+    d401_record = (
+        _normalize_coupled_record(raw_d401_record)
+        if isinstance(raw_d401_record, Mapping)
+        else raw_d401_record
+    )
     d401_wall_s = continuation["d401_wall_time_s"]
     if continuation["d401_executed"]:
         _check_batch_conservation(d401_record, sham_engine, label="sham_d401")
@@ -1330,6 +1530,10 @@ def run_contrast2(
 
     paired_probes = _read_json(ctx["r4_dir"] / "no_rpt_control_coupled/paired_0p1c_probes.json")
     old_score = _read_json(ctx["r4_dir"] / "no_rpt_control_coupled/control_score.json")
+    sham_probe_comparison = _isolated_sham_probe_comparison(
+        sham_probe=sham_probe,
+        rpt_capacity_ah=float(paired_probes["post_rpt400"]["capacity_ah"]),
+    )
     trim_step = sham_steps[1]
     rest_step = sham_steps[0]
     dry_sham = sham_coupled["dryout_observables"]["loss_increments_mol"]
@@ -1390,22 +1594,8 @@ def run_contrast2(
         "isolated_0p1c_probes": {
             "shared_pre_rpt400_ah": float(paired_probes["shared_pre_rpt400"]["capacity_ah"]),
             "reused_post_rpt400_ah": float(paired_probes["post_rpt400"]["capacity_ah"]),
-            "sham_conditioned_ah": None if sham_probe is None else sham_probe.get("capacity_ah"),
-            "sham_probe_status": (
-                "skipped_matching_gate_failed" if sham_probe is None else sham_probe.get("status")
-            ),
+            **sham_probe_comparison,
             "sham_probe_wall_time_s": None if sham_probe is None else sham_probe.get("wall_time_s"),
-            "main_state_isolated": None if sham_probe is None else sham_probe.get("main_state_isolated"),
-            "branch_state_isolated": None if sham_probe is None else sham_probe.get("branch_state_isolated"),
-            "rpt_minus_sham_0p1c_mAh": (
-                None
-                if sham_probe is None or sham_probe.get("capacity_ah") is None
-                else 1000.0
-                * (
-                    float(paired_probes["post_rpt400"]["capacity_ah"])
-                    - float(sham_probe["capacity_ah"])
-                )
-            ),
         },
         "d401_comparison": {
             "status": "completed" if matching_passed else "skipped_matching_gate_failed",
@@ -1434,8 +1624,45 @@ def run_contrast2(
         "total_wall_time_s": time.perf_counter() - started_total,
         **QUALITY_FLAGS,
     }
+    if stripping_provenance is not None:
+        payload.update(stripping_provenance)
     write_json_exclusive(result_path, payload)
     return payload
+
+
+def run_contrast2(
+    *,
+    repo_root: Path,
+    data_root: Path,
+    results_root: Path,
+    output_dir: Path,
+) -> dict[str, Any]:
+    """Execute legacy Contrast 2 without stripping compensation."""
+    return _run_contrast2(
+        repo_root=repo_root,
+        data_root=data_root,
+        results_root=results_root,
+        output_dir=output_dir,
+        matched_control=False,
+    )
+
+
+def run_contrast2_matched(
+    *,
+    repo_root: Path,
+    data_root: Path,
+    results_root: Path,
+    output_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Execute the stripping-compensated sham and isolated D401 when it matches."""
+    round5_root = Path(results_root).expanduser().resolve() / "CCCV/issue33_digital_twin/round5"
+    return _run_contrast2(
+        repo_root=repo_root,
+        data_root=data_root,
+        results_root=results_root,
+        output_dir=Path(output_dir or round5_root / "round2_cell8_sham"),
+        matched_control=True,
+    )
 
 
 def _report_value(value: Any, *, unit: str = "") -> str:
@@ -1462,11 +1689,13 @@ def render_round2_controls_report(
         if isinstance(arm, Mapping)
         and isinstance(arm.get("probe"), Mapping)
         and arm["probe"].get("status") == "completed"
+        and arm["probe"].get("main_state_isolated") is True
     )
     c2_d401_executed = contrast2.get("d401_executed") is True
     c2_gate = contrast2.get("matching_gate") or {}
     c2_sham = contrast2.get("sham_conditioning") or {}
     c2_comparison = contrast2.get("d401_comparison") or {}
+    c2_probes = contrast2.get("isolated_0p1c_probes") or {}
     lines = [
         "# Issue #33 R5 round-two cell-8 controls",
         "",
@@ -1491,6 +1720,11 @@ def render_round2_controls_report(
     for arm_name in ("unanchored", "anchored"):
         arm = c1_arms.get(arm_name) or {}
         probe = arm.get("probe") or {}
+        probe_is_valid = (
+            isinstance(probe, Mapping)
+            and probe.get("status") == "completed"
+            and probe.get("main_state_isolated") is True
+        )
         comparison = contrast1.get("comparison") or {}
         signed_key = f"{arm_name}_0p1c_signed_error_mAh"
         abs_key = f"{arm_name}_0p1c_abs_error_mAh"
@@ -1501,9 +1735,17 @@ def render_round2_controls_report(
             if isinstance(item, Mapping)
         ) or "not recorded"
         ledger = probe.get("inventory_ledger") or probe
+        if probe_is_valid:
+            probe_status = "completed"
+        elif not isinstance(probe, Mapping) or not probe:
+            probe_status = arm.get("status", "not run")
+        elif probe.get("status") == "failed" or probe.get("main_state_isolated") is False:
+            probe_status = "failed"
+        else:
+            probe_status = "indeterminate"
         lines.extend(
             [
-                f"- {arm_name}: status `{arm.get('status', probe.get('status', 'not run'))}`, capacity `{_report_value(probe.get('capacity_ah'), unit=' Ah')}`, signed/absolute error `{_report_value(comparison.get(signed_key), unit=' mAh')}` / `{_report_value(comparison.get(abs_key), unit=' mAh')}`, Q–V RMSE `{_report_value(probe.get('encoded_qv_rmse_vs_cell8_rpt400'))}`, cutoffs `{cutoff_text}`.",
+                f"- {arm_name}: status `{probe_status}`, capacity `{_report_value(probe.get('capacity_ah') if probe_is_valid else None, unit=' Ah')}`, signed/absolute error `{_report_value(comparison.get(signed_key) if probe_is_valid else None, unit=' mAh')}` / `{_report_value(comparison.get(abs_key) if probe_is_valid else None, unit=' mAh')}`, Q–V RMSE `{_report_value(probe.get('encoded_qv_rmse_vs_cell8_rpt400') if probe_is_valid else None)}`, cutoffs `{cutoff_text}`.",
                 f"  Lithium/pore closure residuals: `{_report_value(ledger.get('whole_cell_lithium_balance_residual_mol'), unit=' mol')}` / `{_report_value(ledger.get('physical_pore_volume_conservation_residual_m3'), unit=' m3')}`.",
             ]
         )
@@ -1520,13 +1762,14 @@ def render_round2_controls_report(
             f"- Negative stoichiometry target / residual: `{_report_value(c2_gate.get('target_neg_sto'))}` / `{_report_value(c2_gate.get('neg_sto_residual'))}` (atol `{_report_value(c2_gate.get('neg_sto_atol'))}`).",
             f"- Trim duration / signed charge flux: `{_report_value(c2_sham.get('trim_duration_s'), unit=' s')}` / `{_report_value(c2_sham.get('trim_coulomb_flux_c'), unit=' C')}`; side-reaction loss increments: `{json.dumps(c2_sham.get('loss_increments_mol'), ensure_ascii=False, sort_keys=True)}`.",
             f"- Sham-conditioning lithium/pore residuals: `{_report_value(c2_sham.get('lithium_balance_residual_mol'), unit=' mol')}` / `{_report_value(c2_sham.get('pore_volume_residual_m3'), unit=' m3')}`.",
+            f"- Sham 0.1C probe status / main-state isolated / branch-state isolated: `{_report_value(c2_probes.get('sham_probe_status'))}` / `{_report_value(c2_probes.get('main_state_isolated'))}` / `{_report_value(c2_probes.get('branch_state_isolated'))}`; capacity / RPT-minus-sham: `{_report_value(c2_probes.get('sham_conditioned_ah'), unit=' Ah')}` / `{_report_value(c2_probes.get('rpt_minus_sham_0p1c_mAh'), unit=' mAh')}`.",
             f"- Shared Q400 / reused RPT Q401 / sham Q401: `{_report_value(c2_comparison.get('shared_q400_1c_ah'), unit=' Ah')}` / `{_report_value(c2_comparison.get('reused_rpt_arm_q401_1c_ah'), unit=' Ah')}` / `{_report_value(c2_comparison.get('sham_arm_q401_1c_ah'), unit=' Ah')}`.",
             f"- Reused RPT J / sham J / RPT-minus-sham J: `{_report_value(c2_comparison.get('reused_rpt_arm_J_mAh'), unit=' mAh')}` / `{_report_value(c2_comparison.get('sham_arm_J_mAh'), unit=' mAh')}` / `{_report_value(c2_comparison.get('rpt_minus_sham_J_mAh'), unit=' mAh')}`.",
             f"- D401 lithium/pore residuals: `{_report_value(c2_comparison.get('sham_d401_lithium_residual_mol'), unit=' mol')}` / `{_report_value(c2_comparison.get('sham_d401_pore_volume_residual_m3'), unit=' m3')}`.",
             "",
             "## Implementation note",
             "",
-            "`ageing_forward.py` duration steps now format REST and C-rate durations with `:.15g`; this global precision change preserves the registered 161081.856596848 s target.",
+            "`ageing_forward.py` duration steps now format REST and C-rate durations with `:.17g`, preserving full IEEE-754 float64 round-trip precision, including 160836.0345929644 s and 161081.856596848 s.",
             "",
         ]
     )

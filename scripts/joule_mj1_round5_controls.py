@@ -26,9 +26,11 @@ if str(ROOT / "src") not in sys.path:
 from cccv_simulation.round5_cell8_controls import (
     preflight_contrast1,
     preflight_contrast2,
+    preflight_contrast2_matched,
     publish_round2_controls_report,
     run_contrast1,
     run_contrast2,
+    run_contrast2_matched,
 )
 
 
@@ -41,6 +43,8 @@ def _parser() -> argparse.ArgumentParser:
     group.add_argument("--run-contrast1", action="store_true")
     group.add_argument("--preflight-contrast2", action="store_true")
     group.add_argument("--run-contrast2", action="store_true")
+    group.add_argument("--preflight-contrast2-matched", action="store_true")
+    group.add_argument("--run-contrast2-matched", action="store_true")
     group.add_argument("--render-report", action="store_true")
     parser.add_argument(
         "--data-root",
@@ -64,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     _set_single_thread_environment()
-    is_run = args.run_contrast1 or args.run_contrast2
+    is_run = args.run_contrast1 or args.run_contrast2 or args.run_contrast2_matched
     if is_run:
         slurm_cpus = os.environ.get("SLURM_CPUS_PER_TASK")
         if slurm_cpus is not None and slurm_cpus != "1":
@@ -97,6 +101,17 @@ def main(argv: list[str] | None = None) -> int:
                 else round5_root / "contrast1_11d_start_anchor"
             )
             fn = preflight_contrast1 if args.preflight_contrast1 else run_contrast1
+        elif args.preflight_contrast2_matched or args.run_contrast2_matched:
+            out = (
+                args.output_dir.expanduser().resolve()
+                if args.output_dir
+                else round5_root / "round2_cell8_sham"
+            )
+            fn = (
+                preflight_contrast2_matched
+                if args.preflight_contrast2_matched
+                else run_contrast2_matched
+            )
         else:
             out = (
                 args.output_dir.expanduser().resolve()

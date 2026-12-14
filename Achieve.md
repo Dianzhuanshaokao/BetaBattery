@@ -42,19 +42,21 @@
 - 八个 C1/V1 单圈动作、三具名动作等价、三原生起点的 M/A5 敏感性已实跑。`60498` A5 百圈、双模式 RPT300、重载与第 301 圈获接纳。与相同原生态 M 模拟相比，A5 平均充电时间低 **42.34 min/圈**，RPT300 的 0.1C 容量低 **0.940 mAh**。十圈健康损失排序随 D_SEI 翻转。 [第四轮原生证据](results/CCCV/issue33_digital_twin/round4/summary.md)
 - RPT400 同前态、同 D401 配对的 J 为完整 RPT **−2.503 mAh**、跳过 RPT **−0.254 mAh**，时间与精确 SOC 未配平。真实数据控制门 168/168 一致，57 芯保留事实标签，A2 在同域事实风险高于 A1，OPE HOLD。 [RPT 对照](results/CCCV/issue33_digital_twin/round4/physical_accuracy/coupled_comparison.md) · [真实数据锚](results/CCCV/issue33_digital_twin/round4/real_data_anchor/summary.md)
 
-## Issue #33 第五轮首轮源审计与评分基础设施
+## Issue #33 第五轮实测精度与科学边界
 
-- 新增[round5 只读源/检查点审计与预登记评分 CLI](scripts/joule_mj1_round5_diagnostic.py)、[评分与审计模块](src/cccv_simulation/round5_preregistration.py)及[正式单元测试](tests/test_joule_mj1_round5_diagnostic.py)。评分复用 R4 的曲线形状/RMSE 函数；严格执行 0.1C `<5 mAh`、未平移 1C/J/raw/Wave/斜率/曲率门槛，固定 cohort 分母 6，并要求 J 的前圈读数与通过 RPT 检查点接续的同一已接受模拟链相连。
-- cell 8 原始源核对：Q–V RPT200/300 终点为 3.132914/3.092233 Ah，终点约 2.5 V；Retention 实测 CYC200→201 容量跳变为 +21.338 mAh。Q–V 源不含实测 I、时间或 Step，Retention 仅保存逐圈容量值和动作码；纸面/名义 CC-CV 规则与可核实的源事实分开记录。
-- 60492 重新评分与归档数值在 `1e-8` 内相符：起点 −17.049 mAh、终点 −12.275 mAh、1C RMSE 13.315698 mAh、J_sim −4.131919 / J_obs +21.338 mAh、raw Q1−Q10 3.941314 / 19.818000 mAh、Wave E10 1.043666 / 14.179101 mAh。只有 50–100 圈斜率过门槛；本结果不是六芯 cohort 评分。
-- 六个预登记 cell 9/13/69/80/77/21 只核了 history code、Retention 圈号行和起终点 Q–V 记录存在性；未读取其容量值、未拟合/选模/前向模拟。`test48_read=false`。RPT400 前态是反事实 H50+D50 后的 D400 截止态；已有 RPT 后 SOC 只保存为两极平均颗粒化学计量代理，旧 62218 no-RPT 控制未配平时间和 SOC。
-- 下一切片的两个 cell 8 最小对照、SOC 配平定义、隔离探针和 CPUcompute 单核预算见[源与状态审计 JSON](results/CCCV/issue33_digital_twin/round5/round5_source_and_state_audit.json)；60492 逐项门槛见[评分 JSON](results/CCCV/issue33_digital_twin/round5/round5_60492_scorer_check.json)和[诊断报告](results/CCCV/issue33_digital_twin/round5/round5_round1_diagnostic_report.md)。
-- `pp` 环境 `py_compile` 通过，新增回归 **9 passed**，CLI `--help` 与只读 `run` 通过，`git diff --check` 通过。输出元数据保持 `release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。
+- **RPT400 起点投影对照（62323）**：固定 RPT100 11D 投影把 `cell_8` RPT400 0.1C 容量绝对误差由未锚定的 `5.50 mAh` 增至 `25.33 mAh`（`+19.83 mAh`）。干净 Dev51 endpoint-conditional 11D 仍是未经验证的候选，尚不能称为修复。[对照报告](results/CCCV/issue33_digital_twin/round5/round5_round2_controls_report.md)
+- **等时、负极化学计量匹配的 RPT/sham 对照（62324、62334）**：62324 在 `44.68 h` 静置中观测到 `−8.1424×10⁻⁵ mol` 可逆镀锂剥离（约 `+2.18 mAh`），用于设定剥离补偿。62334 匹配 sham 静置 `44.71 h`、总时长 `44.745 h`；时间残差 `−2.91×10⁻¹¹ s`、`neg_sto` 残差 `−1.24×10⁻⁷`。`J_rpt=−2.503 mAh`、`J_sham=−1.152 mAh`，RPT−sham 为 `−1.351 mAh`。[匹配结果](results/CCCV/issue33_digital_twin/round5/round2_cell8_sham/contrast2_matched_result.json)
+- **Dev51 边界签名与独立早期 1C 诊断**：正式签名覆盖 `204/204` 个窗口，封存列未读；`J_obs>0` 比例为 `100%`，中位数 `+27.60 mAh`，同动作 `M→M / D→D / H→H` 中位数分别为 `+21.99 / +24.43 / +38.87 mAh`。另一个 `203/204` 窗口的 `Q_1C(k+1)−Q_0.1C` 诊断中位数为 `+0.37 mAh`（`50.7%` 为正），`H→M PERM_STEP=+32.34 mAh`；结果提示 H 相对 M/D 约多 `17 mAh` 的慢可逆容量差压低，不作为已验证机制。[边界签名报告](results/CCCV/issue33_digital_twin/round5/round2_dev51_signature/dev51_boundary_signature_report.md)
+- **可选负极 overhang 遥测与敏感性诊断（62349）**：`anode_overhang=None` 默认保持。M 的零静置 RPT 驱动方向不成立：线性 `theta_n(M)=0.4487`，低于 RPT400 有效值 `0.506–0.563`；本地 `anode_ocp_mj1` 下 RPT400 `U_eff=0.0978–0.1026 V`，也低于 M/D/H。D401–D405 因 `skipped_no_feasible_pair` 未运行，并依 Path 1 退役。独立非线性 OCP 离线敏感性扫描为 `1,602` 点（18 k × 89 个 0–22 h 静置时长）；335 个筛选后可行点的 H/D 均不高于 `1.035`，Dev51 为 `1.308–1.591`。[遥测与 smoke 报告](results/CCCV/issue33_digital_twin/round5/round3_overhang/overhang_telemetry_and_smoke_report.md)
+- **零静置 H/D × RPT/sham 四臂对照（62359）**：sham 配平、守恒及四步 0.1C 隔离探针门均通过（Li 残差 `≤6.04×10⁻¹⁴ mol`、孔隙残差 `0`、sham 时间残差 `0 s`，`neg_sto` 残差 `−1.29×10⁻⁸ / −2.44×10⁻⁸`）。H 的 RPT/sham `J=−2.381/−1.064 mAh`，D 为 `−2.448/−1.128 mAh`；`dd_J_total=+0.003292 mAh`，低于预冻结 RPT400 停止阈值 `5.4605 mAh`（Dev51 RPT200–400 参考带 `5.4605–12.6415 mAh`，跨端点中位数 `10.3980 mAh`）。`D1−0.1C=−12.10 mAh`，停止规则触发：`native_model_explains_hd_gap=false`、`dominant_component=none_falsified`。判定仅限 `controlled_unified_D_post_treatment_rpt_interaction_only`。[四臂对照报告](results/CCCV/issue33_digital_twin/round5/round5_hd_contrast/hd_four_arm_contrast_report.md)
+- **Track 2A Dev51 来源审计与冻结清单（零 Slurm）**：7D Stage 1 的 Dev51 排除核验为真，`152/153` 区间有效，11 芯验证 MAE `10.04 mAh`。12 个旧 11D 池及默认 `model/11D`、`model/7D` 均带有上游封存芯 lineage，故可复用干净 11D 池为 `0` 并 fail-closed。冻结的 Dev51 `RPT100→200` 试点为 `3×128`（`55M/71D/54H`）、后续 `6/3/3` 划分，并登记 8 个 7D 先验向量（seed `20261214`）。[Dev51 拟合报告](results/CCCV/issue33_digital_twin/round5/round3_dev51/dev51_round3_report.md) · [来源 lineage 审计](results/CCCV/issue33_digital_twin/round5/round5_track2a_audit/track2a_source_lineage_report.md)
+- **Path 1 与数据边界**：用户已批准路线 1。此阶段没有再次读取或使用 `test48`（该集已在 Stage A Wave 9 一次性使用并冻结）；预登记六芯 `9/13/69/80/77/21` 未用于拟合、选模、前向模拟或评分，仅在 R5 做过元数据存在性预检，并披露旧 Stage A 上游训练 lineage。六芯评分及未执行的配对 overhang smoke 均退役。质量标志保持 `parameter_truth_available=false, verdict_emitted=false, release_ready=false, exact_waveform_match=false`。
 
 ## 尚未满足的阶段条件
 
-- 逐圈非线性轨迹预测精度、未见数据上的泛化和实芯策略收益仍缺直接证据。80% EOL 受 500 圈观测窗口和高比例右删失限制。
-- 正式合并、发布与关单依团队终审及 Dispatcher 签认。当前 `parameter_truth_available=false`、`verdict_emitted=false`、`release_ready=false`、`exact_waveform_match=false`。
+- 现有结论限于冻结的 25°C 等温 11D+7D P2D 基线及已测路径；非等温、未记录静置和可逆镀锂动力学属于后续物理扩展，当前证据不支持完整解释 H/D 差异。六芯评分与 overhang 配对 smoke 已按 Path 1 从本阶段退役。
+- 后续独立事项可先做干净 Dev51 `3×128` 11D 试点，再决定是否提出新的六芯评分；当前没有经验证的 11D 精度修复。未见数据泛化、实芯策略收益和 80% EOL 预测仍缺直接证据，后者受 500 圈观测窗口及右删失限制。
+- 正式合并与关单待最终跨家族复核和 Leader 收据。`parameter_truth_available=false`、`verdict_emitted=false`、`release_ready=false`、`exact_waveform_match=false`。
 
 ## V2.5 Workflow Engine（`betabattery-team-v25`）
 
