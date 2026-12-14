@@ -464,6 +464,7 @@ def _checkpoint_roundtrip_compare(
 
 def run_preflight(data_dir: Path, results_dir: Path) -> dict[str, Any]:
     """Solver-free verification of all read-only inputs, constructors, and profiler hooks."""
+    from cccv_simulation.ageing_forward import _m_cycle_start_provenance
     from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
     from cccv_simulation.endpoint_state import load_endpoint_checkpoint
     from cccv_simulation.rpt_protocol import (
@@ -500,7 +501,17 @@ def run_preflight(data_dir: Path, results_dir: Path) -> dict[str, Any]:
         max_step_duration=comps_a["max_step_duration"],
         equation_diagnostic=comps_a["equation_diagnostic"],
         seven_d_source=comps_a["seven_d_source"],
+        counterfactual_protocol_code="M",
         research_full_nominal_rpt_tail=True,
+    )
+    assert engine_a.counterfactual_protocol_code == "M"
+    _m_cycle_start_provenance(
+        dict(rpt200_ck.provenance),
+        201,
+        cell_id=8,
+        protocol_code="M",
+        history_code=comps_a["protocol_history"],
+        allow_counterfactual_transition=True,
     )
     missing_archives = [
         str(results_dir / RPT300_CYCLES_DIR_REL / f"m_cycle_{c}.json")
@@ -603,6 +614,7 @@ def run_cycles_benchmark(
         max_step_duration=comps["max_step_duration"],
         equation_diagnostic=comps["equation_diagnostic"],
         seven_d_source=comps["seven_d_source"],
+        counterfactual_protocol_code="M",
         research_full_nominal_rpt_tail=True,
     )
     input_load_time_s = time.perf_counter() - load_started

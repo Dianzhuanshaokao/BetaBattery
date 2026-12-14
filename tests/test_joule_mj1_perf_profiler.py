@@ -334,3 +334,94 @@ def test_preflight_runs_solver_free_if_data_available():
     assert res["benchmark_b"]["d400_provenance_matches_rpt400_batch0"] is True
     assert res["benchmark_b"]["expected_batch_count"] == 38
     assert res["benchmark_b"]["expected_step_count"] == 144
+
+
+def test_benchmark_a_engine_accepts_run_cycle_201_202_with_mock_forward(monkeypatch):
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine, _CYCLE_PHASES
+    from cccv_simulation.endpoint_state import load_endpoint_checkpoint
+    from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
+
+    results_dir = Path("/home/zxsun/BetaBattery/results")
+    ckpt_path = results_dir / bench.RPT200_CHECKPOINT_REL
+    if not ckpt_path.is_file():
+        pytest.skip("Cluster read-only inputs not present")
+
+    ck = load_endpoint_checkpoint(ckpt_path)
+    comps = bench._build_cell8_runtime_components(
+        ck, rpt_cycle_label=200, eleven_d_source_label="test_mock"
+    )
+
+    class StubForward(JouleMj1WettedDomainForward):
+        def __init__(self, **kwargs):
+            self.parameter_values = kwargs["full_parameter_values"]
+
+        def run_coupled_m_cycle(self, **kwargs):
+            cycle = int(kwargs["cycle_number"])
+            assert kwargs["protocol_code"] == "M"
+            assert kwargs["allow_counterfactual_transition"] is True
+            t0 = 0.0
+            steps = []
+            for idx, phase in enumerate(_CYCLE_PHASES):
+                t1 = t0 + 100.0
+                steps.append({
+                    "phase": phase,
+                    "event_completed": True,
+                    "start_time_s": t0,
+                    "end_time_s": t1,
+                    "discharge_capacity_change_ah": 0.5 if "discharge" in phase else -0.5,
+                })
+                t0 = t1
+            return {
+                "status": "completed",
+                "accepted_for_continuation": True,
+                "mechanical_lam_increment_mol": float(kwargs["mechanical_lam_increment_mol"]),
+                "whole_cell_lithium_balance_residual_mol": 0.0,
+                "boundary_update": {"accepted": True, "diagnostics": {"physical_pore_volume_conservation_residual_m3": 0.0}},
+                "forward": {
+                    "status": "completed",
+                    "all_named_events_completed": True,
+                    "step_results": steps,
+                    "continuation_solution": ck.native_solution,
+                    "continuation_state_provenance": {
+                        "cell_id": 8,
+                        "completed_cycle": cycle,
+                        "completed_event": "m_cycle_complete",
+                        "protocol_code": "M",
+                        "state_kind": "pybamm_solution",
+                    },
+                },
+            }
+
+    import cccv_simulation.cccv_engine as engine_mod
+    monkeypatch.setattr(
+        engine_mod,
+        "rebuild_boundary_and_handoff",
+        lambda rec: (ck.boundary, ck.pending_handoff),
+    )
+    eng = JouleMj1CCCVEngine(
+        candidate=comps["candidate"],
+        state=ck.native_solution,
+        boundary=ck.boundary,
+        pending_handoff=ck.pending_handoff,
+        mechanical_lam_increment_mol=float(ck.mechanical_lam_increment_mol),
+        model_time_s=float(ck.model_time_s),
+        state_provenance=dict(ck.provenance),
+        protocol_history=comps["protocol_history"],
+        solver_factory=comps["solver_factory"],
+        var_pts=comps["var_pts"],
+        amount_tolerance_mol=comps["amount_tolerance_mol"],
+        volume_tolerance_m3=comps["volume_tolerance_m3"],
+        ec_partial_molar_volume_m3_mol=comps["ec_partial_molar_volume_m3_mol"],
+        max_step_duration=comps["max_step_duration"],
+        forward_factory=StubForward,
+        equation_diagnostic=comps["equation_diagnostic"],
+        seven_d_source=comps["seven_d_source"],
+        counterfactual_protocol_code="M",
+        research_full_nominal_rpt_tail=True,
+    )
+    r201 = eng.run_cycle(201)
+    assert r201["status"] == "completed", r201.get("failure_message")
+    assert r201["accepted_for_continuation"] is True
+    r202 = eng.run_cycle(202)
+    assert r202["status"] == "completed", r202.get("failure_message")
+    assert r202["accepted_for_continuation"] is True
