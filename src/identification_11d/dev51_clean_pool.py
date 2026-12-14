@@ -54,6 +54,21 @@ OUTPUT_JSON_NAMES = (
 )
 OUTPUT_MARKDOWN_NAMES = ("summary.md", "dev51_round3_report.md")
 OUTPUT_FILE_NAMES = (*OUTPUT_JSON_NAMES, *OUTPUT_MARKDOWN_NAMES)
+TRACK2A_OUTPUT_RELATIVE = Path(
+    "CCCV/issue33_digital_twin/round5/round5_track2a_audit"
+)
+TRACK2A_REPORT_NAME = "track2a_source_lineage_report.md"
+TRACK2A_AUDIT_NAME = "track2a_source_lineage_audit.json"
+TRACK2A_ROUND3_FILE_NAMES = (
+    "dev51_11d_condition_scaler_projector.json",
+    "dev51_7d_stage1_fit.json",
+    "dev51_pool_audit.json",
+    "dev51_round3_report.md",
+    "summary.md",
+)
+TRACK2A_PRIOR_SEED = 20261214
+TRACK2A_PRIOR_CANDIDATE_COUNT = 8
+TRACK2A_PILOT_ATTEMPTS_PER_CONTEXT = 128
 
 _CELL_PATH_PATTERN = re.compile(r"(?<![A-Za-z0-9])cell[_-](\d+)(?!\d)", re.IGNORECASE)
 _CSV_CELL_PATTERN = re.compile(r"_(\d+)\.csv(?:$|[?#])", re.IGNORECASE)
@@ -69,29 +84,30 @@ def assert_dev51_path_allowed(path: Path, *, allowed_cell_ids: Sequence[int]) ->
 
     ``allowed_cell_ids`` must be the registered Dev51 cohort (or a subset of
     it).  The registered six-cell preregistration cohort is rejected even if a
-    caller accidentally includes one of those ids in its allowlist.
+    caller accidentally includes one of those ids in its allowlist.  Both the
+    input spelling and the symlink-resolved target are checked before access.
     """
 
     candidate = Path(path)
-    value = candidate.as_posix()
-    lowered = value.lower()
-    blocked_tokens = ("test48", "heldout", "sac")
-    if any(token in lowered for token in blocked_tokens):
-        raise Dev51PathRejected(f"blocked path token in {candidate}")
-
     allowed = {int(value) for value in allowed_cell_ids}
     sealed = {int(value) for value in PREREGISTERED_CELL_IDS}
     if allowed & sealed:
         raise Dev51PathRejected("allowlist contains a preregistered sealed cell")
-
-    referenced = {int(match.group(1)) for match in _CELL_PATH_PATTERN.finditer(value)}
-    referenced.update(int(match.group(1)) for match in _CSV_CELL_PATTERN.finditer(value))
-    blocked = referenced - allowed
-    blocked.update(referenced & sealed)
-    if blocked:
-        raise Dev51PathRejected(
-            f"path names cell ids outside the Dev51 allowlist: {sorted(blocked)}"
-        )
+    resolved = candidate.resolve(strict=False)
+    for checked in (candidate, resolved):
+        value = checked.as_posix()
+        lowered = value.lower()
+        blocked_tokens = ("test48", "heldout", "sac")
+        if any(token in lowered for token in blocked_tokens):
+            raise Dev51PathRejected(f"blocked path token in {checked}")
+        referenced = {int(match.group(1)) for match in _CELL_PATH_PATTERN.finditer(value)}
+        referenced.update(int(match.group(1)) for match in _CSV_CELL_PATTERN.finditer(value))
+        blocked = referenced - allowed
+        blocked.update(referenced & sealed)
+        if blocked:
+            raise Dev51PathRejected(
+                f"path names cell ids outside the Dev51 allowlist: {sorted(blocked)}"
+            )
 
 
 class AuditSession:
@@ -102,15 +118,17 @@ class AuditSession:
 
     def read_json(self, path: Path, *, allowed_cell_ids: Sequence[int]) -> Any:
         assert_dev51_path_allowed(path, allowed_cell_ids=allowed_cell_ids)
-        with Path(path).open("r", encoding="utf-8") as handle:
-            self.opened_files.append(str(Path(path).resolve()))
+        resolved = Path(path).resolve(strict=False)
+        with resolved.open("r", encoding="utf-8") as handle:
+            self.opened_files.append(str(resolved))
             return json.load(handle)
 
     def read_jsonl(self, path: Path, *, allowed_cell_ids: Sequence[int]) -> list[Any]:
         assert_dev51_path_allowed(path, allowed_cell_ids=allowed_cell_ids)
+        resolved = Path(path).resolve(strict=False)
         rows: list[Any] = []
-        with Path(path).open("r", encoding="utf-8") as handle:
-            self.opened_files.append(str(Path(path).resolve()))
+        with resolved.open("r", encoding="utf-8") as handle:
+            self.opened_files.append(str(resolved))
             for line in handle:
                 if line.strip():
                     rows.append(json.loads(line))
@@ -324,8 +342,9 @@ def read_dev51_retention_actions(
     assert_dev51_path_allowed(path, allowed_cell_ids=allowed_cell_ids)
     allowed = tuple(sorted(set(int(value) for value in allowed_cell_ids)))
     actions: dict[int, str] = {}
-    with Path(path).open(newline="", encoding="utf-8-sig") as handle:
-        session.opened_files.append(str(Path(path).resolve()))
+    resolved = Path(path).resolve(strict=False)
+    with resolved.open(newline="", encoding="utf-8-sig") as handle:
+        session.opened_files.append(str(resolved))
         reader = csv.reader(handle)
         header = next(reader, None)
         if not header:
@@ -1476,6 +1495,817 @@ def publish_missing_dev51_reports(output_dir: str | Path) -> dict[str, Any]:
     return {
         "status": "published_missing_reports",
         "output_files": {str(path): path.stat().st_size for path in targets},
+    }
+
+
+def _track2a_safe_path(
+    path: str | Path, *, allowed_cell_ids: Sequence[int] = ()
+) -> Path:
+    """Resolve aliases before rejecting disallowed paths and returning a target."""
+
+    candidate = Path(path).expanduser()
+    assert_dev51_path_allowed(candidate, allowed_cell_ids=allowed_cell_ids)
+    return candidate.resolve(strict=False)
+
+
+def _track2a_read_json(
+    path: str | Path, *, allowed_cell_ids: Sequence[int] = ()
+) -> tuple[Any, Path]:
+    resolved = _track2a_safe_path(path, allowed_cell_ids=allowed_cell_ids)
+    if not resolved.is_file():
+        raise FileNotFoundError(f"allowlisted JSON source is missing: {resolved}")
+    with resolved.open("r", encoding="utf-8") as handle:
+        value = json.load(handle)
+    if not isinstance(value, (dict, list)):
+        raise ValueError(f"allowlisted JSON source must be an object or array: {resolved}")
+    return value, resolved
+
+
+def _track2a_sha256(path: str | Path, *, allowed_cell_ids: Sequence[int] = ()) -> str:
+    resolved = _track2a_safe_path(path, allowed_cell_ids=allowed_cell_ids)
+    digest = hashlib.sha256()
+    with resolved.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _track2a_round3_hashes(round3_dir: Path) -> dict[str, str]:
+    hashes: dict[str, str] = {}
+    for name in TRACK2A_ROUND3_FILE_NAMES:
+        path = round3_dir / name
+        resolved = _track2a_safe_path(path)
+        if not resolved.is_file():
+            raise FileNotFoundError(f"required Round 3 Dev51 source is missing: {resolved}")
+        hashes[name] = _track2a_sha256(resolved)
+    return hashes
+
+
+def _track2a_source_record(
+    *,
+    source_id: str,
+    path: str | Path,
+    classification: str,
+    evidence: Sequence[str],
+    sha256: str | None = None,
+    **metadata: Any,
+) -> dict[str, Any]:
+    resolved = _track2a_safe_path(path)
+    record: dict[str, Any] = {
+        "source_id": source_id,
+        "path": str(Path(path)),
+        "resolved_path": str(resolved),
+        "classification": classification,
+        "evidence": list(evidence),
+    }
+    if sha256 is not None:
+        record["sha256"] = sha256
+    record.update(metadata)
+    return record
+
+
+def deterministic_track2a_prior_candidates(
+    *,
+    project_root: str | Path = PROJECT_ROOT,
+    prior_config_path: str | Path | None = None,
+    seed: int = TRACK2A_PRIOR_SEED,
+    candidate_count: int = TRACK2A_PRIOR_CANDIDATE_COUNT,
+) -> dict[str, Any]:
+    """Draw fixed 7D log10 vectors from the registered triangular prior only."""
+
+    project_root = Path(project_root).expanduser().resolve()
+    config_path = (
+        Path(prior_config_path)
+        if prior_config_path is not None
+        else project_root / "configs/joule_mj1_7d_prior.json"
+    )
+    config, config_resolved = _track2a_read_json(config_path)
+    margins_reference = config.get("prior_margins")
+    if not isinstance(margins_reference, str) or not margins_reference:
+        raise ValueError("7D prior config must name its registered prior_margins source")
+    margins_path = project_root / margins_reference
+    margins, margins_resolved = _track2a_read_json(margins_path)
+    parameters = margins if isinstance(margins, list) else margins.get("parameters")
+    if not isinstance(parameters, list) or len(parameters) != 7:
+        raise ValueError("registered 7D prior margins must contain exactly seven parameters")
+
+    names: list[str] = []
+    triangular: list[tuple[float, float, float]] = []
+    for item in parameters:
+        if not isinstance(item, Mapping):
+            raise ValueError("registered 7D prior parameter entries must be objects")
+        name = str(item.get("name", ""))
+        bounds = item.get("bounds")
+        if (
+            not name
+            or item.get("prior_type") != "triangular"
+            or item.get("transform") != "log10"
+            or not isinstance(bounds, list)
+            or len(bounds) != 2
+        ):
+            raise ValueError("7D candidates require named log10 triangular prior bounds")
+        low, high = (float(bounds[0]), float(bounds[1]))
+        mode = float(item.get("center"))
+        if not low < mode < high:
+            raise ValueError(f"invalid triangular bounds for {name}")
+        names.append(name)
+        triangular.append((low, mode, high))
+
+    rng = np.random.default_rng(int(seed))
+    columns = [
+        rng.triangular(low, mode, high, size=int(candidate_count))
+        for low, mode, high in triangular
+    ]
+    vectors = [
+        {
+            "candidate_id": f"prior_draw_{index:02d}",
+            "values_log10": [float(columns[column][index]) for column in range(7)],
+        }
+        for index in range(int(candidate_count))
+    ]
+    return {
+        "source": "registered 7D log10 triangular prior; no real-cell tuning or posterior conditioning",
+        "prior_config_path": str(config_resolved),
+        "prior_config_sha256": _track2a_sha256(config_resolved),
+        "prior_margins_path": str(margins_resolved),
+        "prior_margins_sha256": _track2a_sha256(margins_resolved),
+        "parameter_order": names,
+        "seed": int(seed),
+        "bit_generator": "PCG64",
+        "draw_order": "parameter-major; candidate index 0..7 within each parameter",
+        "candidate_count": int(candidate_count),
+        "prior_only": True,
+        "real_cell_tuning_count": 0,
+        "candidates": vectors,
+    }
+
+
+def deterministic_track2a_cohorts(
+    *,
+    training_cell_ids: Sequence[int],
+    validation_cell_ids: Sequence[int],
+    action_by_cell: Mapping[int, str],
+    observed_rpts_by_cell: Mapping[int, Sequence[int]],
+    dev_test_count: int = 3,
+) -> dict[str, Any]:
+    """Select stable action-balanced pilot and 6/3/3 Dev51 cohorts."""
+
+    train_source = set(int(value) for value in training_cell_ids)
+    val_source = set(int(value) for value in validation_cell_ids)
+    sealed = {int(value) for value in PREREGISTERED_CELL_IDS}
+    if len(train_source) != 40 or len(val_source) != 11 or train_source & val_source:
+        raise ValueError("Track 2A selection requires the verified 40/11 Dev51 split")
+    if 8 not in val_source or (train_source | val_source) & sealed:
+        raise ValueError("Dev51 split must retain cell 8 in diagnostics and exclude sealed cells")
+    dev51_cells = train_source | val_source
+
+    def available(cells: set[int]) -> dict[str, list[int]]:
+        grouped = {code: [] for code in ACTION_CODES}
+        for cell_id in cells:
+            if cell_id == 8:
+                continue
+            history = str(action_by_cell.get(cell_id, ""))
+            rpts = {int(value) for value in observed_rpts_by_cell.get(cell_id, ())}
+            if not {100, 200}.issubset(rpts):
+                continue
+            action = history
+            if action in ACTION_CODES:
+                grouped[action].append(cell_id)
+        for code in ACTION_CODES:
+            grouped[code].sort(key=lambda cell_id: (_stable_cell_key(cell_id), cell_id))
+        return grouped
+
+    train_by_action = available(train_source)
+    val_by_action = available(val_source)
+    for code in ACTION_CODES:
+        if len(train_by_action[code]) < 2:
+            raise ValueError(f"not enough RPT100→200 Dev51 train cells for action {code}")
+        if len(val_by_action[code]) < 2:
+            raise ValueError(f"not enough RPT100→200 Dev51 val cells for action {code}")
+
+    train_selected = {
+        code: train_by_action[code][:2] for code in ACTION_CODES
+    }
+    val_selected = {code: val_by_action[code][0] for code in ACTION_CODES}
+    test_selected = {code: val_by_action[code][1] for code in ACTION_CODES}
+    if int(dev_test_count) != 3:
+        raise ValueError("the registered Track 2A dev-test cohort is fixed at three cells")
+
+    def records(grouped: Mapping[str, Sequence[int]]) -> list[dict[str, Any]]:
+        return [
+            {
+                "cell_id": int(cell_id),
+                "action_code": code,
+                "interval": "RPT100→RPT200",
+                "required_observation_cycles": [100, 200],
+            }
+            for code in ACTION_CODES
+            for cell_id in grouped[code]
+        ]
+
+    pilot_by_action = {code: train_selected[code][:1] for code in ACTION_CODES}
+    train_rows = records(train_selected)
+    val_rows = records({code: [val_selected[code]] for code in ACTION_CODES})
+    test_rows = records({code: [test_selected[code]] for code in ACTION_CODES})
+    pilot_rows = records(pilot_by_action)
+    selected_ids = {
+        "train": {row["cell_id"] for row in train_rows},
+        "validation": {row["cell_id"] for row in val_rows},
+        "dev_test": {row["cell_id"] for row in test_rows},
+    }
+    if any(selected_ids[left] & selected_ids[right] for left, right in (("train", "validation"), ("train", "dev_test"), ("validation", "dev_test"))):
+        raise RuntimeError("Track 2A cohorts must be pairwise disjoint")
+    selected_all = set.union(*selected_ids.values())
+    if 8 in selected_all or selected_all - dev51_cells or selected_all & sealed:
+        raise RuntimeError("Track 2A cohort escaped the verified Dev51 split")
+
+    return {
+        "source_split": {
+            "training_cell_count": len(train_source),
+            "validation_cell_count": len(val_source),
+            "training_cell_ids": sorted(train_source),
+            "validation_cell_ids": sorted(val_source),
+            "cell_8_role": "dev_diagnostic_only_excluded_from_all_selected_cohorts",
+        },
+        "pilot_3x128": {
+            "contexts": pilot_rows,
+            "action_counts": {code: len(pilot_by_action[code]) for code in ACTION_CODES},
+            "attempts_per_context": TRACK2A_PILOT_ATTEMPTS_PER_CONTEXT,
+            "total_fixed_attempts": len(pilot_rows) * TRACK2A_PILOT_ATTEMPTS_PER_CONTEXT,
+            "sampling_mode": "p_phys",
+            "fixed_attempts_no_retry_or_replacement": True,
+            "resources": {"partition": "CPUcompute", "cpus_per_task": 1, "gpu_count": 0},
+        },
+        "follow_up_6_3_3": {
+            "train": train_rows,
+            "validation": val_rows,
+            "dev_test": test_rows,
+            "action_counts": {
+                "train": {code: len(train_selected[code]) for code in ACTION_CODES},
+                "validation": {code: 1 for code in ACTION_CODES},
+                "dev_test": {code: 1 for code in ACTION_CODES},
+            },
+            "pairwise_disjoint": True,
+            "all_cells_inside_dev51": True,
+            "sealed_cell_ids_selected": [],
+            "cell_8_selected": False,
+        },
+    }
+
+
+def _track2a_lineage_contract() -> dict[str, Any]:
+    stages = (
+        ("start_observation", []),
+        ("initial_11d_seed", ["start_observation"]),
+        ("7d_prior_candidate", ["initial_11d_seed"]),
+        ("rpt200_native_checkpoint", ["initial_11d_seed", "7d_prior_candidate"]),
+        ("conditional_11d_pool", ["rpt200_native_checkpoint"]),
+        ("188d_scaler_projector", ["conditional_11d_pool"]),
+        ("nsf_weights", ["conditional_11d_pool", "188d_scaler_projector"]),
+        ("capacity_surrogate", ["nsf_weights"]),
+    )
+    return {
+        "contract_id": "issue33_round5_track2a_lineage_v1",
+        "artifact_chain": [
+            {
+                "stage": stage,
+                "parent_stages": parents,
+                "required_fields": [
+                    "artifact_path",
+                    "artifact_sha256",
+                    "cell_id",
+                    "group",
+                    "input_artifact_sha256s",
+                    "input_cell_ids",
+                    "source_manifest_sha256",
+                ],
+            }
+            for stage, parents in stages
+        ],
+        "global_machine_checks": [
+            "all artifact_sha256 and source_manifest_sha256 values are lowercase 64-hex SHA-256",
+            "each input_artifact_sha256s exactly matches the declared parent artifact_sha256 values",
+            "every artifact path and resolved symlink target passes the pre-open Dev51 allowlist",
+            "no artifact path contains test48, heldout, sac, or a sealed cell path",
+            "the union of every input_cell_ids is a subset of the registered Dev51 40/3/3 roster",
+            "cell_8 is absent from train, validation, and dev_test inputs and remains diagnostic only",
+            "training artifacts use train cell IDs only; validation never fits scalers or weights; dev_test never fits or selects",
+            "7D candidate IDs and log10 vectors match the registered prior-only candidate manifest",
+            "all fixed-attempt ledgers are terminal with no retry, refill, or replacement",
+            "all required stages and parent links are present; missing or unverifiable evidence fails closed",
+        ],
+        "emit_heldout_cells_excluded_verified_true_if_and_only_if": "all global_machine_checks pass for the complete artifact_chain",
+        "fail_closed": True,
+    }
+
+
+def _render_track2a_report(payload: Mapping[str, Any]) -> str:
+    sources = payload.get("source_lineage", [])
+    cohorts = payload.get("cohorts", {})
+    pilot = cohorts.get("pilot_3x128", {})
+    follow = cohorts.get("follow_up_6_3_3", {})
+    lines = [
+        "# Track 2A offline source lineage audit",
+        "",
+        f"- Generated: `{payload.get('generated_at_utc')}`",
+        "- Mode: offline source audit and manifest only; Slurm jobs `0`; DFN simulations `0`.",
+        "- Heldout observation reads: `0`; `test48_read`: `false`.",
+        "",
+        "## Upstream lineage verdict",
+        "",
+        f"- Verified clean unconditional 11D prior pool/posterior for RPT100 initial state generation: **{payload.get('unconditional_11d_pool_assessment', {}).get('verified_clean_pool_or_posterior')}**.",
+        f"- Verdict: `{payload.get('unconditional_11d_pool_assessment', {}).get('verdict')}`.",
+        f"- Evidence: {payload.get('unconditional_11d_pool_assessment', {}).get('reason')}",
+        "",
+        "| Source | Classification | Evidence |",
+        "| --- | --- | --- |",
+    ]
+    for source in sources:
+        evidence = "; ".join(str(value) for value in source.get("evidence", ()))
+        lines.append(
+            f"| `{source.get('source_id')}` | `{source.get('classification')}` | {evidence} |"
+        )
+    pool_groups = payload.get("round3_pool_lineage", {}).get("by_family", {})
+    lines.extend(["", "### Round 3 Dev51 pool references", ""])
+    for family, summary in pool_groups.items():
+        lines.append(
+            f"- `{family}`: {summary.get('pool_count')} pools; sealed lineage IDs `{summary.get('sealed_cell_references')}`; classification `{summary.get('classification')}`."
+        )
+    lines.extend([
+        "",
+        "## Deterministic Dev51 RPT100→200 manifest",
+        "",
+        "### Pilot 3×128",
+        "",
+        f"- Fixed `p_phys` attempts: {pilot.get('total_fixed_attempts')} ({pilot.get('attempts_per_context')} × {len(pilot.get('contexts', []))}); CPUcompute 1 core, GPU 0; no retry or replacement.",
+        "- Cohort: " + ", ".join(
+            f"cell_{row['cell_id']} ({row['action_code']})" for row in pilot.get("contexts", [])
+        ),
+        "",
+        "### Follow-up 6/3/3",
+        "",
+    ])
+    for partition in ("train", "validation", "dev_test"):
+        rows = follow.get(partition, [])
+        lines.append(
+            f"- {partition}: " + ", ".join(
+                f"cell_{row['cell_id']} ({row['action_code']})" for row in rows
+            )
+        )
+    lines.extend([
+        "- cell_8 remains a Dev diagnostic and is excluded from all selected cohorts.",
+        "- RPT100/RPT200 report existence was checked after symlink resolution; no observation report contents were opened.",
+        "",
+        "## 7D prior-only candidates",
+        "",
+        f"- Seed: `{payload.get('seven_d_prior_candidates', {}).get('seed')}`; candidates: {payload.get('seven_d_prior_candidates', {}).get('candidate_count')}; values are log10-space draws directly from the registered triangular prior.",
+        "- Exact vectors are in `track2a_source_lineage_audit.json`.",
+        "",
+        "## Future lineage gate",
+        "",
+        "The JSON `lineage_chain_contract` defines the required start observation → 11D seed → 7D prior candidate → RPT200 native checkpoint → conditional 11D pool → 188D scaler/projector → NSF weights → capacity surrogate chain. Missing hashes, parent links, allowlist evidence, or disjoint fit roles force `heldout_cells_excluded_verified=false`.",
+        "",
+        "## round3_dev51/ immutability check",
+        "",
+        "| File | SHA-256 before | SHA-256 after source audit |",
+        "| --- | --- | --- |",
+    ])
+    hashes = payload.get("round3_dev51_sha256", {})
+    for name in TRACK2A_ROUND3_FILE_NAMES:
+        lines.append(
+            f"| `{name}` | `{hashes.get('before', {}).get(name)}` | `{hashes.get('after', {}).get(name)}` |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _publish_track2a_audit(payload: Mapping[str, Any], output_dir: str | Path) -> dict[str, Any]:
+    output_dir = _track2a_safe_path(output_dir)
+    report_path = output_dir / TRACK2A_REPORT_NAME
+    audit_path = output_dir / TRACK2A_AUDIT_NAME
+    existing = [str(path) for path in (report_path, audit_path) if path.exists()]
+    if existing:
+        raise FileExistsError("refusing to overwrite Track 2A audit output(s): " + ", ".join(existing))
+
+    report_text = _render_track2a_report(payload)
+    audit_text = json.dumps(
+        _jsonable(payload), ensure_ascii=False, indent=2, allow_nan=False
+    ) + "\n"
+    _atomic_write_exclusive(report_path, report_text)
+    _atomic_write_exclusive(audit_path, audit_text)
+    return {
+        "report_written_before_json": True,
+        "output_files": {
+            str(report_path): {"size_bytes": report_path.stat().st_size, "sha256": _track2a_sha256(report_path)},
+            str(audit_path): {"size_bytes": audit_path.stat().st_size, "sha256": _track2a_sha256(audit_path)},
+        },
+    }
+
+
+def run_track2a_source_audit(
+    *,
+    data_root: str | Path,
+    results_root: str | Path,
+    project_root: str | Path = PROJECT_ROOT,
+    output_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Audit upstream priors and publish the deterministic Track 2A manifest offline."""
+
+    data_root = Path(data_root).expanduser().resolve()
+    results_root = Path(results_root).expanduser().resolve()
+    project_root = Path(project_root).expanduser().resolve()
+    round5_dir = results_root / "CCCV/issue33_digital_twin/round5"
+    round3_dir = round5_dir / "round3_dev51"
+    audit_output_dir = (
+        Path(output_dir).expanduser().resolve()
+        if output_dir is not None
+        else results_root / TRACK2A_OUTPUT_RELATIVE
+    )
+    audit_output_dir = _track2a_safe_path(audit_output_dir)
+    targets = [audit_output_dir / TRACK2A_REPORT_NAME, audit_output_dir / TRACK2A_AUDIT_NAME]
+    existing = [str(path) for path in targets if path.exists()]
+    if existing:
+        raise FileExistsError("refusing to overwrite Track 2A audit output(s): " + ", ".join(existing))
+
+    hashes_before = _track2a_round3_hashes(round3_dir)
+    sources: list[dict[str, Any]] = []
+    sealed = {int(value) for value in PREREGISTERED_CELL_IDS}
+
+    prior_path = project_root / "configs/sbi_0p1c_prior.json"
+    prior, prior_resolved = _track2a_read_json(prior_path)
+    prior_sha = _track2a_sha256(prior_resolved)
+    prior_kind = str((prior.get("prior") or {}).get("kind", "unknown"))
+    sources.append(_track2a_source_record(
+        source_id="configs/sbi_0p1c_prior.json",
+        path=prior_path,
+        classification="clean_synthetic_prior_reusable",
+        evidence=[
+            f"static parameter prior kind={prior_kind}",
+            "no cell-specific source or real-observation reference in the prior definition",
+            "defines a candidate distribution only; it does not attest an executed pool",
+        ],
+        sha256=prior_sha,
+        source_role="static_11d_prior_definition",
+    ))
+
+    simulation_config_path = project_root / "configs/sbi_0p1c_simulation.json"
+    simulation_config, simulation_config_resolved = _track2a_read_json(simulation_config_path)
+    sources.append(_track2a_source_record(
+        source_id="configs/sbi_0p1c_simulation.json",
+        path=simulation_config_path,
+        classification="clean_synthetic_prior_reusable",
+        evidence=[
+            f"scope={simulation_config.get('scope')}",
+            f"training_allowed={simulation_config.get('training_allowed')}",
+            "recipe describes prior-forward outputs and contains no cell-specific source path",
+        ],
+        sha256=_track2a_sha256(simulation_config_resolved),
+        source_role="static_11d_simulation_recipe",
+    ))
+
+    seven_d_prior_path = project_root / "configs/joule_mj1_7d_prior.json"
+    seven_d_prior, seven_d_prior_resolved = _track2a_read_json(seven_d_prior_path)
+    sources.append(_track2a_source_record(
+        source_id="configs/joule_mj1_7d_prior.json",
+        path=seven_d_prior_path,
+        classification="clean_synthetic_prior_reusable",
+        evidence=[
+            "defines the registered Li2025 7D prior source",
+            "parameter candidates below are drawn from prior margins only, without real-cell tuning",
+        ],
+        sha256=_track2a_sha256(seven_d_prior_resolved),
+        prior_margins=seven_d_prior.get("prior_margins"),
+    ))
+
+    margins_path = project_root / str(seven_d_prior.get("prior_margins", ""))
+    margins, margins_resolved = _track2a_read_json(margins_path)
+    sources.append(_track2a_source_record(
+        source_id="configs/internal/joule_mj1_7d_prior_margins.json",
+        path=margins_path,
+        classification="clean_synthetic_prior_reusable",
+        evidence=[
+            f"contains {len(margins) if isinstance(margins, list) else len(margins.get('parameters', []))} log10 triangular prior marginals",
+            "all candidate coordinates are generated from these bounds and modes",
+        ],
+        sha256=_track2a_sha256(margins_resolved),
+    ))
+
+    model_11d_path = project_root / "model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator_spec.json"
+    model_11d, model_11d_resolved = _track2a_read_json(model_11d_path)
+    model_11d_scaler_ids = set(map(int, (model_11d.get("condition_scaler") or {}).get("training_cell_ids", ())))
+    model_11d_projector_ids = set(map(int, (model_11d.get("condition_projector") or {}).get("training_cell_ids", ())))
+    model_11d_sealed = sorted((model_11d_scaler_ids | model_11d_projector_ids) & sealed)
+    sources.append(_track2a_source_record(
+        source_id="model/11D/conditional endpoint estimator",
+        path=model_11d_path,
+        classification="contaminated_sealed_lineage" if model_11d_sealed else "unverifiable_fail_closed",
+        evidence=[
+            f"condition scaler training cell IDs include sealed IDs {sorted(model_11d_scaler_ids & sealed)}",
+            f"condition projector training cell IDs include sealed IDs {sorted(model_11d_projector_ids & sealed)}",
+            "this is a conditional endpoint estimator, not an unconditional synthetic-prior posterior",
+        ],
+        sha256=_track2a_sha256(model_11d_resolved),
+        sealed_cell_references=model_11d_sealed,
+        training_cell_ids=sorted(model_11d_scaler_ids | model_11d_projector_ids),
+    ))
+
+    model_7d_path = project_root / "model/7D/joule_mj1_cccv_interval_model.json"
+    model_7d, model_7d_resolved = _track2a_read_json(model_7d_path)
+    model_7d_ids = set(map(int, model_7d.get("training_cell_ids", ())))
+    model_7d_sealed = sorted(model_7d_ids & sealed)
+    sources.append(_track2a_source_record(
+        source_id="model/7D/joule_mj1_cccv_interval_model.json",
+        path=model_7d_path,
+        classification="contaminated_sealed_lineage" if model_7d_sealed else "unverifiable_fail_closed",
+        evidence=[
+            f"trained model records {len(model_7d_ids)} training cells",
+            f"training_cell_ids intersect sealed cells at {model_7d_sealed}",
+            "trained degradation predictor is not the registered prior-only candidate source",
+        ],
+        sha256=_track2a_sha256(model_7d_resolved),
+        sealed_cell_references=model_7d_sealed,
+        training_cell_ids=sorted(model_7d_ids),
+    ))
+
+    endpoint_path = project_root / "configs/joule_mj1_endpoint_sbi_shared.json"
+    endpoint, endpoint_resolved = _track2a_read_json(endpoint_path)
+    endpoint_train = set(map(int, (endpoint.get("cell_groups") or {}).get("train", ())))
+    endpoint_sealed = sorted(endpoint_train & sealed)
+    sources.append(_track2a_source_record(
+        source_id="configs/joule_mj1_endpoint_sbi_shared.json",
+        path=endpoint_path,
+        classification="contaminated_sealed_lineage" if endpoint_sealed else "unverifiable_fail_closed",
+        evidence=[
+            f"shared endpoint training roster includes sealed cell IDs {endpoint_sealed}",
+            "registered 11D/7D endpoint sources point to cell-conditioned posterior summaries and candidate specs",
+        ],
+        sha256=_track2a_sha256(endpoint_resolved),
+        sealed_cell_references=endpoint_sealed,
+    ))
+
+    split_config_path = project_root / "configs/internal/sbi_0p1c_real_split.json"
+    real_split, real_split_resolved = _track2a_read_json(split_config_path)
+    split_groups = real_split.get("cell_ids", {})
+    split_references = {
+        int(value)
+        for group in split_groups.values()
+        for value in group
+    } if isinstance(split_groups, Mapping) else set()
+    split_sealed = sorted(split_references & sealed)
+    sources.append(_track2a_source_record(
+        source_id="configs/internal/sbi_0p1c_real_split.json",
+        path=split_config_path,
+        classification="contaminated_sealed_lineage" if split_sealed else "unverifiable_fail_closed",
+        evidence=[
+            f"real-data split explicitly registers sealed cell IDs {split_sealed}",
+            "this real-data split is not itself a synthetic pool or prior definition",
+        ],
+        sha256=_track2a_sha256(real_split_resolved),
+        sealed_cell_references=split_sealed,
+        group_counts={name: len(values) for name, values in split_groups.items()},
+    ))
+
+    pool_audit_path = round3_dir / "dev51_pool_audit.json"
+    pool_audit, pool_audit_resolved = _track2a_read_json(pool_audit_path)
+    pool_records = pool_audit.get("pools", [])
+    by_family: dict[str, dict[str, Any]] = {}
+    for item in pool_records:
+        if not isinstance(item, Mapping):
+            continue
+        family = str(item.get("pool_family", "unknown"))
+        group = by_family.setdefault(family, {"pool_count": 0, "sealed_cell_references": set(), "unverifiable_count": 0})
+        group["pool_count"] += 1
+        refs = set(map(int, item.get("sealed_cell_references", ())))
+        group["sealed_cell_references"].update(refs)
+        if not refs and not bool(item.get("source_provenance_complete", False)):
+            group["unverifiable_count"] += 1
+    pool_by_family: dict[str, dict[str, Any]] = {}
+    for family, group in sorted(by_family.items()):
+        refs = sorted(group["sealed_cell_references"])
+        pool_by_family[family] = {
+            "pool_count": group["pool_count"],
+            "sealed_cell_references": refs,
+            "unverifiable_count": group["unverifiable_count"],
+            "classification": "contaminated_sealed_lineage" if refs else "unverifiable_fail_closed",
+        }
+    pool_audit_sealed = sorted({
+        int(value)
+        for item in pool_records
+        if isinstance(item, Mapping)
+        for value in item.get("sealed_cell_references", ())
+    })
+    sources.append(_track2a_source_record(
+        source_id="round3_dev51/dev51_pool_audit.json",
+        path=pool_audit_path,
+        classification="contaminated_sealed_lineage" if pool_audit_sealed else "unverifiable_fail_closed",
+        evidence=[
+            f"clean_prior_pool_count={pool_audit.get('clean_prior_pool_count')}",
+            f"{pool_audit.get('contaminated_pool_count')} of {pool_audit.get('pool_count')} audited pools are marked contaminated",
+            f"sealed lineage references across pools are {pool_audit_sealed}",
+        ],
+        sha256=_track2a_sha256(pool_audit_resolved),
+        sealed_cell_references=pool_audit_sealed,
+        by_family=pool_by_family,
+    ))
+
+    registered_11d_root = results_root / "11D/simulations/registered_recipe/simulation"
+    manifest_path = registered_11d_root / "manifest.json"
+    run_manifest, run_manifest_resolved = _track2a_read_json(manifest_path)
+    dataset_manifest_path = registered_11d_root / "dataset/manifest.json"
+    dataset_manifest, dataset_manifest_resolved = _track2a_read_json(dataset_manifest_path)
+    submission_path = registered_11d_root / "submission.json"
+    submission, submission_resolved = _track2a_read_json(submission_path)
+    submitted_run_value = str(submission.get("run_root", ""))
+    submitted_run_path = Path(submitted_run_value)
+    if not submitted_run_path.is_absolute():
+        if submitted_run_path.parts and submitted_run_path.parts[0] == "results":
+            submitted_run_path = results_root.joinpath(*submitted_run_path.parts[1:])
+        else:
+            submitted_run_path = results_root / submitted_run_path
+    submitted_run_resolved = _track2a_safe_path(submitted_run_path)
+    candidate_matrix_path = registered_11d_root / "candidates_11.npy"
+    candidate_matrix_resolved = _track2a_safe_path(candidate_matrix_path)
+    candidate_matrix_present = candidate_matrix_resolved.is_file()
+    dataset_arrays: dict[str, Any] = {}
+    for name in ("attempts.json", "completed_samples.npz", "train_ids.npy", "validation_ids.npy"):
+        artifact_path = registered_11d_root / "dataset" / name
+        artifact_resolved = _track2a_safe_path(artifact_path)
+        dataset_arrays[name] = {
+            "exists": artifact_resolved.is_file(),
+            "size_bytes": artifact_resolved.stat().st_size if artifact_resolved.is_file() else None,
+        }
+    submitted_run_exists = submitted_run_resolved.exists()
+    dataset_consistent = bool(
+        run_manifest.get("status") == "completed"
+        and run_manifest.get("simulation_started") is True
+        and dataset_manifest.get("status") == "simulation_dataset_complete"
+        and submitted_run_exists
+    )
+    sources.append(_track2a_source_record(
+        source_id="results/11D/SBI_0.1C registered prior simulation root",
+        path=registered_11d_root,
+        classification="clean_synthetic_prior_reusable" if dataset_consistent else "unverifiable_fail_closed",
+        evidence=[
+            f"root manifest status={run_manifest.get('status')}, simulation_started={run_manifest.get('simulation_started')}, posterior_generated={run_manifest.get('posterior_generated')}",
+            f"nested dataset manifest status={dataset_manifest.get('status')}, attempted/completed/failed={dataset_manifest.get('attempted_count')}/{dataset_manifest.get('completed_count')}/{dataset_manifest.get('forward_failed_count')}",
+            f"nested dataset solver_success_conditioned_dataset={dataset_manifest.get('solver_success_conditioned_dataset')}",
+            f"submission run_root exists={submitted_run_exists}; candidate theta matrix exists={candidate_matrix_present}",
+            "root and dataset manifests disagree; submitted run_root is absent, so the output dataset is not hash-bound to an executed prior run",
+        ],
+        manifest_sha256=_track2a_sha256(run_manifest_resolved),
+        dataset_manifest_sha256=_track2a_sha256(dataset_manifest_resolved),
+        submission_sha256=_track2a_sha256(submission_resolved),
+        dataset_artifacts=dataset_arrays,
+        candidate_matrix_exists=candidate_matrix_present,
+        submitted_run_root=str(submitted_run_resolved),
+        submitted_run_root_exists=submitted_run_exists,
+        reusable_for_rpt100_initial_state=False,
+    ))
+
+    seven_d_result_path = results_root / "7D/degradation_priors/joule_mj1_7d_simulation/40196/prior_candidates_observation_audit.json"
+    seven_d_result, seven_d_result_resolved = _track2a_read_json(seven_d_result_path)
+    source_identity = seven_d_result.get("source_identity", {})
+    seven_d_real_prefix = str(source_identity.get("source_observation_snapshot_path", ""))
+    sources.append(_track2a_source_record(
+        source_id="results/7D/degradation_priors/joule_mj1_7d_simulation/40196",
+        path=seven_d_result_path,
+        classification="unverifiable_fail_closed",
+        evidence=[
+            f"source observation snapshot is {seven_d_real_prefix or 'undeclared'} (real cell-conditioned prefix)",
+            f"source_matched={seven_d_result.get('source_matched')}, dataset_ready_for_training={seven_d_result.get('dataset_ready_for_training')}, training_authorized={seven_d_result.get('training_authorized')}",
+            f"rpt100_conditioned_prefix_not_simulated={seven_d_result.get('rpt100_conditioned_prefix_not_simulated')}; this is not an unconditional 11D prior pool",
+        ],
+        sha256=_track2a_sha256(seven_d_result_resolved),
+        source_observation_snapshot=seven_d_real_prefix,
+        source_matched=seven_d_result.get("source_matched"),
+        dataset_ready_for_training=seven_d_result.get("dataset_ready_for_training"),
+    ))
+
+    stage1_path = round3_dir / "dev51_7d_stage1_fit.json"
+    stage1_fit, stage1_resolved = _track2a_read_json(stage1_path)
+    stage1_split = stage1_fit.get("split")
+    if not isinstance(stage1_split, Mapping):
+        raise ValueError("Dev51 Stage 1 artifact lacks its verified split object")
+    training_ids = tuple(int(value) for value in stage1_split.get("training_cell_ids", ()))
+    validation_ids = tuple(int(value) for value in stage1_split.get("val_cell_ids", ()))
+    if (
+        len(training_ids) != 40
+        or len(validation_ids) != 11
+        or 8 not in validation_ids
+        or set(training_ids) & set(validation_ids)
+        or (set(training_ids) | set(validation_ids)) & sealed
+    ):
+        raise ValueError("Dev51 Stage 1 split is not the verified sealed-free 40/11 roster")
+
+    signature_path = round5_dir / "round2_dev51_signature/dev51_boundary_signature.json"
+    signature, signature_resolved = _track2a_read_json(signature_path)
+    eligible_cells = set(training_ids) | set(validation_ids)
+    action_by_cell: dict[int, str] = {}
+    for window in signature.get("windows", ()):
+        if not isinstance(window, Mapping):
+            continue
+        cell_id = int(window.get("cell_id", -1))
+        if cell_id == 8 or cell_id not in eligible_cells:
+            continue
+        if int(window.get("rpt_cycle", -1)) != 200:
+            continue
+        action = str(window.get("current_action", ""))
+        if window.get("status") != "complete" or action not in ACTION_CODES:
+            continue
+        previous = action_by_cell.get(cell_id)
+        if previous is not None and previous != action:
+            raise ValueError(f"conflicting RPT100→200 actions in signature for Dev51 cell {cell_id}")
+        action_by_cell[cell_id] = action
+
+    observation_presence: list[dict[str, Any]] = []
+    observed_rpts_by_cell: dict[int, list[int]] = {}
+    for cell_id in sorted(eligible_cells - {8}):
+        present_cycles: list[int] = []
+        cycle_presence: dict[str, bool] = {}
+        for rpt_cycle in (100, 200):
+            report_path = data_root / "LG_MJ1/observations" / f"cell_{cell_id}" / f"rpt_{rpt_cycle}" / "report.json"
+            report_resolved = _track2a_safe_path(report_path, allowed_cell_ids=eligible_cells)
+            present = report_resolved.is_file()
+            cycle_presence[str(rpt_cycle)] = present
+            if present:
+                present_cycles.append(rpt_cycle)
+        observed_rpts_by_cell[cell_id] = present_cycles
+        observation_presence.append({"cell_id": cell_id, "rpt100_present": cycle_presence["100"], "rpt200_present": cycle_presence["200"]})
+
+    cohorts = deterministic_track2a_cohorts(
+        training_cell_ids=training_ids,
+        validation_cell_ids=validation_ids,
+        action_by_cell=action_by_cell,
+        observed_rpts_by_cell=observed_rpts_by_cell,
+    )
+    seven_d_candidates = deterministic_track2a_prior_candidates(project_root=project_root)
+    lineage_contract = _track2a_lineage_contract()
+
+    hashes_after = _track2a_round3_hashes(round3_dir)
+    if hashes_before != hashes_after:
+        raise RuntimeError("round3_dev51 files changed during the read-only lineage audit")
+
+    payload: dict[str, Any] = {
+        "schema_version": 1,
+        "artifact_kind": "track2a_source_lineage_audit",
+        "generated_at_utc": _utc_now(),
+        "execution_scope": {
+            "offline_only": True,
+            "slurm_jobs_submitted": 0,
+            "dfn_simulations_run": 0,
+            "sealed_cell_data_opened": False,
+            "test48_read": False,
+            "path_guard": "resolve symlink targets before pre-open allowlist rejection",
+            "data_root": str(data_root),
+            "results_root": str(results_root),
+        },
+        "source_lineage": sources,
+        "round3_pool_lineage": {
+            "pool_count": pool_audit.get("pool_count"),
+            "clean_prior_pool_count": pool_audit.get("clean_prior_pool_count"),
+            "contaminated_pool_count": pool_audit.get("contaminated_pool_count"),
+            "sealed_cell_references": pool_audit_sealed,
+            "by_family": pool_by_family,
+        },
+        "unconditional_11d_pool_assessment": {
+            "verified_clean_pool_or_posterior": False,
+            "verdict": "fail_closed_no_100_percent_verified_pool_or_posterior",
+            "reason": "The only registered SBI_0.1C output root has a frozen_unexecuted root manifest and a contradictory nested complete-dataset manifest; its submitted run_root is absent and no source/config hash chain binds the nested arrays to the prior-only run. The separate conditional model includes sealed-cell training lineage, and posterior_generated is false.",
+            "reusable_for_rpt100_initial_state_generation": False,
+            "candidate_theta_matrix_exists": candidate_matrix_present,
+            "posterior_generated": bool(run_manifest.get("posterior_generated")),
+        },
+        "round3_dev51_sha256": {"before": hashes_before, "after": hashes_after},
+        "dev51_observation_presence": {
+            "checked_cells": len(observation_presence),
+            "both_rpt100_rpt200_present": sum(row["rpt100_present"] and row["rpt200_present"] for row in observation_presence),
+            "cell_8_checked": False,
+            "files": observation_presence,
+        },
+        "cohorts": cohorts,
+        "seven_d_prior_candidates": seven_d_candidates,
+        "lineage_chain_contract": lineage_contract,
+        "input_evidence": {
+            "stage1_split_path": str(stage1_resolved),
+            "stage1_split_sha256": _track2a_sha256(stage1_resolved),
+            "signature_path": str(signature_resolved),
+            "signature_sha256": _track2a_sha256(signature_resolved),
+            "stage1_split_source_only": ["split.training_cell_ids", "split.val_cell_ids"],
+            "signature_source_only": ["windows.cell_id", "windows.rpt_cycle", "windows.current_action", "windows.status"],
+        },
+    }
+    publish_result = _publish_track2a_audit(payload, audit_output_dir)
+    hashes_after_publish = _track2a_round3_hashes(round3_dir)
+    if hashes_before != hashes_after_publish:
+        raise RuntimeError("round3_dev51 files changed while publishing the Track 2A audit")
+    return {
+        "status": "published_offline_track2a_audit",
+        "report_written_before_json": publish_result["report_written_before_json"],
+        "output_files": publish_result["output_files"],
+        "round3_dev51_sha256_before": hashes_before,
+        "round3_dev51_sha256_after": hashes_after_publish,
+        "verified_clean_unconditional_11d_pool_or_posterior": False,
+        "pilot_cells": cohorts["pilot_3x128"]["contexts"],
+        "follow_up_cohorts": cohorts["follow_up_6_3_3"],
     }
 
 

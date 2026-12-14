@@ -16,7 +16,15 @@ from identification_11d.dev51_clean_pool import (
     assert_dev51_path_allowed,
     construct_stage1_intervals,
     deterministic_dev51_split,
+    deterministic_track2a_cohorts,
+    deterministic_track2a_prior_candidates,
     read_dev51_retention_actions,
+    TRACK2A_AUDIT_NAME,
+    TRACK2A_PRIOR_SEED,
+    TRACK2A_REPORT_NAME,
+    TRACK2A_ROUND3_FILE_NAMES,
+    _publish_track2a_audit,
+    _track2a_round3_hashes,
 )
 
 
@@ -44,6 +52,29 @@ def test_path_allowlist_rejects_sealed_validation_test_tokens_before_open(monkey
 
     monkeypatch.setattr(Path, "open", forbidden_open)
     for path in paths:
+        with pytest.raises(Dev51PathRejected):
+            assert_dev51_path_allowed(path, allowed_cell_ids=allowed)
+    assert open_calls == []
+
+
+def test_symlink_escape_and_poisoned_sentinels_reject_before_open(tmp_path, monkeypatch):
+    allowed = _dev51_ids()
+    sealed_target = tmp_path / "source" / "cell_9" / "rpt_200" / "report.json"
+    sealed_target.parent.mkdir(parents=True)
+    sealed_target.write_text("POISONED_SEALED_CELL_SENTINEL", encoding="utf-8")
+    safe_alias_dir = tmp_path / "cache" / "cell_1"
+    safe_alias_dir.mkdir(parents=True)
+    alias = safe_alias_dir / "report.json"
+    alias.symlink_to(sealed_target)
+    test48_path = tmp_path / "observations" / "test48" / "report.json"
+    open_calls: list[Path] = []
+
+    def forbidden_open(self, *args, **kwargs):
+        open_calls.append(Path(self))
+        raise AssertionError(f"open called before path rejection: {self}")
+
+    monkeypatch.setattr(Path, "open", forbidden_open)
+    for path in (alias, test48_path):
         with pytest.raises(Dev51PathRejected):
             assert_dev51_path_allowed(path, allowed_cell_ids=allowed)
     assert open_calls == []
@@ -275,3 +306,105 @@ def test_cli_publish_missing_reports_refuses_existing_canonical_target(tmp_path,
     assert existing.read_text(encoding="utf-8") == "preserve this report\n"
     assert not (output_dir / "dev51_round3_report.md").exists()
     assert "refused_overwrite" in capsys.readouterr().err
+
+
+def test_track2a_cohorts_are_deterministic_balanced_and_disjoint():
+    cells = _dev51_ids()
+    split = deterministic_dev51_split(cells, validation_count=11)
+    train = tuple(split["training_cell_ids"])
+    validation = tuple(split["val_cell_ids"])
+    action_by_cell: dict[int, str] = {}
+    for group in (train, tuple(cell for cell in validation if cell != 8)):
+        for index, cell_id in enumerate(sorted(group)):
+            action_by_cell[cell_id] = ("M", "D", "H")[index % 3]
+    action_by_cell[8] = "M"
+    observed = {cell_id: (100, 200) for cell_id in cells if cell_id != 8}
+
+    first = deterministic_track2a_cohorts(
+        training_cell_ids=train,
+        validation_cell_ids=validation,
+        action_by_cell=action_by_cell,
+        observed_rpts_by_cell=observed,
+    )
+    second = deterministic_track2a_cohorts(
+        training_cell_ids=train,
+        validation_cell_ids=validation,
+        action_by_cell=action_by_cell,
+        observed_rpts_by_cell=observed,
+    )
+    pilot = first["pilot_3x128"]
+    follow = first["follow_up_6_3_3"]
+    assert first == second
+    assert len(pilot["contexts"]) == 3
+    assert pilot["action_counts"] == {"M": 1, "D": 1, "H": 1}
+    assert pilot["attempts_per_context"] == 128
+    assert pilot["total_fixed_attempts"] == 384
+    assert pilot["sampling_mode"] == "p_phys"
+    assert pilot["resources"] == {"partition": "CPUcompute", "cpus_per_task": 1, "gpu_count": 0}
+    assert len(follow["train"]) == 6
+    assert len(follow["validation"]) == len(follow["dev_test"]) == 3
+    assert follow["action_counts"] == {
+        "train": {"M": 2, "D": 2, "H": 2},
+        "validation": {"M": 1, "D": 1, "H": 1},
+        "dev_test": {"M": 1, "D": 1, "H": 1},
+    }
+    partitions = [
+        {row["cell_id"] for row in follow[name]}
+        for name in ("train", "validation", "dev_test")
+    ]
+    assert all(partitions[i].isdisjoint(partitions[j]) for i in range(3) for j in range(i + 1, 3))
+    selected = set().union(*partitions, {row["cell_id"] for row in pilot["contexts"]})
+    assert 8 not in selected
+    assert not selected & set(PREREGISTERED_CELL_IDS)
+    assert selected <= set(cells)
+
+
+def test_track2a_prior_candidates_are_deterministic_and_within_triangular_bounds():
+    prior_config = json.loads((PROJECT_ROOT / "configs/joule_mj1_7d_prior.json").read_text())
+    margins = json.loads((PROJECT_ROOT / prior_config["prior_margins"]).read_text())
+    first = deterministic_track2a_prior_candidates(project_root=PROJECT_ROOT, seed=TRACK2A_PRIOR_SEED)
+    second = deterministic_track2a_prior_candidates(project_root=PROJECT_ROOT, seed=TRACK2A_PRIOR_SEED)
+    assert first == second
+    assert first["seed"] == TRACK2A_PRIOR_SEED
+    assert first["prior_only"] is True
+    assert first["real_cell_tuning_count"] == 0
+    assert len(first["candidates"]) == 8
+    assert all(len(candidate["values_log10"]) == 7 for candidate in first["candidates"])
+    for candidate in first["candidates"]:
+        for value, parameter in zip(candidate["values_log10"], margins, strict=True):
+            assert parameter["bounds"][0] <= value <= parameter["bounds"][1]
+
+
+def test_track2a_report_precedes_atomic_json_and_outputs_are_non_overwriting(tmp_path, monkeypatch):
+    import identification_11d.dev51_clean_pool as module
+
+    calls: list[str] = []
+    atomic_write = module._atomic_write_exclusive
+
+    def record_write(path, body):
+        calls.append(Path(path).name)
+        return atomic_write(path, body)
+
+    monkeypatch.setattr(module, "_atomic_write_exclusive", record_write)
+    output_dir = tmp_path / "track2a"
+    payload = {"schema_version": 1, "generated_at_utc": "test", "source_lineage": []}
+    result = _publish_track2a_audit(payload, output_dir)
+    report_path = output_dir / TRACK2A_REPORT_NAME
+    audit_path = output_dir / TRACK2A_AUDIT_NAME
+    assert result["report_written_before_json"] is True
+    assert calls == [TRACK2A_REPORT_NAME, TRACK2A_AUDIT_NAME]
+    original = {path.name: path.read_bytes() for path in (report_path, audit_path)}
+    with pytest.raises(FileExistsError):
+        _publish_track2a_audit(payload, output_dir)
+    assert {path.name: path.read_bytes() for path in (report_path, audit_path)} == original
+
+
+def test_round3_dev51_sha256_snapshot_reads_all_five_files_without_mutation(tmp_path):
+    for name in TRACK2A_ROUND3_FILE_NAMES:
+        (tmp_path / name).write_text(f"fixture:{name}\n", encoding="utf-8")
+    before_contents = {name: (tmp_path / name).read_bytes() for name in TRACK2A_ROUND3_FILE_NAMES}
+    before_hashes = _track2a_round3_hashes(tmp_path)
+    after_hashes = _track2a_round3_hashes(tmp_path)
+    assert tuple(before_hashes) == TRACK2A_ROUND3_FILE_NAMES
+    assert before_hashes == after_hashes
+    assert {name: (tmp_path / name).read_bytes() for name in TRACK2A_ROUND3_FILE_NAMES} == before_contents

@@ -19,6 +19,8 @@ from identification_11d.dev51_clean_pool import (  # noqa: E402
     OUTPUT_FILE_NAMES,
     publish_missing_dev51_reports,
     run_dev51_clean_pool_fit,
+    run_track2a_source_audit,
+    TRACK2A_OUTPUT_RELATIVE,
 )
 
 
@@ -59,6 +61,14 @@ def _parser() -> argparse.ArgumentParser:
             "publish only missing dev51_pool_audit.json and dev51_round3_report.md"
         ),
     )
+    parser.add_argument(
+        "--audit-track2a-sources",
+        action="store_true",
+        help=(
+            "run the offline upstream lineage audit and deterministic Dev51 "
+            "RPT100→200 Track 2A manifest; submits no jobs and runs no simulations"
+        ),
+    )
     return parser
 
 
@@ -70,6 +80,39 @@ def main(argv: list[str] | None = None) -> int:
         if args.output_dir
         else results_root / DEFAULT_OUTPUT_RELATIVE
     )
+    if args.audit_track2a_sources:
+        if args.publish_missing_reports:
+            print("--audit-track2a-sources cannot be combined with --publish-missing-reports", file=sys.stderr)
+            return 2
+        expected_output_dir = results_root / TRACK2A_OUTPUT_RELATIVE
+        if args.output_dir and output_dir != expected_output_dir.resolve():
+            print(
+                "--audit-track2a-sources writes only to " + str(expected_output_dir.resolve()),
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            result = run_track2a_source_audit(
+                data_root=args.data_root,
+                results_root=results_root,
+                output_dir=expected_output_dir,
+                project_root=ROOT,
+            )
+        except FileExistsError as exc:
+            print(
+                json.dumps(
+                    {"status": "refused_overwrite", "error": str(exc)},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ),
+                file=sys.stderr,
+            )
+            return 2
+        except Exception as exc:
+            print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+        return 0
     if args.publish_missing_reports:
         try:
             result = publish_missing_dev51_reports(output_dir)
