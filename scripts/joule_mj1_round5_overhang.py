@@ -126,7 +126,7 @@ def _run_cycle_telemetry(context: dict, protocol_code: str) -> tuple[dict, float
 
     engine = context["base_engine"].fork_counterfactual(protocol_code=protocol_code)
     checkpoint = context["pre_ckpt"]
-    engine.state = checkpoint.native_solution
+    engine._state = checkpoint.native_solution
     engine.boundary = checkpoint.boundary
     engine._pending_handoff = checkpoint.pending_handoff
     engine.mechanical_lam_increment_mol = float(checkpoint.mechanical_lam_increment_mol)
