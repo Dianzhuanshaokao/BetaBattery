@@ -1,5 +1,13 @@
 # CCCV 与数字孪生结果索引
 
+## Issue #36 单核优化与多进程吞吐基准
+
+在 PyBaMM 26.4.3 + CasADi + IDAKLU 方程、网格与分量容差完全不变的前提下完成单核剖析、单变量复用消融与 16 物理核多进程独立轨迹扩展评测（优化开关 `reuse_step_runtime=False, reuse_audit_model=False` 默认关闭；严格仅用非留出纯开发集电芯 `cell_8/33/47/60`，零读取 `test48` / 留出六芯 / `sac`）：
+
+- **Step 1 单核基线（`62357`，`c8`）**：构建+设置+交接占 93.1%（A）/ 94.4%（B），积分仅占 6.36% / 3.99%。[Round 1 基线报告](issue36_perf/round1_baseline/baseline_report.md)
+- **Step 2 单变量消融（`62365`，`c8`）**：A Cycles 2–10 中位 `5.304 → 2.247 → 1.977 s`（**2.68×**），完整 RPT400 `111.606 → 79.194 → 68.416 s`（**1.63×**），全量物理/守恒/D401/切换/分叉/排序配对差均为 `0.0`。[Round 2 消融报告](issue36_perf/round2_ablation/ablation_report.md)
+- **Step 3 多进程扩展（`62371`，`c6` 32 物理核）**：16 条纯开发集轨迹 × 6 阶段全通过（`16/16`、跨并发 IEEE-754 float64 位级一致），`baseline_p1` `58.62` → `optimized_p1` `120.20` → `optimized_p16` **`1,541.63 轨/小时`**（效率 `80.2%`，相对未优化单核 **26.3×**）；附 `c8` SMT-2 争用诊断对照（`62370`）。[Round 3 扩展报告](issue36_perf/round3_scaling/scaling_report.md) · [SMT 诊断归档](issue36_perf/round3_scaling_job62370_smt_diagnostic/scaling_report.md)
+
 ## Issue #33 第五轮实测精度
 
 第五轮对照未证明固定 RPT100 11D 投影可修复 `cell_8` RPT400 误差；清洁 Dev51 endpoint-conditional 11D 仍是待验证候选。零静置 H/D 四臂结果触发预冻结停止规则，结论限于 `controlled_unified_D_post_treatment_rpt_interaction_only`。相关归档：[RPT400 起点投影与 sham 控制](issue33_digital_twin/round5/round5_round2_controls_report.md)、[匹配 sham 结果](issue33_digital_twin/round5/round2_cell8_sham/contrast2_matched_result.json)、[Dev51 边界签名](issue33_digital_twin/round5/round2_dev51_signature/dev51_boundary_signature_report.md)、[overhang 遥测与 smoke](issue33_digital_twin/round5/round3_overhang/overhang_telemetry_and_smoke_report.md)、[Dev51 Round 3 拟合](issue33_digital_twin/round5/round3_dev51/dev51_round3_report.md)、[Track 2A 来源审计](issue33_digital_twin/round5/round5_track2a_audit/track2a_source_lineage_report.md)、[H/D 四臂对照](issue33_digital_twin/round5/round5_hd_contrast/hd_four_arm_contrast_report.md)。

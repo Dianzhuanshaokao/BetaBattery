@@ -590,6 +590,12 @@ class ProbeSnapshot:
 class JouleMj1CCCVEngine:
     """Atomically advance nominal M/D/H cycles from an accepted RPT tail."""
 
+    reuse_step_runtime: bool = False
+    reuse_audit_model: bool = False
+    _step_runtime_cache: Any | None = None
+    anode_overhang_params: Any | None = None
+    anode_overhang_state: Any | None = None
+
     def __init__(
         self,
         *,
