@@ -84,6 +84,43 @@ def _read_json(path: Path) -> dict[str, Any]:
     return payload
 
 
+def _load_stripping_compensation_provenance(results_root: Path) -> dict[str, Any]:
+    """Load the registered cell-8 RPT400 sham's observed reversible stripping."""
+    source_path = (
+        Path(results_root).expanduser().resolve()
+        / "CCCV/issue33_digital_twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
+    )
+    source = _read_json(source_path)
+    if source.get("cell_id") != CELL8_ID:
+        raise ValueError("stripping compensation source must describe cell_id 8")
+    if source.get("status") != "indeterminate":
+        raise ValueError("stripping compensation source must have status=indeterminate")
+    if source.get("slurm_job_id") != "62324":
+        raise ValueError("stripping compensation source must have slurm_job_id=62324")
+    loss_increments = (source.get("sham_conditioning") or {}).get("loss_increments_mol") or {}
+    observed_loss = loss_increments.get("plating_lithium_loss_mol")
+    if isinstance(observed_loss, bool):
+        raise ValueError("observed plating lithium loss must be a finite negative number")
+    try:
+        observed_loss = float(observed_loss)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("observed plating lithium loss must be a finite negative number") from exc
+    if not math.isfinite(observed_loss) or observed_loss >= 0.0:
+        raise ValueError("observed plating lithium loss must be finite and negative")
+
+    import pybamm
+
+    stripping_compensation_li_mol = -observed_loss
+    faraday = float(pybamm.constants.F.value)
+    return {
+        "source_contrast2_result": str(source_path),
+        "source_slurm_job_id": "62324",
+        "observed_plating_lithium_loss_mol": observed_loss,
+        "stripping_compensation_li_mol": stripping_compensation_li_mol,
+        "stripping_compensation_charge_c": stripping_compensation_li_mol * faraday,
+    }
+
+
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
     with path.open(encoding="utf-8") as stream:
         return [json.loads(line) for line in stream if line.strip()]
@@ -965,6 +1002,7 @@ def compute_sham_conditioning_plan(
     post_ckpt: Any,
     target_elapsed_s: float,
     trim_c_rate: float = SHAM_TRIM_C_RATE,
+    stripping_compensation_li_mol: float = 0.0,
 ) -> dict[str, Any]:
     """Compute pre-solve fixed sham rest and low-rate CC trim durations."""
     import pybamm
@@ -977,6 +1015,8 @@ def compute_sham_conditioning_plan(
         raise ValueError("RPT400 elapsed-time target differs from the frozen registered value")
     if not math.isfinite(trim_c_rate) or trim_c_rate <= 0:
         raise ValueError("trim_c_rate must be finite and positive")
+    if not math.isfinite(stripping_compensation_li_mol) or stripping_compensation_li_mol < 0:
+        raise ValueError("stripping_compensation_li_mol must be finite and non-negative")
 
     pre_sol = pre_ckpt.native_solution
     post_sol = post_ckpt.native_solution
@@ -994,8 +1034,12 @@ def compute_sham_conditioning_plan(
     if delta_theta <= 0:
         raise ValueError("pre-RPT400 neg stoichiometry must be below post-RPT400 target for charge trim")
     delta_li_mol = n_n_max * delta_theta
+    if stripping_compensation_li_mol >= delta_li_mol and stripping_compensation_li_mol > 0:
+        raise ValueError("stripping compensation must be smaller than the gross lithium trim")
+    net_trim_delta_li_mol = delta_li_mol - stripping_compensation_li_mol
     faraday = float(pybamm.constants.F.value)
-    charge_coulombs = delta_li_mol * faraday
+    charge_coulombs = net_trim_delta_li_mol * faraday
+    stripping_compensation_charge_c = stripping_compensation_li_mol * faraday
     trim_current_a = float(trim_c_rate) * NOMINAL_CAPACITY_AH
     trim_duration_s = charge_coulombs / trim_current_a
     rest_duration_s = float(target_elapsed_s) - trim_duration_s
@@ -1009,7 +1053,11 @@ def compute_sham_conditioning_plan(
         "n_n_max_pre_mol": n_n_max,
         "delta_neg_sto": delta_theta,
         "faraday_c_per_mol": faraday,
-        "expected_trim_delta_li_mol": delta_li_mol,
+        "stripping_compensation_li_mol": float(stripping_compensation_li_mol),
+        "stripping_compensation_charge_c": stripping_compensation_charge_c,
+        "gross_delta_li_mol": delta_li_mol,
+        "net_trim_delta_li_mol": net_trim_delta_li_mol,
+        "expected_trim_delta_li_mol": net_trim_delta_li_mol,
         "expected_trim_charge_c": charge_coulombs,
         "expected_trim_charge_mah": charge_coulombs / 3.6,
         "trim_c_rate": float(trim_c_rate),
@@ -1210,21 +1258,78 @@ def preflight_contrast2(
     return payload
 
 
-def run_contrast2(
+def preflight_contrast2_matched(
+    *,
+    repo_root: Path,
+    data_root: Path,
+    results_root: Path,
+    output_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Preflight the stripping-compensated equal-time cell-8 sham without solving."""
+    round5_root = Path(results_root).expanduser().resolve() / "CCCV/issue33_digital_twin/round5"
+    output_dir = Path(output_dir or round5_root / "round2_cell8_sham").expanduser().resolve()
+    _require_outputs_absent([output_dir / "preflight.json"], label="preflight output")
+    stripping_provenance = _load_stripping_compensation_provenance(results_root)
+    ctx = load_cell8_pre_rpt400_context(
+        repo_root=repo_root, data_root=data_root, results_root=results_root
+    )
+    target_elapsed = float(ctx["rpt400_json"]["model_time_delta_s"])
+    plan = compute_sham_conditioning_plan(
+        pre_ckpt=ctx["pre_ckpt"],
+        post_ckpt=ctx["post_ckpt"],
+        target_elapsed_s=target_elapsed,
+        stripping_compensation_li_mol=float(
+            stripping_provenance["stripping_compensation_li_mol"]
+        ),
+    )
+    payload = {
+        "created_at_utc": _utc_now(),
+        "status": "passed",
+        "simulation_executed": False,
+        "cell_id": CELL8_ID,
+        "reused_artifacts": {
+            "pre_rpt400_state": str(ctx["pre_path"]),
+            "rpt400_treatment_state": str(ctx["post_path"]),
+            "rpt400_report": str(ctx["rpt400_path"]),
+            "rpt400_treatment_completed_batches": ctx["rpt400_json"]["rpt"]["accepted_batch_count"],
+            "rpt400_treatment_completed_steps": ctx["rpt400_json"]["rpt"]["completed_step_count"],
+            "shared_q400_1c_ah": ctx["q400_1c_ah"],
+            "shared_q400_record_accepted": True,
+            "reused_rpt_arm_q401_1c_ah": ctx["rpt_arm_q401_1c_ah"],
+            "reused_rpt_arm_q401_record_accepted": True,
+        },
+        "fixed_7d_log10": list(ctx["pre_ckpt"].seven_d_log10_values),
+        "pre_solve_fixed_plan": plan,
+        "sham_step_specs": sham_step_specs(plan),
+        **stripping_provenance,
+        "cannot_derive_from_single_cycle": ["raw_Q1_Q10", "wave_frozen_E10"],
+        **QUALITY_FLAGS,
+    }
+    write_json_exclusive(output_dir / "preflight.json", payload)
+    return payload
+
+
+def _run_contrast2(
     *,
     repo_root: Path,
     data_root: Path,
     results_root: Path,
     output_dir: Path,
+    matched_control: bool,
 ) -> dict[str, Any]:
-    """Execute Contrast 2 (equal-time & anode-stoichiometry sham + D401) on CPUcompute."""
+    """Execute the equal-time & anode-stoichiometry sham + D401 control."""
     output_dir = Path(output_dir).expanduser().resolve()
-    result_path = output_dir / "contrast2_result.json"
+    result_path = output_dir / (
+        "contrast2_matched_result.json" if matched_control else "contrast2_result.json"
+    )
     sham_ckpt_dir = output_dir / "sham_conditioned_state"
     d401_ckpt_dir = output_dir / "sham_d401_state"
     _require_outputs_absent(
         [result_path, sham_ckpt_dir, d401_ckpt_dir],
-        label="Contrast 2 outputs",
+        label="Contrast 2 matched outputs" if matched_control else "Contrast 2 outputs",
+    )
+    stripping_provenance = (
+        _load_stripping_compensation_provenance(results_root) if matched_control else None
     )
 
     from cccv_simulation.endpoint_state import EndpointCheckpoint, save_endpoint_checkpoint
@@ -1241,7 +1346,14 @@ def run_contrast2(
     post_ckpt = ctx["post_ckpt"]
     target_elapsed = float(ctx["rpt400_json"]["model_time_delta_s"])
     plan = compute_sham_conditioning_plan(
-        pre_ckpt=pre_ckpt, post_ckpt=post_ckpt, target_elapsed_s=target_elapsed
+        pre_ckpt=pre_ckpt,
+        post_ckpt=post_ckpt,
+        target_elapsed_s=target_elapsed,
+        stripping_compensation_li_mol=(
+            0.0
+            if stripping_provenance is None
+            else float(stripping_provenance["stripping_compensation_li_mol"])
+        ),
     )
     specs = sham_step_specs(plan)
 
@@ -1318,22 +1430,23 @@ def run_contrast2(
 
     sham_end_prov = dict(sham_forward["continuation_state_provenance"])
     sham_end_prov["counterfactual_action_history"] = list(ctx["action_history"])
-    save_endpoint_checkpoint(
-        sham_ckpt_dir,
-        {
-            "cell_id": CELL8_ID,
-            "rpt_cycle": RPT400_CYCLE,
-            "batch": {"kind": "sham_matched_conditioning", "cell_id": CELL8_ID, "cycle": RPT400_CYCLE},
-            "provenance": sham_end_prov,
-            "solution": sham_sol,
-            "boundary": sham_boundary,
-            "handoff": sham_handoff,
-            "mechanical_lam_increment_mol": sham_lam,
-            "model_time_s": sham_model_time_s,
-            "seven_d_log10_values": tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
-            "sei_reference_thickness_m": float(pre_ckpt.sei_reference_thickness_m),
-        },
-    )
+    if not matched_control or matching_passed:
+        save_endpoint_checkpoint(
+            sham_ckpt_dir,
+            {
+                "cell_id": CELL8_ID,
+                "rpt_cycle": RPT400_CYCLE,
+                "batch": {"kind": "sham_matched_conditioning", "cell_id": CELL8_ID, "cycle": RPT400_CYCLE},
+                "provenance": sham_end_prov,
+                "solution": sham_sol,
+                "boundary": sham_boundary,
+                "handoff": sham_handoff,
+                "mechanical_lam_increment_mol": sham_lam,
+                "model_time_s": sham_model_time_s,
+                "seven_d_log10_values": tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
+                "sei_reference_thickness_m": float(pre_ckpt.sei_reference_thickness_m),
+            },
+        )
 
     shared_q400_ah = float(ctx["q400_1c_ah"])
     rpt_q401_ah = float(ctx["rpt_arm_q401_1c_ah"])
@@ -1511,8 +1624,45 @@ def run_contrast2(
         "total_wall_time_s": time.perf_counter() - started_total,
         **QUALITY_FLAGS,
     }
+    if stripping_provenance is not None:
+        payload.update(stripping_provenance)
     write_json_exclusive(result_path, payload)
     return payload
+
+
+def run_contrast2(
+    *,
+    repo_root: Path,
+    data_root: Path,
+    results_root: Path,
+    output_dir: Path,
+) -> dict[str, Any]:
+    """Execute legacy Contrast 2 without stripping compensation."""
+    return _run_contrast2(
+        repo_root=repo_root,
+        data_root=data_root,
+        results_root=results_root,
+        output_dir=output_dir,
+        matched_control=False,
+    )
+
+
+def run_contrast2_matched(
+    *,
+    repo_root: Path,
+    data_root: Path,
+    results_root: Path,
+    output_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Execute the stripping-compensated sham and isolated D401 when it matches."""
+    round5_root = Path(results_root).expanduser().resolve() / "CCCV/issue33_digital_twin/round5"
+    return _run_contrast2(
+        repo_root=repo_root,
+        data_root=data_root,
+        results_root=results_root,
+        output_dir=Path(output_dir or round5_root / "round2_cell8_sham"),
+        matched_control=True,
+    )
 
 
 def _report_value(value: Any, *, unit: str = "") -> str:

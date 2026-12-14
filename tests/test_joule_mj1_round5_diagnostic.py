@@ -2038,6 +2038,8 @@ def _mock_round5_slurm_python(tmp_path, monkeypatch):
         ("contrast1", ["--skip-preflight", "contrast1"], "plan"),
         ("contrast2", ["contrast2", "--skip-preflight"], "pre_solve_fixed_plan"),
         ("contrast2", ["--skip-preflight", "contrast2"], "pre_solve_fixed_plan"),
+        ("contrast2_matched", ["contrast2_matched", "--skip-preflight"], "pre_solve_fixed_plan"),
+        ("contrast2_matched", ["--skip-preflight", "contrast2_matched"], "pre_solve_fixed_plan"),
     ],
 )
 def test_round5_slurm_skip_preflight_runs_without_modifying_preflight(
@@ -2067,8 +2069,9 @@ def test_round5_slurm_skip_preflight_runs_without_modifying_preflight(
     invocations = call_log.read_text(encoding="utf-8").splitlines()
     assert len(invocations) == 2
     assert invocations[0].startswith("-c ")
-    assert f"--run-{contrast}" in invocations[1]
-    assert f"--preflight-{contrast}" not in "\n".join(invocations)
+    cli_contrast = contrast.replace("_", "-")
+    assert f"--run-{cli_contrast}" in invocations[1]
+    assert f"--preflight-{cli_contrast}" not in "\n".join(invocations)
 
 
 @pytest.mark.parametrize(
@@ -2175,3 +2178,199 @@ def test_round5_slurm_rejects_unknown_or_extra_arguments(tmp_path, monkeypatch, 
     assert completed.returncode == 2
     assert "usage:" in completed.stderr
     assert not call_log.exists()
+
+
+def _sham_plan_checkpoints():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    import cccv_simulation.round5_cell8_controls as controls
+
+    n_n_max = 0.14270
+    gross_delta_li_mol = 0.00017834358749846586
+    delta_neg_sto = gross_delta_li_mol / n_n_max
+    pre_neg_sto = controls.SHAM_TARGET_NEG_STO - delta_neg_sto
+
+    def solution(neg_sto, pos_sto, lithium_mol):
+        values = {
+            "Average negative particle stoichiometry": neg_sto,
+            "Average positive particle stoichiometry": pos_sto,
+            "Total lithium in primary phase in negative electrode [mol]": lithium_mol,
+        }
+        return {
+            name: SimpleNamespace(entries=np.asarray([value], dtype=np.float64))
+            for name, value in values.items()
+        }
+
+    pre_ckpt = SimpleNamespace(
+        native_solution=solution(pre_neg_sto, 0.51, n_n_max * pre_neg_sto)
+    )
+    post_ckpt = SimpleNamespace(
+        native_solution=solution(controls.SHAM_TARGET_NEG_STO, 0.21, 0.0)
+    )
+    return controls, pre_ckpt, post_ckpt
+
+
+def test_stripping_compensated_sham_plan_math_and_validation():
+    controls, pre_ckpt, post_ckpt = _sham_plan_checkpoints()
+    compensation_li_mol = 8.142407118475286e-05
+    plan = controls.compute_sham_conditioning_plan(
+        pre_ckpt=pre_ckpt,
+        post_ckpt=post_ckpt,
+        target_elapsed_s=controls.SHAM_TARGET_ELAPSED_S,
+        stripping_compensation_li_mol=compensation_li_mol,
+    )
+
+    assert plan["stripping_compensation_li_mol"] == compensation_li_mol
+    assert plan["gross_delta_li_mol"] == pytest.approx(0.00017834358749846586)
+    assert plan["net_trim_delta_li_mol"] == pytest.approx(
+        plan["gross_delta_li_mol"] - compensation_li_mol
+    )
+    assert plan["expected_trim_charge_c"] == pytest.approx(9.35131, abs=5e-5)
+    assert plan["trim_duration_s"] == pytest.approx(133.590, abs=0.002)
+    assert plan["rest_duration_s"] + plan["trim_duration_s"] == controls.SHAM_TARGET_ELAPSED_S
+
+    for invalid_compensation in (-1e-8, float("nan"), float("inf"), plan["gross_delta_li_mol"]):
+        with pytest.raises(ValueError, match="stripping_compensation|smaller than"):
+            controls.compute_sham_conditioning_plan(
+                pre_ckpt=pre_ckpt,
+                post_ckpt=post_ckpt,
+                target_elapsed_s=controls.SHAM_TARGET_ELAPSED_S,
+                stripping_compensation_li_mol=invalid_compensation,
+            )
+
+
+@pytest.mark.parametrize("observed_loss", [0.0, 1e-8, float("nan"), float("inf")])
+def test_stripping_provenance_rejects_non_negative_or_non_finite_loss(tmp_path, observed_loss):
+    import cccv_simulation.round5_cell8_controls as controls
+
+    source_path = (
+        tmp_path
+        / "CCCV/issue33_digital_twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
+    )
+    source_path.parent.mkdir(parents=True)
+    source_path.write_text(
+        json.dumps(
+            {
+                "cell_id": 8,
+                "status": "indeterminate",
+                "slurm_job_id": "62324",
+                "sham_conditioning": {
+                    "loss_increments_mol": {"plating_lithium_loss_mol": observed_loss}
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="finite and negative"):
+        controls._load_stripping_compensation_provenance(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("function_name", "artifact_name"),
+    [
+        ("preflight_contrast2_matched", "preflight.json"),
+        ("run_contrast2_matched", "contrast2_matched_result.json"),
+        ("run_contrast2_matched", "sham_conditioned_state"),
+        ("run_contrast2_matched", "sham_d401_state"),
+    ],
+)
+def test_contrast2_matched_refuses_existing_outputs_before_reading_source(
+    tmp_path, monkeypatch, function_name, artifact_name
+):
+    import cccv_simulation.round5_cell8_controls as controls
+
+    output_dir = tmp_path / "round2_cell8_sham"
+    target = output_dir / artifact_name
+    if artifact_name.endswith(".json"):
+        target.parent.mkdir(parents=True)
+        target.write_text('{"sentinel": true}\n', encoding="utf-8")
+    else:
+        target.mkdir(parents=True)
+        (target / "sentinel").write_text("keep\n", encoding="utf-8")
+    monkeypatch.setattr(
+        controls,
+        "_load_stripping_compensation_provenance",
+        lambda *_args, **_kwargs: pytest.fail("read source before refusing existing outputs"),
+    )
+
+    with pytest.raises(FileExistsError, match="refusing to overwrite"):
+        getattr(controls, function_name)(
+            repo_root=tmp_path,
+            data_root=tmp_path,
+            results_root=tmp_path,
+            output_dir=output_dir,
+        )
+    if target.is_dir():
+        assert (target / "sentinel").read_text(encoding="utf-8") == "keep\n"
+    else:
+        assert target.read_text(encoding="utf-8") == '{"sentinel": true}\n'
+
+
+@pytest.mark.parametrize(
+    ("flag", "function_name"),
+    [
+        ("--preflight-contrast2-matched", "preflight_contrast2_matched"),
+        ("--run-contrast2-matched", "run_contrast2_matched"),
+    ],
+)
+def test_controls_cli_matched_flags_select_function_and_default_output(
+    tmp_path, monkeypatch, capsys, flag, function_name
+):
+    from scripts import joule_mj1_round5_controls as controls_cli
+
+    monkeypatch.delenv("SLURM_CPUS_PER_TASK", raising=False)
+    selected = {}
+
+    def fake_control(**kwargs):
+        selected.update(kwargs)
+        return {"status": "passed"}
+
+    monkeypatch.setattr(controls_cli, function_name, fake_control)
+    code = controls_cli.main(
+        [
+            flag,
+            "--data-root",
+            str(tmp_path / "data"),
+            "--results-root",
+            str(tmp_path / "results"),
+        ]
+    )
+
+    assert code == 0
+    assert selected["output_dir"] == (
+        tmp_path / "results/CCCV/issue33_digital_twin/round5/round2_cell8_sham"
+    )
+    assert str(selected["output_dir"]) in capsys.readouterr().out
+
+
+def test_stripping_provenance_loads_fixed_round1_source(tmp_path):
+    import cccv_simulation.round5_cell8_controls as controls
+
+    source_path = (
+        tmp_path
+        / "CCCV/issue33_digital_twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
+    )
+    source_path.parent.mkdir(parents=True)
+    source_path.write_text(
+        json.dumps(
+            {
+                "cell_id": 8,
+                "status": "indeterminate",
+                "slurm_job_id": "62324",
+                "sham_conditioning": {
+                    "loss_increments_mol": {
+                        "plating_lithium_loss_mol": -8.142407118475286e-05
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    provenance = controls._load_stripping_compensation_provenance(tmp_path)
+    assert provenance["source_contrast2_result"] == str(source_path.resolve())
+    assert provenance["source_slurm_job_id"] == "62324"
+    assert provenance["observed_plating_lithium_loss_mol"] == -8.142407118475286e-05
+    assert provenance["stripping_compensation_li_mol"] == 8.142407118475286e-05
+    assert provenance["stripping_compensation_charge_c"] > 0

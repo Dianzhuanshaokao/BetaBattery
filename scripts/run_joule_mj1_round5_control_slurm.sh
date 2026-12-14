@@ -13,15 +13,15 @@ fi
 : "${BETABATTERY_PYTHON:?set BETABATTERY_PYTHON to the pp interpreter}"
 
 usage() {
-  echo "usage: $0 contrast1|contrast2 [--skip-preflight]" >&2
-  echo "       $0 [--skip-preflight] contrast1|contrast2" >&2
+  echo "usage: $0 contrast1|contrast2|contrast2_matched [--skip-preflight]" >&2
+  echo "       $0 [--skip-preflight] contrast1|contrast2|contrast2_matched" >&2
 }
 
 contrast=
 skip_preflight=0
 for arg in "$@"; do
   case "$arg" in
-    contrast1|contrast2)
+    contrast1|contrast2|contrast2_matched)
       if [[ -n "$contrast" ]]; then
         usage
         exit 2
@@ -56,6 +56,11 @@ case "$contrast" in
   contrast2)
     preflight_flag=--preflight-contrast2
     run_flag=--run-contrast2
+    plan_key=pre_solve_fixed_plan
+    ;;
+  contrast2_matched)
+    preflight_flag=--preflight-contrast2-matched
+    run_flag=--run-contrast2-matched
     plan_key=pre_solve_fixed_plan
     ;;
 esac
