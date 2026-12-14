@@ -420,9 +420,50 @@ def _contrast1_status(
     return "completed" if anchored_projection_accepted and probes_completed else "indeterminate"
 
 
+def _normalize_coupled_record(record: Mapping[str, Any]) -> dict[str, Any]:
+    """Convert top-level dataclass fields while preserving the native forward result."""
+    normalized = dict(record)
+    for key, value in record.items():
+        if key == "forward":
+            continue
+        if hasattr(value, "__dataclass_fields__"):
+            normalized[key] = asdict(value)
+    return normalized
+
+
 def _check_batch_conservation(record: Mapping[str, Any], engine: Any, *, label: str) -> None:
     if record.get("status") != "completed" or record.get("accepted_for_continuation") is not True:
-        raise RuntimeError(f"{label} failed: status={record.get('status')} msg={record.get('failure_message')}")
+        forward = record.get("forward")
+        forward = forward if isinstance(forward, Mapping) else {}
+
+        def diagnostic(key: str) -> Any:
+            value = record.get(key)
+            if value is None:
+                value = forward.get(key)
+            return value
+
+        failure_message = diagnostic("failure_message")
+        solver_error_event = json.dumps(
+            _jsonable(diagnostic("solver_error_event")),
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        failure_step_diagnostic = json.dumps(
+            _jsonable(diagnostic("failure_step_diagnostic")),
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        failure_traceback = diagnostic("failure_traceback")
+        raise RuntimeError(
+            f"{label} failed:\n"
+            f"status={record.get('status')}\n"
+            f"accepted_for_continuation={record.get('accepted_for_continuation')}\n"
+            f"forward_status={forward.get('status')}\n"
+            f"failure_message={failure_message}\n"
+            f"solver_error_event={solver_error_event}\n"
+            f"failure_step_diagnostic={failure_step_diagnostic}\n"
+            f"failure_traceback={failure_traceback}"
+        )
     li_res = float(record["whole_cell_lithium_balance_residual_mol"])
     pore_res = float(record["boundary_update"]["diagnostics"]["physical_pore_volume_conservation_residual_m3"])
     if not math.isfinite(li_res) or abs(li_res) > engine.amount_tolerance_mol:
@@ -466,7 +507,7 @@ def _run_isolated_0p1c_qv_probe(
     try:
         forward = _make_engine_forward(engine)
         provenance = dict(engine.state_provenance)
-        coupled = _run_coupled_boundary_cycle(
+        coupled = _normalize_coupled_record(_run_coupled_boundary_cycle(
             forward,
             cycle_number=RPT400_CYCLE,
             rpt_cycle=RPT400_CYCLE,
@@ -493,7 +534,7 @@ def _run_isolated_0p1c_qv_probe(
                     "source": "r5_d400_isolated_0p1c_four_step_probe",
                 },
             ),
-        )
+        ))
         _check_batch_conservation(coupled, engine, label=f"{arm_label}_d400_qv_probe")
         step_results = coupled["forward"]["step_results"]
         if len(step_results) != 4 or [step.get("phase") for step in step_results] != expected_phases:
@@ -687,49 +728,54 @@ def run_contrast1(
     candidate_projection_delta = None
     accepted_handoff_record = None
     projection_error = None
-    try:
-        prior_cfg = load_prior_config(ctx["repo_root"] / DEFAULT_PRIOR_CONFIG)
-        native_ctx = NativeEndpointContext(
-            cell_id=CELL8_ID,
-            rpt_cycle=RPT400_CYCLE,
-            source_phase=source_phase,
-            source_status=str(pre_provenance.get("state_kind", "pybamm_solution")),
-            source_member=str(obs_report["source_member"]),
-            source_state_provenance=pre_provenance,
-            native_solution=pre_ckpt.native_solution,
-            boundary=pre_ckpt.boundary,
-            pending_handoff=pre_ckpt.pending_handoff,
-            mechanical_lam_increment_mol=float(pre_ckpt.mechanical_lam_increment_mol),
-            model_time_s=float(pre_ckpt.model_time_s),
-            seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
-            sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
-            soc_zero_anchor_discharge_capacity_ah=None,
-            source_input_metadata={},
+    prior_cfg = load_prior_config(ctx["repo_root"] / DEFAULT_PRIOR_CONFIG)
+    native_ctx = NativeEndpointContext(
+        cell_id=CELL8_ID,
+        rpt_cycle=RPT400_CYCLE,
+        source_phase=source_phase,
+        source_status=str(pre_provenance.get("state_kind", "pybamm_solution")),
+        source_member=str(obs_report["source_member"]),
+        source_state_provenance=pre_provenance,
+        native_solution=pre_ckpt.native_solution,
+        boundary=pre_ckpt.boundary,
+        pending_handoff=pre_ckpt.pending_handoff,
+        mechanical_lam_increment_mol=float(pre_ckpt.mechanical_lam_increment_mol),
+        model_time_s=float(pre_ckpt.model_time_s),
+        seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
+        sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
+        soc_zero_anchor_discharge_capacity_ah=None,
+        source_input_metadata={},
+    )
+    condition = EndpointRPTCondition(observation_qv=obs_qv, native_context=native_ctx)
+    mapping_request = build_endpoint_state_mapping_request(
+        condition, coords_11d, prior_config=prior_cfg
+    )
+    target_candidate = build_endpoint_fixed_parameter_candidate(
+        source_parameter_values=base_engine.candidate.parameter_values,
+        sampling_parameter_names=tuple(mapping_request.sampling_parameter_names),
+        physical_parameters_by_name=dict(mapping_request.physical_parameters_by_name),
+        seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
+        seven_d_role="frozen_from_pre_rpt400_state",
+        sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
+    )
+    with corrected_spatial_averages():
+        target_forward_init = _make_engine_forward(
+            base_engine,
+            handoff=pre_ckpt.pending_handoff,
+            parameter_values=target_candidate.parameter_values,
         )
-        condition = EndpointRPTCondition(observation_qv=obs_qv, native_context=native_ctx)
-        mapping_request = build_endpoint_state_mapping_request(
-            condition, coords_11d, prior_config=prior_cfg
-        )
-        target_candidate = build_endpoint_fixed_parameter_candidate(
-            source_parameter_values=base_engine.candidate.parameter_values,
-            sampling_parameter_names=tuple(mapping_request.sampling_parameter_names),
-            physical_parameters_by_name=dict(mapping_request.physical_parameters_by_name),
-            seven_d_log10_values=tuple(float(v) for v in pre_ckpt.seven_d_log10_values),
-            seven_d_role="frozen_from_pre_rpt400_state",
-            sei_reference_thickness_m=float(pre_ckpt.sei_reference_thickness_m),
-        )
-        with corrected_spatial_averages():
-            target_forward_init = _make_engine_forward(
-                base_engine,
-                handoff=pre_ckpt.pending_handoff,
-                parameter_values=target_candidate.parameter_values,
-            )
+        try:
             corrected = build_endpoint_corrected_state(
                 mapping_request,
                 forward=target_forward_init,
                 accessible_fraction=float(pre_ckpt.boundary.accessible_fraction),
                 seven_d_role="frozen_from_pre_rpt400_state",
             )
+        except EndpointStateProjectionInfeasible as exc:
+            projection_error = exc
+
+    if projection_error is None:
+        with corrected_spatial_averages():
             audit_target = evaluate_wetted_initial_state(
                 target_forward_init.model,
                 target_candidate.parameter_values,
@@ -737,22 +783,28 @@ def run_contrast1(
                 target_forward_init.var_pts,
                 fraction=float(pre_ckpt.boundary.accessible_fraction),
             )
-            (
-                identity_handoff,
-                candidate_boundary,
-                candidate_projection_delta,
-                accepted_handoff_record,
-            ) = rebuild_endpoint_candidate_target_state(
-                pre_ckpt.boundary,
-                pre_ckpt.pending_handoff,
-                accessible_fraction=float(pre_ckpt.boundary.accessible_fraction),
-                audit=audit_target,
-            )
-        anchored_forward = _make_engine_forward(
-            base_engine,
-            handoff=identity_handoff,
-            parameter_values=target_candidate.parameter_values,
-        )
+            try:
+                (
+                    identity_handoff,
+                    candidate_boundary,
+                    candidate_projection_delta,
+                    accepted_handoff_record,
+                ) = rebuild_endpoint_candidate_target_state(
+                    pre_ckpt.boundary,
+                    pre_ckpt.pending_handoff,
+                    accessible_fraction=float(pre_ckpt.boundary.accessible_fraction),
+                    audit=audit_target,
+                )
+            except ValueError as exc:
+                candidate_domain_errors = (
+                    "candidate electrolyte lithium must be finite and positive",
+                    "candidate accessible pore volume must be finite and positive",
+                )
+                if not any(message in str(exc) for message in candidate_domain_errors):
+                    raise
+                projection_error = exc
+
+    if projection_error is None:
         anchored_engine = _adopt_checkpoint_on_engine(
             base_engine,
             EndpointCheckpoint(
@@ -772,8 +824,6 @@ def run_contrast1(
         anchored_engine.candidate = target_candidate
         anchored_engine.parameter_values = target_candidate.parameter_values
         anchored_engine._state_provenance["counterfactual_action_history"] = action_history
-    except Exception as exc:
-        projection_error = exc
 
     if projection_error is None:
         clipping_performed = _projection_clipping_performed(corrected, mapping_request)
@@ -1174,7 +1224,7 @@ def run_contrast2(
     with corrected_spatial_averages():
         sham_runner = _make_engine_forward(base_engine, handoff=pre_ckpt.pending_handoff)
         t0 = time.perf_counter()
-        sham_coupled = _run_coupled_boundary_cycle(
+        sham_coupled = _normalize_coupled_record(_run_coupled_boundary_cycle(
             sham_runner,
             cycle_number=RPT400_CYCLE,
             boundary=pre_ckpt.boundary,
@@ -1204,7 +1254,7 @@ def run_contrast2(
                     "production_continuation_eligible": False,
                 },
             ),
-        )
+        ))
         sham_wall_s = time.perf_counter() - t0
 
     _check_batch_conservation(sham_coupled, base_engine, label="sham_conditioning")
@@ -1289,7 +1339,12 @@ def run_contrast2(
         sham_forward_cls=sham_forward_cls,
     )
     sham_probe = continuation["sham_probe"]
-    d401_record = continuation["d401_record"]
+    raw_d401_record = continuation["d401_record"]
+    d401_record = (
+        _normalize_coupled_record(raw_d401_record)
+        if isinstance(raw_d401_record, Mapping)
+        else raw_d401_record
+    )
     d401_wall_s = continuation["d401_wall_time_s"]
     if continuation["d401_executed"]:
         _check_batch_conservation(d401_record, sham_engine, label="sham_d401")
