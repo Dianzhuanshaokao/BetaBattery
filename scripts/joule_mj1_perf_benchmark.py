@@ -156,6 +156,8 @@ def _build_cell8_runtime_components(
     *,
     rpt_cycle_label: int,
     eleven_d_source_label: str,
+    coords_11d_override: Sequence[float] | None = None,
+    protocol_history_override: str | None = None,
 ) -> dict[str, Any]:
     """Construct registered MJ1 cell_8 fixed candidate, solver factory, and runtime config."""
     from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
@@ -180,8 +182,9 @@ def _build_cell8_runtime_components(
     )
 
     prov = dict(checkpoint.provenance)
-    protocol_history = str(prov.get("protocol_code") or "DMMHD")
-    coords_11d = np.asarray(prov["sampling_coordinates_11d"], dtype=np.float64)
+    protocol_history = str(protocol_history_override or prov.get("protocol_code") or "DMMHD")
+    raw_coords = coords_11d_override if coords_11d_override is not None else prov["sampling_coordinates_11d"]
+    coords_11d = np.asarray(raw_coords, dtype=np.float64)
     prior_cfg = load_prior_config(REPO_ROOT / DEFAULT_PRIOR_CONFIG)
     sim_cfg, base_cfg, domain_cfg, _ = load_p2d_runtime_config(
         REPO_ROOT / DEFAULT_SIMULATION_CONFIG, root=REPO_ROOT
@@ -523,6 +526,25 @@ def run_preflight(data_dir: Path, results_dir: Path) -> dict[str, Any]:
 
     # Benchmark B preflight
     b_ctx = _load_rpt400_prestate_and_history(results_dir)
+    if tuple(float(v) for v in b_ctx["pre_checkpoint"].seven_d_log10_values) != tuple(
+        float(v) for v in rpt200_ck.seven_d_log10_values
+    ):
+        raise ValueError("pre_rpt400_state 7D parameters differ from cell_8 RPT200 baseline")
+    if not math.isclose(
+        float(b_ctx["pre_checkpoint"].sei_reference_thickness_m),
+        float(rpt200_ck.sei_reference_thickness_m),
+        rel_tol=0.0,
+        abs_tol=1e-18,
+    ):
+        raise ValueError("pre_rpt400_state SEI reference thickness differs from cell_8 RPT200 baseline")
+    comps_b = _build_cell8_runtime_components(
+        b_ctx["pre_checkpoint"],
+        rpt_cycle_label=400,
+        eleven_d_source_label="p1_02_rpt200_to_d400_preserved",
+        coords_11d_override=rpt200_ck.provenance["sampling_coordinates_11d"],
+        protocol_history_override="DMMHD",
+    )
+    assert comps_b["protocol_history"] == "DMMHD"
     reference = load_rpt_reference_voltages(8, "DMMHD", data_root=data_dir)
     method_contract = load_nominal_rpt_method_contract()
     plan = nominal_rpt_batch_plan(400, reference)
@@ -806,10 +828,27 @@ def run_rpt_benchmark(
     action_history = b_ctx["action_history"]
     d400_prov = b_ctx["d400_starting_provenance"]
 
+    rpt200_meta = json.loads(
+        (results_dir / RPT200_CHECKPOINT_REL).read_text(encoding="utf-8")
+    )
+    if tuple(float(v) for v in pre_ck.seven_d_log10_values) != tuple(
+        float(v) for v in rpt200_meta["seven_d_log10_values"]
+    ):
+        raise ValueError("pre_rpt400_state 7D parameters differ from cell_8 RPT200 baseline")
+    if not math.isclose(
+        float(pre_ck.sei_reference_thickness_m),
+        float(rpt200_meta["sei_reference_thickness_m"]),
+        rel_tol=0.0,
+        abs_tol=1e-18,
+    ):
+        raise ValueError("pre_rpt400_state SEI reference thickness differs from cell_8 RPT200 baseline")
+
     comps = _build_cell8_runtime_components(
         pre_ck,
         rpt_cycle_label=400,
-        eleven_d_source_label="p1_02_rpt100_to_d400_preserved",
+        eleven_d_source_label="p1_02_rpt200_to_d400_preserved",
+        coords_11d_override=rpt200_meta["provenance"]["sampling_coordinates_11d"],
+        protocol_history_override="DMMHD",
     )
     reference = load_rpt_reference_voltages(8, "DMMHD", data_root=data_dir)
     method_contract = load_nominal_rpt_method_contract()
