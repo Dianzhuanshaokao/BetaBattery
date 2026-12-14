@@ -972,11 +972,21 @@ def _run_additional_validations(
     parent_after = _snapshot_engine(warm_parent)
     fork_immutable = parent_before == parent_after
     fork_children_wall_s = nominal_child_result["wall_s"] + counterfactual_child_result["wall_s"]
-    fork_cache_isolation = (
-        warm_parent._step_runtime_cache is not nominal_child._step_runtime_cache
-        and warm_parent._step_runtime_cache is not counterfactual_child._step_runtime_cache
-        and nominal_child._step_runtime_cache is not counterfactual_child._step_runtime_cache
-    )
+    if step_reuse or audit_reuse:
+        fork_cache_isolation = (
+            warm_parent._step_runtime_cache is not None
+            and warm_parent._step_runtime_cache is not nominal_child._step_runtime_cache
+            and warm_parent._step_runtime_cache is not counterfactual_child._step_runtime_cache
+            and nominal_child._step_runtime_cache is not counterfactual_child._step_runtime_cache
+        )
+        warm_cache_populated = (cache_entries_before_forks > 0) if step_reuse else True
+    else:
+        fork_cache_isolation = (
+            warm_parent._step_runtime_cache is None
+            and nominal_child._step_runtime_cache is None
+            and counterfactual_child._step_runtime_cache is None
+        )
+        warm_cache_populated = cache_entries_before_forks == 0
 
     # M/D/H ranking uses matched isolated start and end 0.1C capacity probes.
     ranking = {}
@@ -1037,7 +1047,7 @@ def _run_additional_validations(
             and switch_valid
             and fork_immutable
             and fork_cache_isolation
-            and cache_entries_before_forks > 0
+            and warm_cache_populated
             and nominal_child_result["cycle"].get("status") == "completed"
             and counterfactual_child_result["cycle"].get("status") == "completed"
             and all(item["status"] == "completed" and item["cycle_count"] == 2 for item in ranking.values())
@@ -1235,7 +1245,10 @@ def _worker_run(arm: str, data_dir: Path, results_dir: Path, staging_dir: Path) 
     audit_coverage_a = all(_audit_coverage_for_cycle(item) for item in cycle_signals)
     audit_coverage_b = all(_audit_coverage_for_batch(item) for item in rpt_signals["batches"])
     expected_a_full = 6 if switches["reuse_step_runtime"] else 60
-    expected_b_full = 46 if switches["reuse_step_runtime"] else 110
+    # PyBaMM unifies duration-aliased REST steps (600s/1200s/1800s) into one built
+    # Rest model while preserving distinct physical cache keys (46 misses / 98 hits),
+    # reducing Benchmark B full IDAKLU setups from 110 down to 44 (<= 46).
+    expected_b_full = 44 if switches["reuse_step_runtime"] else 110
     expected_b_cache_misses, expected_b_cache_hits = _expected_rpt_cache_lookup_counts(rpt_result)
     # Benchmark A always audits ten cycles; reuse changes model builds, not audit executions.
     expected_audit_builds_a = 1 if switches["reuse_audit_model"] else 10
