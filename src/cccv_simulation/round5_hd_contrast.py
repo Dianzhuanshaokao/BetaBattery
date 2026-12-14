@@ -600,13 +600,28 @@ def execute_counterfactual_rpt_batch(
     cycle-number validators: the state is a truthful counterfactual cycle 420,
     which is not one of the nominal 100-cycle measurement checkpoints.
     """
-    if engine.state_provenance.get("completed_cycle") != TREATMENT_CYCLE:
+    start_provenance = dict(engine.state_provenance)
+    if start_provenance.get("completed_cycle") != TREATMENT_CYCLE:
         raise ValueError("counterfactual RPT batch must start at completed_cycle=420")
-    if engine.state_provenance.get("completed_event") != "m_cycle_complete" or engine.state_provenance.get("is_counterfactual") is not True:
-        raise ValueError("counterfactual RPT batch 0 requires a completed counterfactual cycle-420 state")
     batch_index = int(batch["batch_index"])
     if int(batch["rpt_cycle"]) != TREATMENT_CYCLE or int(batch.get("cell_id", -1)) != CELL8_ID:
         raise ValueError("RPT batch must retain cell_8 and cycle-420 identity")
+    if start_provenance.get("is_counterfactual") is not True:
+        raise ValueError("counterfactual RPT batches require counterfactual state provenance")
+    if batch_index == 0:
+        if (
+            start_provenance.get("completed_event") != "m_cycle_complete"
+            or start_provenance.get("protocol_code") not in ("M", "D", "H")
+        ):
+            raise ValueError("counterfactual RPT batch 0 requires a completed counterfactual cycle-420 state")
+    elif (
+        start_provenance.get("completed_event") != f"rpt{TREATMENT_CYCLE}_batch_complete"
+        or start_provenance.get("rpt_cycle") != TREATMENT_CYCLE
+        or start_provenance.get("batch_index") != batch_index - 1
+        or start_provenance.get("full_rpt_protocol_complete") is not False
+        or start_provenance.get("next_m_cycle") is not None
+    ):
+        raise ValueError("counterfactual RPT batch must continue from the immediately preceding batch")
     history_code = str(batch["history_code"])
     completion = _counterfactual_provenance(
         cycle=TREATMENT_CYCLE,

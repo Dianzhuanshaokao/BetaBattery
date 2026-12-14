@@ -297,6 +297,11 @@ def test_real_checkpoint_counterfactual_rpt_batch0_accepts_cycle420_labeled_stat
             plan["batches"][0],
             action_history=list(engine._counterfactual_action_history),
         )
+        next_result = hd.execute_counterfactual_rpt_batch(
+            engine,
+            plan["batches"][1],
+            action_history=list(engine._counterfactual_action_history),
+        )
     assert result["duration_s"] > 0
     assert len(result["step_results"]) == len(plan["batches"][0]["steps"])
     assert all(row["event_completed"] is True for row in result["step_results"])
@@ -305,4 +310,8 @@ def test_real_checkpoint_counterfactual_rpt_batch0_accepts_cycle420_labeled_stat
     assert abs(gate["pore_volume_residual_m3"]) < 1e-15
     assert engine.state_provenance["completed_cycle"] == 420
     assert engine.state_provenance["completed_event"] == "rpt420_batch_complete"
+    assert engine.state_provenance["batch_index"] == 1
     assert engine.state_provenance["is_counterfactual"] is True
+    assert all(row["event_completed"] is True for row in next_result["step_results"])
+    assert abs(next_result["conservation_gate"]["lithium_balance_residual_mol"]) < 1e-12
+    assert abs(next_result["conservation_gate"]["pore_volume_residual_m3"]) < 1e-15
