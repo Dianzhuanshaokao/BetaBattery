@@ -917,4 +917,3 @@ class RuntimeProfiler:
         if _ACTIVE_PROFILER is self:
             _ACTIVE_PROFILER = None
         self._installed = False
-

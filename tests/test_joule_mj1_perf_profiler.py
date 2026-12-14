@@ -319,8 +319,8 @@ def test_checkpoint_roundtrip_compare_and_summarize_staging(tmp_path: Path):
 
 
 def test_preflight_runs_solver_free_if_data_available():
-    data_dir = Path("/home/zxsun/BetaBattery/data")
-    results_dir = Path("/home/zxsun/BetaBattery/results")
+    data_dir = bench._default_data_dir()
+    results_dir = bench._default_results_dir()
     if not (
         (results_dir / bench.RPT200_CHECKPOINT_REL).is_file()
         and (results_dir / bench.PRE_RPT400_CHECKPOINT_REL).is_file()
@@ -341,7 +341,7 @@ def test_benchmark_a_engine_accepts_run_cycle_201_202_with_mock_forward(monkeypa
     from cccv_simulation.endpoint_state import load_endpoint_checkpoint
     from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
 
-    results_dir = Path("/home/zxsun/BetaBattery/results")
+    results_dir = bench._default_results_dir()
     ckpt_path = results_dir / bench.RPT200_CHECKPOINT_REL
     if not ckpt_path.is_file():
         pytest.skip("Cluster read-only inputs not present")

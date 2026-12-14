@@ -1189,7 +1189,7 @@ def _render_markdown_summary(summary: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def summarize_staging(staging_dir: Path) -> dict[str, Any]:
+def summarize_staging(staging_dir: Path, *, output_dir: Path | None = None) -> dict[str, Any]:
     cycles_path = staging_dir / "cycles_benchmark.json"
     rpt_path = staging_dir / "rpt_benchmark.json"
     if not cycles_path.is_file() or not rpt_path.is_file():
@@ -1198,6 +1198,13 @@ def summarize_staging(staging_dir: Path) -> dict[str, Any]:
         )
     a_data = json.loads(cycles_path.read_text(encoding="utf-8"))
     b_data = json.loads(rpt_path.read_text(encoding="utf-8"))
+    delivered_root = output_dir if output_dir is not None else staging_dir
+    if isinstance(b_data.get("checkpoint_roundtrip"), dict):
+        b_data = dict(b_data)
+        b_data["checkpoint_roundtrip"] = {
+            **b_data["checkpoint_roundtrip"],
+            "directory": str(delivered_root / "rpt_checkpoint_roundtrip"),
+        }
 
     a_share = _phase_share_table(a_data["profiler_totals"])
     b_share = _phase_share_table(b_data["profiler_totals"])
@@ -1300,7 +1307,7 @@ def run_all(
         ]
         subprocess.run(cmd, cwd=REPO_ROOT, env=env, check=True)
 
-    summary = summarize_staging(staging_dir)
+    summary = summarize_staging(staging_dir, output_dir=output_dir)
     if output_dir.exists():
         # Empty directory created earlier can be replaced atomically after rmdir.
         output_dir.rmdir()
