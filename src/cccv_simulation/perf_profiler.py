@@ -172,6 +172,7 @@ class RuntimeProfiler:
         self.current_item_id: str | None = None
         self._rpt_open_item_id: str | None = None
         self._audit_active = 0
+        self._post_solve_active = 0
         self._pending_audit: dict[str, Any] | None = None
         self._solve_stack: list[_SolveFrame] = []
         self._restore: list[tuple[Any, str, Any]] = []
@@ -648,6 +649,18 @@ class RuntimeProfiler:
         self._wrap(engine_module, "rebuild_boundary_and_handoff", self._phase_detail_wrapper(
             "post_solve_extraction_and_boundary_s", "rebuild_boundary_and_handoff_s"
         ))
+        for fn_name, detail_name in (
+            ("_jsonable", "cycle_jsonable_s"),
+            ("_compact_forward", "cycle_compact_forward_s"),
+        ):
+            if hasattr(engine_module, fn_name):
+                self._wrap(
+                    engine_module,
+                    fn_name,
+                    self._outer_only_phase_detail_wrapper(
+                        "post_solve_extraction_and_boundary_s", detail_name
+                    ),
+                )
 
     def _init_wrapper(self, original):
         @functools.wraps(original)
@@ -799,11 +812,18 @@ class RuntimeProfiler:
         def wrapper_factory(original):
             @functools.wraps(original)
             def wrapped(*args, **kwargs):
+                is_post = phase_name == "post_solve_extraction_and_boundary_s"
+                if is_post and self._post_solve_active > 0:
+                    return original(*args, **kwargs)
+                if is_post:
+                    self._post_solve_active += 1
                 started = time.perf_counter()
                 try:
                     return original(*args, **kwargs)
                 finally:
                     elapsed = time.perf_counter() - started
+                    if is_post:
+                        self._post_solve_active = max(0, self._post_solve_active - 1)
                     self.record_phase(phase_name, elapsed)
                     self.record_detail(detail_name, elapsed)
             return wrapped
@@ -813,13 +833,18 @@ class RuntimeProfiler:
         def wrapper_factory(original):
             @functools.wraps(original)
             def wrapped(*args, **kwargs):
-                if self.current is None or self._solve_stack:
+                is_post = phase_name == "post_solve_extraction_and_boundary_s"
+                if self.current is None or self._solve_stack or (is_post and self._post_solve_active > 0):
                     return original(*args, **kwargs)
+                if is_post:
+                    self._post_solve_active += 1
                 started = time.perf_counter()
                 try:
                     return original(*args, **kwargs)
                 finally:
                     elapsed = time.perf_counter() - started
+                    if is_post:
+                        self._post_solve_active = max(0, self._post_solve_active - 1)
                     self.record_phase(phase_name, elapsed)
                     self.record_detail(detail_name, elapsed)
             return wrapped
