@@ -611,6 +611,8 @@ class JouleMj1CCCVEngine:
         seven_d_source: Mapping[str, Any] | None = None,
         counterfactual_protocol_code: Literal["M", "D", "H"] | None = None,
         research_full_nominal_rpt_tail: bool = False,
+        reuse_step_runtime: bool = False,
+        reuse_audit_model: bool = False,
     ) -> None:
         if state is None:
             raise ValueError("CCCV engine requires the native post-RPT PyBaMM state")
@@ -620,6 +622,8 @@ class JouleMj1CCCVEngine:
             raise TypeError("CCCV engine requires an explicit pending WettedDomainHandoff")
         if not isinstance(state_provenance, Mapping):
             raise TypeError("state_provenance must be a mapping")
+        if type(reuse_step_runtime) is not bool or type(reuse_audit_model) is not bool:
+            raise TypeError("runtime reuse switches must be booleans")
         if not isinstance(protocol_history, str) or len(protocol_history) != 5:
             raise ValueError("protocol_history must be a registered five-letter M/D/H code")
         if counterfactual_protocol_code is not None and counterfactual_protocol_code not in (
@@ -712,6 +716,14 @@ class JouleMj1CCCVEngine:
         self.forward_factory = forward_factory
         self.progress_callback = progress_callback
         self.equation_diagnostic = equation_diagnostic
+        self.reuse_step_runtime = reuse_step_runtime
+        self.reuse_audit_model = reuse_audit_model
+        if reuse_step_runtime or reuse_audit_model:
+            from cccv_simulation.step_runtime_cache import StepRuntimeCache
+
+            self._step_runtime_cache = StepRuntimeCache()
+        else:
+            self._step_runtime_cache = None
         self.seven_d_source = dict(seven_d_source or {})
         self._counterfactual_action_history: list[Any] = list(
             state_provenance.get("counterfactual_action_history", ())
@@ -738,6 +750,8 @@ class JouleMj1CCCVEngine:
         progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
         seven_d_source: Mapping[str, Any] | None = None,
         counterfactual_protocol_code: Literal["M", "D", "H"] | None = None,
+        reuse_step_runtime: bool = False,
+        reuse_audit_model: bool = False,
     ) -> "JouleMj1CCCVEngine":
         if not isinstance(prepared_state, PostRPTPreparedState):
             raise TypeError("prepared_state must be a PostRPTPreparedState")
@@ -775,6 +789,8 @@ class JouleMj1CCCVEngine:
             equation_diagnostic=prepared_state.equation_diagnostic,
             seven_d_source=seven_d_source,
             counterfactual_protocol_code=counterfactual_protocol_code,
+            reuse_step_runtime=reuse_step_runtime,
+            reuse_audit_model=reuse_audit_model,
         )
         engine._baseline_0p1c_discharge_capacity_ah = (
             prepared_state.baseline_0p1c_discharge_capacity_ah
@@ -796,6 +812,8 @@ class JouleMj1CCCVEngine:
         progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
         seven_d_source: Mapping[str, Any] | None = None,
         counterfactual_protocol_code: Literal["M", "D", "H"] | None = None,
+        reuse_step_runtime: bool = False,
+        reuse_audit_model: bool = False,
     ) -> "JouleMj1CCCVEngine":
         """Validate the checkpoint before unpickling or projecting its state."""
         from cccv_simulation.endpoint_state import (
@@ -900,6 +918,8 @@ class JouleMj1CCCVEngine:
                 progress_callback=target.rpt_run_kwargs.get("publish_progress"),
                 seven_d_source=seven_d_source,
                 counterfactual_protocol_code=counterfactual_protocol_code,
+                reuse_step_runtime=reuse_step_runtime,
+                reuse_audit_model=reuse_audit_model,
             )
             engine.provenance_validation = validation
             engine.checkpoint_path = path
@@ -924,6 +944,8 @@ class JouleMj1CCCVEngine:
             progress_callback=progress_callback,
             seven_d_source=seven_d_source,
             counterfactual_protocol_code=counterfactual_protocol_code,
+            reuse_step_runtime=reuse_step_runtime,
+            reuse_audit_model=reuse_audit_model,
         )
         engine.provenance_validation = validation
         engine.post_rpt_state = prepared
@@ -938,6 +960,7 @@ class JouleMj1CCCVEngine:
         ec_partial_molar_volume_m3_mol: float, expected_action_history: Sequence[Any] | None = None,
         max_step_duration: str | float = "48 hours", forward_factory=None,
         progress_callback=None, equation_diagnostic=None,
+        reuse_step_runtime: bool = False, reuse_audit_model: bool = False,
     ) -> "JouleMj1CCCVEngine":
         """Restore an explicitly simulated native checkpoint without 11D remapping."""
         from cccv_simulation.endpoint_state import load_endpoint_checkpoint
@@ -963,6 +986,8 @@ class JouleMj1CCCVEngine:
             ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
             max_step_duration=max_step_duration, forward_factory=forward_factory,
             progress_callback=progress_callback, equation_diagnostic=equation_diagnostic,
+            reuse_step_runtime=reuse_step_runtime,
+            reuse_audit_model=reuse_audit_model,
         )
         engine.sei_reference_thickness_m = checkpoint.sei_reference_thickness_m
         engine.provenance_validation = validation
@@ -987,6 +1012,12 @@ class JouleMj1CCCVEngine:
 
     def fork(self) -> "JouleMj1CCCVEngine":
         branch = copy(self)
+        if self.reuse_step_runtime or self.reuse_audit_model:
+            from cccv_simulation.step_runtime_cache import StepRuntimeCache
+
+            branch._step_runtime_cache = StepRuntimeCache()
+        else:
+            branch._step_runtime_cache = None
         branch._state_provenance = deepcopy(self._state_provenance)
         branch._trajectory = deepcopy(self._trajectory)
         branch.seven_d_source = dict(self.seven_d_source)
@@ -1037,6 +1068,12 @@ class JouleMj1CCCVEngine:
         branch.counterfactual_protocol_code = None
         branch._counterfactual_action_history = deepcopy(self._counterfactual_action_history)
         branch._counterfactual_planned_actions = list(actions)
+        if self.reuse_step_runtime or self.reuse_audit_model:
+            from cccv_simulation.step_runtime_cache import StepRuntimeCache
+
+            branch._step_runtime_cache = StepRuntimeCache()
+        else:
+            branch._step_runtime_cache = None
         branch._terminal = False
         return branch
 
@@ -1065,6 +1102,9 @@ class JouleMj1CCCVEngine:
             material_volume_porosity_candidate=True,
             negative_jtot_atol_a_m2=1e-10,
             negative_jtot_atol_allow_cv=True,
+            reuse_step_runtime=self.reuse_step_runtime,
+            reuse_audit_model=self.reuse_audit_model,
+            step_runtime_cache=self._step_runtime_cache,
         )
         if self.equation_diagnostic is not None:
             kwargs["equation_diagnostic"] = self.equation_diagnostic
@@ -2056,6 +2096,8 @@ class JouleMj1CCCVEngine:
             negative_jtot_atol_a_m2=1e-10, incoming_protocol_mode="counterfactual_cccv",
             method_contract=method_contract, mode_c_rates=None if full_two_mode else (0.1,),
             equation_diagnostic=self.equation_diagnostic,
+            reuse_step_runtime=self.reuse_step_runtime,
+            reuse_audit_model=self.reuse_audit_model,
             counterfactual_action_history=self._counterfactual_action_history,
             allow_beyond_rpt500=allow_beyond_rpt500,
         )
@@ -2215,6 +2257,8 @@ class JouleMj1CCCVEngine:
             on_full_charge_state=stage_checkpoint if can_stage_checkpoint else None,
             mode_c_rates=None if full_two_mode else (0.1,),
             equation_diagnostic=self.equation_diagnostic,
+            reuse_step_runtime=self.reuse_step_runtime,
+            reuse_audit_model=self.reuse_audit_model,
         )
         if rpt.get("status") != "completed":
             return {

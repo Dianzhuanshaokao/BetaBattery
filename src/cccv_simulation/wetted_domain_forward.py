@@ -528,7 +528,11 @@ def _run_coupled_boundary_cycle(
     return result
 
 
-def evaluate_wetted_initial_state(model, parameter_values, solver, var_pts, *, fraction: float) -> dict:
+def evaluate_wetted_initial_state(
+    model, parameter_values, solver, var_pts, *, fraction: float,
+    runtime_cache=None, runtime_context_key: str | None = None,
+    source_solution=None, electrolyte_multiplier: float | None = None,
+) -> dict:
     """Evaluate mapped initial expressions; no ODE or algebraic solve occurs."""
     import pybamm
 
@@ -543,13 +547,51 @@ def evaluate_wetted_initial_state(model, parameter_values, solver, var_pts, *, f
     if not math.isclose(area, AREA, rel_tol=0, abs_tol=1e-15):
         raise ValueError("fixed MJ1 physical area differs")
     inputs = {ACCESSIBLE_DOMAIN_INPUT: float(fraction)}
-    with corrected_spatial_averages():
-        simulation = pybamm.Simulation(
-            model, parameter_values=parameter_values, solver=solver, var_pts=var_pts
-        )
-        simulation.build(inputs=inputs)
-    built = simulation.built_model
-    state = np.asarray(built.concatenated_initial_conditions.evaluate(inputs=inputs)).reshape(-1, 1)
+    if runtime_cache is None:
+        with corrected_spatial_averages():
+            simulation = pybamm.Simulation(
+                model, parameter_values=parameter_values, solver=solver, var_pts=var_pts
+            )
+            simulation.build(inputs=inputs)
+        built = simulation.built_model
+        state_vector = np.asarray(
+            built.concatenated_initial_conditions.evaluate(inputs=inputs)
+        ).reshape(-1)
+    else:
+        if not isinstance(runtime_context_key, str) or not runtime_context_key:
+            raise ValueError("audit runtime reuse requires its strict context key")
+        entry = runtime_cache.lookup_audit(runtime_context_key)
+        if entry is None:
+            with corrected_spatial_averages():
+                simulation = pybamm.Simulation(
+                    model, parameter_values=parameter_values, solver=solver, var_pts=var_pts
+                )
+                simulation.build(inputs=inputs)
+            built = simulation.built_model
+            entry = runtime_cache.store_audit(
+                runtime_context_key, simulation=simulation, model=built
+            )
+        else:
+            simulation = entry["simulation"]
+            built = entry["model"]
+        if source_solution is None:
+            state_vector = np.asarray(
+                built.concatenated_initial_conditions.evaluate(inputs=inputs)
+            ).reshape(-1)
+        else:
+            if electrolyte_multiplier is None:
+                raise ValueError("mapped audit state requires its electrolyte multiplier")
+            from cccv_simulation.step_runtime_cache import remap_solution_to_discretised_y0
+
+            state_vector = remap_solution_to_discretised_y0(
+                source_solution,
+                built,
+                electrolyte_multiplier=electrolyte_multiplier,
+                inputs=inputs,
+            )
+    if not np.isfinite(state_vector).all():
+        raise ValueError("mapped initial state contains nonfinite values")
+    state = state_vector.reshape(-1, 1)
 
     def read(name):
         value = np.asarray(built.get_processed_variable_or_event(name).evaluate(t=0, y=state, inputs=inputs)).item()
@@ -656,6 +698,9 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         negative_jtot_atol_mesh_aware=False,
         volume_diagnostic=False,
         material_volume_porosity_candidate=False,
+        reuse_step_runtime=False,
+        reuse_audit_model=False,
+        step_runtime_cache=None,
         step_stderr_context=None,
         step_stderr_callback=None,
     ):
@@ -720,52 +765,84 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 solver=solver, max_step_duration=max_step_duration, var_pts=var_pts,
                 progress_callback=progress_callback,
                 capture_idaklu_failure_context=capture_idaklu_failure_context,
+                reuse_step_runtime=reuse_step_runtime,
+                reuse_audit_model=reuse_audit_model,
+                step_runtime_cache=step_runtime_cache,
                 **stderr_kwargs,
             )
-            if equation_diagnostic is None:
-                if material_volume_porosity_candidate:
-                    self.model = build_joule_mj1_wetted_domain_dfn(
-                        positive_current_candidate=positive_current_candidate,
-                        material_volume_porosity_candidate=True,
-                    )
-                elif positive_current_candidate:
-                    self.model = build_joule_mj1_wetted_domain_dfn(
-                        positive_current_candidate=True
-                    )
-                else:
-                    self.model = build_joule_mj1_wetted_domain_dfn()
-            else:
-                self.model = build_joule_mj1_wetted_domain_dfn(
-                    positive_current_candidate=positive_current_candidate,
-                    material_volume_porosity_candidate=material_volume_porosity_candidate,
-                    model_option_overrides=equation_diagnostic.model_option_overrides,
-                    submodel_hook=equation_diagnostic.submodel_hook,
-                    metal_porosity_lambda=metal_porosity_lambda,
-                    metal_porosity_reference_profile=metal_porosity_reference_profile,
-                )
-            if volume_diagnostic:
-                from cccv_simulation.volume_observation import (
-                    add_volume_diagnostic_variables,
-                )
+            # Keep the forward's opt-in fields explicit even for light-weight
+            # downstream test doubles that replace the base initializer.
+            self.reuse_step_runtime = reuse_step_runtime
+            self.reuse_audit_model = reuse_audit_model
+            self.step_runtime_cache = getattr(self, "step_runtime_cache", step_runtime_cache)
+            if (reuse_step_runtime or reuse_audit_model) and self.step_runtime_cache is None:
+                from cccv_simulation.step_runtime_cache import StepRuntimeCache
 
-                self.model = add_volume_diagnostic_variables(
-                    self.model, handoff.target_fraction,
-                )
-            self._wire_explicit_dead_lithium_state()
-        self.handoff = handoff
-        self.amount_tolerance_mol = float(amount_tolerance_mol)
-        self.volume_tolerance_m3 = float(volume_tolerance_m3)
-        self.positive_current_candidate = bool(positive_current_candidate)
-        self._wetting_inputs = {ACCESSIBLE_DOMAIN_INPUT: handoff.target_fraction}
-        self.volume_diagnostic = volume_diagnostic
-        self.material_volume_porosity_candidate = material_volume_porosity_candidate
-        if equation_diagnostic is not None:
+                self.step_runtime_cache = StepRuntimeCache()
+            self.handoff = handoff
+            self.positive_current_candidate = bool(positive_current_candidate)
+            self.material_volume_porosity_candidate = material_volume_porosity_candidate
+            self.volume_diagnostic = volume_diagnostic
             self.equation_diagnostic = equation_diagnostic
             self.metal_porosity_lambda = metal_porosity_lambda
             self.metal_porosity_reference_profile = metal_porosity_reference_profile
-        self.negative_jtot_atol_a_m2 = negative_jtot_atol_a_m2
-        self.negative_jtot_atol_allow_cv = negative_jtot_atol_allow_cv
-        self.negative_jtot_atol_mesh_aware = negative_jtot_atol_mesh_aware
+            self.negative_jtot_atol_a_m2 = negative_jtot_atol_a_m2
+            self.negative_jtot_atol_allow_cv = negative_jtot_atol_allow_cv
+            self.negative_jtot_atol_mesh_aware = negative_jtot_atol_mesh_aware
+            if equation_diagnostic is None:
+                model_kwargs = {
+                    "positive_current_candidate": positive_current_candidate,
+                    "material_volume_porosity_candidate": material_volume_porosity_candidate,
+                }
+                def build_model():
+                    if material_volume_porosity_candidate:
+                        return build_joule_mj1_wetted_domain_dfn(
+                            positive_current_candidate=positive_current_candidate,
+                            material_volume_porosity_candidate=True,
+                        )
+                    if positive_current_candidate:
+                        return build_joule_mj1_wetted_domain_dfn(
+                            positive_current_candidate=True
+                        )
+                    return build_joule_mj1_wetted_domain_dfn()
+            else:
+                model_kwargs = {
+                    "positive_current_candidate": positive_current_candidate,
+                    "material_volume_porosity_candidate": material_volume_porosity_candidate,
+                    "model_option_overrides": equation_diagnostic.model_option_overrides,
+                    "submodel_hook": equation_diagnostic.submodel_hook,
+                    "metal_porosity_lambda": metal_porosity_lambda,
+                    "metal_porosity_reference_profile": metal_porosity_reference_profile,
+                }
+                def build_model():
+                    return build_joule_mj1_wetted_domain_dfn(**model_kwargs)
+            runtime_key = (
+                self.runtime_context_key()
+                if getattr(self, "step_runtime_cache", None) is not None
+                else None
+            )
+            template = (
+                self.step_runtime_cache.lookup_template(runtime_key)
+                if getattr(self, "reuse_audit_model", False)
+                else None
+            )
+            if template is None:
+                self.model = build_model()
+                if volume_diagnostic:
+                    from cccv_simulation.volume_observation import (
+                        add_volume_diagnostic_variables,
+                    )
+                    self.model = add_volume_diagnostic_variables(
+                        self.model, handoff.target_fraction,
+                    )
+                self._wire_explicit_dead_lithium_state()
+                if getattr(self, "reuse_audit_model", False):
+                    self.step_runtime_cache.store_template(runtime_key, self.model)
+            else:
+                self.model = template
+        self.amount_tolerance_mol = float(amount_tolerance_mol)
+        self.volume_tolerance_m3 = float(volume_tolerance_m3)
+        self._wetting_inputs = {ACCESSIBLE_DOMAIN_INPUT: handoff.target_fraction}
         self.negative_jtot_atol_audit = []
 
     def _simulation(self, key, specs):
@@ -793,6 +870,9 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             cached = applied_models.get(id(model))
             if cached is not None and cached["model"] is not model:
                 raise RuntimeError("negative-jtot atol model identity collision")
+            runtime_cache = getattr(self, "step_runtime_cache", None)
+            if cached is None and runtime_cache is not None:
+                cached = runtime_cache.lookup_component_atol(model)
             applied = _install_negative_jtot_atol(
                 model,
                 solver=self.solver,
@@ -801,7 +881,10 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 allow_arbitrary_mesh=getattr(self, "negative_jtot_atol_mesh_aware", False),
                 previous=cached,
             )
-            applied_models[id(model)] = applied.pop("_cache")
+            component_cache = applied.pop("_cache")
+            applied_models[id(model)] = component_cache
+            if runtime_cache is not None:
+                runtime_cache.store_component_atol(model, component_cache)
             self.negative_jtot_atol_audit.append({
                 "run_key": key,
                 "step_index": current_step_index,
@@ -985,9 +1068,21 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 liquid_lithium_before_mol=h.source_liquid_lithium_mol,
                 liquid_lithium_after_mol=h.target_liquid_lithium_mol,
             )
+        audit_kwargs = {"fraction": h.target_fraction}
+        if getattr(self, "reuse_audit_model", False):
+            audit_kwargs.update(
+                runtime_cache=self.step_runtime_cache,
+                runtime_context_key=self.runtime_context_key(),
+                source_solution=source,
+                electrolyte_multiplier=(
+                    mapping.get("electrolyte_concentration_multiplier")
+                    if source is not None
+                    else None
+                ),
+            )
         audit = evaluate_wetted_initial_state(
             self.model, self.parameter_values, self.solver, self.var_pts,
-            fraction=h.target_fraction,
+            **audit_kwargs,
         )
         differences = {
             name: audit["solid_lithium_mol"][name] - value
@@ -1009,8 +1104,20 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         self._steps.clear()
         execution = dict(kwargs)
         execution["starting_solution"] = None
-        with corrected_spatial_averages():
-            result = super()._run(**execution)
+        if getattr(self, "reuse_step_runtime", False):
+            self._runtime_source_solution = source
+            self._runtime_electrolyte_multiplier = (
+                mapping.get("electrolyte_concentration_multiplier")
+                if source is not None
+                else None
+            )
+        try:
+            with corrected_spatial_averages():
+                result = super()._run(**execution)
+        finally:
+            if getattr(self, "reuse_step_runtime", False):
+                self.__dict__.pop("_runtime_source_solution", None)
+                self.__dict__.pop("_runtime_electrolyte_multiplier", None)
         result.update({
             "model_form": "fully_wetted_accessible_domain_with_external_dry_pools",
             "accessible_domain_fraction": h.target_fraction,
@@ -1023,6 +1130,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             "initial_liquid_alignment_residual_mol": liquid_error,
             "initial_pore_alignment_residual_m3": volume_error,
         })
+        if getattr(self, "negative_jtot_atol_a_m2", None) is not None:
+            result["negative_jtot_atol_audit"] = list(self.negative_jtot_atol_audit)
         if material_candidate:
             result["material_volume_porosity_candidate"] = True
             completion_provenance = result.get("continuation_state_provenance")

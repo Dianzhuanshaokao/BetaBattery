@@ -542,6 +542,9 @@ class JouleMj1SevenDForward:
         capture_idaklu_failure_context: bool = False,
         step_stderr_context: Mapping[str, Any] | None = None,
         step_stderr_callback=None,
+        reuse_step_runtime: bool = False,
+        reuse_audit_model: bool = False,
+        step_runtime_cache=None,
     ) -> None:
         if step_stderr_context is None:
             if step_stderr_callback is not None:
@@ -552,8 +555,22 @@ class JouleMj1SevenDForward:
             raise TypeError("step_stderr_callback must be callable when observation is enabled")
         import pybamm
         from identification_7d.prior import build_li2025_7d_dfn
+        from cccv_simulation.step_runtime_cache import StepRuntimeCache
+
+        if type(reuse_step_runtime) is not bool or type(reuse_audit_model) is not bool:
+            raise TypeError("runtime reuse switches must be booleans")
+        if step_runtime_cache is not None and not isinstance(step_runtime_cache, StepRuntimeCache):
+            raise TypeError("step_runtime_cache must be a StepRuntimeCache or None")
+        if step_runtime_cache is not None and not (reuse_step_runtime or reuse_audit_model):
+            raise ValueError("a runtime cache requires at least one reuse switch")
 
         self.pybamm = pybamm
+        self.reuse_step_runtime = reuse_step_runtime
+        self.reuse_audit_model = reuse_audit_model
+        self.step_runtime_cache = step_runtime_cache
+        if (reuse_step_runtime or reuse_audit_model) and self.step_runtime_cache is None:
+            self.step_runtime_cache = StepRuntimeCache()
+        self._runtime_log10_7d_parameters = log10_7d_parameters
         if solver is None or not callable(getattr(solver, "step", None)):
             raise TypeError("solver must be an explicit PyBaMM solver with a step method")
         if isinstance(full_parameter_values, pybamm.ParameterValues):
@@ -562,6 +579,9 @@ class JouleMj1SevenDForward:
             base_values = pybamm.ParameterValues(dict(full_parameter_values))
         else:
             raise TypeError("full_parameter_values must be a complete PyBaMM ParameterValues set")
+        self._runtime_full_parameter_values = (
+            base_values.copy() if (reuse_step_runtime or reuse_audit_model) else None
+        )
 
         self.model, values = build_li2025_7d_dfn(base_values, log10_7d_parameters)
         if electrolyte_reaction_area_feedback and electrolyte_wetting_fraction is None:
@@ -614,6 +634,49 @@ class JouleMj1SevenDForward:
         self.var_pts = None if var_pts is None else dict(var_pts)
         self._simulations: dict[str, Any] = {}
         self._steps: dict[str, list[Any]] = {}
+
+    def runtime_physics_options(self) -> dict[str, Any]:
+        """Return every runner option that can change the discretised physics."""
+        diagnostic = getattr(self, "equation_diagnostic", None)
+        return {
+            "positive_current_candidate": getattr(self, "positive_current_candidate", False),
+            "material_volume_porosity_candidate": getattr(
+                self, "material_volume_porosity_candidate", False
+            ),
+            "equation_diagnostic": diagnostic,
+            "model_option_overrides": getattr(diagnostic, "model_option_overrides", None),
+            "submodel_hook": getattr(diagnostic, "submodel_hook", None),
+            "metal_porosity_lambda": getattr(self, "metal_porosity_lambda", 1.0),
+            "metal_porosity_reference_profile": getattr(
+                self, "metal_porosity_reference_profile", None
+            ),
+            "negative_jtot_atol_a_m2": getattr(self, "negative_jtot_atol_a_m2", None),
+            "negative_jtot_atol_allow_cv": getattr(self, "negative_jtot_atol_allow_cv", False),
+            "negative_jtot_atol_mesh_aware": getattr(
+                self, "negative_jtot_atol_mesh_aware", False
+            ),
+            "volume_diagnostic": getattr(self, "volume_diagnostic", False),
+            "volume_diagnostic_fraction": (
+                getattr(getattr(self, "handoff", None), "target_fraction", None)
+                if getattr(self, "volume_diagnostic", False)
+                else None
+            ),
+            "builder": "joule_mj1_wetted_domain_dfn",
+        }
+
+    def runtime_context_key(self) -> str:
+        if self.step_runtime_cache is None:
+            raise RuntimeError("runtime context requested while runtime reuse is disabled")
+        return self.step_runtime_cache.context_key(
+            parameter_values={
+                "full_parameter_values": self._runtime_full_parameter_values,
+                "effective_parameter_values": self.parameter_values,
+            },
+            log10_7d_parameters=self._runtime_log10_7d_parameters,
+            solver=self.solver,
+            var_pts=self.var_pts,
+            physics_options=self.runtime_physics_options(),
+        )
 
     def _wire_explicit_dead_lithium_state(self) -> float:
         """Replace PyBaMM 26.4.3's hard-coded dead-Li zero initial condition."""
@@ -947,6 +1010,17 @@ class JouleMj1SevenDForward:
         simulation = self.pybamm.Simulation(**kwargs)
         self._steps[key] = steps
         self._simulations[key] = simulation
+        if getattr(self, "reuse_step_runtime", False):
+            from cccv_simulation.step_runtime_cache import install_step_runtime_cache
+
+            install_step_runtime_cache(
+                simulation,
+                cache=self.step_runtime_cache,
+                context_key=self.runtime_context_key(),
+                specs=specs,
+                steps=steps,
+                max_step_duration=self.max_step_duration,
+            )
         return simulation
 
     def _new_cycle_steps(self, solution: Any, starting_solution: Any | None) -> list[Any]:
@@ -1128,6 +1202,36 @@ class JouleMj1SevenDForward:
             kwargs["callbacks"] = solver_error_callback
             if self._wetting_inputs is not None:
                 kwargs["inputs"] = dict(self._wetting_inputs)
+            if getattr(self, "reuse_step_runtime", False):
+                from cccv_simulation.step_runtime_cache import remap_solution_to_discretised_y0
+
+                runtime_inputs = dict(self._wetting_inputs or {})
+                simulation.build_for_experiment(inputs=runtime_inputs)
+                first_step = simulation.experiment.steps[0]
+                built_model = simulation.steps_to_built_models[first_step.basic_repr()]
+                source_for_y0 = getattr(self, "_runtime_source_solution", None)
+                if source_for_y0 is None:
+                    fresh_y0 = np.asarray(
+                        built_model.concatenated_initial_conditions.evaluate(
+                            inputs=runtime_inputs
+                        ),
+                        dtype=np.float64,
+                    ).reshape(-1)
+                else:
+                    multiplier = getattr(self, "_runtime_electrolyte_multiplier", None)
+                    if multiplier is None:
+                        raise RuntimeError("runtime state refresh is missing the electrolyte multiplier")
+                    fresh_y0 = remap_solution_to_discretised_y0(
+                        source_for_y0,
+                        built_model,
+                        electrolyte_multiplier=multiplier,
+                        inputs=runtime_inputs,
+                    )
+                if not np.isfinite(fresh_y0).all():
+                    raise ValueError("fresh cached-step initial conditions are nonfinite")
+                built_model.concatenated_initial_conditions = self.pybamm.Vector(
+                    fresh_y0.reshape(-1, 1)
+                )
             if starting_solution is not None:
                 kwargs["starting_solution"] = starting_solution
             stderr_scope = nullcontext()

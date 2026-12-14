@@ -35,6 +35,9 @@ PHASE_NAMES = (
 COUNT_NAMES = (
     "forward_init_count",
     "dfn_model_build_count",
+    "wetted_domain_mapping_count",
+    "initial_state_audit_count",
+    "conservation_gate_count",
     "solver_factory_count",
     "audit_sim_build_count",
     "experiment_sim_init_count",
@@ -44,6 +47,12 @@ COUNT_NAMES = (
     "discretise_model_count",
     "solver_copy_count",
     "solver_setup_count",
+    "solver_full_setup_count",
+    "solver_ic_only_setup_count",
+    "step_cache_hit_count",
+    "step_cache_miss_count",
+    "audit_cache_hit_count",
+    "audit_cache_miss_count",
     "consistent_ic_count",
     "step_solve_count",
 )
@@ -133,6 +142,8 @@ class _SolveFrame:
     started: float
     build_s: float = 0.0
     setup_s: float = 0.0
+    full_setup_s: float = 0.0
+    ic_only_setup_s: float = 0.0
     consistent_s: float = 0.0
     integration_s: float = 0.0
     integration_timer_missing: int = 0
@@ -324,6 +335,10 @@ class RuntimeProfiler:
             phase: math.fsum(item.phases.get(phase, 0.0) for item in self.items.values())
             for phase in PHASE_NAMES
         }
+        phases["solve_step_setup_s"] = math.fsum((
+            math.fsum(item.details.get("solve_step_full_setup_s", 0.0) for item in self.items.values()),
+            math.fsum(item.details.get("solve_step_ic_only_setup_s", 0.0) for item in self.items.values()),
+        ))
         counts = {
             name: sum(item.counts.get(name, 0) for item in self.items.values())
             for name in COUNT_NAMES
@@ -354,13 +369,18 @@ class RuntimeProfiler:
     @staticmethod
     def item_to_dict(item: _Item) -> dict[str, Any]:
         outer = float(item.outer_wall_s or 0.0)
-        reconciliation = reconcile_exclusive_phases(outer, item.phases)
+        phases = dict(item.phases)
+        phases["solve_step_setup_s"] = math.fsum((
+            item.details.get("solve_step_full_setup_s", 0.0),
+            item.details.get("solve_step_ic_only_setup_s", 0.0),
+        ))
+        reconciliation = reconcile_exclusive_phases(outer, phases)
         return {
             "item_id": item.item_id,
             "kind": item.kind,
             **item.metadata,
             "outer_wall_s": item.outer_wall_s,
-            "phase_seconds": dict(item.phases),
+            "phase_seconds": phases,
             "counts": {name: int(item.counts.get(name, 0)) for name in COUNT_NAMES},
             "detail_seconds": dict(item.details),
             "phase_reconciliation": reconciliation,
@@ -465,6 +485,7 @@ class RuntimeProfiler:
         import cccv_simulation.wetted_domain as wetted
         import cccv_simulation.wetted_domain_boundary as boundary
         import cccv_simulation.wetted_domain_forward as forward
+        import cccv_simulation.step_runtime_cache as runtime_cache
 
         self._wrap(
             forward.JouleMj1WettedDomainForward,
@@ -485,7 +506,9 @@ class RuntimeProfiler:
             forward,
             "initialise_wetted_domain_from_state",
             self._wrap_call(
-                "wetted_domain_mapping_s", detail="wetted_domain_mapping_s"
+                "wetted_domain_mapping_s",
+                count="wetted_domain_mapping_count",
+                detail="wetted_domain_mapping_s",
             ),
         )
         self._wrap(forward, "evaluate_wetted_initial_state", lambda original: self._audit_wrapper(original))
@@ -518,6 +541,35 @@ class RuntimeProfiler:
             forward.JouleMj1WettedDomainForward,
             "run_coupled_rpt_batch",
             lambda original: self._coupled_wrapper(original),
+        )
+
+        def cache_lookup_wrapper(original, hit_name, miss_name):
+            @functools.wraps(original)
+            def wrapped(*args, **kwargs):
+                result = original(*args, **kwargs)
+                if self.current is not None:
+                    self.increment(hit_name if result is not None else miss_name)
+                return result
+            return wrapped
+
+        self._wrap(
+            runtime_cache.StepRuntimeCache,
+            "lookup_step",
+            lambda original: cache_lookup_wrapper(
+                original, "step_cache_hit_count", "step_cache_miss_count"
+            ),
+        )
+        self._wrap(
+            runtime_cache.StepRuntimeCache,
+            "lookup_audit",
+            lambda original: cache_lookup_wrapper(
+                original, "audit_cache_hit_count", "audit_cache_miss_count"
+            ),
+        )
+        self._wrap(
+            runtime_cache,
+            "remap_solution_to_discretised_y0",
+            lambda original: self._runtime_y0_remap_wrapper(original),
         )
 
         self._wrap(pybamm.Simulation, "__init__", lambda original: self._audit_sim_init_wrapper(original))
@@ -599,6 +651,8 @@ class RuntimeProfiler:
     def _audit_wrapper(self, original):
         @functools.wraps(original)
         def wrapped(*args, **kwargs):
+            if self.current is not None:
+                self.increment("initial_state_audit_count")
             self._audit_active += 1
             started = time.perf_counter()
             try:
@@ -693,6 +747,7 @@ class RuntimeProfiler:
             item = self.current
             if item is None:
                 return original(*args, **kwargs)
+            self.increment("conservation_gate_count")
             before = self._top_phase_sum(item)
             started = time.perf_counter()
             try:
@@ -707,6 +762,24 @@ class RuntimeProfiler:
 
     def _detail_wrapper(self, detail_name: str):
         return self._wrap_call("", detail=detail_name)
+
+    def _runtime_y0_remap_wrapper(self, original):
+        @functools.wraps(original)
+        def wrapped(*args, **kwargs):
+            item = self.current
+            if item is None:
+                return original(*args, **kwargs)
+            started = time.perf_counter()
+            try:
+                return original(*args, **kwargs)
+            finally:
+                elapsed = time.perf_counter() - started
+                if self._audit_active:
+                    self.record_detail("audit_state_remap_s", elapsed)
+                else:
+                    self.record_phase("wetted_domain_mapping_s", elapsed)
+                    self.record_detail("wetted_domain_mapping_s", elapsed)
+        return wrapped
 
     def _phase_detail_wrapper(self, phase_name: str, detail_name: str):
         def wrapper_factory(original):
@@ -735,6 +808,8 @@ class RuntimeProfiler:
                 elapsed = time.perf_counter() - started
                 if frame is not None:
                     frame.build_s += elapsed
+                else:
+                    self.record_phase("solve_build_for_experiment_s", elapsed)
                 if self.current is not None:
                     self.record_detail("build_for_experiment_wall_s", elapsed)
         return wrapped
@@ -762,7 +837,7 @@ class RuntimeProfiler:
                 breakdown = solve_exclusive_breakdown(
                     wall,
                     build_for_experiment_s=frame.build_s,
-                    solver_setup_s=frame.setup_s,
+                    solver_setup_s=math.fsum((frame.full_setup_s, frame.ic_only_setup_s)),
                     consistent_ic_s=frame.consistent_s,
                     integration_s=frame.integration_s,
                 )
@@ -770,6 +845,8 @@ class RuntimeProfiler:
                     if phase in breakdown:
                         self.record_phase(phase, breakdown[phase])
                 if self.current is not None:
+                    self.record_detail("solve_step_full_setup_s", frame.full_setup_s)
+                    self.record_detail("solve_step_ic_only_setup_s", frame.ic_only_setup_s)
                     self.current.details["simulation_solve_wall_s"] += wall
                     self.current.details["integration_timer_missing_count"] += frame.integration_timer_missing
         return wrapped
@@ -778,8 +855,13 @@ class RuntimeProfiler:
         @functools.wraps(original)
         def wrapped(*args, **kwargs):
             frame = self._solve_stack[-1] if self._solve_stack else None
+            positional_ics_only = args[3] if len(args) > 3 else False
+            ics_only = bool(kwargs.get("ics_only", positional_ics_only))
             if self.current is not None:
                 self.increment("solver_setup_count")
+                self.increment(
+                    "solver_ic_only_setup_count" if ics_only else "solver_full_setup_count"
+                )
             started = time.perf_counter()
             try:
                 return original(*args, **kwargs)
@@ -787,6 +869,10 @@ class RuntimeProfiler:
                 elapsed = time.perf_counter() - started
                 if frame is not None:
                     frame.setup_s += elapsed
+                    if ics_only:
+                        frame.ic_only_setup_s += elapsed
+                    else:
+                        frame.full_setup_s += elapsed
         return wrapped
 
     def _consistent_ic_wrapper(self, original):
