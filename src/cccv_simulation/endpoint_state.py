@@ -94,6 +94,7 @@ class EndpointCheckpoint:
     sei_reference_thickness_m: float
     provenance: Mapping[str, Any] = field(repr=False, compare=False)
     metadata: Mapping[str, Any] = field(repr=False, compare=False)
+    anode_overhang: Any | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.native_solution is None or self.boundary is None or self.pending_handoff is None:
@@ -158,6 +159,13 @@ def save_endpoint_checkpoint(directory: str | Path, payload: Mapping[str, Any]) 
             "sei_reference_thickness_m",
         )
     }
+    overhang = payload.get("anode_overhang")
+    if overhang is not None:
+        if callable(getattr(overhang, "to_dict", None)):
+            overhang = overhang.to_dict()
+        if not isinstance(overhang, Mapping):
+            raise TypeError("anode_overhang must be a mapping or serializable state")
+        metadata["anode_overhang"] = dict(overhang)
     metadata["state_serialization"] = _CHECKPOINT_SERIALIZATION
     pending = metadata_path.with_name(f".{metadata_path.name}.pending")
     pending.write_text(
@@ -231,6 +239,13 @@ def load_endpoint_checkpoint(path: str | Path) -> EndpointCheckpoint:
         state = _CheckpointUnpickler(handle).load()
     if not isinstance(state, Mapping) or set(state) != {"solution", "boundary", "handoff"}:
         raise ValueError("endpoint checkpoint native state is incomplete")
+    overhang = metadata.get("anode_overhang")
+    if overhang is not None:
+        if not isinstance(overhang, Mapping):
+            raise ValueError("checkpoint anode_overhang metadata must be an object")
+        from cccv_simulation.anode_overhang import AnodeOverhangState
+
+        overhang = AnodeOverhangState.from_dict(overhang)
     return EndpointCheckpoint(
         native_solution=state["solution"],
         boundary=state["boundary"],
@@ -241,6 +256,7 @@ def load_endpoint_checkpoint(path: str | Path) -> EndpointCheckpoint:
         sei_reference_thickness_m=metadata["sei_reference_thickness_m"],
         provenance=metadata.get("provenance", {}),
         metadata=metadata,
+        anode_overhang=overhang,
     )
 
 
