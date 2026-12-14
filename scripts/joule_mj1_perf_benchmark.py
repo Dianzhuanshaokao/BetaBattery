@@ -779,7 +779,7 @@ def run_cycles_benchmark(
         "report_write_time_s": None,
         "total_benchmark_wall_s": None,
     }
-    out_path = staging_dir / "cycles_profile.json"
+    out_path = staging_dir / "cycles_benchmark.json"
     _write_json(out_path, payload)
     report_write_s = time.perf_counter() - report_start
     payload["report_write_time_s"] = report_write_s
@@ -1062,7 +1062,7 @@ def run_rpt_benchmark(
         "report_write_time_s": None,
         "total_benchmark_wall_s": None,
     }
-    out_path = staging_dir / "rpt_profile.json"
+    out_path = staging_dir / "rpt_benchmark.json"
     _write_json(out_path, payload)
     report_write_s = time.perf_counter() - report_start
     payload["report_write_time_s"] = report_write_s
@@ -1151,11 +1151,11 @@ def _render_markdown_summary(summary: Mapping[str, Any]) -> str:
 
 
 def summarize_staging(staging_dir: Path) -> dict[str, Any]:
-    cycles_path = staging_dir / "cycles_profile.json"
-    rpt_path = staging_dir / "rpt_profile.json"
+    cycles_path = staging_dir / "cycles_benchmark.json"
+    rpt_path = staging_dir / "rpt_benchmark.json"
     if not cycles_path.is_file() or not rpt_path.is_file():
         raise FileNotFoundError(
-            f"staging directory {staging_dir} must contain cycles_profile.json and rpt_profile.json"
+            f"staging directory {staging_dir} must contain cycles_benchmark.json and rpt_benchmark.json"
         )
     a_data = json.loads(cycles_path.read_text(encoding="utf-8"))
     b_data = json.loads(rpt_path.read_text(encoding="utf-8"))

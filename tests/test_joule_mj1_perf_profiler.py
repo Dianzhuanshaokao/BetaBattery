@@ -310,8 +310,8 @@ def test_checkpoint_roundtrip_compare_and_summarize_staging(tmp_path: Path):
         "checkpoint_roundtrip": cmp_ok,
         "reconciliation_passed": True,
     }
-    (staging / "cycles_profile.json").write_text(json.dumps(cycles_payload), encoding="utf-8")
-    (staging / "rpt_profile.json").write_text(json.dumps(rpt_payload), encoding="utf-8")
+    (staging / "cycles_benchmark.json").write_text(json.dumps(cycles_payload), encoding="utf-8")
+    (staging / "rpt_benchmark.json").write_text(json.dumps(rpt_payload), encoding="utf-8")
     summary = bench.summarize_staging(staging)
     assert summary["status"] == "passed"
     assert (staging / "baseline_summary.json").is_file()
