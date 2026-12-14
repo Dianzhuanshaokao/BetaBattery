@@ -18,7 +18,7 @@ from cccv_simulation.step_runtime_cache import (
     remap_solution_to_discretised_y0,
 )
 from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
-from scripts.joule_mj1_perf_ablation import _compare_rpt_signals, _paired_order
+from scripts.joule_mj1_perf_ablation import _compare_rpt_signals, _paired_order, _render_report
 
 
 def _simple_solver(*, print_stats: bool = True):
@@ -420,3 +420,13 @@ def test_paired_rpt_gate_checks_all_38_batches_and_local_soc_pulse_waveforms():
     assert passed["step_count"] == 144
     assert passed["soc_pulse_batch_count"] == 34
     assert passed["negative_jtot_atol_audit_entry_count"] == 144
+
+
+def test_failure_report_renders_when_arm_workers_do_not_return_summaries():
+    report = _render_report({
+        "status": "failed",
+        "environment": {"git_commit_sha": "test-sha", "slurm": {}},
+        "arms": {},
+        "paired_comparison": None,
+    })
+    assert "Paired comparisons are unavailable" in report
