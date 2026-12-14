@@ -1,8 +1,12 @@
 # CCCV 与数字孪生结果索引
 
+## Issue #33 第五轮实测精度
+
+固定六芯的起终点绝对误差及未平移 1C 联合验收门槛已预登记。 [预登记](issue33_digital_twin/round5/preregistration.md) · [持久工作流断点](issue33_digital_twin/round5/workflow_resume.md)
+
 ## Issue #33 第四轮连续 CCCV 研究
 
-第四轮归档八个同起点单圈动作、M/A5 十圈及参数与起点敏感性、A5 百圈与完整原生 RPT 重载、同前态 RPT 边界配对，以及真实数据 A0/A1/A2 与 OPE 资格。 [科学证据与判定](issue33_digital_twin/round4/summary.md)
+第四轮归档八个同起点单圈动作、M/A5 十圈及参数与起点敏感性、A5 百圈与完整原生 RPT 重载、同前态 RPT 边界配对，以及真实数据 A0/A1/A2 与 OPE 资格。 [科学证据与判定](issue33_digital_twin/round4/summary.md) · [独立复核](issue33_digital_twin/round4/independent_review.md)
 
 ## Issue #33 第三轮科学复算
 

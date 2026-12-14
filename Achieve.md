@@ -38,6 +38,7 @@
 
 ## Issue #33 第四轮数值研究证据
 
+- 独立复核 `a62ae78` 的工程证据为 `PASS_WITH_CAVEATS`，复跑 119 项通过。`60492` 的 0.1C 起终点偏差为 −17.049/−12.275 mAh、未平移 1C RMSE 为 13.316 mAh，实测精度待第五轮解决。 [独立复核](results/CCCV/issue33_digital_twin/round4/independent_review.md) · [阶段评论](https://github.com/Dianzhuanshaokao/BetaBattery/issues/33#issuecomment-7668234679)
 - 八个 C1/V1 单圈动作、三具名动作等价、三原生起点的 M/A5 敏感性已实跑。`60498` A5 百圈、双模式 RPT300、重载与第 301 圈获接纳。与相同原生态 M 模拟相比，A5 平均充电时间低 **42.34 min/圈**，RPT300 的 0.1C 容量低 **0.940 mAh**。十圈健康损失排序随 D_SEI 翻转。 [第四轮原生证据](results/CCCV/issue33_digital_twin/round4/summary.md)
 - RPT400 同前态、同 D401 配对的 J 为完整 RPT **−2.503 mAh**、跳过 RPT **−0.254 mAh**，时间与精确 SOC 未配平。真实数据控制门 168/168 一致，57 芯保留事实标签，A2 在同域事实风险高于 A1，OPE HOLD。 [RPT 对照](results/CCCV/issue33_digital_twin/round4/physical_accuracy/coupled_comparison.md) · [真实数据锚](results/CCCV/issue33_digital_twin/round4/real_data_anchor/summary.md)
 
