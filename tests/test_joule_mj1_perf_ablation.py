@@ -166,7 +166,7 @@ def test_legacy_experiment_models_and_ordered_mappers_are_reused_across_batches(
     def make_simulation(prefix):
         specs = [
             {
-                "phase": f"{prefix}_rest",
+                "phase": f"{prefix}_rest1",
                 "control": "REST",
                 "direction": None,
                 "duration_s": 2.0,
@@ -180,6 +180,13 @@ def test_legacy_experiment_models_and_ordered_mappers_are_reused_across_batches(
                 "until_voltage_v": 2.5,
                 "duration_s": 2.0,
                 "termination_kind": "event",
+            },
+            {
+                "phase": f"{prefix}_rest2",
+                "control": "REST",
+                "direction": None,
+                "duration_s": 3.0,
+                "termination_kind": "duration",
             },
         ]
         steps = [
@@ -196,6 +203,12 @@ def test_legacy_experiment_models_and_ordered_mappers_are_reused_across_batches(
                 description=specs[1]["phase"],
                 tags=[specs[1]["phase"]],
                 direction="discharge",
+                skip_ok=False,
+            ),
+            pybamm.step.rest(
+                duration="3 seconds",
+                description=specs[2]["phase"],
+                tags=[specs[2]["phase"]],
                 skip_ok=False,
             ),
         ]
@@ -262,6 +275,8 @@ def test_legacy_experiment_models_and_ordered_mappers_are_reused_across_batches(
 
     assert model_ids[0] == model_ids[1]
     assert mapper_ids[0] == mapper_ids[1]
+    assert len(cache._step_entries) == 3
+    assert len(set(model_ids[0].values())) == 2
     assert setup_ics_only.count(False) == 2
     # Only the first step of the restarted experiment receives EmptySolution;
     # later steps use the ordered inter-step mapper and already set-up solver.

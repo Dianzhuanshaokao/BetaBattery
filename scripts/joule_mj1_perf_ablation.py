@@ -17,6 +17,7 @@ import statistics
 import subprocess
 import sys
 import time
+import traceback
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -50,6 +51,16 @@ TOLERANCES = {
     "action_ranking_tie_ah": 2e-6,
     "phase_reconciliation_fraction": 0.02,
 }
+PHYSICAL_STEP_FIELDS = (
+    "control",
+    "direction",
+    "c_rate",
+    "voltage_v",
+    "until_voltage_v",
+    "until_current_c_rate",
+    "termination_kind",
+    "duration_s",
+)
 _ACTIVE_CAPTURE: dict[str, Any] | None = None
 
 
@@ -240,6 +251,21 @@ def _audit_coverage_for_batch(batch: Mapping[str, Any]) -> bool:
         ):
             return False
     return True
+
+
+def _expected_rpt_cache_lookup_counts(rpt_result: Mapping[str, Any]) -> tuple[int, int]:
+    unique_physical_steps = set()
+    lookup_count = 0
+    for attempt in rpt_result.get("batches", ()):
+        batch = attempt.get("batch") or {}
+        batch_keys = {
+            tuple(_jsonable(step.get(name)) for name in PHYSICAL_STEP_FIELDS)
+            for step in batch.get("steps", ())
+        }
+        lookup_count += len(batch_keys)
+        unique_physical_steps.update(batch_keys)
+    misses = len(unique_physical_steps)
+    return misses, lookup_count - misses
 
 
 def _initial_total_lithium(boundary: Any, handoff: Any, mechanical_lam: float) -> float:
@@ -962,7 +988,9 @@ def _run_additional_validations(
         with profiler, profiler.item(f"{arm}_ranking_{code}", "action_ranking", {"protocol_code": code}):
             run = ranking_engine.run_cycles(
                 max_cycles=2,
-                end_rpt_cycle=202,
+                # The engine API validates 100-cycle RPT milestones even when
+                # max_cycles caps this diagnostic rollout at two cycles.
+                end_rpt_cycle=300,
                 probe_at_start=True,
                 probe_every=2,
                 run_terminal_rpt=False,
@@ -1170,7 +1198,20 @@ def _worker_run(arm: str, data_dir: Path, results_dir: Path, staging_dir: Path) 
     _write_json(arm_dir / "cycles_signals.json", {"cycles": cycle_signals})
 
     capture["collect_rpt_batch_signals"] = True
-    rpt_result_report = benchmark.run_rpt_benchmark(data_dir, results_dir, arm_dir)
+    try:
+        rpt_result_report = benchmark.run_rpt_benchmark(data_dir, results_dir, arm_dir)
+    except Exception as exc:
+        capture["collect_rpt_batch_signals"] = False
+        partial_rpt = capture.get("rpt_result")
+        if isinstance(partial_rpt, Mapping):
+            _write_json(arm_dir / "rpt_failure.json", {
+                "failure": f"{type(exc).__name__}: {exc}",
+                "traceback": traceback.format_exc(),
+                "partial_rpt": _compact_rpt_result(partial_rpt),
+                "captured_batch_state_count": len(capture.get("rpt_batch_signals", [])),
+                "captured_batch_states": capture.get("rpt_batch_signals", []),
+            })
+        raise
     capture["collect_rpt_batch_signals"] = False
     rpt_result = capture.pop("rpt_result", None)
     rpt_batch_signals = capture.pop("rpt_batch_signals", [])
@@ -1195,6 +1236,7 @@ def _worker_run(arm: str, data_dir: Path, results_dir: Path, staging_dir: Path) 
     audit_coverage_b = all(_audit_coverage_for_batch(item) for item in rpt_signals["batches"])
     expected_a_full = 6 if switches["reuse_step_runtime"] else 60
     expected_b_full = 46 if switches["reuse_step_runtime"] else 110
+    expected_b_cache_misses, expected_b_cache_hits = _expected_rpt_cache_lookup_counts(rpt_result)
     # Benchmark A always audits ten cycles; reuse changes model builds, not audit executions.
     expected_audit_builds_a = 1 if switches["reuse_audit_model"] else 10
     expected_audit_builds_b = 1 if switches["reuse_audit_model"] else 38
@@ -1235,8 +1277,8 @@ def _worker_run(arm: str, data_dir: Path, results_dir: Path, staging_dir: Path) 
     if switches["reuse_step_runtime"]:
         core_gates["A_step_cache_misses"] = counts_a.get("step_cache_miss_count") == 6
         core_gates["A_step_cache_hits"] = counts_a.get("step_cache_hit_count", 0) >= 54
-        core_gates["B_step_cache_misses"] = counts_b.get("step_cache_miss_count") == 46
-        core_gates["B_step_cache_hits"] = counts_b.get("step_cache_hit_count", 0) >= 64
+        core_gates["B_step_cache_misses"] = counts_b.get("step_cache_miss_count") == expected_b_cache_misses
+        core_gates["B_step_cache_hits"] = counts_b.get("step_cache_hit_count", 0) == expected_b_cache_hits
     else:
         core_gates["baseline_step_cache_disabled"] = counts_a.get("step_cache_hit_count", 0) == 0 and counts_a.get("step_cache_miss_count", 0) == 0 and counts_b.get("step_cache_hit_count", 0) == 0 and counts_b.get("step_cache_miss_count", 0) == 0
     if switches["reuse_audit_model"]:
@@ -1247,16 +1289,24 @@ def _worker_run(arm: str, data_dir: Path, results_dir: Path, staging_dir: Path) 
 
     validations = None
     if arm in ("baseline", "step_runtime_plus_audit_reuse"):
-        validations = _run_additional_validations(
-            arm=arm,
-            benchmark=benchmark,
-            results_dir=results_dir,
-            arm_dir=arm_dir,
-            captured_rpt=rpt_result,
-            load_endpoint_checkpoint=load_endpoint_checkpoint,
-            continuous_action_type=ContinuousCCCVAction,
-            counters=switches,
-        )
+        try:
+            validations = _run_additional_validations(
+                arm=arm,
+                benchmark=benchmark,
+                results_dir=results_dir,
+                arm_dir=arm_dir,
+                captured_rpt=rpt_result,
+                load_endpoint_checkpoint=load_endpoint_checkpoint,
+                continuous_action_type=ContinuousCCCVAction,
+                counters=switches,
+            )
+        except Exception as exc:
+            validations = {
+                "status": "failed",
+                "failure": f"{type(exc).__name__}: {exc}",
+                "traceback": traceback.format_exc(),
+            }
+            _write_json(arm_dir / "continuation_validation_failure.json", validations)
         _write_json(arm_dir / "continuation_validation.json", validations)
 
     env = _runtime_environment()
@@ -1282,6 +1332,12 @@ def _worker_run(arm: str, data_dir: Path, results_dir: Path, staging_dir: Path) 
         "profile_counts": {"A": counts_a, "B": counts_b},
         "negative_jtot_audit_entries": {"A": audit_a, "B": audit_b},
         "negative_jtot_audit_coverage": {"A": audit_coverage_a, "B": audit_coverage_b},
+        "expected_step_cache_lookups": {
+            "A_misses": 6,
+            "A_hits": 54,
+            "B_misses": expected_b_cache_misses,
+            "B_hits": expected_b_cache_hits,
+        },
         "timing": {
             "A_cycle_1_s": cycle_result["summary_timings"]["cycle_1_first_timed_cycle_from_loaded_checkpoint_s"],
             "A_cycles_2_to_10_median_s": cycle_result["summary_timings"]["cycles_2_to_10_median_s"],
@@ -1509,7 +1565,7 @@ def _render_report(summary: Mapping[str, Any]) -> str:
             f"{item.get('vmhwm_mib')} | `{item.get('status')}` |"
         )
     lines.extend(["", "## Paired verification", ""])
-    comparison = summary.get("paired_comparison", {})
+    comparison = summary.get("paired_comparison") or {}
     for arm, item in comparison.get("per_arm", {}).items():
         lines.append(f"- `{arm}` vs baseline: A `{item['benchmark_a']['passed']}`, B `{item['benchmark_b']['passed']}`.")
         if "continuation_switch_fork_ranking" in item:
@@ -1523,6 +1579,8 @@ def _render_report(summary: Mapping[str, Any]) -> str:
                 f"`{extra['d401']['wall_s_total']}`, `{extra['protocol_switch']['wall_s_total']}`, "
                 f"`{extra['forks']['child_advance_wall_s']}`, `{extra['action_ranking']['wall_s_total']}`."
             )
+    if not comparison:
+        lines.append("- Paired comparisons are unavailable because one or more arm workers did not finish.")
     lines.extend(["", "## Runtime counters", ""])
     for arm, item in summary.get("arms", {}).items():
         counts_a = item["benchmark_a"]["profiler_totals"]["counts"]
@@ -1555,8 +1613,8 @@ def _preflight(data_dir: Path, results_dir: Path, staging_dir: Path, output_dir:
         raise ValueError("Round 2 output and staging paths must match the authorized paths exactly")
     if output_dir.exists():
         raise FileExistsError(f"refusing to overwrite Round 2 output: {output_dir}")
-    if staging_dir.exists():
-        raise FileExistsError(f"refusing to overwrite Round 2 staging directory: {staging_dir}")
+    if staging_dir.exists() and not staging_dir.is_dir():
+        raise FileExistsError(f"Round 2 staging path exists but is not a directory: {staging_dir}")
     if not data_dir.is_dir() or not results_dir.is_dir():
         raise FileNotFoundError("registered data or results directory is unavailable")
     if shutil.disk_usage(results_dir).free < 100 * 1024 * 1024:
@@ -1565,15 +1623,18 @@ def _preflight(data_dir: Path, results_dir: Path, staging_dir: Path, output_dir:
         raise OSError(f"Slurm log directory is missing or not writable: {SLURM_LOG_DIR}")
 
     staging_dir.parent.mkdir(parents=True, exist_ok=True)
-    staging_dir.mkdir()
-    probe = staging_dir / ".write_probe"
+    stage_preexisted = staging_dir.exists()
+    if not stage_preexisted:
+        staging_dir.mkdir()
+    probe = staging_dir / f".write_probe.{os.getpid()}"
     try:
         probe.write_text("round2-preflight\n", encoding="utf-8")
         if probe.read_text(encoding="utf-8") != "round2-preflight\n":
             raise OSError("staging write probe did not round-trip")
     finally:
         probe.unlink(missing_ok=True)
-        staging_dir.rmdir()
+        if not stage_preexisted:
+            staging_dir.rmdir()
     log_probe = SLURM_LOG_DIR / f"issue36_r2_ablation_preflight_{os.getpid()}.out"
     if log_probe.exists():
         raise FileExistsError(f"refusing to overwrite log probe: {log_probe}")
@@ -1595,6 +1656,7 @@ def _preflight(data_dir: Path, results_dir: Path, staging_dir: Path, output_dir:
         evaluate_wetted_initial_state,
     )
     from cccv_simulation.wetted_domain import initialise_wetted_domain_from_state
+    from cccv_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT
 
     rpt200 = load_endpoint_checkpoint(results_dir / benchmark.RPT200_CHECKPOINT_REL)
     components = benchmark._build_cell8_runtime_components(
@@ -1665,6 +1727,54 @@ def _preflight(data_dir: Path, results_dir: Path, staging_dir: Path, output_dir:
     if runtime_cache._step_entries or len(runtime_cache._audit_entries) != 1:
         raise RuntimeError("solver-free preflight built step solvers or missed audit model reuse")
 
+    rpt_context = benchmark._load_rpt400_prestate_and_history(results_dir)
+    rpt_checkpoint = rpt_context["pre_checkpoint"]
+    rpt200_metadata = json.loads((results_dir / benchmark.RPT200_CHECKPOINT_REL).read_text(encoding="utf-8"))
+    rpt_components = benchmark._build_cell8_runtime_components(
+        rpt_checkpoint,
+        rpt_cycle_label=400,
+        eleven_d_source_label="p1_02_rpt200_to_d400_preserved",
+        coords_11d_override=rpt200_metadata["provenance"]["sampling_coordinates_11d"],
+        protocol_history_override="DMMHD",
+    )
+    from data_processing.mj1_raw_qv import load_rpt_reference_voltages
+    from cccv_simulation.rpt_protocol import nominal_rpt_batch_plan
+
+    rpt_reference = load_rpt_reference_voltages(8, "DMMHD", data_root=data_dir)
+    rpt_plan = nominal_rpt_batch_plan(400, rpt_reference)
+    pulse_batch = next(batch for batch in rpt_plan["batches"] if batch["kind"] == "pulse_point")
+    rpt_step_cache = StepRuntimeCache()
+    pulse_runner = JouleMj1WettedDomainForward(
+        full_parameter_values=rpt_components["candidate"].parameter_values,
+        log10_7d_parameters=rpt_components["candidate"].seven_d_log10_values,
+        solver=rpt_components["solver_factory"](),
+        handoff=rpt_checkpoint.pending_handoff,
+        amount_tolerance_mol=rpt_components["amount_tolerance_mol"],
+        volume_tolerance_m3=rpt_components["volume_tolerance_m3"],
+        max_step_duration=rpt_components["max_step_duration"],
+        var_pts=rpt_components["var_pts"],
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+        negative_jtot_atol_a_m2=1e-10,
+        negative_jtot_atol_allow_cv=True,
+        equation_diagnostic=rpt_components["equation_diagnostic"],
+        reuse_step_runtime=True,
+        step_runtime_cache=rpt_step_cache,
+    )
+    rpt_simulation = pulse_runner._simulation("rpt400_preflight_pulse", pulse_batch["steps"])
+    rpt_simulation.build_for_experiment(inputs={ACCESSIBLE_DOMAIN_INPUT: pulse_runner.handoff.target_fraction})
+    rpt_solver_setup_count = sum(
+        bool(getattr(solver, "_model_set_up", {}))
+        for solver in set(rpt_simulation.steps_to_built_solvers.values())
+    )
+    if (
+        len(rpt_simulation.steps_to_built_models) != 3
+        or len(rpt_step_cache._step_entries) != 4
+        or len(rpt_simulation._compiled_model_state_mappers) != 3
+        or rpt_solver_setup_count != 0
+    ):
+        raise RuntimeError("RPT Rest-duration alias runtime preflight did not build three models/four keys without solver setup")
+
     solver_key_probe = StepRuntimeCache.context_key(
         parameter_values={"probe": 1.0},
         log10_7d_parameters=(0.0,) * 7,
@@ -1689,6 +1799,15 @@ def _preflight(data_dir: Path, results_dir: Path, staging_dir: Path, output_dir:
             "discretised_step_entries": len(runtime_cache._step_entries),
             "audit_model_entries": len(runtime_cache._audit_entries),
             "same_batch_audit_expression_values": audit_first == audit_second,
+        },
+        "rpt_pulse_step_preflight": {
+            "forward_solve_executed": False,
+            "step_count": len(pulse_batch["steps"]),
+            "unique_discretised_models": len(rpt_simulation.steps_to_built_models),
+            "physical_step_cache_entries": len(rpt_step_cache._step_entries),
+            "ordered_mapper_count": len(rpt_simulation._compiled_model_state_mappers),
+            "solver_setup_count": rpt_solver_setup_count,
+            "duration_aliasing_safe": True,
         },
         "step_runtime_key_probe": solver_key_probe,
         "authorized_arms": {name: {"reuse_step_runtime": values[0], "reuse_audit_model": values[1]} for name, values in ARM_SWITCHES.items()},

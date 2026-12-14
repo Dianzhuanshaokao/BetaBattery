@@ -507,18 +507,25 @@ def install_step_runtime_cache(
     experiment_steps = list(simulation.experiment.steps)
     if len(experiment_steps) != len(specs):
         raise ValueError("PyBaMM experiment copy changed the registered step count")
-    repr_to_key: dict[str, str] = {}
+    repr_to_keys: dict[str, list[str]] = {}
+    repr_to_physical_base: dict[str, dict[str, Any]] = {}
+    ordered_step_keys: list[str] = []
     for spec, step in zip(specs, experiment_steps, strict=True):
         step_repr = step.basic_repr()
         key = cache.physical_step_key(context_key, spec, max_step_duration)
-        previous = repr_to_key.get(step_repr)
-        if previous is not None and previous != key:
-            raise ValueError("PyBaMM merged two physically distinct experiment step models")
-        repr_to_key[step_repr] = key
+        physical_base = {name: spec.get(name) for name in _STEP_SPEC_FIELDS if name != "duration_s"}
+        previous_base = repr_to_physical_base.get(step_repr)
+        if previous_base is not None and previous_base != physical_base:
+            raise ValueError("PyBaMM merged two experiment steps with different physical controls")
+        repr_to_physical_base[step_repr] = physical_base
+        aliases = repr_to_keys.setdefault(step_repr, [])
+        if key not in aliases:
+            aliases.append(key)
+        ordered_step_keys.append(key)
 
     padding_key = getattr(simulation, "_PADDING_REST_KEY", None)
     if isinstance(padding_key, str):
-        repr_to_key.setdefault(padding_key, cache.padding_rest_key(context_key))
+        repr_to_keys.setdefault(padding_key, [cache.padding_rest_key(context_key)])
 
     def discretise_experiment_models() -> None:
         simulation._built_experiment_model = None
@@ -528,20 +535,39 @@ def install_step_runtime_cache(
         if getattr(simulation, "_experiment_uses_unified_model", False):
             raise ValueError("step runtime reuse does not support a unified experiment model")
         for step_repr, processed_model in simulation.experiment_unique_steps_to_model.items():
-            if step_repr not in repr_to_key:
+            physical_keys = repr_to_keys.get(step_repr)
+            if not physical_keys:
                 raise ValueError(f"experiment contains an unregistered physical step {step_repr!r}")
-            physical_key = repr_to_key[step_repr]
-            entry = cache.lookup_step(physical_key)
-            if entry is None:
+            cached_entries = [cache.lookup_step(physical_key) for physical_key in physical_keys]
+            existing_entries = [entry for entry in cached_entries if entry is not None]
+            if existing_entries and any(
+                entry["built_model"] is not existing_entries[0]["built_model"]
+                or entry["solver"] is not existing_entries[0]["solver"]
+                for entry in existing_entries[1:]
+            ):
+                raise RuntimeError("duration aliases point to different cached step models")
+            if existing_entries:
+                entry = existing_entries[0]
+            else:
                 built_model = simulation._disc.process_model(
                     processed_model,
                     inplace=True,
                     delayed_variable_processing=True,
                 )
                 step_solver = simulation._solver.copy()
-                entry = cache.store_step(
-                    physical_key, built_model=built_model, solver=step_solver
-                )
+                entry = {"built_model": built_model, "solver": step_solver}
+            for physical_key, cached_entry in zip(physical_keys, cached_entries, strict=True):
+                if cached_entry is None:
+                    cached_entry = cache.store_step(
+                        physical_key,
+                        built_model=entry["built_model"],
+                        solver=entry["solver"],
+                    )
+                elif (
+                    cached_entry["built_model"] is not entry["built_model"]
+                    or cached_entry["solver"] is not entry["solver"]
+                ):
+                    raise RuntimeError("duration aliases point to different cached step models")
             simulation.steps_to_built_models[step_repr] = entry["built_model"]
             simulation.steps_to_built_solvers[step_repr] = entry["solver"]
 
@@ -553,18 +579,19 @@ def install_step_runtime_cache(
         if not simulation.experiment or not simulation.steps_to_built_models:
             return
 
-        model_keys: dict[Any, str] = {}
-
         def model_for(step_repr: str):
-            model = simulation.steps_to_built_models[step_repr]
-            model_keys[model] = repr_to_key[step_repr]
-            return model
+            return simulation.steps_to_built_models[step_repr]
 
-        def add_mapper(previous_model: Any, next_model: Any) -> None:
+        local_mappers: dict[tuple[Any, Any, tuple[Any, ...]], tuple[Any, Any]] = {}
+
+        def add_mapper(
+            previous_model: Any,
+            next_model: Any,
+            previous_key: str,
+            next_key: str,
+        ) -> None:
             if previous_model is next_model:
                 return
-            previous_key = model_keys[previous_model]
-            next_key = model_keys[next_model]
             ordered_names = sorted(ip.name for ip in previous_model.input_parameters)
             ordered_inputs = {
                 name: inputs.get(name, 0) if inputs.get(name, 0) is not None else 0
@@ -582,16 +609,22 @@ def install_step_runtime_cache(
             mapper_key = (previous_key, next_key, input_layout)
             cached = cache.lookup_mapper(mapper_key)
             if cached is None:
-                mapper = next_model.build_initial_state_mapper(previous_model)
-                vars_for_processing = BaseSolver._get_vars_for_processing(
-                    previous_model, ordered_inputs
-                )
-                if not hasattr(previous_model, "calculate_sensitivities"):
-                    previous_model.calculate_sensitivities = []
-                function, jacobian_y, jacobian_p, _jacobian_action = process(
-                    mapper, "mapper", vars_for_processing
-                )
-                compiled = (function, jacobian_y, jacobian_p)
+                local_key = (previous_model, next_model, input_layout)
+                local_cached = local_mappers.get(local_key)
+                if local_cached is not None:
+                    mapper, compiled = local_cached
+                else:
+                    mapper = next_model.build_initial_state_mapper(previous_model)
+                    vars_for_processing = BaseSolver._get_vars_for_processing(
+                        previous_model, ordered_inputs
+                    )
+                    if not hasattr(previous_model, "calculate_sensitivities"):
+                        previous_model.calculate_sensitivities = []
+                    function, jacobian_y, jacobian_p, _jacobian_action = process(
+                        mapper, "mapper", vars_for_processing
+                    )
+                    compiled = (function, jacobian_y, jacobian_p)
+                    local_mappers[local_key] = (mapper, compiled)
                 cache.store_mapper(
                     mapper_key, mapper=mapper, compiled_mapper=compiled
                 )
@@ -601,20 +634,33 @@ def install_step_runtime_cache(
             simulation._compiled_model_state_mappers[(previous_model, next_model)] = compiled
 
         previous_model = None
-        for step in experiment_steps:
+        previous_key = None
+        for step, physical_key in zip(experiment_steps, ordered_step_keys, strict=True):
             current_model = model_for(step.basic_repr())
             if previous_model is not None:
-                add_mapper(previous_model, current_model)
+                add_mapper(previous_model, current_model, previous_key, physical_key)
             previous_model = current_model
+            previous_key = physical_key
 
         rest_model = simulation.steps_to_built_models.get(padding_key)
         if rest_model is not None:
-            model_keys[rest_model] = repr_to_key[padding_key]
+            padding_physical_key = repr_to_keys[padding_key][0]
             unique_models = set(simulation.steps_to_built_models.values())
             for model in unique_models:
                 if model is not rest_model:
-                    add_mapper(model, rest_model)
-                    add_mapper(rest_model, model)
+                    model_reprs = [
+                        step_repr
+                        for step_repr, candidate_model in simulation.steps_to_built_models.items()
+                        if candidate_model is model
+                    ]
+                    model_keys_for_model = [
+                        key
+                        for step_repr in model_reprs
+                        for key in repr_to_keys[step_repr]
+                    ]
+                    for model_key in sorted(set(model_keys_for_model)):
+                        add_mapper(model, rest_model, model_key, padding_physical_key)
+                        add_mapper(rest_model, model, padding_physical_key, model_key)
 
     simulation._discretise_experiment_models = discretise_experiment_models
     simulation._build_experiment_state_mappers = build_state_mappers
