@@ -445,6 +445,9 @@ def test_native_liquid_integral_gate_uses_nominal_initial_wet_pore_and_records_r
 
 
 def test_stepwise_lumped_heat_balance_and_directional_plating_integrals():
+    assert PLATING_JV_VARIABLE == (
+        "X-averaged negative electrode lithium plating volumetric interfacial current density [A.m-3]"
+    )
     config = lumped_thermal_config()
     volume = config["cell_volume_m3"]
     net_heat_density = 84.2 / volume
@@ -457,7 +460,7 @@ def test_stepwise_lumped_heat_balance_and_directional_plating_integrals():
             "Cell thermal volume [m3]": [volume] * 2,
             "Negative electrode surface potential difference [V]": [0.02, 0.02],
             "Negative electrode SEI film overpotential [V]": [0.03, 0.03],
-            "X-averaged negative electrode primary lithium plating volumetric interfacial current density [A.m-3]": [-1.0, 1.0],
+            PLATING_JV_VARIABLE: [-1.0, 1.0],
         },
     )
     record = thermal_and_plating_step_diagnostics(solution, thermal_config=config)

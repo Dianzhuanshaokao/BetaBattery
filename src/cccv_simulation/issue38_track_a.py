@@ -63,7 +63,7 @@ ACTIVATION_ENERGIES_J_MOL = {
 }
 
 PLATING_JV_VARIABLE = (
-    "X-averaged negative electrode primary lithium plating volumetric "
+    "X-averaged negative electrode lithium plating volumetric "
     "interfacial current density [A.m-3]"
 )
 PLATING_ETA_VARIABLE = (
