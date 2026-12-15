@@ -14,6 +14,7 @@ from cccv_simulation.issue38_track_a import (
     PLATING_JV_VARIABLE,
     lumped_thermal_config,
     _candidate_source_kind_for_proposal,
+    _batch_initial_conservation,
     _compare_thermal_discharge_curves,
     compare_thermal_energy_convergence,
     _discharge_capacity_components,
@@ -517,6 +518,36 @@ def test_discharge_capacity_components_keep_cc_cv_and_total_separate():
         {"phase": "discharge_CV", "discharge_capacity_change_ah": 0.3},
     ])
     assert result == {"q_cc_ah": 2.1, "q_cv_ah": 0.3, "q_total_ah": 2.4}
+
+
+def test_batch_initial_conservation_returns_per_pool_and_pore_residuals():
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
+    from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
+
+    solid = SolidLithiumInventory(1, 2, 3, 4, 5, 6)
+    handoff = WettedDomainHandoff(1, 1, 0.5, 0.5, 2.0, solid)
+    result = _batch_initial_conservation(
+        {
+            "forward": {
+                "initial_state_audit": {
+                    "solid_lithium_mol": {
+                        "negative_particles_mol": 1.0,
+                        "positive_particles_mol": 2.0,
+                        "planar_sei_mol": 3.0,
+                        "crack_sei_mol": 4.0,
+                        "plated_mol": 5.0,
+                        "dead_mol": 6.0,
+                    },
+                    "electrolyte_lithium_mol": 0.5,
+                    "accessible_pore_volume_m3": 2.0 + 1e-16,
+                }
+            },
+            "whole_cell_lithium_balance_residual_mol": 0.0,
+        },
+        handoff,
+    )
+    assert result["max_abs_li_residual_mol"] == 0.0
+    assert result["raw_pore_volume_residual_m3"] == pytest.approx(1e-16)
 
 
 def test_lumped_rhs_scales_generation_once_and_keeps_signed_cooling_physical():

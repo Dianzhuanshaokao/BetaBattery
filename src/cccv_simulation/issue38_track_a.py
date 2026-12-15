@@ -868,6 +868,22 @@ def _batch_initial_conservation(
         name: float(solid_actual[name]) - float(solid_expected[name])
         for name in solid_expected
     }
+    liquid = float(audit["electrolyte_lithium_mol"]) - float(
+        incoming_handoff.target_liquid_lithium_mol
+    )
+    total = float(result["whole_cell_lithium_balance_residual_mol"])
+    pore = float(audit["accessible_pore_volume_m3"]) - float(
+        incoming_handoff.target_pore_volume_m3
+    )
+    return {
+        "per_pool_solid_lithium_residuals_mol": per_pool,
+        "liquid_lithium_residual_mol": liquid,
+        "whole_cell_lithium_residual_mol": total,
+        "raw_pore_volume_residual_m3": pore,
+        "max_abs_li_residual_mol": max(
+            [abs(total), abs(liquid), *(abs(value) for value in per_pool.values())]
+        ),
+    }
 
 
 def _solution_endpoint_value(solution, variable_name: str, endpoint: int) -> float:
@@ -1196,22 +1212,6 @@ def flux_consistent_lithium_closure(
         ),
         "independent_whole_cell_total_passed": bool(
             abs(whole_cell_residual) < LI_CLOSURE_LIMIT_MOL
-        ),
-    }
-    liquid = float(audit["electrolyte_lithium_mol"]) - float(
-        incoming_handoff.target_liquid_lithium_mol
-    )
-    total = float(result["whole_cell_lithium_balance_residual_mol"])
-    pore = float(audit["accessible_pore_volume_m3"]) - float(
-        incoming_handoff.target_pore_volume_m3
-    )
-    return {
-        "per_pool_solid_lithium_residuals_mol": per_pool,
-        "liquid_lithium_residual_mol": liquid,
-        "whole_cell_lithium_residual_mol": total,
-        "raw_pore_volume_residual_m3": pore,
-        "max_abs_li_residual_mol": max(
-            [abs(total), abs(liquid), *(abs(value) for value in per_pool.values())]
         ),
     }
 
