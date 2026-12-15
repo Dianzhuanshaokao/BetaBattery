@@ -3,7 +3,8 @@
 This module owns the clean cell-8 RPT100 rebuild, verified-anchor handoff,
 short convergence probe, and Wave 1A verification runs. The normal 25 °C
 isothermal forward path remains the project default; thermal parameters are
-passed only by the Track A runner.
+passed only by the Track A runner. Wave 1B is exposed as a single-arm run so
+each paired arm can start from the same accepted native RPT100 parent.
 """
 
 from __future__ import annotations
@@ -185,7 +186,7 @@ def verify_p1_fork_isolation(
 
 
 def resolve_cell8_input_path(data_root: str | Path, path: str | Path) -> Path:
-    """Pre-open allowlist for cell-8 RPT100 data with symlink resolution."""
+    """Pre-open allowlist for cell-8 RPT100–500 and retention inputs."""
     root = Path(data_root).expanduser().resolve(strict=True)
     candidate = Path(path).expanduser()
     if not candidate.is_absolute():
@@ -199,17 +200,21 @@ def resolve_cell8_input_path(data_root: str | Path, path: str | Path) -> Path:
         len(parts) >= 4
         and parts[0:2] == ("LG_MJ1", "observations")
         and parts[2] == "cell_8"
-        and parts[3] == "rpt_100"
+        and parts[3] in {"rpt_100", "rpt_200", "rpt_300", "rpt_400", "rpt_500"}
+        and parts[4:] == ("observation_qv.npy",)
     )
     is_cell8_fresh_proxy = (
         len(parts) >= 4
         and parts[0:3] == ("LG_MJ1", "raw", "relaxation data")
         and parts[-1] == "F_8.csv"
     )
+    is_retention_table = parts == (
+        "LG_MJ1", "raw", "retention", "Retention.csv"
+    )
     # Also reject a symlink whose resolved path lies in another cell directory,
     # even if the symlink itself is placed under the cell-8 allowlist.
-    if not (is_cell8_observation or is_cell8_fresh_proxy):
-        raise PermissionError(f"input path is outside the cell-8 RPT100 allowlist: {relative}")
+    if not (is_cell8_observation or is_cell8_fresh_proxy or is_retention_table):
+        raise PermissionError(f"input path is outside the cell-8 Track A allowlist: {relative}")
     if any(part in {"cell_9", "cell_13", "cell_21", "cell_69", "cell_77", "cell_80"} for part in parts):
         raise PermissionError("sealed or non-cell-8 dataset path rejected before open")
     return resolved
@@ -225,6 +230,89 @@ def load_cell8_rpt100_qv(data_root: str | Path) -> tuple[np.ndarray, Path]:
     if values.dtype != np.float32 or values.shape != (100, 2) or not np.isfinite(values).all():
         raise ValueError("cell-8 RPT100 observation must be finite float32 (100, 2)")
     return values, path
+
+
+def load_cell8_wave1b_observations(data_root: str | Path) -> dict[str, Any]:
+    """Load only cell-8 cycle capacities and RPT200–500 Q-V observations."""
+    import csv
+
+    root = Path(data_root).expanduser().resolve(strict=True)
+    retention_path = resolve_cell8_input_path(
+        root, root / "LG_MJ1/raw/retention/Retention.csv"
+    )
+    with retention_path.open(newline="", encoding="utf-8-sig") as stream:
+        reader = csv.reader(stream)
+        header = next(reader, None)
+        if header is None:
+            raise ValueError("cell-8 retention table is empty")
+        columns = [index for index, value in enumerate(header) if value.strip() == "8"]
+        if len(columns) != 1:
+            raise ValueError("cell-8 retention table must have exactly one column labelled 8")
+        cell_column = columns[0]
+        action_row = next(reader, None)
+        if action_row is None or not action_row or action_row[0].strip() != "CYC":
+            raise ValueError("cell-8 retention table lacks the CYC/action-history row")
+        history_code = action_row[cell_column].strip()
+        if history_code != "DMMHD":
+            raise ValueError(
+                f"cell-8 protocol history must remain the registered DMMHD, got {history_code!r}"
+            )
+        observed_cycle_capacity_ah: dict[int, float | None] = {}
+        seen: set[int] = set()
+        for row in reader:
+            if not row or not row[0].strip():
+                continue
+            try:
+                cycle = int(row[0].strip())
+            except ValueError:
+                continue
+            if not 200 <= cycle <= 500:
+                continue
+            if cycle in seen:
+                raise ValueError(f"cell-8 retention table has duplicate cycle {cycle}")
+            seen.add(cycle)
+            if cell_column >= len(row):
+                observed_cycle_capacity_ah[cycle] = None
+                continue
+            token = row[cell_column].strip()
+            try:
+                value = float(token)
+            except ValueError:
+                observed_cycle_capacity_ah[cycle] = None
+                continue
+            observed_cycle_capacity_ah[cycle] = (
+                value if math.isfinite(value) and value > 0.0 else None
+            )
+
+    rpt_qv: dict[int, dict[str, Any]] = {}
+    for cycle in (200, 300, 400, 500):
+        path = resolve_cell8_input_path(
+            root,
+            root / f"LG_MJ1/observations/cell_8/rpt_{cycle}/observation_qv.npy",
+        )
+        values = np.load(path, allow_pickle=False)
+        if values.dtype != np.float32 or values.shape != (100, 2) or not np.isfinite(values).all():
+            raise ValueError(f"cell-8 RPT{cycle} observation must be finite float32 (100, 2)")
+        rpt_qv[cycle] = {
+            "capacity_ah": float(values[-1, 0]) * 3.5,
+            "q_v": values,
+            "source_path": str(path),
+        }
+    return {
+        "cell_id": CELL_ID,
+        "history_code": history_code,
+        "retention_source_path": str(retention_path),
+        "retention_capacity_protocol": "Joule Retention.csv cycle-level observed capacity; no measured current or event waveform inferred",
+        "observed_cycle_capacity_ah": observed_cycle_capacity_ah,
+        "rpt_qv": rpt_qv,
+        "provenance": {
+            "cell8_rpt200_to_500_observations_read": True,
+            "test48_read": False,
+            "sealed_six_cells_read": False,
+            "sac_read": False,
+            **dict(QUALITY_FLAGS),
+        },
+    }
 
 
 def load_cell8_fresh_reference(data_root: str | Path, *, protocol_code: str = "DMMMM") -> dict[str, Any]:
@@ -3689,7 +3777,7 @@ def _load_verified_cccv_anchor(path: str | Path) -> dict[str, Any]:
     records = [payload]
     for key in (
         "anchor", "candidate", "selected_candidate", "verified_anchor",
-        "source_anchor", "verified_parameters",
+        "source_anchor", "verified_parameters", "actual_cccv_independent_replay",
     ):
         value = payload.get(key)
         if isinstance(value, Mapping):
@@ -3714,6 +3802,19 @@ def _load_verified_cccv_anchor(path: str | Path) -> dict[str, Any]:
     coords = np.asarray(coordinates, dtype=np.float64) if coordinates is not None else None
     if coords is None or coords.shape != (11,) or not np.isfinite(coords).all():
         raise ValueError("verified anchor JSON must provide eleven finite 11D coordinates")
+    physical_values = payload.get("physical_parameters_11d")
+    physical = None
+    if physical_values is not None:
+        physical = np.asarray(physical_values, dtype=np.float64)
+        if physical.shape != (11,) or not np.isfinite(physical).all():
+            raise ValueError("verified anchor physical_parameters_11d must contain eleven finite values")
+    names = payload.get("parameter_names_11d")
+    if names is not None and (
+        not isinstance(names, list)
+        or len(names) != 11
+        or any(not isinstance(name, str) or not name for name in names)
+    ):
+        raise ValueError("verified anchor parameter_names_11d must identify eleven ordered parameters")
 
     cell_values = [record.get("cell_id", record.get("cell")) for record in records]
     if not any(value in (8, "8", "cell_8") for value in cell_values):
@@ -3728,7 +3829,8 @@ def _load_verified_cccv_anchor(path: str | Path) -> dict[str, Any]:
     for record in records:
         for key in (
             "m1_gate", "m1_verification", "m1_validation", "actual_cccv_validation",
-            "m1_actual_cccv", "verification", "validation", "validation_evidence",
+            "m1_actual_cccv", "actual_cccv_independent_replay", "verification",
+            "validation", "validation_evidence",
         ):
             value = record.get(key)
             if isinstance(value, Mapping):
@@ -3737,6 +3839,7 @@ def _load_verified_cccv_anchor(path: str | Path) -> dict[str, Any]:
         status = str(record.get("status", "")).lower()
         passed = (
             record.get("m1_pass") is True
+            or record.get("m1_passed") is True
             or record.get("passed") is True
             or record.get("pass") is True
             or status in {"passed", "verified", "completed"}
@@ -3752,12 +3855,17 @@ def _load_verified_cccv_anchor(path: str | Path) -> dict[str, Any]:
             ),
             None,
         )
+        metrics = record.get("metrics")
+        if error is None and isinstance(metrics, Mapping):
+            metric_error = metrics.get("capacity_error_mAh")
+            if metric_error is not None:
+                error = float(metric_error)
         method = " ".join(
             str(scope.get(key, ""))
             for scope in (*records, record)
             for key in (
-                "method", "protocol", "verification_method", "validation_method",
-                "source", "verification_protocol",
+                    "method", "protocol", "stage", "verification_method",
+                    "validation_method", "source", "verification_protocol",
             )
         ).lower()
         if passed and error is not None and math.isfinite(error) and abs(error) < 5.0 and "cccv" in method:
@@ -3765,6 +3873,8 @@ def _load_verified_cccv_anchor(path: str | Path) -> dict[str, Any]:
                 "path": str(anchor_path),
                 "payload": payload,
                 "coordinates_11d": coords.tolist(),
+                "physical_parameters_11d": None if physical is None else physical.tolist(),
+                "parameter_names_11d": names,
                 "m1_error_mah": float(error),
                 "m1_evidence": dict(record),
             }
@@ -3822,6 +3932,8 @@ def _build_verified_anchor_tail(
         "source_anchor_json": anchor["path"],
         "source_m1_error_mah": anchor["m1_error_mah"],
         "source_m1_evidence": anchor["m1_evidence"],
+        "source_physical_parameters_11d": anchor.get("physical_parameters_11d"),
+        "source_parameter_names_11d": anchor.get("parameter_names_11d"),
         "theta_n_source": "verified_worker_b_anchor_json",
         "theta_p_source": "verified_worker_b_anchor_json",
         "prior_seed": None,
@@ -3831,6 +3943,18 @@ def _build_verified_anchor_tail(
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }
+    source_physical = anchor.get("physical_parameters_11d")
+    replay_physical = candidate_result.get("physical_parameters_11d")
+    if source_physical is not None and replay_physical is not None:
+        if not np.allclose(
+            np.asarray(source_physical, dtype=np.float64),
+            np.asarray(replay_physical, dtype=np.float64),
+            rtol=1e-10,
+            atol=0.0,
+        ):
+            raise ValueError(
+                "verified anchor physical_parameters_11d do not decode from its sampling_coordinates_11d"
+            )
     candidate_gate = candidate_result.get("hard_conservation_gate")
     if (
         candidate_result.get("status") != "completed"
@@ -5441,3 +5565,2145 @@ def run_wave1a2(
     }
     atomic_json(summary_path, summary)
     return summary
+
+
+WAVE1B_ARM_NAMES = ("iso_P0", "lumped_P0", "iso_P1", "lumped_P1")
+
+
+def _wave1b_forward_factory(thermal_config: Mapping[str, Any] | None):
+    from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
+
+    def factory(**kwargs):
+        if thermal_config is not None:
+            kwargs["thermal_config"] = dict(thermal_config)
+        return JouleMj1WettedDomainForward(**kwargs)
+
+    return factory
+
+
+def _wave1b_new_engine(
+    *,
+    candidate,
+    parent_solution,
+    boundary,
+    handoff,
+    mechanical_lam_increment_mol: float,
+    state_provenance: Mapping[str, Any],
+    model_time_s: float,
+    solver_config: Mapping[str, Any],
+    domain_config: Mapping[str, Any],
+    thermal_config: Mapping[str, Any] | None,
+):
+    from cccv_simulation.cccv_engine import JouleMj1CCCVEngine
+    from cccv_simulation.wetted_domain_forward import build_registered_idaklu_solver
+
+    return JouleMj1CCCVEngine(
+        candidate=candidate,
+        state=parent_solution,
+        boundary=boundary,
+        pending_handoff=handoff,
+        mechanical_lam_increment_mol=float(mechanical_lam_increment_mol),
+        model_time_s=float(model_time_s),
+        state_provenance=dict(state_provenance),
+        protocol_history="DMMHD",
+        solver_factory=lambda: build_registered_idaklu_solver(
+            rtol=float(solver_config["rtol"]),
+            atol=float(solver_config["atol"]),
+            root_tol=float(solver_config["registered_algebraic_root_tol"]),
+            root_step_tol=float(solver_config["registered_algebraic_root_step_tol"]),
+        ),
+        var_pts=solver_config["var_pts"],
+        amount_tolerance_mol=float(domain_config["amount_tolerance_mol"]),
+        volume_tolerance_m3=float(domain_config["volume_tolerance_m3"]),
+        ec_partial_molar_volume_m3_mol=float(
+            domain_config["ec_partial_molar_volume_m3_mol"]
+        ),
+        max_step_duration=solver_config["max_step_duration"],
+        forward_factory=_wave1b_forward_factory(thermal_config),
+        seven_d_source={
+            "source_kind": "Li2025 prior mode",
+            "role": "registered seven-dimensional prior mode with only axis 3 changed for P1",
+        },
+    )
+
+
+def _wave1b_save_checkpoint(
+    *,
+    checkpoint_dir: Path,
+    node: str,
+    arm: str,
+    engine,
+    sampling_coordinates_11d: Sequence[float],
+    thermal_config: Mapping[str, Any] | None,
+    source_checkpoint: Path,
+) -> dict[str, str]:
+    if not node or any(character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for character in node):
+        raise ValueError("Wave 1B checkpoint node must be a portable name")
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    state_path = checkpoint_dir / f"{node}.pkl"
+    metadata_path = checkpoint_dir / f"{node}.json"
+    if state_path.exists() or metadata_path.exists():
+        raise FileExistsError(f"refusing to overwrite Wave 1B checkpoint {node!r}")
+    _atomic_solution_pickle(state_path, engine.state)
+    metadata = {
+        "schema_version": 1,
+        "contract_digest": CONTRACT_DIGEST,
+        "run_id": RUN_ID,
+        "round": ROUND,
+        "work_item": "1B",
+        "cell_id": CELL_ID,
+        "arm": arm,
+        "node": node,
+        "completed_cycle": int(engine.last_accepted_cycle),
+        "completed_rpt_cycle": engine.state_provenance.get("rpt_cycle"),
+        "state_path": str(state_path),
+        "source_rpt100_checkpoint": str(source_checkpoint),
+        "sampling_coordinates_11d": [float(value) for value in sampling_coordinates_11d],
+        "seven_d_log10": [float(value) for value in engine.log10_7d_parameters],
+        "thermal_config": None if thermal_config is None else dict(thermal_config),
+        "model_time_s": engine.model_time_s,
+        "state_provenance": _json_value(engine.state_provenance),
+        **_boundary_payload(engine.boundary, engine._pending_handoff),
+        "mechanical_lam_increment_mol": engine.mechanical_lam_increment_mol,
+        "quality_flags": dict(QUALITY_FLAGS),
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    atomic_json(metadata_path, metadata)
+    return {"metadata": str(metadata_path), "state": str(state_path)}
+
+
+def _wave1b_atomic_progress(path: Path, payload: Mapping[str, Any]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pending = path.with_name(f".{path.name}.pending")
+    pending.write_text(
+        json.dumps(_json_value(payload), ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+    os.replace(pending, path)
+    return path
+
+
+def _wave1b_restore_checkpoint(
+    *,
+    metadata_path: str | Path,
+    arm: str,
+    seed_engine,
+    expected_sampling_coordinates_11d: Sequence[float],
+    expected_thermal_config: Mapping[str, Any] | None,
+):
+    metadata_file = Path(metadata_path).expanduser().resolve(strict=True)
+    metadata = load_json_object(metadata_file)
+    if (
+        metadata.get("contract_digest") != CONTRACT_DIGEST
+        or metadata.get("run_id") != RUN_ID
+        or metadata.get("work_item") != "1B"
+        or metadata.get("cell_id") != CELL_ID
+        or metadata.get("arm") != arm
+    ):
+        raise ValueError("Wave 1B checkpoint identity differs from the requested arm/contract")
+    if tuple(metadata.get("sampling_coordinates_11d", ())) != tuple(
+        float(value) for value in expected_sampling_coordinates_11d
+    ):
+        raise ValueError("Wave 1B checkpoint 11D coordinates differ from the clean parent")
+    expected_thermal = None if expected_thermal_config is None else dict(expected_thermal_config)
+    if metadata.get("thermal_config") != expected_thermal:
+        raise ValueError("Wave 1B checkpoint thermal context differs from the requested arm")
+    state = _load_solution_pickle(metadata["state_path"])
+    boundary, handoff = _restore_boundary(metadata)
+    from cccv_simulation.step_runtime_cache import StepRuntimeCache
+
+    seed_engine._state = state
+    seed_engine._state_provenance = dict(metadata["state_provenance"])
+    seed_engine.boundary = boundary
+    seed_engine._pending_handoff = handoff
+    seed_engine.mechanical_lam_increment_mol = float(
+        metadata["mechanical_lam_increment_mol"]
+    )
+    seed_engine._model_time_s = float(metadata["model_time_s"])
+    seed_engine._counterfactual_action_history = list(
+        seed_engine._state_provenance.get("counterfactual_action_history", ())
+    )
+    seed_engine._counterfactual_planned_actions = []
+    seed_engine.counterfactual_protocol_code = None
+    seed_engine._step_runtime_cache = StepRuntimeCache()
+    seed_engine._terminal = False
+    return seed_engine, metadata
+
+
+def _wave1b_step_records(
+    *,
+    solution,
+    cycle_number: int,
+    protocol_code: str,
+    branch: str,
+    thermal_config: Mapping[str, Any] | None,
+    parameter_values,
+    accessible_fraction: float,
+    model_time_offset_s: float,
+    include_trace: bool,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, float]]:
+    from configs.cell_specs.lg_mj1_spec import AREA, L_N
+    from cccv_simulation.dryout_observables import _normalized_axial_weights
+
+    cycle = solution.cycles[-1] if getattr(solution, "cycles", None) else solution
+    steps = list(getattr(cycle, "steps", None) or [])
+    if not steps:
+        raise ValueError("Wave 1B diagnostics require the native six-step CCCV solution")
+    gamma0 = float(parameter_values["Dead lithium decay constant [s-1]"])
+    sei_reference = float(parameter_values["Initial SEI thickness [m]"])
+    step_rows: list[dict[str, Any]] = []
+    traces: list[dict[str, Any]] = []
+    totals = {"deposition_mol": 0.0, "stripping_mol": 0.0, "dead_conversion_mol": 0.0}
+    elapsed_s = 0.0
+    for index, step in enumerate(steps):
+        times = np.asarray(step.t, dtype=np.float64).reshape(-1)
+        if times.size < 2 or not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
+            raise ValueError("Wave 1B step diagnostics require finite increasing time samples")
+        plating = _solution_series(step, PLATING_JV_VARIABLE, expected_time_count=times.size)
+        volume = float(accessible_fraction) * float(AREA) * float(L_N)
+        deposition = float(
+            np.trapezoid(np.maximum(-plating, 0.0), times) * volume / FARADAY_C_MOL
+        )
+        stripping = float(
+            np.trapezoid(np.maximum(plating, 0.0), times) * volume / FARADAY_C_MOL
+        )
+        sei_variable = step["Negative SEI thickness [m]"]
+        plated_variable = step["Negative lithium plating concentration [mol.m-3]"]
+        sei = np.asarray(sei_variable.entries, dtype=np.float64)
+        plated = np.asarray(plated_variable.entries, dtype=np.float64)
+        if sei.ndim == 1:
+            sei = sei.reshape(-1, times.size)
+        if plated.ndim == 1:
+            plated = plated.reshape(-1, times.size)
+        model = step.all_models[-1]
+        mesh = model.mesh["negative electrode"]
+        weights = _normalized_axial_weights(
+            sei.shape[0], sei_variable, plated_variable, mesh,
+            submesh_name="negative electrode", model=model,
+        )
+        dead_rate = float(accessible_fraction) * float(AREA) * float(L_N) * (
+            weights @ ((gamma0 * sei_reference / sei) * plated)
+        )
+        dead_conversion = float(np.trapezoid(dead_rate, times))
+        phi = np.asarray(step[PLATING_PHI_VARIABLE].entries, dtype=np.float64)
+        sei_eta = np.asarray(step[PLATING_SEI_ETA_VARIABLE].entries, dtype=np.float64)
+        eta = -(phi + sei_eta)
+        try:
+            temperature = _solution_series(
+                step, TEMPERATURE_VARIABLE, expected_time_count=times.size
+            )
+            temperature_source = "native_lumped_state" if thermal_config is not None else "registered_isothermal_state"
+        except (KeyError, ValueError):
+            if thermal_config is not None:
+                raise
+            temperature = np.full(times.size, REFERENCE_TEMPERATURE_K, dtype=np.float64)
+            temperature_source = "registered_isothermal_parameter"
+        phase = str(
+            getattr(step, "_step_name", None)
+            or getattr(step, "termination", None)
+            or f"step_{index}"
+        )
+        step_duration_s = float(times[-1] - times[0])
+        absolute_start_s = float(model_time_offset_s) + elapsed_s
+        absolute_end_s = absolute_start_s + step_duration_s
+        step_rows.append({
+            "cycle": int(cycle_number),
+            "protocol_code": protocol_code,
+            "branch": branch,
+            "step_index": index,
+            "phase": phase,
+            "time_start_s": absolute_start_s,
+            "time_end_s": absolute_end_s,
+            "temperature_start_k": float(temperature[0]),
+            "temperature_end_k": float(temperature[-1]),
+            "temperature_source": temperature_source,
+            "plating_overpotential_min_v": float(np.min(eta)),
+            "plating_overpotential_max_v": float(np.max(eta)),
+            "deposition_mol": deposition,
+            "stripping_mol": stripping,
+            "dead_lithium_conversion_mol": dead_conversion,
+            "heat_balance": (
+                thermal_and_plating_step_diagnostics(
+                    step,
+                    thermal_config=thermal_config,
+                    accessible_fraction=accessible_fraction,
+                    dead_lithium_decay_constant_s=gamma0,
+                    sei_reference_thickness_m=sei_reference,
+                )
+                if thermal_config is not None
+                else None
+            ),
+        })
+        totals["deposition_mol"] += deposition
+        totals["stripping_mol"] += stripping
+        totals["dead_conversion_mol"] += dead_conversion
+        if include_trace:
+            voltage = _solution_series(step, "Terminal voltage [V]", expected_time_count=times.size)
+            current = _solution_series(step, "Current [A]", expected_time_count=times.size)
+            traces.append({
+                "cycle": int(cycle_number),
+                "protocol_code": protocol_code,
+                "branch": branch,
+                "phase": phase,
+                "time_s": (absolute_start_s + times - times[0]).tolist(),
+                "voltage_v": voltage.tolist(),
+                "current_a": current.tolist(),
+                "temperature_k": temperature.tolist(),
+            })
+        elapsed_s += step_duration_s
+    return step_rows, traces, totals
+
+
+def _wave1b_cycle_capacity(record: Mapping[str, Any]) -> dict[str, Any]:
+    components = _discharge_capacity_components(
+        (record.get("forward") or {}).get("step_results", [])
+    )
+    return {
+        "cycle": int(record["cycle_number"]),
+        "protocol_code": str(record["protocol_code"]),
+        "q_cc_ah": components["q_cc_ah"],
+        "q_cv_ah": components["q_cv_ah"],
+        "q_1c_ah": components["q_total_ah"],
+        "q_total_ah": components["q_total_ah"],
+        "whole_cell_lithium_residual_mol": record.get(
+            "whole_cell_lithium_balance_residual_mol"
+        ),
+        "duration_s": record.get("completed_model_time_s"),
+        "model_time_s": record.get("model_time_s"),
+        "pore_volume_residual_m3": (
+            record.get("boundary_update", {}).get("diagnostics", {}).get(
+                "physical_pore_volume_conservation_residual_m3"
+            )
+            if isinstance(record.get("boundary_update"), Mapping) else None
+        ),
+    }
+
+
+def _wave1b_discharge_capacity(step_results: Sequence[Mapping[str, Any]]) -> dict[str, float]:
+    from cccv_simulation.round5_hd_contrast import extract_cc_cv_discharge
+
+    return extract_cc_cv_discharge(step_results)
+
+
+def _wave1b_run_cycles(
+    *,
+    engine,
+    cycles: Sequence[int],
+    forced_code: str | None,
+    branch: str,
+    thermal_config: Mapping[str, Any] | None,
+    raw: dict[str, Any],
+    primary: bool,
+    trace_cycles: set[int],
+) -> tuple[bool, dict[str, float]]:
+    totals = {"deposition_mol": 0.0, "stripping_mol": 0.0, "dead_conversion_mol": 0.0}
+    if branch in {"H_381_400", "D_381_400"}:
+        inherited = raw["cumulative_by_branch"].get("h380_parent")
+    elif branch.startswith("nominal_"):
+        inherited = raw["cumulative_by_branch"].get("nominal_primary")
+    elif branch.startswith("H_rpt"):
+        inherited = raw["cumulative_by_branch"].get("H_rpt") or raw["cumulative_by_branch"].get("H_381_400")
+    elif branch.startswith("D_rpt"):
+        inherited = raw["cumulative_by_branch"].get("D_rpt") or raw["cumulative_by_branch"].get("D_381_400")
+    else:
+        inherited = None
+    branch_cumulative = dict(inherited or {
+        "deposition_mol": 0.0,
+        "stripping_mol": 0.0,
+        "dead_conversion_mol": 0.0,
+    })
+    raw["cumulative_by_branch"][branch] = branch_cumulative
+    for cycle_number in cycles:
+        before_model_time = engine.model_time_s
+        record = engine.run_cycle(
+            int(cycle_number), explicit_protocol_code=forced_code
+        )
+        if record.get("status") != "completed" or record.get("accepted_for_continuation") is not True:
+            raw.setdefault("failures", []).append({
+                "stage": "cccv_cycle",
+                "cycle": int(cycle_number),
+                "branch": branch,
+                "status": record.get("status"),
+                "failure_message": record.get("failure_message"),
+                "failure_traceback": record.get("failure_traceback"),
+            })
+            return False, totals
+        row = _wave1b_cycle_capacity(record)
+        row["branch"] = branch
+        raw["branch_cycle_capacity_rows"].append(row)
+        if primary:
+            raw["cycle_capacity_rows"].append(row)
+        total_li = record.get("whole_cell_lithium_balance_residual_mol")
+        pore_residual = row.get("pore_volume_residual_m3")
+        cycle_gate = {
+            "cycle": int(cycle_number),
+            "branch": branch,
+            "whole_cell_lithium_residual_mol": total_li,
+            "raw_pore_volume_residual_m3": pore_residual,
+            "passed": bool(
+                total_li is not None
+                and math.isfinite(float(total_li))
+                and abs(float(total_li)) < LI_CLOSURE_LIMIT_MOL
+                and pore_residual == 0.0
+            ),
+        }
+        raw.setdefault("conservation_rows", []).append(cycle_gate)
+        if cycle_gate["passed"] is not True:
+            raw.setdefault("failures", []).append({
+                "stage": "cccv_cycle_conservation_gate",
+                **cycle_gate,
+            })
+            return False, totals
+        components = _discharge_capacity_components(
+            (record.get("forward") or {}).get("step_results", [])
+        )
+        raw["cc_cv_rows"].append({
+            "cycle": int(cycle_number),
+            "rpt_cycle": None,
+            "branch": branch,
+            "rate_c": 1.0,
+            "q_cc_ah": components["q_cc_ah"],
+            "q_cv_ah": components["q_cv_ah"],
+            "q_total_ah": components["q_total_ah"],
+            "status": "completed",
+        })
+        if cycle_number in (201, 301, 401):
+            recovery_row = next((
+                item for item in reversed(raw["rpt_recovery_rows"])
+                if item.get("rpt_cycle") == cycle_number - 1
+                and item.get("branch") == branch
+            ), None)
+            if recovery_row is not None:
+                previous_rows = [
+                    item for item in raw["branch_cycle_capacity_rows"]
+                    if int(item.get("cycle", -1)) == cycle_number - 1
+                ]
+                if cycle_number == 401:
+                    action_prefix = branch.split("_", 1)[0]
+                    previous_rows = [
+                        item for item in previous_rows
+                        if item.get("branch") == f"{action_prefix}_381_400"
+                    ] or previous_rows
+                q_previous = float(previous_rows[-1]["q_1c_ah"]) if previous_rows else None
+                recovery_row["q_1c_ah"] = components["q_total_ah"]
+                recovery_row["j_mAh"] = (
+                    None if q_previous is None
+                    else (components["q_total_ah"] - q_previous) * 1000.0
+                )
+                recovery_row["g_mAh"] = (
+                    None if recovery_row.get("q_0p1c_ah") is None
+                    else (components["q_total_ah"] - float(recovery_row["q_0p1c_ah"])) * 1000.0
+                )
+        step_rows, traces, integrals = _wave1b_step_records(
+            solution=engine.state,
+            cycle_number=int(cycle_number),
+            protocol_code=str(record["protocol_code"]),
+            branch=branch,
+            thermal_config=thermal_config,
+            parameter_values=engine.parameter_values,
+            accessible_fraction=float(engine.boundary.accessible_fraction),
+            model_time_offset_s=before_model_time,
+            include_trace=int(cycle_number) in trace_cycles,
+        )
+        raw["step_flux_rows"].extend(step_rows)
+        raw["time_traces"].extend(traces)
+        for key, value in integrals.items():
+            totals[key] += value
+            branch_cumulative[key] = float(branch_cumulative.get(key, 0.0)) + value
+        inventory = _wave1b_record_end_inventory(engine)
+        raw["lithium_flux_rows"].append({
+            "cycle": int(cycle_number),
+            "branch": branch,
+            "time_s": engine.model_time_s,
+            "reversible_plated_li_mol": inventory["plated_li_mol_end"],
+            "dead_li_mol": inventory["dead_li_mol_end"],
+            "deposition_mol": branch_cumulative["deposition_mol"],
+            "stripping_mol": branch_cumulative["stripping_mol"],
+            "dead_conversion_mol": branch_cumulative["dead_conversion_mol"],
+        })
+        if primary:
+            raw["cumulative_by_branch"]["nominal_primary"] = dict(branch_cumulative)
+    return True, totals
+
+
+def _wave1b_record_end_inventory(engine) -> dict[str, float]:
+    from cccv_simulation.round5_hd_contrast import _record_end_inventory
+
+    return _record_end_inventory(engine)
+
+
+def _wave1b_run_rpt(
+    *,
+    engine,
+    rpt_cycle: int,
+    reference: Mapping[str, Any],
+    observed_qv: np.ndarray,
+    thermal_config: Mapping[str, Any] | None,
+    raw: dict[str, Any],
+    branch: str,
+    trace_batches: bool = True,
+) -> dict[str, Any]:
+    from cccv_simulation.rpt_protocol import rebuild_boundary_and_handoff, run_nominal_rpt
+
+    incoming_mode = (
+        "counterfactual_cccv"
+        if engine._is_counterfactual_branch()
+        else "nominal_cccv"
+    )
+    elapsed = 0.0
+    current_boundary = [engine.boundary]
+    current_handoff = [engine._pending_handoff]
+    current_mechanical_lam = [engine.mechanical_lam_increment_mol]
+
+    def collect_batch(batch, solved):
+        nonlocal elapsed
+        plan_batch = batch.get("batch", batch)
+        coupled_record = {**dict(batch), "forward": solved}
+        try:
+            initial_conservation = _batch_initial_conservation(
+                coupled_record, current_handoff[0]
+            )
+            flux_closure = flux_consistent_lithium_closure(
+                coupled_record,
+                incoming_handoff=current_handoff[0],
+                incoming_boundary=current_boundary[0],
+                mechanical_lam_before_mol=float(current_mechanical_lam[0]),
+                parameter_values=engine.parameter_values,
+                accessible_fraction=float(current_boundary[0].accessible_fraction),
+            )
+            strict_flux = flux_closure.get("all_strict_lithium_residuals_mol", [])
+            gate_passed = bool(
+                abs(float(initial_conservation["whole_cell_lithium_residual_mol"])) < LI_CLOSURE_LIMIT_MOL
+                and float(initial_conservation["raw_pore_volume_residual_m3"]) == 0.0
+                and strict_flux
+                and all(abs(float(value)) < LI_CLOSURE_LIMIT_MOL for value in strict_flux)
+            )
+            gate = {
+                "rpt_cycle": rpt_cycle,
+                "batch_index": int(plan_batch["batch_index"]),
+                "branch": branch,
+                "whole_cell_lithium_residual_mol": initial_conservation[
+                    "whole_cell_lithium_residual_mol"
+                ],
+                "per_pool_flux_residuals_mol": flux_closure.get(
+                    "all_strict_lithium_residuals_mol"
+                ),
+                "raw_pore_volume_residual_m3": initial_conservation[
+                    "raw_pore_volume_residual_m3"
+                ],
+                "passed": gate_passed,
+            }
+            raw.setdefault("conservation_rows", []).append(gate)
+        except Exception as error:
+            gate = {
+                "rpt_cycle": rpt_cycle,
+                "batch_index": int(plan_batch.get("batch_index", -1)),
+                "branch": branch,
+                "passed": False,
+                "error": f"{type(error).__name__}: {error}",
+            }
+            raw.setdefault("conservation_rows", []).append(gate)
+        boundary, handoff = rebuild_boundary_and_handoff(coupled_record)
+        current_boundary[0] = boundary
+        current_handoff[0] = handoff
+        current_mechanical_lam[0] = float(batch["mechanical_lam_increment_mol"])
+        step_seconds = math.fsum(
+            float(step["end_time_s"]) - float(step["start_time_s"])
+            for step in solved.get("step_results", [])
+        )
+        batch_start = engine.model_time_s + elapsed
+        solution = solved.get("continuation_solution")
+        if solution is not None:
+            records, traces, _integrals = _wave1b_step_records(
+                solution=solution,
+                cycle_number=rpt_cycle,
+                protocol_code=str(plan_batch.get("history_code", "DMMHD")),
+                branch=branch,
+                thermal_config=thermal_config,
+                parameter_values=engine.parameter_values,
+                accessible_fraction=float(engine.boundary.accessible_fraction),
+                model_time_offset_s=batch_start,
+                include_trace=trace_batches and plan_batch.get("kind") == "full_discharge",
+            )
+            for row in records:
+                row["rpt_cycle"] = rpt_cycle
+                row["batch_index"] = int(plan_batch["batch_index"])
+                row["rpt_batch_kind"] = str(plan_batch["kind"])
+            for row in traces:
+                row["rpt_cycle"] = rpt_cycle
+                row["batch_index"] = int(plan_batch["batch_index"])
+                row["rpt_batch_kind"] = str(plan_batch["kind"])
+            raw["step_flux_rows"].extend(records)
+            raw["time_traces"].extend(traces)
+        raw["rpt_batch_rows"].append({
+            "rpt_cycle": rpt_cycle,
+            "branch": branch,
+            "batch_index": int(plan_batch["batch_index"]),
+            "kind": str(plan_batch["kind"]),
+            "mode_c_rate": float(plan_batch["mode_c_rate"]),
+            "completed_step_count": len(solved.get("step_results", [])),
+            "status": solved.get("status"),
+            "whole_cell_lithium_balance_residual_mol": solved.get(
+                "whole_cell_lithium_balance_residual_mol"
+            ),
+        })
+        elapsed += step_seconds
+
+    rpt = run_nominal_rpt(
+        rpt_cycle=rpt_cycle,
+        reference=reference,
+        starting_solution=engine.state,
+        starting_state_provenance=dict(engine.state_provenance),
+        boundary=engine.boundary,
+        handoff=engine._pending_handoff,
+        mechanical_lam_increment_mol=engine.mechanical_lam_increment_mol,
+        full_parameter_values=engine.parameter_values,
+        log10_7d_parameters=engine.log10_7d_parameters,
+        solver_factory=engine.solver_factory,
+        max_step_duration=engine.max_step_duration,
+        var_pts=engine.var_pts,
+        amount_tolerance_mol=engine.amount_tolerance_mol,
+        volume_tolerance_m3=engine.volume_tolerance_m3,
+        ec_partial_molar_volume_m3_mol=engine.ec_partial_molar_volume_m3_mol,
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+        negative_jtot_atol_a_m2=1e-10,
+        thermal_config=thermal_config,
+        incoming_protocol_mode=incoming_mode,
+        counterfactual_action_history=(
+            list(engine._counterfactual_action_history)
+            if incoming_mode == "counterfactual_cccv" else None
+        ),
+        on_accepted_batch=collect_batch,
+    )
+    if rpt.get("status") != "completed" or rpt.get("full_rpt_protocol_complete") is not True:
+        raw["failures"].append({
+            "stage": "full_rpt",
+            "rpt_cycle": rpt_cycle,
+            "branch": branch,
+            "status": rpt.get("status"),
+            "completed_batch_count": rpt.get("accepted_batch_count"),
+            "completed_step_count": rpt.get("completed_step_count"),
+            "failure_message": rpt.get("failure_message"),
+            "failure_traceback": rpt.get("failure_traceback"),
+        })
+        return {"status": rpt.get("status", "failed"), "rpt": rpt}
+    if rpt.get("completed_step_count") != 144 or rpt.get("accepted_batch_count") != 38:
+        raw["failures"].append({
+            "stage": "full_rpt_fixed_denominator_gate",
+            "rpt_cycle": rpt_cycle,
+            "branch": branch,
+            "completed_step_count": rpt.get("completed_step_count"),
+            "accepted_batch_count": rpt.get("accepted_batch_count"),
+            "expected_step_count": 144,
+            "expected_batch_count": 38,
+        })
+        return {"status": "rpt_fixed_denominator_failed", "rpt": rpt}
+    rpt_gates = [
+        row for row in raw.get("conservation_rows", [])
+        if row.get("rpt_cycle") == rpt_cycle and row.get("branch") == branch
+    ]
+    if len(rpt_gates) != 38 or any(row.get("passed") is not True for row in rpt_gates):
+        raw["failures"].append({
+            "stage": "rpt_batch_conservation_gate",
+            "rpt_cycle": rpt_cycle,
+            "branch": branch,
+            "expected_batch_count": 38,
+            "valid_gate_count": sum(row.get("passed") is True for row in rpt_gates),
+            "recorded_gate_count": len(rpt_gates),
+        })
+        return {"status": "rpt_conservation_gate_failed", "rpt": rpt}
+    model_time = float(rpt.get("completed_model_time_s", 0.0))
+    engine._model_time_s += model_time
+    engine._state = rpt["continuation_solution"]
+    engine._state_provenance = dict(rpt["continuation_state_provenance"])
+    engine.boundary = rpt["final_boundary"]
+    engine._pending_handoff = rpt["final_handoff"]
+    engine.mechanical_lam_increment_mol = float(rpt["mechanical_lam_increment_mol"])
+    engine._terminal = False
+
+    capacity_record = rpt.get("capacity_observation_record") or {}
+    discharge_steps = (capacity_record.get("forward") or {}).get("step_results", [])
+    qv_error = None
+    if discharge_steps:
+        from data_processing.mj1_raw_qv import concatenate_cc_cv_discharge_steps
+
+        q_sim, capacity_error_mah, qv_rmse_v = _interpolate_model_qv(
+            discharge_steps, observed_qv
+        )
+        model_q_ah, model_voltage_v, _model_curve_record = concatenate_cc_cv_discharge_steps(
+            discharge_steps
+        )
+        model_q_ah = np.asarray(model_q_ah, dtype=np.float64).reshape(-1)
+        model_voltage_v = np.asarray(model_voltage_v, dtype=np.float64).reshape(-1)
+        if model_q_ah.shape != model_voltage_v.shape or not np.isfinite(model_q_ah).all() or not np.isfinite(model_voltage_v).all():
+            raise ValueError(f"RPT{rpt_cycle} simulated Q-V curve is malformed")
+        for point_index, (q_value, voltage_value) in enumerate(zip(model_q_ah, model_voltage_v, strict=True)):
+            raw["simulated_rpt_qv_rows"].append({
+                "rpt_cycle": rpt_cycle,
+                "branch": branch,
+                "point_index": point_index,
+                "q_ah": float(q_value - model_q_ah[0]),
+                "voltage_v": float(voltage_value),
+                "data_role": "simulated_native_RPT_QV",
+            })
+        qv_error = {
+            "simulated_capacity_ah": q_sim,
+            "observed_capacity_ah": float(observed_qv[-1, 0]) * 3.5,
+            "capacity_error_mah": capacity_error_mah,
+            "qv_rmse_v": qv_rmse_v,
+            "full_measured_capacity_covered": bool(q_sim >= float(observed_qv[-1, 0]) * 3.5),
+        }
+        raw["error_rows"].append({
+            "rpt_cycle": rpt_cycle,
+            "branch": branch,
+            **qv_error,
+        })
+    discharge_capacity = _wave1b_discharge_capacity(discharge_steps) if discharge_steps else None
+    raw["cc_cv_rows"].append({
+        "rpt_cycle": rpt_cycle,
+        "branch": branch,
+        "rate_c": 0.1,
+        "q_cc_ah": None if discharge_capacity is None else discharge_capacity["q_cc_ah"],
+        "q_cv_ah": None if discharge_capacity is None else discharge_capacity["q_cv_ah"],
+        "q_total_ah": None if discharge_capacity is None else discharge_capacity["q_total_ah"],
+        "status": "completed" if discharge_capacity is not None else "missing_discharge_record",
+    })
+    raw["rpt_recovery_rows"].append({
+        "rpt_cycle": rpt_cycle,
+        "branch": branch,
+        "q_0p1c_ah": None if discharge_capacity is None else discharge_capacity["q_total_ah"],
+        "q_1c_ah": None,
+        "j_mAh": None,
+        "g_mAh": None,
+        "duration_s": model_time,
+        "full_rpt_protocol_complete": True,
+        "qv_error": qv_error,
+    })
+    branch_cumulative = dict(
+        raw["cumulative_by_branch"].get(branch)
+        or raw["cumulative_by_branch"].get("nominal_primary")
+        or {"deposition_mol": 0.0, "stripping_mol": 0.0, "dead_conversion_mol": 0.0}
+    )
+    rpt_step_rows = [
+        row for row in raw["step_flux_rows"]
+        if row.get("rpt_cycle") == rpt_cycle and row.get("branch") == branch
+    ]
+    for key, step_key in (
+        ("deposition_mol", "deposition_mol"),
+        ("stripping_mol", "stripping_mol"),
+        ("dead_conversion_mol", "dead_lithium_conversion_mol"),
+    ):
+        branch_cumulative[key] = float(branch_cumulative.get(key, 0.0)) + math.fsum(
+            float(row.get(step_key) or 0.0) for row in rpt_step_rows
+        )
+    raw["cumulative_by_branch"][branch] = branch_cumulative
+    final_inventory = _wave1b_record_end_inventory(engine)
+    raw["lithium_flux_rows"].append({
+        "cycle": int(rpt_cycle),
+        "rpt_cycle": int(rpt_cycle),
+        "branch": branch,
+        "time_s": engine.model_time_s,
+        "reversible_plated_li_mol": final_inventory["plated_li_mol_end"],
+        "dead_li_mol": final_inventory["dead_li_mol_end"],
+        **branch_cumulative,
+    })
+    return {"status": "completed", "rpt": rpt, "model_time_s": model_time}
+
+
+def _wave1b_run_isolated_probe(
+    *,
+    engine,
+    cycle_number: int,
+    branch: str,
+    probe_label: str,
+    thermal_config: Mapping[str, Any] | None,
+    initial_temperature_k: float | None = None,
+) -> dict[str, Any]:
+    from copy import deepcopy
+    import pybamm
+    from cccv_simulation.rpt_protocol import rpt_mode_list
+    from cccv_simulation.wetted_domain_forward import _run_coupled_boundary_cycle
+
+    mode = next(item for item in rpt_mode_list() if float(item["charge_c_rate"]) == 0.1)
+    specs = [
+        dict(step)
+        for group in ("full_charge_steps", "full_discharge_steps")
+        for step in mode[group]
+    ]
+    for step in specs:
+        step["termination_kind"] = "event"
+    probe_engine = engine.fork()
+    source_solution = engine.state
+    if initial_temperature_k is not None:
+        if thermal_config is None:
+            raise ValueError("ambient temperature remapping requires a lumped thermal arm")
+        from cccv_simulation.wetted_domain_forward import (
+            ACCESSIBLE_DOMAIN_INPUT,
+            _remap_solution_to_discretised_y0_with_thermal_state,
+        )
+
+        runner = probe_engine._make_forward()
+        target_y, mapping = _remap_solution_to_discretised_y0_with_thermal_state(
+            source_solution,
+            runner.model,
+            electrolyte_multiplier=1.0,
+            inputs={ACCESSIBLE_DOMAIN_INPUT: float(probe_engine.boundary.accessible_fraction)},
+            initial_temperature_k=float(initial_temperature_k),
+        )
+        from cccv_simulation.wetted_domain_forward import _thermal_state_identity
+
+        thermal_identity = _thermal_state_identity(runner.model)
+        source_state = np.asarray(
+            source_solution.last_state.y, dtype=np.float64
+        )
+        source_state = source_state[:, -1] if source_state.ndim > 1 else source_state.reshape(-1)
+        target_y = np.asarray(target_y, dtype=np.float64).reshape(-1)
+        thermal_indices = set(int(index) for index in thermal_identity["state_indices"])
+        if source_state.shape != target_y.shape or not thermal_indices:
+            raise ValueError("temperature-only probe requires an unchanged native differential state layout")
+        nonthermal_indices = [
+            index for index in range(target_y.size) if index not in thermal_indices
+        ]
+        relative_nonthermal_difference = float(np.max(
+            np.abs(target_y[nonthermal_indices] - source_state[nonthermal_indices])
+            / (1.0 + np.abs(source_state[nonthermal_indices]))
+        )) if nonthermal_indices else 0.0
+        if relative_nonthermal_difference > 1e-12:
+            raise ValueError(
+                "ambient temperature probe changed a native state outside the named temperature field"
+            )
+        temperature_index = next(iter(thermal_indices))
+        temperature_scale = float(thermal_identity["scale"])
+        temperature_reference = float(thermal_identity["reference"])
+        target_y[temperature_index] = (
+            float(initial_temperature_k) - temperature_reference
+        ) / temperature_scale
+        mapping["ambient_temperature_override"] = {
+            "temperature_state_index": temperature_index,
+            "temperature_k": float(initial_temperature_k),
+            "relative_non_temperature_state_max_difference": relative_nonthermal_difference,
+            "only_named_temperature_state_changed": True,
+        }
+        t0 = float(np.asarray(source_solution.t, dtype=np.float64).reshape(-1)[-1])
+        inputs = dict(source_solution.all_inputs[-1])
+        inputs[ACCESSIBLE_DOMAIN_INPUT] = float(probe_engine.boundary.accessible_fraction)
+        ambient_solution = pybamm.Solution(
+            [np.asarray([t0], dtype=np.float64)],
+            [target_y.reshape(-1, 1)],
+            [runner.model],
+            [inputs],
+            check_solution=False,
+        )
+        probe_engine._state = ambient_solution
+        probe_engine._step_runtime_cache = __import__(
+            "cccv_simulation.step_runtime_cache", fromlist=["StepRuntimeCache"]
+        ).StepRuntimeCache()
+        initial_temperature = float(
+            _solution_endpoint_value(
+                ambient_solution.last_state,
+                TEMPERATURE_VARIABLE,
+                0,
+            )
+        )
+        if not math.isclose(initial_temperature, initial_temperature_k, rel_tol=0, abs_tol=1e-8):
+            raise RuntimeError("ambient probe state did not map to the requested physical temperature")
+    else:
+        runner = probe_engine._make_forward()
+        mapping = None
+        try:
+            initial_temperature = _solution_endpoint_value(
+                source_solution.last_state,
+                TEMPERATURE_VARIABLE,
+                -1,
+            )
+        except (KeyError, ValueError):
+            if thermal_config is not None:
+                raise
+            initial_temperature = REFERENCE_TEMPERATURE_K
+    before = engine._snapshot()
+    provenance = dict(probe_engine.state_provenance)
+    counterfactual = engine._is_counterfactual_branch()
+    completion = {
+        **provenance,
+        "cell_id": CELL_ID,
+        "completed_cycle": int(cycle_number),
+        "completed_event": f"{probe_label}_isolated_0p1c_probe_complete",
+        "state_kind": "pybamm_solution",
+        "source": "issue38_track_a.same_state_temperature_probe",
+        "diagnostic_only": True,
+        "production_continuation_eligible": False,
+        "is_counterfactual": bool(counterfactual),
+        "protocol_mode": "counterfactual_cccv" if counterfactual else "nominal_cccv",
+    }
+    coupled = _run_coupled_boundary_cycle(
+        runner,
+        cycle_number=int(cycle_number),
+        rpt_cycle=int(cycle_number) if int(cycle_number) in (200, 300, 400, 500) else None,
+        boundary=deepcopy(probe_engine.boundary),
+        mechanical_lam_increment_mol=float(probe_engine.mechanical_lam_increment_mol),
+        ec_partial_molar_volume_m3_mol=probe_engine.ec_partial_molar_volume_m3_mol,
+        forward_call=lambda: runner._run(
+            key=f"issue38_{probe_label}_{branch}_{int(cycle_number)}",
+            phase="capacity_probe",
+            cycle_number=int(cycle_number),
+            protocol_code=str(provenance.get("protocol_code", "D")),
+            specs=specs,
+            starting_solution=probe_engine.state,
+            starting_state_provenance=provenance,
+            completion_provenance=completion,
+        ),
+    )
+    if coupled.get("status") != "completed" or coupled.get("accepted_for_continuation") is not True:
+        raise RuntimeError(
+            f"{probe_label} isolated 0.1C probe failed: {coupled.get('status')} "
+            f"{coupled.get('failure_message')}"
+        )
+    step_results = coupled["forward"].get("step_results", [])
+    capacity = _wave1b_discharge_capacity(step_results)
+    after = engine._snapshot()
+    unchanged = bool(
+        after.state is before.state
+        and after.boundary is before.boundary
+        and after.handoff is before.handoff
+        and after.model_time_s == before.model_time_s
+        and after.mechanical_lam_increment_mol == before.mechanical_lam_increment_mol
+        and dict(after.provenance) == dict(before.provenance)
+    )
+    if not unchanged:
+        raise RuntimeError("isolated temperature probe mutated the source state")
+    conservation = _batch_initial_conservation(coupled, probe_engine._pending_handoff)
+    if (
+        abs(float(conservation["whole_cell_lithium_residual_mol"])) >= LI_CLOSURE_LIMIT_MOL
+        or float(conservation["raw_pore_volume_residual_m3"]) != 0.0
+    ):
+        raise RuntimeError(f"{probe_label} isolated probe failed strict lithium/pore conservation")
+    return {
+        "status": "completed",
+        "cycle": int(cycle_number),
+        "branch": branch,
+        "probe_label": probe_label,
+        "temperature_k": initial_temperature,
+        "initial_temperature_mapping": mapping,
+        "native_temperature_k": _solution_endpoint_value(
+            source_solution.last_state, TEMPERATURE_VARIABLE, -1
+        ),
+        "q_cc_ah": capacity["q_cc_ah"],
+        "q_cv_ah": capacity["q_cv_ah"],
+        "q_1c_ah": capacity["q_total_ah"],
+        "state_identity_unchanged": unchanged,
+        "conservation": conservation,
+    }
+
+
+def _wave1b_sham_trial(
+    *,
+    base_engine,
+    code: str,
+    branch: str,
+    target_elapsed_s: float,
+    target_neg_sto: float,
+    trim_li_mol: float,
+    iteration: int,
+) -> dict[str, Any]:
+    from cccv_simulation.round5_hd_contrast import _record_end_inventory
+    from cccv_simulation.wetted_domain_forward import _run_coupled_boundary_cycle
+
+    engine = base_engine.fork()
+    start_inventory = _record_end_inventory(engine)
+    start_neg_sto = float(start_inventory["neg_sto_end"])
+    n_negative_max = float(
+        _solution_endpoint_value(
+            engine.state,
+            "Total lithium in primary phase in negative electrode [mol]",
+            -1,
+        ) / start_neg_sto
+    )
+    current_a = 0.05 * 3.5
+    duration_s = abs(float(trim_li_mol)) * FARADAY_C_MOL / current_a
+    pure_rest = duration_s <= 1e-9
+    direction = "none" if pure_rest else "charge" if trim_li_mol > 0 else "discharge"
+    rest_s = float(target_elapsed_s) if pure_rest else float(target_elapsed_s) - duration_s
+    if not math.isfinite(rest_s) or rest_s <= 0:
+        raise ValueError("Wave 1B sham trim leaves no positive rest duration")
+    action_history = list(engine._counterfactual_action_history)
+    gates = []
+    elapsed = 0.0
+
+    def run_one(specs, suffix):
+        nonlocal elapsed
+        runner = engine._make_forward()
+        provenance = dict(engine.state_provenance)
+        completion = {
+            **provenance,
+            "cell_id": CELL_ID,
+            "completed_cycle": 400,
+            "completed_event": f"issue38_rpt400_{branch}_sham_{suffix}_complete",
+            "state_kind": "pybamm_solution",
+            "protocol_code": code,
+            "protocol_mode": "counterfactual_cccv",
+            "is_counterfactual": True,
+            "upstream_protocol_mode": "counterfactual_cccv",
+            "checkpoint_origin": "counterfactual_simulated",
+            "nominal_history_matched": False,
+            "counterfactual_action_history": action_history,
+            "no_rpt_sham_control": True,
+            "production_continuation_eligible": False,
+            "source": "issue38_track_a.equal_time_equal_theta_sham",
+        }
+        coupled = _run_coupled_boundary_cycle(
+            runner,
+            cycle_number=400,
+            rpt_cycle=400,
+            boundary=engine.boundary,
+            mechanical_lam_increment_mol=engine.mechanical_lam_increment_mol,
+            ec_partial_molar_volume_m3_mol=engine.ec_partial_molar_volume_m3_mol,
+            forward_call=lambda: runner._run(
+                key=f"issue38_{branch}_sham_i{iteration}_{suffix}",
+                phase="sham_conditioning",
+                cycle_number=400,
+                protocol_code=code,
+                specs=specs,
+                starting_solution=engine.state,
+                starting_state_provenance=provenance,
+                completion_provenance=completion,
+            ),
+        )
+        if coupled.get("status") != "completed" or coupled.get("accepted_for_continuation") is not True:
+            raise RuntimeError(
+                f"Wave 1B sham {suffix} failed: {coupled.get('status')} "
+                f"{coupled.get('failure_message')}"
+            )
+        step_rows = (coupled.get("forward") or {}).get("step_results", [])
+        elapsed += math.fsum(
+            float(row["end_time_s"]) - float(row["start_time_s"])
+            for row in step_rows
+        )
+        conservation = _batch_initial_conservation(coupled, engine._pending_handoff)
+        gates.append({
+            "lithium_balance_residual_mol": conservation["whole_cell_lithium_residual_mol"],
+            "pore_volume_residual_m3": conservation["raw_pore_volume_residual_m3"],
+            "passed": bool(
+                abs(conservation["whole_cell_lithium_residual_mol"]) < LI_CLOSURE_LIMIT_MOL
+                and conservation["raw_pore_volume_residual_m3"] == 0.0
+            ),
+        })
+        engine._state = coupled["forward"]["continuation_solution"]
+        engine._state_provenance = dict(
+            coupled["forward"]["continuation_state_provenance"]
+        )
+        transition = coupled["boundary_update"]
+        (
+            engine.boundary,
+            engine._pending_handoff,
+            engine.mechanical_lam_increment_mol,
+            engine._state,
+            engine._state_provenance,
+        ) = _handoff_after_coupled_result(coupled)
+        return coupled
+
+    _ = run_one([{
+        "phase": f"issue38_rpt400_{branch}_sham_rest",
+        "control": "REST",
+        "direction": "rest",
+        "termination_kind": "duration",
+        "duration_s": rest_s,
+    }], "rest")
+    rest_inventory = _record_end_inventory(engine)
+    rest_delta_plated = float(rest_inventory["plated_li_mol_end"]) - float(
+        start_inventory["plated_li_mol_end"]
+    )
+    if not pure_rest:
+        run_one([{
+            "phase": f"issue38_rpt400_{branch}_sham_trim_cc",
+            "control": "CC",
+            "direction": direction,
+            "c_rate": 0.05,
+            "nominal_current_a": current_a,
+            "termination_kind": "duration",
+            "duration_s": duration_s,
+        }], "trim")
+    end_inventory = _record_end_inventory(engine)
+    time_residual = elapsed - float(target_elapsed_s)
+    sto_residual = float(end_inventory["neg_sto_end"]) - float(target_neg_sto)
+    return {
+        "status": "matched" if abs(time_residual) <= 1e-3 and abs(sto_residual) <= 1e-5 else "unmatched",
+        "iteration": iteration,
+        "candidate_trim_li_mol": float(trim_li_mol),
+        "gross_trim_li_mol": n_negative_max * (float(target_neg_sto) - start_neg_sto),
+        "trim_direction": direction,
+        "target_elapsed_s": float(target_elapsed_s),
+        "actual_elapsed_s": elapsed,
+        "time_residual_s": time_residual,
+        "target_neg_sto": float(target_neg_sto),
+        "actual_neg_sto": float(end_inventory["neg_sto_end"]),
+        "neg_sto_residual": sto_residual,
+        "start_plated_li_mol": float(start_inventory["plated_li_mol_end"]),
+        "end_plated_li_mol": float(end_inventory["plated_li_mol_end"]),
+        "delta_plated_li_mol": float(end_inventory["plated_li_mol_end"])
+        - float(start_inventory["plated_li_mol_end"]),
+        "actual_rest_delta_plated_li_mol": rest_delta_plated,
+        "rest_duration_s": rest_s,
+        "trim_duration_s": 0.0 if pure_rest else duration_s,
+        "conservation_gates": gates,
+        "conservation_passed": bool(gates) and all(item["passed"] for item in gates),
+        "engine": engine,
+    }
+
+
+def _wave1b_calibrate_sham(
+    *,
+    base_engine,
+    rpt_engine,
+    branch: str,
+    rpt_duration_s: float,
+) -> dict[str, Any]:
+    from cccv_simulation.round5_hd_contrast import calibrate_sham_trim
+    from cccv_simulation.round5_hd_contrast import _record_end_inventory
+
+    start_neg = float(_record_end_inventory(base_engine)["neg_sto_end"])
+    n_negative_max = float(
+        _solution_endpoint_value(
+            base_engine.state,
+            "Total lithium in primary phase in negative electrode [mol]",
+            -1,
+        ) / start_neg
+    )
+    target_neg = float(_record_end_inventory(rpt_engine)["neg_sto_end"])
+    gross_trim = n_negative_max * (target_neg - start_neg)
+
+    def evaluate(iteration: int, trim_li_mol: float) -> Mapping[str, Any]:
+        return _wave1b_sham_trial(
+            base_engine=base_engine,
+            code=branch,
+            branch=branch,
+            target_elapsed_s=rpt_duration_s,
+            target_neg_sto=target_neg,
+            trim_li_mol=trim_li_mol,
+            iteration=iteration,
+        )
+
+    calibrated = calibrate_sham_trim(
+        gross_trim_li_mol=gross_trim,
+        evaluator=evaluate,
+    )
+    selected = calibrated.get("selected")
+    if selected is None:
+        return {
+            "status": "indeterminate",
+            "calibration_status": calibrated.get("status"),
+            "iterations": [
+                {key: value for key, value in row.items() if key != "engine"}
+                for row in calibrated.get("iterations", [])
+            ],
+            "selected": None,
+            "match_gate": None,
+            "conservation_passed": False,
+            "engine": None,
+        }
+    selected_engine = selected.get("engine")
+    summary = {
+        key: value for key, value in selected.items() if key != "engine"
+    }
+    summary.update(
+        status=calibrated.get("status"),
+        calibration_status=calibrated.get("status"),
+        iterations=[
+            {key: value for key, value in row.items() if key != "engine"}
+            for row in calibrated.get("iterations", [])
+        ],
+        selected_iteration=calibrated.get("selected_iteration"),
+        match_gate={
+            "time_matched": abs(float(selected["time_residual_s"])) <= 1e-3,
+            "neg_sto_matched": abs(float(selected["neg_sto_residual"])) <= 1e-5,
+            "passed": abs(float(selected["time_residual_s"])) <= 1e-3
+            and abs(float(selected["neg_sto_residual"])) <= 1e-5,
+        },
+        engine=selected_engine,
+    )
+    return summary
+
+
+def _wave1b_probe_pair(
+    *,
+    engine,
+    cycle_number: int,
+    branch: str,
+    thermal_config: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    native = _wave1b_run_isolated_probe(
+        engine=engine,
+        cycle_number=cycle_number,
+        branch=branch,
+        probe_label=f"{branch}_native_temperature",
+        thermal_config=thermal_config,
+    )
+    ambient = (
+        native
+        if thermal_config is None
+        else _wave1b_run_isolated_probe(
+            engine=engine,
+            cycle_number=cycle_number,
+            branch=branch,
+            probe_label=f"{branch}_ambient_298p15k",
+            thermal_config=thermal_config,
+            initial_temperature_k=REFERENCE_TEMPERATURE_K,
+        )
+    )
+    difference_mAh = (float(native["q_1c_ah"]) - float(ambient["q_1c_ah"])) * 1000.0
+    return {
+        "cycle": cycle_number,
+        "branch": branch,
+        "native_temperature_probe": native,
+        "ambient_temperature_probe": ambient,
+        "native_temperature_q1c_ah": native["q_1c_ah"],
+        "ambient_temperature_q1c_ah": ambient["q_1c_ah"],
+        "direct_temperature_effect_mAh": difference_mAh,
+        "same_native_state_before_probe": True,
+        "both_probes_state_identity_unchanged": bool(
+            native.get("state_identity_unchanged") is True
+            and ambient.get("state_identity_unchanged") is True
+        ),
+    }
+
+
+def _wave1b_sham_capacity_probe(engine, *, cycle_number: int, branch: str, thermal_config):
+    return _wave1b_run_isolated_probe(
+        engine=engine,
+        cycle_number=cycle_number,
+        branch=f"{branch}_sham",
+        probe_label=f"{branch}_sham_rpt400",
+        thermal_config=thermal_config,
+    )
+
+
+def _wave1b_observed_shape_metrics(
+    observed_capacity_ah: Mapping[int, float | None],
+    simulated_rows: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    observed = [observed_capacity_ah.get(cycle) for cycle in range(401, 501)]
+    simulated_by_cycle = {int(row["cycle"]): float(row["q_1c_ah"]) for row in simulated_rows}
+    simulated = [simulated_by_cycle.get(cycle) for cycle in range(401, 501)]
+    missing_observed = [cycle for cycle, value in zip(range(401, 501), observed, strict=True) if value is None]
+    missing_simulated = [cycle for cycle, value in zip(range(401, 501), simulated, strict=True) if value is None]
+    if missing_observed or missing_simulated:
+        return {
+            "status": "incomplete",
+            "fixed_cycle_denominator": 100,
+            "observed_valid_count": 100 - len(missing_observed),
+            "simulated_valid_count": 100 - len(missing_simulated),
+            "missing_observed_cycles": missing_observed,
+            "missing_simulated_cycles": missing_simulated,
+            "no_values_imputed": True,
+        }
+    obs = np.asarray(observed, dtype=np.float64)
+    sim = np.asarray(simulated, dtype=np.float64)
+    residual = (sim - obs) * 1000.0
+    cycle = np.arange(1.0, 101.0)
+    coefficients = np.polyfit(cycle, sim * 1000.0, 2)
+    obs_coefficients = np.polyfit(cycle, obs * 1000.0, 2)
+    slope_10_50 = float(np.polyfit(cycle[9:50], (sim * 1000.0)[9:50], 1)[0])
+    slope_50_100 = float(np.polyfit(cycle[49:100], (sim * 1000.0)[49:100], 1)[0])
+    observed_slope_10_50 = float(np.polyfit(cycle[9:50], (obs * 1000.0)[9:50], 1)[0])
+    observed_slope_50_100 = float(np.polyfit(cycle[49:100], (obs * 1000.0)[49:100], 1)[0])
+    return {
+        "status": "completed",
+        "fixed_cycle_denominator": 100,
+        "observed_valid_count": 100,
+        "simulated_valid_count": 100,
+        "raw_q1_minus_q10_mAh": float((sim[0] - sim[9]) * 1000.0),
+        "observed_raw_q1_minus_q10_mAh": float((obs[0] - obs[9]) * 1000.0),
+        "wave_frozen_e10_mAh": float(((sim[0] - sim[10]) - (10.0 / 99.0) * (sim[0] - sim[-1])) * 1000.0),
+        "observed_wave_frozen_e10_mAh": float(((obs[0] - obs[10]) - (10.0 / 99.0) * (obs[0] - obs[-1])) * 1000.0),
+        "slope_10_50_mAh_per_cycle": slope_10_50,
+        "observed_slope_10_50_mAh_per_cycle": observed_slope_10_50,
+        "slope_50_100_mAh_per_cycle": slope_50_100,
+        "observed_slope_50_100_mAh_per_cycle": observed_slope_50_100,
+        "curvature_mAh_per_cycle2": float(2.0 * coefficients[0]),
+        "observed_curvature_mAh_per_cycle2": float(2.0 * obs_coefficients[0]),
+        "unshifted_1c_rmse_mAh": float(np.sqrt(np.mean(residual**2))),
+        "unshifted_1c_mae_mAh": float(np.mean(np.abs(residual))),
+        "unshifted_1c_signed_bias_mAh": float(np.mean(residual)),
+        "simulated_q1_q10_q100_ah": [float(sim[0]), float(sim[9]), float(sim[-1])],
+        "observed_q1_q10_q100_ah": [float(obs[0]), float(obs[9]), float(obs[-1])],
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+
+
+def _wave1b_load_parent(*, source_dir: Path):
+    summary_path = source_dir / "1a2_summary.json"
+    metadata_path = source_dir / "cell8_rpt100_checkpoint.json"
+    state_path = source_dir / "cell8_rpt100_isothermal_anchor.pkl"
+    if not all(path.is_file() and path.stat().st_size > 0 for path in (summary_path, metadata_path, state_path)):
+        raise FileNotFoundError("Wave 1B requires the complete Wave 1A-2 output and RPT100 parent checkpoint")
+    summary = load_json_object(summary_path)
+    if summary.get("all_wave1a_gates_passed") is not True:
+        raise RuntimeError("Wave 1A-2 gates did not pass; Wave 1B remains blocked")
+    metadata = load_json_object(metadata_path)
+    if (
+        metadata.get("contract_digest") != CONTRACT_DIGEST
+        or metadata.get("run_id") != RUN_ID
+        or metadata.get("cell_id") != CELL_ID
+        or metadata.get("rpt_cycle") != RPT_CYCLE
+        or metadata.get("thermal_mode") != "isothermal"
+        or metadata.get("material_volume_porosity_candidate") is not True
+    ):
+        raise ValueError("Wave 1A-2 RPT100 parent checkpoint has incompatible identity")
+    return summary, metadata, _load_solution_pickle(state_path), state_path
+
+
+def _wave1b_prepare_arm(
+    *,
+    arm: str,
+    parent_metadata: Mapping[str, Any],
+    parent_solution,
+    parent_state_path: Path,
+    source_dir: Path,
+    data_root: Path,
+    solver_config: Mapping[str, Any],
+    base_config: Mapping[str, Any],
+    domain_config: Mapping[str, Any],
+    prior_config: Mapping[str, Any],
+    prior_specs: Sequence[Any],
+):
+    is_p1 = arm.endswith("P1")
+    is_lumped = arm.startswith("lumped_")
+    candidate_coords = tuple(
+        float(value) for value in parent_metadata["candidate"]["sampling_coordinates_11d"]
+    )
+    p0 = tuple(float(value) for value in parent_metadata["candidate"]["seven_d_p0_log10"])
+    seven_d = p1_plating_perturbation(p0, prior_specs=prior_specs) if is_p1 else p0
+    if not math.isclose(p0[P1_AXIS_INDEX], -10.0, rel_tol=0.0, abs_tol=1e-12):
+        raise ValueError("Wave 1B requires the frozen P0 log10(k_Li) mode of -10.0")
+    if is_p1 and not math.isclose(
+        seven_d[P1_AXIS_INDEX], -8.60206, rel_tol=0.0, abs_tol=1e-8
+    ):
+        raise ValueError("Wave 1B P1 log10(k_Li) must equal the frozen -8.60206 perturbation")
+    candidate, _physical, _mechanism, _reservoir = _candidate_parameter_bundle(
+        coordinates=candidate_coords,
+        prior_config=prior_config,
+        mech_config=base_config,
+        p0_log10=seven_d,
+    )
+    boundary, handoff = _restore_boundary(parent_metadata)
+    provenance = dict(parent_metadata["continuation_state_provenance"])
+    thermal_config = lumped_thermal_config() if is_lumped else None
+    engine = _wave1b_new_engine(
+        candidate=candidate,
+        parent_solution=parent_solution,
+        boundary=boundary,
+        handoff=handoff,
+        mechanical_lam_increment_mol=float(parent_metadata["mechanical_lam_increment_mol"]),
+        state_provenance=provenance,
+        model_time_s=float(np.asarray(parent_solution.t, dtype=np.float64).reshape(-1)[-1]),
+        solver_config=solver_config,
+        domain_config=domain_config,
+        thermal_config=thermal_config,
+    )
+    return engine, candidate_coords, seven_d, thermal_config
+
+
+def _wave1b_build_analysis(
+    *,
+    arm: str,
+    raw: dict[str, Any],
+    observations: Mapping[str, Any],
+    metrics_by_branch: Mapping[str, Mapping[str, Any]],
+    thermal_config: Mapping[str, Any] | None,
+) -> None:
+    observed = observations["observed_cycle_capacity_ah"]
+    observed_h_to_d = None
+    if observed.get(400) is not None and observed.get(401) is not None:
+        observed_h_to_d = float(observed[401] - observed[400]) * 1000.0
+    raw["observed_h_to_d_j_mAh"] = observed_h_to_d
+    raw["observed_h_to_d_reference_mAh"] = 55.072
+    raw["observed_h_to_d_reference_difference_mAh"] = (
+        None if observed_h_to_d is None else observed_h_to_d - 55.072
+    )
+    recovery: dict[str, Any] = {}
+    for branch in ("H", "D"):
+        rpt = metrics_by_branch.get(f"{branch}_rpt", {})
+        sham = metrics_by_branch.get(f"{branch}_sham", {})
+        cycle400 = metrics_by_branch.get(f"{branch}_cycle400", {})
+        cycle401 = metrics_by_branch.get(f"{branch}_cycle401", {})
+        q400 = cycle400.get("q_1c_ah")
+        q401 = cycle401.get("q_1c_ah")
+        q01_rpt = rpt.get("q_0p1c_ah")
+        q01_rpt_probe = rpt.get("q_0p1c_probe_ah")
+        q01_sham = sham.get("q_0p1c_probe_ah")
+        j_rpt = None if q400 is None or q401 is None else (float(q401) - float(q400)) * 1000.0
+        j_sham = None if q400 is None else (
+            None if q01_sham is None else (float(q01_sham) - float(q400)) * 1000.0
+        )
+        g_rpt = None if q401 is None or q01_rpt is None else (float(q401) - float(q01_rpt)) * 1000.0
+        g_sham = None if q01_sham is None or q400 is None else (float(q01_sham) - float(q400)) * 1000.0
+        recovery[branch] = {
+            "J_rpt_mAh": j_rpt,
+            "J_sham_probe_mAh": j_sham,
+            "G_rpt_vs_0p1c_mAh": g_rpt,
+            "G_sham_probe_vs_cycle400_1c_mAh": g_sham,
+            "G_rpt_minus_sham_0p1c_probe_mAh": (
+                None if q01_rpt_probe is None or q01_sham is None
+                else (float(q01_rpt_probe) - float(q01_sham)) * 1000.0
+            ),
+            "RPT_minus_sham_0p1c_probe_mAh": (
+                None if q01_rpt_probe is None or q01_sham is None
+                else (float(q01_rpt_probe) - float(q01_sham)) * 1000.0
+            ),
+        }
+    h_j = recovery["H"]["J_rpt_mAh"]
+    d_j = recovery["D"]["J_rpt_mAh"]
+    dd_j = None if h_j is None or d_j is None else float(h_j) - float(d_j)
+    h_g = recovery["H"]["G_rpt_vs_0p1c_mAh"]
+    d_g = recovery["D"]["G_rpt_vs_0p1c_mAh"]
+    h_rpt_sham_g = recovery["H"]["G_rpt_minus_sham_0p1c_probe_mAh"]
+    d_rpt_sham_g = recovery["D"]["G_rpt_minus_sham_0p1c_probe_mAh"]
+    raw["interaction_rows"].append({
+        "arm": arm,
+        "J_H_to_D_mAh": h_j,
+        "J_D_to_D_mAh": d_j,
+        "dd_J_H_minus_D_mAh": dd_j,
+        "dd_j_mAh": dd_j,
+        "G_H_rpt_mAh": h_g,
+        "G_D_rpt_mAh": d_g,
+        "dd_G_H_minus_D_mAh": None if h_g is None or d_g is None else h_g - d_g,
+        "G_H_rpt_minus_sham_0p1c_mAh": h_rpt_sham_g,
+        "G_D_rpt_minus_sham_0p1c_mAh": d_rpt_sham_g,
+        "dd_G_rpt_sham_H_minus_D_mAh": (
+            None if h_rpt_sham_g is None or d_rpt_sham_g is None
+            else h_rpt_sham_g - d_rpt_sham_g
+        ),
+        "observed_h_to_d_j_mAh": observed_h_to_d,
+        "observed_reference_h_to_d_j_mAh": 55.072,
+        "dd_J_minus_observed_h_to_d_mAh": (
+            None if dd_j is None or observed_h_to_d is None else dd_j - observed_h_to_d
+        ),
+        "j_definition": "Q1C(D401 after full RPT400) minus Q1C(cycle 400 before RPT), H or D treatment branch",
+        "g_definition": "Q1C(D401 after RPT400) minus the completed RPT400 0.1C discharge capacity",
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    })
+    for branch in ("H_rpt", "D_rpt"):
+        row = next(
+            (item for item in raw["rpt_recovery_rows"] if item.get("branch") == branch and item.get("rpt_cycle") == 400),
+            None,
+        )
+        if row is not None:
+            q401 = metrics_by_branch.get(branch, {}).get("q_1c_ah")
+            if q401 is not None:
+                row["q_1c_ah"] = float(q401)
+                row["j_mAh"] = recovery[branch[0]]["J_rpt_mAh"]
+                row["g_mAh"] = recovery[branch[0]]["G_rpt_vs_0p1c_mAh"]
+    primary_trajectory = [
+        row for row in raw["cycle_capacity_rows"] if 401 <= int(row["cycle"]) <= 500
+    ]
+    shape = _wave1b_observed_shape_metrics(observed, primary_trajectory)
+    raw["trajectory_shape_comparison"] = shape
+    raw["recovery_analysis"] = {
+        "by_action_branch": recovery,
+        "dd_J_H_minus_D_mAh": dd_j,
+        "thermal_time_constant_s": (
+            None if thermal_config is None else float(
+                thermal_config["cell_heat_capacity_j_k"]
+                / (
+                    thermal_config["heat_transfer_coefficient_w_m2_k"]
+                    * thermal_config["cooling_area_m2"]
+                )
+            )
+        ),
+        "thermal_time_constant_formula": "tau=C_cell/(h*A)=42.1/(28*0.00418) s",
+        "observed_cycles_401_to_410_s": {
+            str(cycle): observed.get(cycle) for cycle in range(401, 411)
+        },
+        "early_recovery_cycle_capacity_rows": [
+            row for row in raw["cycle_capacity_rows"] if 401 <= int(row["cycle"]) <= 410
+        ],
+        "temperature_probes": list(raw["probe_rows"]),
+        "sham_match_rows": list(raw["sham_rows"]),
+        "post_rpt_shape_comparison": shape,
+        "quality_flags": dict(QUALITY_FLAGS),
+    }
+    mechanism_by_branch = {}
+    for branch in ("H", "D"):
+        allowed_branches = {
+            f"{branch}_381_400",
+            f"{branch}_rpt",
+            f"{branch}_rpt_H_to_D",
+        }
+        rows = [row for row in raw["step_flux_rows"] if row.get("branch") in allowed_branches]
+        deposition = math.fsum(float(row.get("deposition_mol", 0.0)) for row in rows)
+        stripping = math.fsum(float(row.get("stripping_mol", 0.0)) for row in rows)
+        dead = math.fsum(float(row.get("dead_lithium_conversion_mol", 0.0)) for row in rows)
+        net_reversible_return = stripping - deposition
+        mechanism_by_branch[branch] = {
+            "deposition_mol": deposition,
+            "stripping_mol": stripping,
+            "dead_lithium_conversion_mol": dead,
+            "net_reversible_return_mol": net_reversible_return,
+            "net_reversible_return_capacity_equivalent_mAh": (
+                net_reversible_return * FARADAY_C_MOL / 3.6
+            ),
+            "separation": "integrated reversible plated-Li inventory transfer; capacity residual also contains polarization and cutoff effects",
+        }
+    benchmark_metrics = {}
+    for reference_mol in BENCHMARK_REVERSIBLE_PLATED_LI_MOL:
+        benchmark_metrics[str(reference_mol)] = {
+            "benchmark_reversible_plated_li_mol": reference_mol,
+            "benchmark_capacity_equivalent_mAh": reference_mol * FARADAY_C_MOL / 3.6,
+            "by_action_branch": {
+                code: {
+                    **mechanism_by_branch[code],
+                    "net_return_minus_benchmark_mol": (
+                        mechanism_by_branch[code]["net_reversible_return_mol"] - reference_mol
+                    ),
+                    "net_return_to_benchmark_ratio": (
+                        mechanism_by_branch[code]["net_reversible_return_mol"] / reference_mol
+                    ),
+                }
+                for code in ("H", "D")
+            },
+        }
+    raw["mechanism_analysis"] = {
+        "directional_integrals_by_action_branch": mechanism_by_branch,
+        "reversible_plated_lithium_benchmarks": benchmark_metrics,
+        "cutoff_and_polarization_probes": [
+            row for row in raw["probe_rows"]
+            if "direct_temperature_effect_mAh" in row
+        ],
+        "RPT_vs_sham_probe_capacity_rows": [
+            row for row in raw["probe_rows"] if row.get("rpt_or_sham") in {"RPT", "Sham"}
+        ],
+        "no_parameter_truth_or_mechanism_verdict": True,
+    }
+    tau_s = raw.get("thermal_time_constant_s")
+    primary_d_cycles = [
+        row for row in raw["cycle_capacity_rows"] if 401 <= int(row["cycle"]) <= 410
+    ]
+    rpt400_time = max((
+        float(row["time_s"]) for row in raw["lithium_flux_rows"]
+        if row.get("branch") == "H_rpt" and row.get("cycle") == 400
+    ), default=None)
+    cycle_time_scale = []
+    if tau_s and rpt400_time is not None:
+        for count in (1, 4, 7, 10):
+            if len(primary_d_cycles) >= count:
+                elapsed_s = float(primary_d_cycles[count - 1]["model_time_s"]) - rpt400_time
+                cycle_time_scale.append({
+                    "completed_D_cycles": count,
+                    "elapsed_s": elapsed_s,
+                    "thermal_tau_s": tau_s,
+                    "elapsed_in_thermal_time_constants": elapsed_s / float(tau_s),
+                })
+    raw["recovery_analysis"]["thermal_relaxation_timescale"] = {
+        "tau_s": tau_s,
+        "tau_formula": "C_cell/(h*A)",
+        "D_cycles_after_RPT400": cycle_time_scale,
+        "post_RPT400_temperature_steps": [
+            row for row in raw["step_flux_rows"]
+            if row.get("branch") == "H_rpt" and 401 <= int(row.get("cycle", -1)) <= 410
+        ],
+        "interpretation_scope": "time-scale comparison only; direct temperature effects are measured by same-state native-temperature and 298.15 K probes",
+    }
+
+
+def run_wave1b_arm(
+    *,
+    data_root: str | Path,
+    source_dir: str | Path,
+    output_dir: str | Path,
+    arm: str,
+    resume: bool = False,
+) -> dict[str, Any]:
+    """Run one paired isothermal/lumped × P0/P1 Wave 1B experiment arm."""
+    if arm not in WAVE1B_ARM_NAMES:
+        raise ValueError(f"arm must be one of {WAVE1B_ARM_NAMES}")
+    data_root_path = Path(data_root).expanduser().resolve(strict=True)
+    source = Path(source_dir).expanduser().resolve(strict=True)
+    output = Path(output_dir).expanduser().resolve()
+    data_dir = output / "data"
+    checkpoint_dir = output / "checkpoints" / arm
+    data_dir.mkdir(parents=True, exist_ok=True)
+    target_path = data_dir / f"arm_{arm}.json"
+    progress_path = checkpoint_dir / "progress.json"
+    previous_attempt = None
+    if target_path.exists():
+        if not resume:
+            raise FileExistsError(f"refusing to overwrite Wave 1B arm output: {target_path}")
+        previous_attempt = load_json_object(target_path)
+        if previous_attempt.get("status") == "completed":
+            raise FileExistsError(f"completed Wave 1B arm output cannot be resumed: {target_path}")
+    _wave1a2, parent_metadata, parent_solution, parent_state_path = _wave1b_load_parent(
+        source_dir=source
+    )
+    root = Path(__file__).resolve().parents[2]
+    solver_config, base_config, domain_config, prior_config = _load_runtime_configs(root)
+    prior_specs = __import__(
+        "identification_7d.prior", fromlist=["load_li2025_7d_prior"]
+    ).load_li2025_7d_prior(root / "configs/internal/joule_mj1_7d_prior_margins.json")
+    observations = load_cell8_wave1b_observations(data_root_path)
+    reference = load_cell8_fresh_reference(data_root_path, protocol_code="DMMHD")
+    engine, coordinates, seven_d, thermal_config = _wave1b_prepare_arm(
+        arm=arm,
+        parent_metadata=parent_metadata,
+        parent_solution=parent_solution,
+        parent_state_path=parent_state_path,
+        source_dir=source,
+        data_root=data_root_path,
+        solver_config=solver_config,
+        base_config=base_config,
+        domain_config=domain_config,
+        prior_config=prior_config,
+        prior_specs=prior_specs,
+    )
+    context_key = engine._make_forward().runtime_context_key()
+    raw: dict[str, Any] = {
+        "schema_version": 1,
+        "arm": arm,
+        "cell_id": CELL_ID,
+        "history_code": "DMMHD",
+        "simulation_role": "paired native counterfactual simulation, not an observation or parameter truth",
+        "source_rpt100_checkpoint": str(parent_state_path),
+        "source_1a2_summary": str(source / "1a2_summary.json"),
+        "sampling_coordinates_11d": list(coordinates),
+        "seven_d_log10": list(seven_d),
+        "seven_d_branch": "P1 changes only log10(k_Li) to the registered upper bound" if arm.endswith("P1") else "P0 Li2025 prior mode",
+        "thermal_config": thermal_config,
+        "thermal_context_key": context_key,
+        "thermal_time_constant_s": None if thermal_config is None else float(
+            thermal_config["cell_heat_capacity_j_k"]
+            / (thermal_config["heat_transfer_coefficient_w_m2_k"] * thermal_config["cooling_area_m2"])
+        ),
+        "current_collector_thickness_m": [0.0, 0.0],
+        "wetted_area_weighting_applied_once": True,
+        "quality_flags": dict(QUALITY_FLAGS),
+        "provenance": {
+            **observations["provenance"],
+            "protocol_history": observations["history_code"],
+            "observed_cycle_capacity_source": observations["retention_source_path"],
+            "observed_cycle_capacity_protocol": observations["retention_capacity_protocol"],
+        },
+        "cycle_capacity_rows": [],
+        "branch_cycle_capacity_rows": [],
+        "observed_cycle_capacity_rows": [
+            {"cycle": cycle, "q_1c_ah": value, "source": "Retention.csv", "cell_id": CELL_ID}
+            for cycle, value in sorted(observations["observed_cycle_capacity_ah"].items())
+        ],
+        "observed_rpt_qv_rows": [],
+        "simulated_rpt_qv_rows": [],
+        "lithium_flux_rows": [],
+        "step_flux_rows": [],
+        "time_traces": [],
+        "cc_cv_rows": [],
+        "rpt_batch_rows": [],
+        "conservation_rows": [],
+        "rpt_recovery_rows": [],
+        "interaction_rows": [],
+        "error_rows": [],
+        "probe_rows": [],
+        "sham_rows": [],
+        "q1_q10_rows": [],
+        "failures": [],
+        "cumulative_by_branch": {},
+        "cumulative_deposition_mol": 0.0,
+        "cumulative_stripping_mol": 0.0,
+        "cumulative_dead_conversion_mol": 0.0,
+        "branch_metrics": {},
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "release_ready": False,
+        "exact_waveform_match": False,
+    }
+    if progress_path.is_file():
+        if not resume:
+            raise FileExistsError(
+                f"partial Wave 1B artifacts exist for {arm}; pass --resume to continue from a native checkpoint"
+            )
+        previous = load_json_object(progress_path)
+        if (
+            previous.get("arm") != arm
+            or previous.get("source_rpt100_checkpoint") != str(parent_state_path)
+            or tuple(previous.get("sampling_coordinates_11d", ())) != tuple(coordinates)
+            or tuple(previous.get("seven_d_log10", ())) != tuple(seven_d)
+            or previous.get("thermal_config") != thermal_config
+        ):
+            raise ValueError("Wave 1B progress manifest differs from the requested arm context")
+        raw = previous
+        if resume:
+            prior_failure_rows = list(raw.get("failures", []))
+            if prior_failure_rows:
+                raw.setdefault("prior_failed_attempt_failures", []).extend(prior_failure_rows)
+            raw["failures"] = []
+    elif any(checkpoint_dir.glob("*.json")):
+        raise ValueError("Wave 1B checkpoints exist without their progress manifest; refusing an incomplete resume")
+    if previous_attempt is not None:
+        history = list(raw.get("prior_failed_attempts", []))
+        history.append(previous_attempt)
+        raw["prior_failed_attempts"] = history
+    if not raw.get("observed_rpt_capacity_rows"):
+        for cycle, record in observations["rpt_qv"].items():
+            raw.setdefault("observed_rpt_capacity_rows", []).append({
+                "rpt_cycle": int(cycle),
+                "capacity_0p1c_ah": float(record["capacity_ah"]),
+                "source": record["source_path"],
+                "cell_id": CELL_ID,
+            })
+    if not raw.get("observed_rpt_qv_rows"):
+        for cycle, record in observations["rpt_qv"].items():
+            qv = np.asarray(record["q_v"], dtype=np.float64)
+            raw["observed_rpt_qv_rows"].extend({
+                "rpt_cycle": int(cycle),
+                "point_index": index,
+                "q_ah": float(row[0]) * 3.5,
+                "voltage_v": float(row[1]) * 1.7 + 2.5,
+                "cell_id": CELL_ID,
+                "source": record["source_path"],
+                "data_role": "measured_cell8_RPT_QV",
+            } for index, row in enumerate(qv))
+
+    branch_metrics: dict[str, dict[str, Any]] = dict(raw.get("branch_metrics", {}))
+
+    def checkpoint(node: str, current_engine) -> None:
+        metadata_path = checkpoint_dir / f"{node}.json"
+        state_path = checkpoint_dir / f"{node}.pkl"
+        if metadata_path.is_file() and state_path.is_file():
+            paths = {"metadata": str(metadata_path), "state": str(state_path)}
+        else:
+            paths = _wave1b_save_checkpoint(
+                checkpoint_dir=checkpoint_dir,
+                node=node,
+                arm=arm,
+                engine=current_engine,
+                sampling_coordinates_11d=coordinates,
+                thermal_config=thermal_config,
+                source_checkpoint=parent_state_path,
+            )
+        if not any(row.get("node") == node for row in raw.get("checkpoint_nodes", [])):
+            raw.setdefault("checkpoint_nodes", []).append({"node": node, **paths})
+        raw["branch_metrics"] = branch_metrics
+        _wave1b_atomic_progress(progress_path, raw)
+    resume_node = None
+    if resume:
+        for node in ("h380", "rpt300", "rpt200"):
+            if (checkpoint_dir / f"{node}.json").is_file():
+                resume_node = node
+                engine, _resume_metadata = _wave1b_restore_checkpoint(
+                    metadata_path=checkpoint_dir / f"{node}.json",
+                    arm=arm,
+                    seed_engine=engine,
+                    expected_sampling_coordinates_11d=coordinates,
+                    expected_thermal_config=thermal_config,
+                )
+                break
+    success = True
+    if resume_node is None:
+        success, _ = _wave1b_run_cycles(
+            engine=engine,
+            cycles=range(101, 201),
+            forced_code=None,
+            branch="nominal_DMMHD",
+            thermal_config=thermal_config,
+            raw=raw,
+            primary=True,
+            trace_cycles=set(),
+        )
+        if success:
+            rpt200 = _wave1b_run_rpt(
+                engine=engine,
+                rpt_cycle=200,
+                reference=reference,
+                observed_qv=observations["rpt_qv"][200]["q_v"],
+                thermal_config=thermal_config,
+                raw=raw,
+                branch="nominal_M_to_M",
+            )
+            success = rpt200.get("status") == "completed"
+            if success:
+                checkpoint("rpt200", engine)
+    if success and resume_node != "h380":
+        if resume_node != "rpt300":
+            success, _ = _wave1b_run_cycles(
+                engine=engine,
+                cycles=range(201, 301),
+                forced_code=None,
+                branch="nominal_M_to_M",
+                thermal_config=thermal_config,
+                raw=raw,
+                primary=True,
+                trace_cycles=set(),
+            )
+            if success:
+                rpt300 = _wave1b_run_rpt(
+                    engine=engine,
+                    rpt_cycle=300,
+                    reference=reference,
+                    observed_qv=observations["rpt_qv"][300]["q_v"],
+                    thermal_config=thermal_config,
+                    raw=raw,
+                    branch="nominal_M_to_H",
+                )
+                success = rpt300.get("status") == "completed"
+                if success:
+                    checkpoint("rpt300", engine)
+        if success:
+            success, _ = _wave1b_run_cycles(
+                engine=engine,
+                cycles=range(301, 381),
+                forced_code=None,
+                branch="nominal_M_to_H",
+                thermal_config=thermal_config,
+                raw=raw,
+                primary=True,
+                trace_cycles=set(),
+            )
+            if success:
+                raw["cumulative_by_branch"]["h380_parent"] = dict(
+                    raw["cumulative_by_branch"].get("nominal_primary", {})
+                )
+                checkpoint("h380", engine)
+    if success:
+        common_native_y = np.asarray(engine.state.last_state.y, dtype=np.float64).copy()
+        common_boundary = _json_value(asdict(engine.boundary))
+        common_handoff = _json_value(asdict(engine._pending_handoff))
+        for code in ("H", "D"):
+            branch_name = f"{code}_381_400"
+            cycle_node = f"{code.lower()}_cycle400"
+            cycle_metadata = checkpoint_dir / f"{cycle_node}.json"
+            if cycle_metadata.is_file():
+                action_engine, _ = _wave1b_restore_checkpoint(
+                    metadata_path=cycle_metadata,
+                    arm=arm,
+                    seed_engine=engine.fork(),
+                    expected_sampling_coordinates_11d=coordinates,
+                    expected_thermal_config=thermal_config,
+                )
+            else:
+                action_engine = engine.fork_counterfactual(protocol_code=code)
+                raw["cumulative_by_branch"][branch_name] = dict(
+                    raw["cumulative_by_branch"].get("h380_parent", {})
+                )
+                success, _ = _wave1b_run_cycles(
+                    engine=action_engine,
+                    cycles=range(381, 401),
+                    forced_code=code,
+                    branch=branch_name,
+                    thermal_config=thermal_config,
+                    raw=raw,
+                    primary=(code == "H"),
+                    trace_cycles=set(range(381, 401)),
+                )
+                if not success:
+                    break
+                cycle400_rows = [
+                    row for row in raw["branch_cycle_capacity_rows"]
+                    if row["cycle"] == 400 and row["branch"] == branch_name
+                ]
+                branch_metrics[f"{code}_cycle400"] = cycle400_rows[-1] if cycle400_rows else {}
+                checkpoint(cycle_node, action_engine)
+            if f"{code}_cycle400" not in branch_metrics:
+                cycle400_rows = [
+                    row for row in raw["branch_cycle_capacity_rows"]
+                    if row["cycle"] == 400 and row["branch"] == branch_name
+                ]
+                branch_metrics[f"{code}_cycle400"] = cycle400_rows[-1] if cycle400_rows else {}
+
+            pre_rpt_engine = action_engine.fork()
+            rpt_node = f"{code.lower()}_rpt400"
+            rpt_metadata_path = checkpoint_dir / f"{rpt_node}.json"
+            if rpt_metadata_path.is_file():
+                rpt_engine, _ = _wave1b_restore_checkpoint(
+                    metadata_path=rpt_metadata_path,
+                    arm=arm,
+                    seed_engine=action_engine.fork(),
+                    expected_sampling_coordinates_11d=coordinates,
+                    expected_thermal_config=thermal_config,
+                )
+                rpt_row = next((
+                    row for row in reversed(raw["rpt_recovery_rows"])
+                    if row.get("rpt_cycle") == 400 and row.get("branch") == f"{code}_rpt"
+                ), {})
+                rpt_result = {
+                    "status": "completed",
+                    "model_time_s": rpt_row.get("duration_s"),
+                }
+                q01_rpt = rpt_row.get("q_0p1c_ah")
+            else:
+                rpt_engine = action_engine.fork()
+                rpt_result = _wave1b_run_rpt(
+                    engine=rpt_engine,
+                    rpt_cycle=400,
+                    reference=reference,
+                    observed_qv=observations["rpt_qv"][400]["q_v"],
+                    thermal_config=thermal_config,
+                    raw=raw,
+                    branch=f"{code}_rpt",
+                )
+                if rpt_result.get("status") != "completed":
+                    success = False
+                    break
+                q01_rpt = next(
+                    (row.get("q_0p1c_ah") for row in reversed(raw["rpt_recovery_rows"])
+                     if row.get("rpt_cycle") == 400 and row.get("branch") == f"{code}_rpt"),
+                    None,
+                )
+                branch_metrics[f"{code}_rpt"] = {
+                    "q_0p1c_ah": q01_rpt,
+                    "rpt_duration_s": float(rpt_result["model_time_s"]),
+                    "rpt_summary": {
+                        "completed_step_count": rpt_result["rpt"].get("completed_step_count"),
+                        "accepted_batch_count": rpt_result["rpt"].get("accepted_batch_count"),
+                    },
+                }
+                checkpoint(rpt_node, rpt_engine)
+            rpt_engine.counterfactual_protocol_code = None
+            branch_metrics.setdefault(f"{code}_rpt", {
+                "q_0p1c_ah": q01_rpt,
+                "rpt_duration_s": rpt_result.get("model_time_s"),
+            })
+
+            d410_node = f"{code.lower()}_rpt_d410"
+            d410_metadata_path = checkpoint_dir / f"{d410_node}.json"
+            if d410_metadata_path.is_file():
+                rpt_engine, _ = _wave1b_restore_checkpoint(
+                    metadata_path=d410_metadata_path,
+                    arm=arm,
+                    seed_engine=rpt_engine.fork(),
+                    expected_sampling_coordinates_11d=coordinates,
+                    expected_thermal_config=thermal_config,
+                )
+            else:
+                diagnostics_done = f"{code}_rpt400_diagnostics" in raw.get("completed_stages", [])
+                if not diagnostics_done:
+                    rpt_probe = _wave1b_run_isolated_probe(
+                        engine=rpt_engine,
+                        cycle_number=400,
+                        branch=f"{code}_rpt",
+                        probe_label=f"{code.lower()}_rpt400_probe",
+                        thermal_config=thermal_config,
+                    )
+                    raw["probe_rows"].append({
+                        **rpt_probe,
+                        "rpt_or_sham": "RPT",
+                        "rpt_0p1c_capacity_ah": q01_rpt,
+                        "G_rpt_probe_minus_rpt_capacity_mAh": (
+                            None if q01_rpt is None
+                            else (float(rpt_probe["q_1c_ah"]) - float(q01_rpt)) * 1000.0
+                        ),
+                    })
+                    branch_metrics[f"{code}_rpt"]["q_0p1c_probe_ah"] = float(rpt_probe["q_1c_ah"])
+                    rpt_sham = _wave1b_calibrate_sham(
+                        base_engine=pre_rpt_engine,
+                        rpt_engine=rpt_engine,
+                        branch=code,
+                        rpt_duration_s=float(rpt_result["model_time_s"]),
+                    )
+                    sham_record = {key: value for key, value in rpt_sham.items() if key != "engine"}
+                    sham_record.update(arm=arm, branch=code, rpt_cycle=400)
+                    raw["sham_rows"].append(sham_record)
+                    sham_engine = rpt_sham.get("engine")
+                    if sham_engine is not None:
+                        sham_probe = _wave1b_sham_capacity_probe(
+                            sham_engine,
+                            cycle_number=400,
+                            branch=code,
+                            thermal_config=thermal_config,
+                        )
+                        raw["probe_rows"].append({
+                            **sham_probe,
+                            "rpt_or_sham": "Sham",
+                            "rpt_0p1c_capacity_ah": q01_rpt,
+                            "G_rpt_probe_minus_rpt_capacity_mAh": (
+                                None if q01_rpt is None
+                                else (float(sham_probe["q_1c_ah"]) - float(q01_rpt)) * 1000.0
+                            ),
+                        })
+                        branch_metrics[f"{code}_sham"] = {
+                            "q_0p1c_probe_ah": float(sham_probe["q_1c_ah"]),
+                            "match_gate": rpt_sham.get("match_gate"),
+                            "sham": sham_record,
+                        }
+                    else:
+                        branch_metrics[f"{code}_sham"] = {
+                            "q_0p1c_probe_ah": None,
+                            "match_gate": None,
+                            "sham": sham_record,
+                        }
+                    direct400 = _wave1b_probe_pair(
+                        engine=pre_rpt_engine,
+                        cycle_number=400,
+                        branch=f"{code}_H400",
+                        thermal_config=thermal_config,
+                    )
+                    raw["probe_rows"].append(direct400)
+                    raw.setdefault("completed_stages", []).append(f"{code}_rpt400_diagnostics")
+                    raw["branch_metrics"] = branch_metrics
+                    _wave1b_atomic_progress(progress_path, raw)
+
+                success, _ = _wave1b_run_cycles(
+                    engine=rpt_engine,
+                    cycles=range(401, 411),
+                    forced_code="D",
+                    branch=f"{code}_rpt",
+                    thermal_config=thermal_config,
+                    raw=raw,
+                    primary=(code == "H"),
+                    trace_cycles=set(range(401, 411)),
+                )
+                if not success:
+                    break
+                d401_row = next(
+                    row for row in reversed(raw["branch_cycle_capacity_rows"])
+                    if int(row["cycle"]) == 401 and row["branch"] == f"{code}_rpt"
+                )
+                branch_metrics[f"{code}_rpt"]["q_1c_ah"] = d401_row["q_1c_ah"]
+                branch_metrics[f"{code}_cycle401"] = d401_row
+                direct401 = _wave1b_probe_pair(
+                    engine=rpt_engine,
+                    cycle_number=401,
+                    branch=f"{code}_D401",
+                    thermal_config=thermal_config,
+                )
+                raw["probe_rows"].append(direct401)
+                checkpoint(d410_node, rpt_engine)
+
+            rpt500_node = f"{code.lower()}_rpt500"
+            rpt500_metadata_path = checkpoint_dir / f"{rpt500_node}.json"
+            if rpt500_metadata_path.is_file():
+                rpt_engine, _ = _wave1b_restore_checkpoint(
+                    metadata_path=rpt500_metadata_path,
+                    arm=arm,
+                    seed_engine=rpt_engine.fork(),
+                    expected_sampling_coordinates_11d=coordinates,
+                    expected_thermal_config=thermal_config,
+                )
+            else:
+                success, _ = _wave1b_run_cycles(
+                    engine=rpt_engine,
+                    cycles=range(411, 501),
+                    forced_code="D",
+                    branch=f"{code}_rpt",
+                    thermal_config=thermal_config,
+                    raw=raw,
+                    primary=(code == "H"),
+                    trace_cycles=set(),
+                )
+                if not success:
+                    break
+                rpt500 = _wave1b_run_rpt(
+                    engine=rpt_engine,
+                    rpt_cycle=500,
+                    reference=reference,
+                    observed_qv=observations["rpt_qv"][500]["q_v"],
+                    thermal_config=thermal_config,
+                    raw=raw,
+                    branch=f"{code}_rpt_H_to_D",
+                )
+                if rpt500.get("status") != "completed":
+                    success = False
+                    break
+                checkpoint(rpt500_node, rpt_engine)
+
+        if success:
+            if not np.array_equal(common_native_y, np.asarray(engine.state.last_state.y, dtype=np.float64)):
+                raise RuntimeError("Wave 1B branch execution mutated the H380 common parent")
+            if common_boundary != _json_value(asdict(engine.boundary)) or common_handoff != _json_value(asdict(engine._pending_handoff)):
+                raise RuntimeError("Wave 1B branch execution mutated the H380 common parent inventories")
+
+    for code in ("H", "D"):
+        branch = f"{code}_rpt"
+        if any(row.get("branch") == branch for row in raw["q1_q10_rows"]):
+            continue
+        values = [
+            float(row["q_1c_ah"])
+            for row in raw["branch_cycle_capacity_rows"]
+            if row.get("branch") == branch and 401 <= int(row["cycle"]) <= 500
+        ]
+        raw["q1_q10_rows"].append({
+            "branch": branch,
+            "q1_to_q10_ah": values[:10],
+            "raw_q1_minus_q10_mAh": (
+                float((values[0] - values[9]) * 1000.0) if len(values) >= 10 else None
+            ),
+            "fixed_denominator": 10,
+            "valid_count": min(10, len(values)),
+        })
+
+    _wave1b_build_analysis(
+        arm=arm,
+        raw=raw,
+        observations=observations,
+        metrics_by_branch=branch_metrics,
+        thermal_config=thermal_config,
+    )
+    completed_rpt_nodes = {
+        int(row["rpt_cycle"])
+        for row in raw["rpt_recovery_rows"]
+        if row.get("full_rpt_protocol_complete") is True
+    }
+    completed_rpt_branches = {
+        (int(row["rpt_cycle"]), str(row["branch"]))
+        for row in raw["rpt_recovery_rows"]
+        if row.get("full_rpt_protocol_complete") is True
+    }
+    actual_capacity_rows = [
+        row for row in raw["cycle_capacity_rows"]
+        if row.get("branch") in {"nominal_DMMHD", "nominal_M_to_M", "nominal_M_to_H", "H_381_400", "H_rpt"}
+    ]
+    success = bool(
+        success
+        and {200, 300, 400, 500}.issubset(completed_rpt_nodes)
+        and {
+            (400, "H_rpt"),
+            (400, "D_rpt"),
+            (500, "H_rpt_H_to_D"),
+            (500, "D_rpt_H_to_D"),
+        }.issubset(completed_rpt_branches)
+        and not raw["failures"]
+        and len(actual_capacity_rows) == 400
+        and raw.get("trajectory_shape_comparison", {}).get("status") == "completed"
+        and bool(raw.get("conservation_rows"))
+        and all(row.get("passed") is True for row in raw["conservation_rows"])
+        and len(raw["sham_rows"]) == 2
+        and all(
+            isinstance(row.get("match_gate"), Mapping)
+            and row["match_gate"].get("passed") is True
+            and row.get("conservation_passed") is True
+            for row in raw["sham_rows"]
+        )
+    )
+    raw.update({
+        "status": "completed" if success else "incomplete_or_failed",
+        "fixed_rpt_denominator": [200, 300, 400, 500],
+        "completed_rpt_cycles": sorted(completed_rpt_nodes),
+        "primary_trajectory_cycle_count": len(actual_capacity_rows),
+        "expected_primary_trajectory_cycle_count": 400,
+        "rpt_trajectory_windows": {
+            "RPT200_to_RPT300": "M to M",
+            "RPT300_to_RPT400": "M to H",
+            "RPT400_to_RPT500": "H to D",
+        },
+        "branch_contract": {
+            "common_parent_checkpoint": "clean_native_RPT100_tail",
+            "H380_shared_parent": True,
+            "H_and_D_381_to_400_are_counterfactual_forks": True,
+            "each_action_fork_has_full_RPT400_and_equal_time_equal_negative_sto_sham": True,
+            "sham_continuation_eligibility": False,
+            "D401_to_D410_continues_full_RPT400_branches_only": True,
+            "no_extra_12_or_24_hour_rest": True,
+        },
+        "mechanism_benchmarks": raw["mechanism_analysis"][
+            "reversible_plated_lithium_benchmarks"
+        ],
+        "provenance": dict(raw["provenance"]),
+        "quality_flags": dict(QUALITY_FLAGS),
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "release_ready": False,
+        "exact_waveform_match": False,
+    })
+    if target_path.exists():
+        _wave1b_atomic_progress(target_path, raw)
+    else:
+        atomic_json(target_path, raw)
+    return raw

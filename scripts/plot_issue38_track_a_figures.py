@@ -37,6 +37,16 @@ FIGURES = (
 )
 
 
+def _fmt(value: Any) -> str:
+    if value is None:
+        return "NA"
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "NA"
+    return f"{number:.4f}" if np.isfinite(number) else "NA"
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--track-a-dir", type=Path, required=True)
@@ -267,16 +277,44 @@ def _flatten_source_rows(arms: Mapping[str, Mapping[str, Any]]) -> list[dict[str
     for arm, payload in arms.items():
         for key in (
             "cycle_capacity_rows",
+            "branch_cycle_capacity_rows",
             "observed_cycle_capacity_rows",
+            "observed_rpt_capacity_rows",
+            "observed_rpt_qv_rows",
+            "simulated_rpt_qv_rows",
             "lithium_flux_rows",
+            "step_flux_rows",
+            "rpt_batch_rows",
+            "conservation_rows",
             "cc_cv_rows",
             "rpt_recovery_rows",
             "interaction_rows",
             "error_rows",
             "probe_rows",
+            "sham_rows",
+            "q1_q10_rows",
         ):
             for row in _records(payload, key):
                 output.append({"arm": arm, "source_table": key, **row})
+        for trace in _records(payload, "time_traces"):
+            times = trace.get("time_s", [])
+            voltage = trace.get("voltage_v", [])
+            current = trace.get("current_a", [])
+            temperature = trace.get("temperature_k", [])
+            count = min(len(times), len(voltage), len(current), len(temperature))
+            for index in range(count):
+                output.append({
+                    "arm": arm,
+                    "source_table": "time_traces",
+                    "cycle": trace.get("cycle"),
+                    "branch": trace.get("branch"),
+                    "phase": trace.get("phase"),
+                    "sample_index": index,
+                    "time_s": times[index],
+                    "voltage_v": voltage[index],
+                    "current_a": current[index],
+                    "temperature_k": temperature[index],
+                })
     return output
 
 
@@ -353,6 +391,101 @@ def _save_figure(fig, figures_dir: Path, name: str) -> dict[str, str]:
     return {"png": str(png), "svg": str(svg)}
 
 
+def _scientific_summary(arms: Mapping[str, Mapping[str, Any]]) -> str:
+    lines = [
+        "# Issue #38 Track A Wave 1B：实测与原生反事实对照摘要",
+        "",
+        "本摘要只使用落盘的 cell_8 观测与已完成的 Wave 1B 仿真。未完成的分支保留为缺测，未补值。质量标志 `parameter_truth_available`、`verdict_emitted`、`release_ready` 与 `exact_waveform_match` 均保持 `false`。",
+        "",
+        "## 四臂结果",
+        "",
+        "| Arm | 状态 | 1C 未平移 RMSE (mAh) | MAE (mAh) | dd_J (mAh) | Sham 配平 | RPT200/300/400/500 |",
+        "|---|---|---:|---:|---:|---|---|",
+    ]
+    for arm in ARM_NAMES:
+        payload = arms.get(arm, {})
+        shape = payload.get("trajectory_shape_comparison", {})
+        interaction = next(iter(payload.get("interaction_rows", [])), {})
+        shams = payload.get("sham_rows", [])
+        sham_ok = bool(shams) and all(
+            (row.get("match_gate") or {}).get("passed") is True for row in shams
+        )
+        cycles = payload.get("completed_rpt_cycles", [])
+        lines.append(
+            "| {arm} | {status} | {rmse} | {mae} | {ddj} | {sham} | {cycles} |".format(
+                arm=arm,
+                status=payload.get("status", "missing"),
+                rmse=_fmt(shape.get("unshifted_1c_rmse_mAh")),
+                mae=_fmt(shape.get("unshifted_1c_mae_mAh")),
+                ddj=_fmt(interaction.get("dd_J_H_minus_D_mAh")),
+                sham="passed" if sham_ok else "failed or incomplete",
+                cycles=",".join(str(value) for value in cycles) or "none",
+            )
+        )
+    lines.extend(["", "## 观察到的边界与机理量", ""])
+    for arm in ARM_NAMES:
+        payload = arms.get(arm, {})
+        recovery = payload.get("recovery_analysis", {})
+        shape = recovery.get("post_rpt_shape_comparison", {})
+        observed_j = payload.get("observed_h_to_d_j_mAh")
+        benchmarks = payload.get("mechanism_analysis", {}).get("reversible_plated_lithium_benchmarks", {})
+        mechanism = payload.get("mechanism_analysis", {}).get("directional_integrals_by_action_branch", {})
+        lines.append(f"### {arm}")
+        lines.append("")
+        if shape.get("status") == "completed":
+            lines.append(
+                "- H→D retention `J_obs`: {j} mAh；H−D 模拟 `dd_J`: {ddj} mAh；未平移 1C 误差 RMSE/MAE：{rmse}/{mae} mAh。".format(
+                    j=_fmt(observed_j),
+                    ddj=_fmt(next(iter(payload.get("interaction_rows", [])), {}).get("dd_J_H_minus_D_mAh")),
+                    rmse=_fmt(shape.get("unshifted_1c_rmse_mAh")),
+                    mae=_fmt(shape.get("unshifted_1c_mae_mAh")),
+                )
+            )
+            lines.append(
+                "- 401–500 圈 raw Q1–Q10、冻结 E10、斜率与曲率均在 [原始 arm JSON](arm_{arm}.json) 和 source CSV 中保留。".format(arm=arm)
+            )
+        else:
+            lines.append("- 401–500 圈轨迹或对应实测容量不完整；未生成形状指标。")
+        lines.append(
+            "- RPT/sham 0.1C 探针与同态温度探针在 arm JSON 的 `probe_rows`/`sham_rows` 中保留；未将 sham 作为可生产续接 RPT 状态。"
+        )
+        if benchmarks:
+            for action in ("H", "D"):
+                flux = mechanism.get(action, {})
+                lines.append(
+                    "- {action} 分支：沉积/剥离/死锂转化 = {dep}/{strip}/{dead} mol；净可逆回流 = {ret} mol（{mah} mAh 等效）。基准比值见 `mechanism_analysis`。".format(
+                        action=action,
+                        dep=_fmt(flux.get("deposition_mol")),
+                        strip=_fmt(flux.get("stripping_mol")),
+                        dead=_fmt(flux.get("dead_lithium_conversion_mol")),
+                        ret=_fmt(flux.get("net_reversible_return_mol")),
+                        mah=_fmt(flux.get("net_reversible_return_capacity_equivalent_mAh")),
+                    )
+                )
+        thermal = recovery.get("thermal_relaxation_timescale", {})
+        if thermal.get("tau_s") is not None:
+            ratios = ", ".join(
+                f"{row.get('completed_D_cycles')} 圈={_fmt(row.get('elapsed_in_thermal_time_constants'))} τ"
+                for row in thermal.get("D_cycles_after_RPT400", [])
+            ) or "cycle timing unavailable"
+            direct = [
+                row.get("direct_temperature_effect_mAh")
+                for row in payload.get("probe_rows", [])
+                if row.get("direct_temperature_effect_mAh") is not None
+            ]
+            lines.append(
+                f"- 热松弛时间常数 τ={_fmt(thermal.get('tau_s'))} s；D401 后时间比例：{ratios}。同态本温/298.15 K 探针容量差范围：{_fmt(min(direct) if direct else None)} 至 {_fmt(max(direct) if direct else None)} mAh。"
+            )
+        lines.append("")
+    lines.extend([
+        "## 解释范围",
+        "",
+        "DMMHD 模型轨迹、Retention.csv 的周期容量标签、以及 RPT Q–V 观测分别保存在不同字段。热态与 298.15 K 探针在相同 native state 上配对，用于量化直接温度效应；H/D 轨迹差异还包含状态演化。该对照不提供参数真值、机制裁决或精确原始电流波形匹配。",
+        "",
+    ])
+    return "\n".join(lines)
+
+
 def generate_figures(track_a_dir: Path) -> dict[str, Any]:
     root = Path(track_a_dir).expanduser().resolve()
     data_dir = root / "data"
@@ -385,7 +518,8 @@ def generate_figures(track_a_dir: Path) -> dict[str, Any]:
     table = _flatten_source_rows(arms)
     csv_path = data_dir / "issue38_track_a_figure_source.csv"
     json_path = data_dir / "issue38_track_a_figure_manifest.json"
-    if csv_path.exists() or json_path.exists():
+    summary_path = data_dir / "issue38_track_a_scientific_summary.md"
+    if csv_path.exists() or json_path.exists() or summary_path.exists():
         raise FileExistsError("refusing to overwrite figure source tables")
     fields = sorted({key for row in table for key in row})
     with csv_path.open("x", newline="", encoding="utf-8") as stream:
@@ -401,12 +535,15 @@ def generate_figures(track_a_dir: Path) -> dict[str, Any]:
         "data_availability": _data_availability(arms),
         "figures": generated,
         "source_csv": str(csv_path),
+        "scientific_summary": str(summary_path),
         "unmeasured_panel_policy": "explicitly label panel; no placeholder or fabricated curves",
         "parameter_truth_available": False,
         "verdict_emitted": False,
         "release_ready": False,
         "exact_waveform_match": False,
     }
+    with summary_path.open("x", encoding="utf-8") as stream:
+        stream.write(_scientific_summary(arms))
     with json_path.open("x", encoding="utf-8") as stream:
         json.dump(manifest, stream, ensure_ascii=False, indent=2)
         stream.write("\n")

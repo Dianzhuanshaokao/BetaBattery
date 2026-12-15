@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -23,6 +24,8 @@ from cccv_simulation.issue38_track_a import (
     _discharge_capacity_components,
     expected_lithium_pool_deltas_from_fluxes,
     p1_plating_perturbation,
+    load_cell8_wave1b_observations,
+    _wave1b_observed_shape_metrics,
     resolve_cell8_input_path,
     strict_conservation_gates,
     _hard_conservation_gate,
@@ -547,6 +550,81 @@ def test_cell8_preopen_guard_rejects_noncell8_path_and_symlink(tmp_path):
         resolve_cell8_input_path(root, symlink)
 
 
+def test_wave1b_observation_loader_reads_cell8_only_and_records_provenance(tmp_path):
+    import csv
+
+    data_root = tmp_path / "data"
+    retention = data_root / "LG_MJ1/raw/retention/Retention.csv"
+    retention.parent.mkdir(parents=True)
+    header = [""] + [str(value) for value in range(1, 9)]
+    action_row = ["CYC"] + ["DMMMM"] * 7 + ["DMMHD"]
+    rows = [header, action_row]
+    for cycle in (200, 201, 300, 400, 401, 500):
+        rows.append([str(cycle)] + ["9.0"] * 7 + [str(3.5 - cycle / 10000)])
+    with retention.open("w", newline="", encoding="utf-8") as stream:
+        csv.writer(stream).writerows(rows)
+    qv_dir = data_root / "LG_MJ1/observations/cell_8"
+    for cycle in (200, 300, 400, 500):
+        target = qv_dir / f"rpt_{cycle}"
+        target.mkdir(parents=True)
+        np.save(target / "observation_qv.npy", np.zeros((100, 2), dtype=np.float32))
+
+    loaded = load_cell8_wave1b_observations(data_root)
+
+    assert loaded["history_code"] == "DMMHD"
+    assert loaded["observed_cycle_capacity_ah"][400] == pytest.approx(3.46)
+    assert set(loaded["rpt_qv"]) == {200, 300, 400, 500}
+    assert loaded["provenance"]["cell8_rpt200_to_500_observations_read"] is True
+    assert loaded["provenance"]["test48_read"] is False
+    assert loaded["provenance"]["sealed_six_cells_read"] is False
+    assert loaded["provenance"]["sac_read"] is False
+    assert loaded["provenance"]["parameter_truth_available"] is False
+    assert loaded["provenance"]["verdict_emitted"] is False
+
+
+def test_wave1b_cli_exposes_one_arm_and_shared_source_checkpoint(tmp_path):
+    from scripts.joule_mj1_issue38_track_a import _parser
+
+    args = _parser().parse_args([
+        "--wave", "1B",
+        "--arm", "lumped_P1",
+        "--data-root", str(tmp_path / "data"),
+        "--output-dir", str(tmp_path / "wave1b"),
+        "--source-dir", str(tmp_path / "wave1a2"),
+        "--resume",
+    ])
+
+    assert args.wave == "1B"
+    assert args.arm == "lumped_P1"
+    assert args.source_dir == tmp_path / "wave1a2"
+    assert args.resume is True
+
+
+def test_wave1b_shape_metrics_keep_unshifted_1c_errors_and_fixed_denominator():
+    observed = {cycle: 3.2 - (cycle - 401) * 0.0005 for cycle in range(401, 501)}
+    simulated_rows = [
+        {"cycle": cycle, "q_1c_ah": value + 0.01}
+        for cycle, value in observed.items()
+    ]
+
+    result = _wave1b_observed_shape_metrics(observed, simulated_rows)
+
+    assert result["status"] == "completed"
+    assert result["fixed_cycle_denominator"] == 100
+    assert result["unshifted_1c_rmse_mAh"] == pytest.approx(10.0)
+    assert result["unshifted_1c_mae_mAh"] == pytest.approx(10.0)
+    assert result["wave_frozen_e10_mAh"] == pytest.approx(
+        ((3.21 - 3.205) - (10.0 / 99.0) * (3.21 - 3.1605)) * 1000.0
+    )
+
+    incomplete = dict(observed)
+    incomplete[450] = None
+    result = _wave1b_observed_shape_metrics(incomplete, simulated_rows)
+    assert result["status"] == "incomplete"
+    assert result["observed_valid_count"] == 99
+    assert result["no_values_imputed"] is True
+
+
 def test_liquid_ledger_labels_raw_config_delta_and_strict_pore_gate_never_rounds():
     from cccv_simulation.issue38_track_a import initial_liquid_inventory_ledger
 
@@ -872,6 +950,32 @@ def test_verified_anchor_loader_requires_actual_cccv_m1_and_11d_identity(tmp_pat
     )
     with pytest.raises(ValueError, match="actual CCCV M1"):
         _load_verified_cccv_anchor(path)
+
+
+def test_verified_anchor_loader_accepts_worker_b_actual_cccv_independent_replay_schema(tmp_path):
+    path = tmp_path / "worker_b_verified_anchor.json"
+    path.write_text(
+        json.dumps({
+            "cell_id": 8,
+            "rpt_cycle": 100,
+            "sampling_coordinates_11d": [float(value) for value in range(11)],
+            "physical_parameters_11d": [float(value + 1) for value in range(11)],
+            "actual_cccv_independent_replay": {
+                "stage": "selected_saved_candidate_fresh_independent_actual_cccv_replay",
+                "status": "completed",
+                "m1_passed": True,
+                "metrics": {"capacity_error_mAh": 0.07309034561986394},
+            },
+        }),
+        encoding="utf-8",
+    )
+
+    loaded = _load_verified_cccv_anchor(path)
+
+    assert loaded["coordinates_11d"] == [float(value) for value in range(11)]
+    assert loaded["physical_parameters_11d"] == [float(value + 1) for value in range(11)]
+    assert loaded["m1_error_mah"] == pytest.approx(0.07309034561986394)
+    assert loaded["m1_evidence"]["m1_passed"] is True
 
 
 def test_lumped_rhs_scales_generation_once_and_keeps_signed_cooling_physical():

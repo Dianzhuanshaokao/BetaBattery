@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the pre-authorized Issue #38 Round 2 Track A checks and convergence probe."""
+"""Run Issue #38 Round 2 Track A checks, one Wave 1B arm, or the convergence probe."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ from cccv_simulation.issue38_track_a import (
     run_flux_convergence_probe,
     run_wave1a1,
     run_wave1a2,
+    run_wave1b_arm,
+    WAVE1B_ARM_NAMES,
 )
 
 
@@ -21,11 +23,14 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--wave",
         required=True,
-        choices=("1A-1", "1A-2", "1A-ALL", "convergence-probe"),
+        choices=("1A-1", "1A-2", "1A-ALL", "1B", "convergence-probe"),
     )
     parser.add_argument("--data-root", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--anchor-json", type=Path)
+    parser.add_argument("--source-dir", type=Path)
+    parser.add_argument("--arm", choices=WAVE1B_ARM_NAMES)
+    parser.add_argument("--resume", action="store_true")
     return parser
 
 
@@ -37,8 +42,10 @@ def main(argv: list[str] | None = None) -> int:
             or os.environ.get("SLURM_JOB_PARTITION") != "CPUcompute"
         ):
             raise RuntimeError("Track A DFN solves and solver-backed regressions require a CPUcompute Slurm allocation")
-        if args.anchor_json is not None and args.wave == "1A-ALL":
+        if args.anchor_json is not None and args.wave != "1A-2":
             raise ValueError("--anchor-json is supported only for --wave 1A-2")
+        if args.resume and args.wave != "1B":
+            raise ValueError("--resume is supported only for --wave 1B")
         if args.wave == "convergence-probe":
             result = run_flux_convergence_probe(output_dir=args.output_dir)
             passed = result.get("all_short_physics_gates_passed") is True
@@ -70,24 +77,40 @@ def main(argv: list[str] | None = None) -> int:
                 data_root=args.data_root,
                 output_dir=args.output_dir,
             )
-        else:
+        elif args.wave == "1A-2":
             result = run_wave1a2(
                 data_root=args.data_root,
                 output_dir=args.output_dir,
                 anchor_json=args.anchor_json,
             )
+        else:
+            if args.arm is None or args.source_dir is None:
+                raise ValueError("Wave 1B requires both --arm and --source-dir")
+            result = run_wave1b_arm(
+                data_root=args.data_root,
+                source_dir=args.source_dir,
+                output_dir=args.output_dir,
+                arm=args.arm,
+                resume=args.resume,
+            )
+        passed = (
+            result.get("status") == "completed"
+            if args.wave == "1B"
+            else result.get(
+                "all_wave1a1_gates_passed",
+                result.get("all_wave1a_gates_passed", False),
+            )
+        )
         print(json.dumps({
             "wave": args.wave,
             "status": result.get("status"),
-            "all_wave1a_gates_passed": result.get(
-                "all_wave1a1_gates_passed",
-                result.get("all_wave1a_gates_passed", False),
+            "all_wave1a_gates_passed": (
+                result.get("all_wave1a1_gates_passed",
+                           result.get("all_wave1a_gates_passed", False))
+                if args.wave != "1B" else None
             ),
+            "all_wave1b_arm_gates_passed": passed if args.wave == "1B" else None,
         }, separators=(",", ":")), flush=True)
-        passed = result.get(
-            "all_wave1a1_gates_passed",
-            result.get("all_wave1a_gates_passed", False),
-        )
         return 0 if passed is True else 1
     except Exception as error:
         print(json.dumps({
