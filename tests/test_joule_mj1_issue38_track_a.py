@@ -925,6 +925,65 @@ def test_isothermal_posthoc_per_pool_quadrature_remains_diagnostic():
     assert result["per_pool_and_handoff_flux_residuals_mol"] == [4.3e-9, -3.0e-9]
 
 
+def test_posthoc_flux_residuals_do_not_enter_hard_lithium_gate():
+    from cccv_simulation.issue38_track_a import (
+        _lithium_residuals_for_conservation_gate,
+    )
+
+    lithium_residuals = [2.8e-17]
+    posthoc_flux_residuals = [2.944490192086091e-7]
+    hard_gate_residuals = _lithium_residuals_for_conservation_gate(
+        lithium_residuals,
+        posthoc_flux_residuals,
+        flux_is_hard_gate=False,
+    )
+    diagnostic_gate = strict_conservation_gates(
+        lithium_residuals_mol=hard_gate_residuals,
+        pore_residuals_m3=[0.0],
+    )
+    ode_flux_gate = strict_conservation_gates(
+        lithium_residuals_mol=_lithium_residuals_for_conservation_gate(
+            lithium_residuals,
+            posthoc_flux_residuals,
+            flux_is_hard_gate=True,
+        ),
+        pore_residuals_m3=[0.0],
+    )
+
+    assert diagnostic_gate["lithium_closure_passed"] is True
+    assert ode_flux_gate["lithium_closure_passed"] is False
+
+
+def test_clean_tail_conservation_gate_uses_only_physical_inventory_balances():
+    from cccv_simulation.issue38_track_a import (
+        _lithium_residuals_for_conservation_gate,
+    )
+
+    physical_inventory_residuals = [1.0e-16, -2.0e-17]
+    posthoc_per_pool_flux_residuals = [2.944490192086091e-7, -8.0e-8]
+
+    tail_gate = strict_conservation_gates(
+        lithium_residuals_mol=_lithium_residuals_for_conservation_gate(
+            physical_inventory_residuals,
+            posthoc_per_pool_flux_residuals,
+            flux_is_hard_gate=False,
+        ),
+        pore_residuals_m3=[0.0],
+    )
+    registered_ode_flux_gate = strict_conservation_gates(
+        lithium_residuals_mol=_lithium_residuals_for_conservation_gate(
+            physical_inventory_residuals,
+            posthoc_per_pool_flux_residuals,
+            flux_is_hard_gate=True,
+        ),
+        pore_residuals_m3=[0.0],
+    )
+
+    assert tail_gate["lithium_closure_passed"] is True
+    assert tail_gate["pore_exact_zero_passed"] is True
+    assert registered_ode_flux_gate["lithium_closure_passed"] is False
+
+
 def test_handoff_after_fraction_change_retains_native_source_fraction():
     from cccv_simulation.issue38_track_a import _handoff_after_coupled_result
     from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary

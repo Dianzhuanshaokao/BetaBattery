@@ -467,6 +467,19 @@ def strict_conservation_gates(
     }
 
 
+def _lithium_residuals_for_conservation_gate(
+    lithium_residuals_mol: Sequence[float],
+    flux_residuals_mol: Sequence[float],
+    *,
+    flux_is_hard_gate: bool,
+) -> list[float]:
+    """Keep posthoc per-pool quadrature out of hard gates unless ODE-registered."""
+    lithium = [float(value) for value in lithium_residuals_mol]
+    if not flux_is_hard_gate:
+        return lithium
+    return [*lithium, *(float(value) for value in flux_residuals_mol)]
+
+
 def validate_ai2020_clean_tail(
     result: Mapping[str, Any],
     *,
@@ -2239,7 +2252,11 @@ def _run_clean_rpt100_tail(
         "per_pool_and_total_lithium_residuals": per_pool_residuals,
         "strict_flux_residuals_mol": strict_flux_residuals,
         "conservation_gates": strict_conservation_gates(
-            lithium_residuals_mol=[*lithium_residuals, *strict_flux_residuals],
+            lithium_residuals_mol=_lithium_residuals_for_conservation_gate(
+                lithium_residuals,
+                strict_flux_residuals,
+                flux_is_hard_gate=False,
+            ),
             pore_residuals_m3=pore_residuals,
         ),
         "selected_sampling_coordinates_11d": list(runtime["sampling_coordinates_11d"]),
@@ -2580,6 +2597,32 @@ def _manual_rpt_history(
         "material_volume_porosity_candidate": True,
         "thermal_config": None if thermal_config is None else dict(thermal_config),
     }
+    flux_gate_flags = [
+        record.get("model_internal_flux_gate_passed") for record in records
+    ]
+    has_model_flux_gate = any(flag is not None for flag in flux_gate_flags)
+    all_batches_have_model_flux_gate = bool(flux_gate_flags) and all(
+        flag is not None for flag in flux_gate_flags
+    )
+    conservation = strict_conservation_gates(
+        lithium_residuals_mol=_lithium_residuals_for_conservation_gate(
+            li_residuals,
+            strict_flux_residuals,
+            flux_is_hard_gate=all_batches_have_model_flux_gate,
+        ),
+        pore_residuals_m3=pore_residuals,
+    )
+    model_flux_gate_passed = (
+        None
+        if not has_model_flux_gate
+        else all_batches_have_model_flux_gate
+        and all(flag is True for flag in flux_gate_flags)
+    )
+    if has_model_flux_gate and model_flux_gate_passed is not True:
+        conservation["lithium_closure_passed"] = False
+    conservation["model_internal_flux_gate_required"] = all_batches_have_model_flux_gate
+    conservation["model_internal_flux_gate_passed"] = model_flux_gate_passed
+    conservation["posthoc_per_pool_flux_is_diagnostic"] = not all_batches_have_model_flux_gate
     return {
         "status": "completed",
         "full_rpt_protocol_complete": True,
@@ -2595,10 +2638,7 @@ def _manual_rpt_history(
         "model_internal_flux_audit_count": len(model_flux_audits),
         "completed_batch_count": len(records),
         "completed_step_count": step_count,
-        "conservation_gates": strict_conservation_gates(
-            lithium_residuals_mol=[*li_residuals, *strict_flux_residuals],
-            pore_residuals_m3=pore_residuals,
-        ),
+        "conservation_gates": conservation,
     }
 
 
@@ -3252,7 +3292,6 @@ def run_wave1a1(
     mechanical_lam = checkpoint["mechanical_lam_increment_mol"]
     state = reloaded.last_state
     state_provenance = dict(tail["continuation_state_provenance"])
-    runner.handoff = handoff
     m_cycle_records = []
     lithium_residuals = [
         float(record["whole_cell_lithium_residual_mol"])
@@ -3266,6 +3305,14 @@ def run_wave1a1(
     m_cycle_runtime_seconds = []
     for cycle in range(101, 111):
         incoming_handoff = handoff
+        runner = _rebuild_rpt_runner_for_handoff(
+            runner,
+            candidate=selected["_runtime"]["candidate"],
+            solver_config=sim_cfg["solver"],
+            domain_config=domain_cfg,
+            handoff=handoff,
+            thermal_config=None,
+        )
         cycle_start = __import__("time").perf_counter()
         coupled = runner.run_coupled_m_cycle(
             cycle_number=cycle,
@@ -3302,7 +3349,6 @@ def run_wave1a1(
         boundary, handoff, mechanical_lam, state, state_provenance = (
             _handoff_after_coupled_result(coupled)
         )
-        runner.handoff = handoff
         m_cycle_records.append({
             "candidate_index": selected.get("candidate_index"),
             "cycle_number": cycle,
@@ -5452,7 +5498,6 @@ def run_wave1a2(
     p1_runner = p1_thermal_runner
     p1_boundary, p1_handoff = parent_boundary, parent_handoff
     p1_mechanical_lam = float(checkpoint_meta["mechanical_lam_increment_mol"])
-    p1_runner.handoff = p1_handoff
     p1_cycle_records = []
     p1_step_records = []
     p1_plated_inventory_mol = []
@@ -5463,6 +5508,14 @@ def run_wave1a2(
     p1_reload = None
     for cycle in range(101, 106):
         incoming_handoff = p1_handoff
+        p1_runner = _rebuild_rpt_runner_for_handoff(
+            p1_runner,
+            candidate=p1_candidate,
+            solver_config=sim_cfg["solver"],
+            domain_config=domain_cfg,
+            handoff=p1_handoff,
+            thermal_config=thermal,
+        )
         cycle_start = __import__("time").perf_counter()
         coupled = p1_runner.run_coupled_m_cycle(
             cycle_number=cycle,
@@ -5518,7 +5571,6 @@ def run_wave1a2(
         p1_boundary, p1_handoff, p1_mechanical_lam, p1_state, p1_provenance = (
             _handoff_after_coupled_result(coupled)
         )
-        p1_runner.handoff = p1_handoff
         p1_plated_inventory_mol.append(float(p1_handoff.target_solid_lithium.plated_mol))
         p1_cycle_records.append({
             "candidate_index": candidate_index,
