@@ -17,7 +17,11 @@ from identification_11d.dfn_11d_runtime_cache import (
     validate_runtime_inputs,
 )
 from identification_11d.sbi_0p1c_prior import decode_parameters
-from identification_11d.sbi_0p1c_simulation import run_dfn
+from identification_11d.sbi_0p1c_simulation import (
+    FAST_FORWARD_OPT_IN_PRESETS,
+    build_fast_opt_in_pilot,
+    run_dfn,
+)
 
 
 ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
@@ -112,3 +116,44 @@ def test_run_dfn_exposes_explicit_uncached_comparison_and_cache_control():
     assert signature.parameters["use_runtime_cache"].default is False
     assert signature.parameters["runtime_cache"].kind is inspect.Parameter.KEYWORD_ONLY
     assert signature.parameters["timing"].kind is inspect.Parameter.KEYWORD_ONLY
+
+
+def test_fast_opt_in_presets_only_change_solver_tolerance_and_output_period_explicitly():
+    original = {**PILOT, "solver": {**PILOT["solver"], "var_pts": dict(PILOT["solver"]["var_pts"])}
+                }
+    frozen = {**original, "solver": {**original["solver"], "var_pts": dict(original["solver"]["var_pts"])}
+              }
+
+    solver_only = build_fast_opt_in_pilot(original, "idaklu_rtol1e-3_atol1e-3_period2s")
+    assert solver_only["output_period_s"] == 2
+    assert solver_only["solver"] == {
+        "class": "IDAKLUSolver", "rtol": 1e-3, "atol": 1e-3,
+        "var_pts": original["solver"]["var_pts"],
+    }
+
+    output_only = build_fast_opt_in_pilot(original, "casadi_safe_rtol1e-3_atol1e-3_period20s")
+    assert output_only["output_period_s"] == 20
+    assert output_only["solver"]["class"] == "CasadiSolver"
+    assert output_only["solver"]["mode"] == "safe"
+    assert output_only["solver"]["rtol"] == original["solver"]["rtol"]
+    assert output_only["solver"]["atol"] == original["solver"]["atol"]
+    assert output_only["solver"]["var_pts"] == original["solver"]["var_pts"]
+
+    combined = build_fast_opt_in_pilot(original, "idaklu_rtol1e-3_atol1e-3_period20s")
+    assert combined["output_period_s"] == 20
+    assert combined["solver"]["class"] == "IDAKLUSolver"
+    assert combined["solver"]["rtol"] == original["solver"]["rtol"]
+    assert combined["solver"]["atol"] == original["solver"]["atol"]
+    assert combined["solver"]["var_pts"] == original["solver"]["var_pts"]
+    assert original == frozen
+    assert FAST_FORWARD_OPT_IN_PRESETS["idaklu_rtol1e-5_atol1e-6_period20s"]["atol"] == 1e-6
+
+
+def test_fast_opt_in_requires_the_frozen_safe_two_second_baseline():
+    with pytest.raises(ValueError, match="frozen safe/2 s baseline"):
+        build_fast_opt_in_pilot({**PILOT, "output_period_s": 20}, "idaklu_rtol1e-3_atol1e-3_period2s")
+    changed_solver = {**PILOT, "solver": {**PILOT["solver"], "rtol": 1e-4}}
+    with pytest.raises(ValueError, match="frozen safe/2 s baseline"):
+        build_fast_opt_in_pilot(changed_solver, "idaklu_rtol1e-3_atol1e-3_period2s")
+    with pytest.raises(ValueError, match="unknown opt-in forward preset"):
+        build_fast_opt_in_pilot(PILOT, "invented_solver_fast")

@@ -461,20 +461,27 @@ def _postprocess_dfn_solution(solution, cc_step, cv_step, config, pybamm):
     if terminations != expected:
         raise ForwardModelFailure(f"CC-CV duration/termination incomplete: {terminations}; expected {expected}")
     frames = []
+    event_elapsed_s = []
     capacity_offset = float(steps[0]["Discharge capacity [A.h]"].entries[0])
     for step in steps:
         capacity = np.asarray(step["Discharge capacity [A.h]"].entries).ravel()
+        step_time = np.asarray(step["Time [s]"].entries, dtype=np.float64).ravel()
+        event_elapsed_s.append(float(step_time[-1] - step_time[0]))
         frames.append(pd.DataFrame({
-            "time_s": np.asarray(step["Time [s]"].entries).ravel(),
+            "time_s": step_time,
             "capacity_state_ah": capacity, "capacity_ah": capacity - capacity_offset,
             "voltage_v": np.asarray(step["Terminal voltage [V]"].entries).ravel(),
             "current_a": -np.asarray(step["Current [A]"].entries).ravel(),
         }))
     trace, observation, omitted = combine_steps(*frames, config)
+    terminal_state = np.asarray(steps[-1].y[:, -1], dtype=np.float64).copy()
     return {"trace": trace, "observation": observation,
+            "terminal_state": terminal_state,
             "diagnostics": {**trace_diagnostics(trace, config),
                             "algebraic_initialization_status": "solved_as_part_of_completed_DFN",
                             "terminations": terminations, "pybamm_version": pybamm.__version__,
+                            "cc_termination_elapsed_s": event_elapsed_s[0],
+                            "cv_termination_elapsed_s": event_elapsed_s[1],
                             "encoding_boundary_rows_omitted": omitted,
                             "capacity_state_offset_ah": capacity_offset,
                             "cc_capacity_ah": float(frames[0].capacity_ah.iloc[-1]),
@@ -483,7 +490,7 @@ def _postprocess_dfn_solution(solution, cc_step, cv_step, config, pybamm):
                             "duration_s": float(trace.time_s.iloc[-1] - trace.time_s.iloc[0])}}
 
 
-def _run_dfn_baseline(coordinates, config, pilot, profile, pybamm):
+def _run_dfn_uncached(coordinates, config, pilot, profile, pybamm, *, allow_opt_in_solver=False):
     from identification_11d.dfn_11d_runtime_cache import install_runtime_timing
 
     started = perf_counter()
@@ -500,10 +507,16 @@ def _run_dfn_baseline(coordinates, config, pilot, profile, pybamm):
         )
         settings = pilot["solver"]
         solver_started = perf_counter()
-        solver = pybamm.CasadiSolver(
-            mode=settings["mode"], rtol=settings["rtol"], atol=settings["atol"],
-            return_solution_if_failed_early=settings["return_solution_if_failed_early"]
-        )
+        solver_class = settings.get("class", "CasadiSolver") if allow_opt_in_solver else "CasadiSolver"
+        if solver_class == "CasadiSolver":
+            solver = pybamm.CasadiSolver(
+                mode=settings["mode"], rtol=settings["rtol"], atol=settings["atol"],
+                return_solution_if_failed_early=settings["return_solution_if_failed_early"]
+            )
+        elif solver_class == "IDAKLUSolver":
+            solver = pybamm.IDAKLUSolver(rtol=settings["rtol"], atol=settings["atol"])
+        else:
+            raise ValueError(f"unsupported 11D solver class: {solver_class}")
         profile["solver_setup_s"] += perf_counter() - solver_started
         simulation = pybamm.Simulation(
             model, parameter_values=parameter_values, experiment=experiment,
@@ -667,7 +680,60 @@ def run_dfn(coordinates, config, pilot, *, use_runtime_cache=False, runtime_cach
             raise TypeError("runtime_cache must be a DFNRuntimeCache instance")
         with selected_cache.exclusive_execution():
             return _run_dfn_cached(coordinates, config, pilot, profile, pybamm, selected_cache)
-    return _run_dfn_baseline(coordinates, config, pilot, profile, pybamm)
+    return _run_dfn_uncached(coordinates, config, pilot, profile, pybamm)
+
+
+FAST_FORWARD_OPT_IN_PRESETS = {
+    "idaklu_rtol1e-3_atol1e-3_period2s": {
+        "solver_class": "IDAKLUSolver", "rtol": 1e-3, "atol": 1e-3, "output_period_s": 2,
+    },
+    "casadi_safe_rtol1e-3_atol1e-3_period20s": {
+        "solver_class": "CasadiSolver", "mode": "safe", "rtol": 1e-3, "atol": 1e-3,
+        "output_period_s": 20,
+    },
+    "idaklu_rtol1e-3_atol1e-3_period20s": {
+        "solver_class": "IDAKLUSolver", "rtol": 1e-3, "atol": 1e-3, "output_period_s": 20,
+    },
+    "idaklu_rtol1e-5_atol1e-6_period2s": {
+        "solver_class": "IDAKLUSolver", "rtol": 1e-5, "atol": 1e-6, "output_period_s": 2,
+    },
+    "idaklu_rtol1e-5_atol1e-6_period20s": {
+        "solver_class": "IDAKLUSolver", "rtol": 1e-5, "atol": 1e-6, "output_period_s": 20,
+    },
+}
+
+
+def build_fast_opt_in_pilot(pilot, preset_name):
+    """Copy the frozen baseline pilot and apply one explicit solver/output preset."""
+    if preset_name not in FAST_FORWARD_OPT_IN_PRESETS:
+        raise ValueError(f"unknown opt-in forward preset: {preset_name}")
+    baseline_solver = pilot.get("solver", {})
+    baseline_contract = {
+        "class": "CasadiSolver", "mode": "safe", "rtol": 1e-3, "atol": 1e-3,
+        "return_solution_if_failed_early": False,
+    }
+    if (any(baseline_solver.get(key) != value for key, value in baseline_contract.items())
+            or pilot.get("output_period_s") != 2
+            or not isinstance(baseline_solver.get("var_pts"), dict)):
+        raise ValueError("fast opt-in presets require the frozen safe/2 s baseline pilot")
+
+    preset = FAST_FORWARD_OPT_IN_PRESETS[preset_name]
+    solver = {"class": preset["solver_class"], "rtol": preset["rtol"],
+              "atol": preset["atol"], "var_pts": dict(baseline_solver["var_pts"])}
+    if preset["solver_class"] == "CasadiSolver":
+        solver.update(mode=preset["mode"], return_solution_if_failed_early=False)
+    return {**pilot, "solver": solver, "output_period_s": preset["output_period_s"]}
+
+
+def run_dfn_fast_opt_in(coordinates, config, pilot, *, preset_name, timing=None):
+    """Run one explicitly selected forward-only preset; the default path is unchanged."""
+    import pybamm
+
+    fast_pilot = build_fast_opt_in_pilot(pilot, preset_name)
+    profile = _new_run_dfn_profile(timing)
+    return _run_dfn_uncached(
+        coordinates, config, fast_pilot, profile, pybamm, allow_opt_in_solver=True,
+    )
 
 
 def geometry_warnings(coordinates):
