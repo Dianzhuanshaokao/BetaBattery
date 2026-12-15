@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 
 import numpy as np
@@ -235,3 +236,60 @@ def test_holdout_false_positive_and_miss_accounting() -> None:
     assert result["holdout"]["misses"] == [11]
     assert result["holdout"]["false_positive_rate"] == 1.0
     assert result["holdout"]["miss_rate"] == 1.0
+
+
+def test_mechanical_lam_driver_extraction_and_quantiles(tmp_path):
+    from cccv_simulation.issue39_weibull_trajectory import (
+        damage_quantile_cycles,
+        extract_mechanical_lam_history,
+    )
+
+    initial = 1.0e-9
+    for cycle, increment in ((101, 1.0e-10), (102, 2.0e-10), (103, 1.0e-10)):
+        total = initial + increment if cycle == 101 else previous_total + increment
+        previous_total = total
+        (tmp_path / f"cycle_{cycle:04d}.json").write_text(
+            json.dumps(
+                {
+                    "branch_lam_mol": [0.8 * total, 0.2 * total],
+                    "arm": {"name": "u0_uniform_k0"},
+                    "model_time_s": 1.0,
+                }
+            ),
+            encoding="utf-8",
+        )
+    history, meta = extract_mechanical_lam_history(
+        tmp_path,
+        cell_id=54,
+        initial_lam_mol=initial,
+        start_cycle=100,
+        reference_scale=1.0,
+    )
+    assert meta["arm"] == "u0_uniform_k0"
+    assert meta["n_snapshots"] == 3
+    assert history.delta_damage == pytest.approx((1.0e-10, 2.0e-10, 1.0e-10))
+    cycles, damage = history.cumulative_damage()
+    assert cycles.tolist() == [100.0, 101.0, 102.0, 103.0]
+    assert damage.tolist() == pytest.approx([0.0, 1.0e-10, 3.0e-10, 4.0e-10])
+    quantiles = damage_quantile_cycles(history)
+    assert quantiles["0.25"] == 101.0
+    assert quantiles["0.5"] == 102.0
+    assert quantiles["0.75"] == 103.0
+
+
+def test_mechanical_lam_driver_rejects_decreasing_increment(tmp_path):
+    from cccv_simulation.issue39_weibull import WeibullModelError
+    from cccv_simulation.issue39_weibull_trajectory import extract_mechanical_lam_history
+
+    (tmp_path / "cycle_0101.json").write_text(
+        json.dumps({"branch_lam_mol": [1.0e-9], "arm": {"name": "u0_uniform_k0"}}),
+        encoding="utf-8",
+    )
+    (tmp_path / "cycle_0102.json").write_text(
+        json.dumps({"branch_lam_mol": [0.9e-9], "arm": {"name": "u0_uniform_k0"}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(WeibullModelError):
+        extract_mechanical_lam_history(
+            tmp_path, cell_id=54, initial_lam_mol=0.5e-9, start_cycle=100
+        )
