@@ -18,6 +18,7 @@ from cccv_simulation.issue38_track_a import (
     _candidate_indexed_conservation_rows,
     _compare_thermal_discharge_curves,
     compare_thermal_energy_convergence,
+    _thermal_cache_equivalence_passed,
     _discharge_capacity_components,
     expected_lithium_pool_deltas_from_fluxes,
     p1_plating_perturbation,
@@ -44,6 +45,7 @@ from cccv_simulation.wetted_domain_forward import (
     _install_negative_jtot_atol,
     _negative_jtot_state_mapping,
     _remap_solution_to_discretised_y0_with_thermal_state,
+    _temperature_state_rhs_to_k_s,
     _thermal_transition_options_match,
     _validated_lumped_thermal_config,
 )
@@ -895,6 +897,32 @@ def test_lumped_rhs_scales_generation_once_and_keeps_signed_cooling_physical():
     model.options["use lumped thermal capacity"] = "false"
     with pytest.raises(ValueError, match="both registered lumped"):
         _apply_wetted_lumped_heat_generation_scaling(model)
+
+
+def test_processed_temperature_rhs_restores_pybamm_state_scale():
+    physical_rhs_k_s = 0.125
+    state_scale_k = 298.15
+    processed_rhs_per_s = physical_rhs_k_s / state_scale_k
+
+    assert _temperature_state_rhs_to_k_s(
+        processed_rhs_per_s, state_scale_k
+    ) == pytest.approx(physical_rhs_k_s)
+
+
+def test_thermal_cache_compatibility_requires_exact_p0_or_p1_state_mapping():
+    record = {
+        "same_physics_context_key": True,
+        "cached_fresh_initial_state_exactly_equal": True,
+        "cached_fresh_max_abs_initial_state_difference": 0.0,
+        "cached_thermal_state_mapping": {"temperature_k": 298.15},
+        "fresh_thermal_state_mapping": {"temperature_k": 298.15},
+    }
+
+    assert _thermal_cache_equivalence_passed(record) is True
+    assert _thermal_cache_equivalence_passed({
+        **record,
+        "cached_fresh_max_abs_initial_state_difference": 1e-15,
+    }) is False
 
 
 def test_issue38_flux_diagnostic_accumulators_are_physical_rhs_states():

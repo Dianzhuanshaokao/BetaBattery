@@ -845,6 +845,11 @@ def _constant_scalar_value(value: Any, *, label: str) -> float:
     return result
 
 
+def _temperature_state_rhs_to_k_s(rhs_state_per_s: float, state_scale_k: float) -> float:
+    """Convert PyBaMM's scaled temperature-state RHS to physical K/s."""
+    return float(rhs_state_per_s) * float(state_scale_k)
+
+
 def _named_state_slices(y_slices, *, variable_name: str, state_count: int):
     matches = []
     indices = set()
@@ -1527,11 +1532,18 @@ def _lumped_thermal_equation_audit(
         raise ValueError("processed model must have one lumped temperature differential state")
     rhs_expression = built.rhs[temperature_matches[0]]
     try:
-        rhs_k_s = float(np.asarray(
+        rhs_state_per_s = float(np.asarray(
             rhs_expression.evaluate(t=0, y=state, inputs=inputs), dtype=np.float64
         ).item())
     except (TypeError, ValueError, AttributeError) as exc:
         raise ValueError("processed lumped temperature RHS could not be evaluated") from exc
+    # PyBaMM discretisation divides each differential equation by its state
+    # scale. Restore physical temperature units before comparing to heat terms.
+    temperature_scale_k = _constant_scalar_value(
+        getattr(temperature_matches[0], "scale", None),
+        label="lumped temperature state scale",
+    )
+    rhs_k_s = _temperature_state_rhs_to_k_s(rhs_state_per_s, temperature_scale_k)
 
     q_generation = read("Volume-averaged total heating [W.m-3]")
     q_cooling = read("Surface total cooling [W.m-3]")
@@ -1569,6 +1581,8 @@ def _lumped_thermal_equation_audit(
     return {
         "model_options": {name: options.get(name) for name in _LUMPED_THERMAL_OPTIONS},
         "processed_temperature_rhs_k_s": rhs_k_s,
+        "processed_temperature_state_rhs_per_s": rhs_state_per_s,
+        "temperature_state_scale_k": temperature_scale_k,
         "recomputed_temperature_rhs_k_s": expected_rhs,
         "temperature_rhs_abs_difference_k_s": abs(rhs_k_s - expected_rhs),
         "cell_heat_capacity_j_k": expected_heat_capacity * expected_volume,

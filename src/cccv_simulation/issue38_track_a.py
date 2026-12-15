@@ -3286,6 +3286,23 @@ def _build_thermal_cache_equivalence(
     }
 
 
+def _thermal_cache_equivalence_passed(record: Mapping[str, Any]) -> bool:
+    """Require exact cached/fresh mapping and the registered 25 C thermal state."""
+    cached_temperature = record.get("cached_thermal_state_mapping", {}).get(
+        "temperature_k"
+    )
+    fresh_temperature = record.get("fresh_thermal_state_mapping", {}).get(
+        "temperature_k"
+    )
+    return bool(
+        record.get("same_physics_context_key") is True
+        and record.get("cached_fresh_initial_state_exactly_equal") is True
+        and record.get("cached_fresh_max_abs_initial_state_difference") == 0.0
+        and cached_temperature == REFERENCE_TEMPERATURE_K
+        and fresh_temperature == REFERENCE_TEMPERATURE_K
+    )
+
+
 def _collect_p1_step_records(
     *,
     solution,
@@ -3913,6 +3930,15 @@ def run_flux_convergence_probe(*, output_dir: str | Path) -> dict[str, Any]:
         mech_config=base_cfg,
         p0_log10=p0,
     )
+    p1_log10 = p1_plating_perturbation(p0, prior_specs=p0_specs)
+    p1_candidate, _p1_physical, _p1_mechanism, p1_reservoir = (
+        _candidate_parameter_bundle(
+            coordinates=coordinates,
+            prior_config=prior_cfg,
+            mech_config=base_cfg,
+            p0_log10=p1_log10,
+        )
+    )
     thermal = lumped_thermal_config()
 
     # Exercise the actual isothermal-to-lumped state initializer with a solved
@@ -4105,6 +4131,177 @@ def run_flux_convergence_probe(*, output_dir: str | Path) -> dict[str, Any]:
             "short isothermal-to-lumped continuation failed hard/diagnostic gates: "
             f"{thermal_continuation_record}"
         )
+
+    thermal_cache_equivalence = {
+        "P0": _build_thermal_cache_equivalence(
+            candidate=candidate,
+            p0_log10=p0,
+            solver_config=sim_cfg["solver"],
+            domain_config=domain_cfg,
+            handoff=thermal_source_handoff,
+            source_solution=isothermal_solution,
+            thermal_config=thermal,
+        ),
+        "P1": _build_thermal_cache_equivalence(
+            candidate=p1_candidate,
+            p0_log10=p1_log10,
+            solver_config=sim_cfg["solver"],
+            domain_config=domain_cfg,
+            handoff=thermal_source_handoff,
+            source_solution=isothermal_solution,
+            thermal_config=thermal,
+        ),
+    }
+    thermal_cache_contexts_distinct = (
+        thermal_cache_equivalence["P0"]["cached_runtime_context_key"]
+        != thermal_cache_equivalence["P1"]["cached_runtime_context_key"]
+    )
+    thermal_cache_compatibility_passed = bool(
+        all(
+            _thermal_cache_equivalence_passed(record)
+            for record in thermal_cache_equivalence.values()
+        )
+        and thermal_cache_contexts_distinct
+    )
+
+    p1_runner = _initial_placeholder_runner(
+        candidate=p1_candidate,
+        p0_log10=p1_log10,
+        solver_config=sim_cfg["solver"],
+        domain_config=domain_cfg,
+        reservoir_state=p1_reservoir,
+        thermal_config=thermal,
+        output_period_s=2.0,
+        flux_diagnostic_accumulators=True,
+    )
+    p1_runner.handoff = thermal_source_handoff
+    p1_event = {
+        **diagnostic_event,
+        "phase": "issue38_short_p1_1c_diagnostic_batch",
+    }
+    p1_forward = p1_runner._run(
+        key="issue38_short_p1_batch_diagnostic",
+        phase="issue38_short_p1_cycle_step_diagnostic",
+        cycle_number=RPT_CYCLE + 1,
+        protocol_code="H",
+        specs=[p1_event],
+        starting_solution=isothermal_solution,
+        starting_state_provenance=thermal_source_provenance,
+        completion_provenance={
+            "cell_id": CELL_ID,
+            "rpt_cycle": RPT_CYCLE,
+            "completed_cycle": RPT_CYCLE + 1,
+            "completed_event": "issue38_short_p1_single_batch_complete",
+            "state_kind": "pybamm_solution",
+            "protocol_code": "H",
+            "full_rpt_protocol_complete": False,
+            "source_matched": False,
+            "material_volume_porosity_candidate": True,
+            "diagnostic_only": True,
+            "scope": "one_short_batch_step_not_a_complete_H_cycle",
+        },
+    )
+    p1_short_batch_record = {
+        "status": p1_forward.get("status"),
+        "cycle_number": RPT_CYCLE + 1,
+        "cycle_complete": False,
+        "scope": "one real P1 lumped-temperature 1C batch step; not a full H cycle",
+        "p0_log10": list(p0),
+        "p1_log10": list(p1_log10),
+        "changed_axes": np.flatnonzero(
+            np.asarray(p1_log10, dtype=np.float64) != np.asarray(p0, dtype=np.float64)
+        ).astype(int).tolist(),
+        "event": p1_event,
+        "thermal_rhs_audit_passed": False,
+        "step_diagnostics": [],
+        "hard_conservation_passed": False,
+        "flux_convergence_audit": None,
+        "heat_balance": None,
+    }
+    p1_short_batch_passed = False
+    if p1_forward.get("status") == "completed":
+        p1_solution = p1_forward["continuation_solution"]
+        p1_flux_audit = _issue38_short_trajectory_flux_audit(
+            solution=p1_solution,
+            initial_state_audit=p1_forward["initial_state_audit"],
+            parameter_values=p1_runner.parameter_values,
+        )
+        p1_heat = thermal_and_plating_step_diagnostics(
+            p1_solution,
+            thermal_config=thermal,
+            accessible_fraction=thermal_source_handoff.target_fraction,
+            dead_lithium_decay_constant_s=float(
+                p1_runner.parameter_values["Dead lithium decay constant [s-1]"]
+            ),
+            sei_reference_thickness_m=float(
+                p1_runner.parameter_values["Initial SEI thickness [m]"]
+            ),
+        )
+        p1_initial_audit = p1_forward["initial_state_audit"]
+        p1_initial_solid_residuals = {
+            name: float(p1_initial_audit["solid_lithium_mol"][name])
+            - float(value)
+            for name, value in asdict(thermal_source_handoff.target_solid_lithium).items()
+        }
+        p1_initial_solid_residuals["electrolyte_lithium_mol"] = float(
+            p1_initial_audit["electrolyte_lithium_mol"]
+        ) - float(thermal_source_handoff.target_liquid_lithium_mol)
+        p1_initial_pore_residual = float(
+            p1_initial_audit["accessible_pore_volume_m3"]
+        ) - float(thermal_source_handoff.target_pore_volume_m3)
+        p1_initial_state_passed = bool(
+            all(
+                math.isfinite(value) and abs(value) < LI_CLOSURE_LIMIT_MOL
+                for value in p1_initial_solid_residuals.values()
+            )
+            and p1_initial_pore_residual == 0.0
+        )
+        p1_step_records = _collect_p1_cycle_step_records(
+            solution=p1_solution,
+            cycle_number=RPT_CYCLE + 1,
+            thermal_config=thermal,
+            accessible_fraction=thermal_source_handoff.target_fraction,
+            parameter_values=p1_runner.parameter_values,
+        )
+        p1_short_batch_passed = bool(
+            p1_initial_state_passed
+            and p1_flux_audit["independent_whole_cell_total_lithium_passed"]
+            and p1_flux_audit["all_pool_diagnostics_passed"]
+            and p1_heat["heat_balance_passed"]
+            and p1_step_records
+            and all(record["heat_balance_passed"] for record in p1_step_records)
+        )
+        p1_short_batch_record.update({
+            "thermal_rhs_audit_passed": bool(
+                p1_initial_audit.get("lumped_thermal_equation_audit", {}).get(
+                    "processed_rhs_passed"
+                )
+            ),
+            "initial_state_lithium_residuals_mol": p1_initial_solid_residuals,
+            "raw_initial_pore_volume_residual_m3": p1_initial_pore_residual,
+            "initial_state_conservation_passed": p1_initial_state_passed,
+            "step_diagnostics": p1_step_records,
+            "time_sample_count": sum(
+                np.asarray(step.t).size
+                for step in (
+                    p1_solution.cycles[-1].steps
+                    if getattr(p1_solution, "cycles", None)
+                    else []
+                )
+            ),
+            "hard_conservation_passed": bool(
+                p1_initial_state_passed
+                and p1_flux_audit["independent_whole_cell_total_lithium_passed"]
+            ),
+            "flux_convergence_audit": p1_flux_audit,
+            "heat_balance": p1_heat,
+            "p1_batch_diagnostics_passed": p1_short_batch_passed,
+        })
+    else:
+        p1_short_batch_record.update({
+            "failure_message": p1_forward.get("failure_message"),
+            "failure_traceback": p1_forward.get("failure_traceback"),
+        })
 
     configurations = [
         {"axis": "event_output_density", "dt_out_s": value, "solver_tightened": False}
@@ -4304,6 +4501,8 @@ def run_flux_convergence_probe(*, output_dir: str | Path) -> dict[str, Any]:
     all_short_gates = bool(
         len(records) == 4
         and thermal_continuation_gate
+        and thermal_cache_compatibility_passed
+        and p1_short_batch_passed
         and all(
             row.get("status") == "completed"
             and row.get("hard_conservation_passed") is True
@@ -4332,6 +4531,13 @@ def run_flux_convergence_probe(*, output_dir: str | Path) -> dict[str, Any]:
         "event_output_density_axis": axis1_posthoc,
         "solver_tolerance_axis": solver_axis,
         "thermal_continuation_initialization": thermal_continuation_record,
+        "thermal_state_cache_compatibility": {
+            "p0_p1_cache_contexts_distinct": thermal_cache_contexts_distinct,
+            "all_cache_mappings_passed": thermal_cache_compatibility_passed,
+            "parameter_axes_changed_for_p1": p1_short_batch_record["changed_axes"],
+            "by_parameter_branch": thermal_cache_equivalence,
+        },
+        "p1_short_batch_diagnostic": p1_short_batch_record,
         "posthoc_quadrature_error_supported": posthoc_quadrature_evidence,
         "residual_source_diagnosis": (
             "posthoc_quadrature_truncation_supported"
