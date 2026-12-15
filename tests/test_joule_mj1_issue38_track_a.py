@@ -19,6 +19,7 @@ from cccv_simulation.issue38_track_a import (
     _compare_thermal_discharge_curves,
     compare_thermal_energy_convergence,
     _thermal_cache_equivalence_passed,
+    _tightened_solver_rtol_preserving_registered_atol,
     _discharge_capacity_components,
     expected_lithium_pool_deltas_from_fluxes,
     p1_plating_perturbation,
@@ -914,8 +915,12 @@ def test_thermal_cache_compatibility_requires_exact_p0_or_p1_state_mapping():
         "same_physics_context_key": True,
         "cached_fresh_initial_state_exactly_equal": True,
         "cached_fresh_max_abs_initial_state_difference": 0.0,
-        "cached_thermal_state_mapping": {"temperature_k": 298.15},
-        "fresh_thermal_state_mapping": {"temperature_k": 298.15},
+        "cached_thermal_state_mapping": {
+            "thermal_state": {"temperature_k": 298.15}
+        },
+        "fresh_thermal_state_mapping": {
+            "thermal_state": {"temperature_k": 298.15}
+        },
     }
 
     assert _thermal_cache_equivalence_passed(record) is True
@@ -923,6 +928,18 @@ def test_thermal_cache_compatibility_requires_exact_p0_or_p1_state_mapping():
         **record,
         "cached_fresh_max_abs_initial_state_difference": 1e-15,
     }) is False
+
+
+def test_solver_tolerance_refinement_preserves_registered_base_atol():
+    tightened = _tightened_solver_rtol_preserving_registered_atol({
+        "rtol": 1e-7,
+        "atol": 1e-12,
+        "registered_algebraic_root_tol": 5e-10,
+    })
+
+    assert tightened["rtol"] == pytest.approx(1e-8)
+    assert tightened["atol"] == 1e-12
+    assert tightened["registered_algebraic_root_tol"] == 5e-10
 
 
 def test_issue38_flux_diagnostic_accumulators_are_physical_rhs_states():

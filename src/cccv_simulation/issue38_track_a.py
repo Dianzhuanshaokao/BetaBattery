@@ -3289,11 +3289,11 @@ def _build_thermal_cache_equivalence(
 def _thermal_cache_equivalence_passed(record: Mapping[str, Any]) -> bool:
     """Require exact cached/fresh mapping and the registered 25 C thermal state."""
     cached_temperature = record.get("cached_thermal_state_mapping", {}).get(
-        "temperature_k"
-    )
+        "thermal_state", {}
+    ).get("temperature_k")
     fresh_temperature = record.get("fresh_thermal_state_mapping", {}).get(
-        "temperature_k"
-    )
+        "thermal_state", {}
+    ).get("temperature_k")
     return bool(
         record.get("same_physics_context_key") is True
         and record.get("cached_fresh_initial_state_exactly_equal") is True
@@ -3301,6 +3301,15 @@ def _thermal_cache_equivalence_passed(record: Mapping[str, Any]) -> bool:
         and cached_temperature == REFERENCE_TEMPERATURE_K
         and fresh_temperature == REFERENCE_TEMPERATURE_K
     )
+
+
+def _tightened_solver_rtol_preserving_registered_atol(
+    solver_config: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Tighten the scalar relative tolerance while preserving required base atol."""
+    result = dict(solver_config)
+    result["rtol"] = float(result["rtol"]) / 10.0
+    return result
 
 
 def _collect_p1_step_records(
@@ -4307,9 +4316,9 @@ def run_flux_convergence_probe(*, output_dir: str | Path) -> dict[str, Any]:
         {"axis": "event_output_density", "dt_out_s": value, "solver_tightened": False}
         for value in (2.0, 1.0, 0.5)
     ]
-    fine_solver = dict(sim_cfg["solver"])
-    fine_solver["rtol"] = float(fine_solver["rtol"]) / 10.0
-    fine_solver["atol"] = float(fine_solver["atol"]) / 10.0
+    fine_solver = _tightened_solver_rtol_preserving_registered_atol(
+        sim_cfg["solver"]
+    )
     configurations.append({
         "axis": "solver_tolerance",
         "dt_out_s": 0.5,
