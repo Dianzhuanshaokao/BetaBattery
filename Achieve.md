@@ -112,3 +112,7 @@
 ## Issue #39 第三轮：仿真直接授权与 clean 输入阻塞（2026-12-15）
 
 - 新增 `slurm/joule_mj1_issue39_twin.sbatch`（CPUcompute 单核、`--no-requeue`、省略 `--mem`/`--time`，按集群默认/UNLIMITED 时限，不设人工预算上限）；调用 clean-gated runner。当前合格 clean Dev51 checkpoint/manifest 数为 0：现有 Cell55/81 legacy 路径被 clean gate 拒绝、Cell54 无 checkpoint、#38 round1 仅运行中 ledger（无 endpoint_checkpoint/pkl/manifest）。队列仅 #38 jobs `62410/62411/62412` RUNNING (33–34min, UNLIMITED, c8)；**#39 未提交任何作业/仿真**，未绕过门禁、未读封存/test48、未改 #38 分组/阈值。状态工件：`results/CCCV/issue39_development/clean_input_readiness.json`、`issue39_round3_submission_status.md`。待 #38 合规 clean input 产出后立即提交 U0/T1 一致性及 T3/U3 配对。第三轮评论：https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7731715725 。
+
+## Issue #39 第四轮：历史机制层双支路实跑（2026-12-15）
+
+- 纠偏门禁分层（`clean_dev51` vs `historical_mechanism`，历史层仅限获准 #37 Cell55 Stage-A/RPT checkpoint并标 lineage-limited）；提交 Slurm `62420`（U0/T1一致性+rest/reload，COMPLETED 00:01:48，UNLIMITED，1核；全 gate 通过）与 `62421`（Cell55 RPT400→M 401–458，f=.2 λ=1,3，5臂×58圈，UNLIMITED 1核，Elapsed 00:29:18；科学数据/诊断/连续快照完整，仅完成后 CLI print `a["name"]` KeyError 致 FAILED，修复 `ee560d1`，不自动重投）。结果：U0/T1/T2/U3/T3 衰减 12.31256599/12.31256108/12.31257040/12.32948011/12.32949299 mAh；L(U3)-L(U0)=+0.016914 mAh，空间增量 L(T3)-L(U3)=+1.288e-5 mAh（无加速）；local LAM B/A≈3.000，高LAM支路电流份额降（2.23e-6→1.31e-4 share dev，弱负反馈），wetting dev≤4.32e-8，析锂过电位0.31765→0.32254 V，Li/EC/pore守恒全过。工件 `results/CCCV/issue39_heterogeneity/cell55_rpt400_t3u3_401_458/`；评论 https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7736725458 ；分支 feat/heterogeneous-model，未强推/合流/关单。
