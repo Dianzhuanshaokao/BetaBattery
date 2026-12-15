@@ -24,7 +24,7 @@ import pybamm
 
 from data_processing.mj1_raw_qv import encode_qv, load_config, sha256, validate_output_root
 from identification_11d.sbi_0p1c_prior import (PHYSICAL_PRIOR, domain_diagnostics, sample_prior,
-                                        snapshot_parameters)
+                                        decode_parameters, snapshot_parameters)
 from configs.cell_specs import lg_mj1_spec as mj1
 from configs.cell_specs.lg_mj1_spec import EPSE_N, EPSE_P
 
@@ -426,21 +426,33 @@ def trace_diagnostics(trace, config):
     }
 
 
-def run_dfn(coordinates, config, pilot):
-    import pybamm
+_RUN_DFN_PROFILE_FIELDS = (
+    "parameter_processing_s",
+    "model_build_and_discretization_s",
+    "solver_setup_s",
+    "integration_s",
+    "postprocessing_s",
+)
 
-    parameters = snapshot_parameters(coordinates, config)
-    experiment, cc_step, cv_step = build_experiment(pybamm, config, pilot)
-    model = pybamm.lithium_ion.DFN(options={"SEI": "constant", "SEI film resistance": "distributed"})
-    settings = pilot["solver"]
-    solver = pybamm.CasadiSolver(mode=settings["mode"], rtol=settings["rtol"], atol=settings["atol"],
-                                return_solution_if_failed_early=settings["return_solution_if_failed_early"])
-    simulation = pybamm.Simulation(model, parameter_values=pybamm.ParameterValues(parameters),
-                                   experiment=experiment, solver=solver, var_pts=settings["var_pts"])
-    try:
-        solution = simulation.solve(calc_esoh=False)
-    except pybamm.SolverError as error:
-        raise ForwardModelFailure(str(error)) from error
+
+def _new_run_dfn_profile(profile):
+    if profile is None:
+        profile = {}
+    profile.clear()
+    profile.update({name: 0.0 for name in _RUN_DFN_PROFILE_FIELDS})
+    profile.update(cache_hit=None, cache_key=None, total_wall_s=0.0)
+    return profile
+
+
+def _finalize_run_dfn_profile(profile, started):
+    profile["total_wall_s"] = perf_counter() - started
+    elapsed = sum(profile[name] for name in _RUN_DFN_PROFILE_FIELDS)
+    # Attribute small Python dispatch/cleanup time to parameter processing so
+    # the five measured phases account for the complete run_dfn wall time.
+    profile["parameter_processing_s"] += max(0.0, profile["total_wall_s"] - elapsed)
+
+
+def _postprocess_dfn_solution(solution, cc_step, cv_step, config, pybamm):
     steps = solution.cycles[0].steps
     if len(steps) != 2:
         raise ForwardModelFailure("CC-CV solution did not retain both steps")
@@ -469,6 +481,193 @@ def run_dfn(coordinates, config, pilot):
                             "cv_capacity_ah": float(frames[1].capacity_ah.iloc[-1] - frames[1].capacity_ah.iloc[0]),
                             "endpoint_capacity_ah": float(trace.capacity_ah.iloc[-1]),
                             "duration_s": float(trace.time_s.iloc[-1] - trace.time_s.iloc[0])}}
+
+
+def _run_dfn_baseline(coordinates, config, pilot, profile, pybamm):
+    from identification_11d.dfn_11d_runtime_cache import install_runtime_timing
+
+    started = perf_counter()
+    try:
+        phase_started = perf_counter()
+        parameters = snapshot_parameters(coordinates, config)
+        parameter_values = pybamm.ParameterValues(parameters)
+        profile["parameter_processing_s"] = perf_counter() - phase_started
+
+        phase_started = perf_counter()
+        experiment, cc_step, cv_step = build_experiment(pybamm, config, pilot)
+        model = pybamm.lithium_ion.DFN(
+            options={"SEI": "constant", "SEI film resistance": "distributed"}
+        )
+        settings = pilot["solver"]
+        solver_started = perf_counter()
+        solver = pybamm.CasadiSolver(
+            mode=settings["mode"], rtol=settings["rtol"], atol=settings["atol"],
+            return_solution_if_failed_early=settings["return_solution_if_failed_early"]
+        )
+        profile["solver_setup_s"] += perf_counter() - solver_started
+        simulation = pybamm.Simulation(
+            model, parameter_values=parameter_values, experiment=experiment,
+            solver=solver, var_pts=settings["var_pts"]
+        )
+        profile["model_build_and_discretization_s"] += perf_counter() - phase_started
+
+        state = {"active_profile": None}
+        install_runtime_timing(simulation, state)
+        state["active_profile"] = profile
+        build_before = profile["model_build_and_discretization_s"]
+        setup_before = profile["solver_setup_s"]
+        solve_started = perf_counter()
+        try:
+            solution = simulation.solve(calc_esoh=False)
+        except pybamm.SolverError as error:
+            raise ForwardModelFailure(str(error)) from error
+        finally:
+            solve_wall = perf_counter() - solve_started
+            build_during_solve = profile["model_build_and_discretization_s"] - build_before
+            setup_during_solve = profile["solver_setup_s"] - setup_before
+            profile["integration_s"] += max(
+                0.0, solve_wall - build_during_solve - setup_during_solve
+            )
+            state["active_profile"] = None
+
+        phase_started = perf_counter()
+        try:
+            return _postprocess_dfn_solution(solution, cc_step, cv_step, config, pybamm)
+        finally:
+            profile["postprocessing_s"] += perf_counter() - phase_started
+    finally:
+        _finalize_run_dfn_profile(profile, started)
+
+
+def _run_dfn_cached(coordinates, config, pilot, profile, pybamm, runtime_cache):
+    from identification_11d.dfn_11d_runtime_cache import (
+        make_input_parameter_values,
+        runtime_context_key,
+        validate_runtime_inputs,
+        install_runtime_timing,
+        input_values_from_physical_parameters,
+    )
+
+    started = perf_counter()
+    entry = None
+    context_key = None
+    succeeded = False
+    try:
+        phase_started = perf_counter()
+        # Keep the same prior, OCV, and static-parameter checks as the original path.
+        snapshot_parameters(coordinates, config)
+        physical_parameters = decode_parameters(coordinates, config)
+        inputs = validate_runtime_inputs(
+            input_values_from_physical_parameters(physical_parameters)
+        )
+        template_parameters = make_input_parameter_values(config, pybamm)
+        context_key = runtime_context_key(
+            parameters=template_parameters, config=config, pilot=pilot, pybamm=pybamm
+        )
+        profile["parameter_processing_s"] = perf_counter() - phase_started
+
+        def build_runtime():
+            runtime = {"timing_state": {"active_profile": None}}
+            parameter_started = perf_counter()
+            parameter_values = pybamm.ParameterValues(template_parameters)
+            parameter_values_s = perf_counter() - parameter_started
+
+            model_started = perf_counter()
+            experiment, cc_step, cv_step = build_experiment(pybamm, config, pilot)
+            model = pybamm.lithium_ion.DFN(
+                options={"SEI": "constant", "SEI film resistance": "distributed"}
+            )
+            settings = pilot["solver"]
+            solver_started = perf_counter()
+            solver = pybamm.CasadiSolver(
+                mode=settings["mode"], rtol=settings["rtol"], atol=settings["atol"],
+                return_solution_if_failed_early=settings["return_solution_if_failed_early"]
+            )
+            solver_constructor_s = perf_counter() - solver_started
+            simulation = pybamm.Simulation(
+                model, parameter_values=parameter_values, experiment=experiment,
+                solver=solver, var_pts=settings["var_pts"]
+            )
+            simulation.build_for_experiment(inputs=inputs, solve_kwargs={"calc_esoh": False})
+            model_build_s = perf_counter() - model_started
+            runtime.update(
+                simulation=simulation,
+                cc_step=cc_step,
+                cv_step=cv_step,
+                timing_state=runtime["timing_state"],
+                cache_build_profile={
+                    "parameter_values_s": parameter_values_s,
+                    "model_build_and_discretization_s": model_build_s,
+                    "solver_constructor_s": solver_constructor_s,
+                },
+            )
+            install_runtime_timing(simulation, runtime["timing_state"])
+            return runtime
+
+        entry, cache_hit = runtime_cache.acquire(context_key, build_runtime)
+        profile["cache_hit"] = cache_hit
+        profile["cache_key"] = context_key
+        build_profile = entry["cache_build_profile"] if not cache_hit else {}
+        profile["parameter_processing_s"] += build_profile.get("parameter_values_s", 0.0)
+        profile["model_build_and_discretization_s"] += build_profile.get(
+            "model_build_and_discretization_s", 0.0
+        )
+        profile["solver_setup_s"] += build_profile.get("solver_constructor_s", 0.0)
+
+        state = entry["timing_state"]
+        state["active_profile"] = profile
+        build_before = profile["model_build_and_discretization_s"]
+        setup_before = profile["solver_setup_s"]
+        solve_started = perf_counter()
+        try:
+            solution = entry["simulation"].solve(calc_esoh=False, inputs=inputs)
+        except pybamm.SolverError as error:
+            raise ForwardModelFailure(str(error)) from error
+        finally:
+            solve_wall = perf_counter() - solve_started
+            build_during_solve = profile["model_build_and_discretization_s"] - build_before
+            setup_during_solve = profile["solver_setup_s"] - setup_before
+            profile["integration_s"] += max(
+                0.0, solve_wall - build_during_solve - setup_during_solve
+            )
+            state["active_profile"] = None
+
+        phase_started = perf_counter()
+        try:
+            result = _postprocess_dfn_solution(
+                solution, entry["cc_step"], entry["cv_step"], config, pybamm
+            )
+        finally:
+            profile["postprocessing_s"] += perf_counter() - phase_started
+        succeeded = True
+        return result
+    finally:
+        _finalize_run_dfn_profile(profile, started)
+        if not succeeded and entry is not None and context_key is not None:
+            runtime_cache.discard(context_key, entry)
+
+
+def run_dfn(coordinates, config, pilot, *, use_runtime_cache=False, runtime_cache=None, timing=None):
+    """Run the registered 11D DFN, optionally reusing an input-parameterized runtime.
+
+    ``use_runtime_cache=False`` is an explicit uncached reference path. The
+    default remains uncached until the CPUcompute equivalence gate has passed.
+    """
+    import pybamm
+
+    profile = _new_run_dfn_profile(timing)
+    if use_runtime_cache:
+        from identification_11d.dfn_11d_runtime_cache import (
+            DEFAULT_DFN_RUNTIME_CACHE,
+            DFNRuntimeCache,
+        )
+
+        selected_cache = DEFAULT_DFN_RUNTIME_CACHE if runtime_cache is None else runtime_cache
+        if not isinstance(selected_cache, DFNRuntimeCache):
+            raise TypeError("runtime_cache must be a DFNRuntimeCache instance")
+        with selected_cache.exclusive_execution():
+            return _run_dfn_cached(coordinates, config, pilot, profile, pybamm, selected_cache)
+    return _run_dfn_baseline(coordinates, config, pilot, profile, pybamm)
 
 
 def geometry_warnings(coordinates):
