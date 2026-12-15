@@ -1679,7 +1679,11 @@ def run_wave1a1(
     """Run the clean RPT100 rebuild, 10M isothermal chain, and full RPT110."""
     data_root_path = Path(data_root).expanduser().resolve(strict=True)
     output = Path(output_dir).expanduser().resolve()
-    allowed_existing = {"1a1_round5_physical_regressions.json"}
+    allowed_existing = {
+        "1a1_round5_physical_regressions.json",
+        "1a1_slurm_intent.json",
+        "1a2_slurm_intent.json",
+    }
     if output.exists() and any(path.name not in allowed_existing for path in output.iterdir()):
         raise FileExistsError(f"refusing to reuse nonempty Track A Wave 1A output directory: {output}")
     output.mkdir(parents=True, exist_ok=True)
