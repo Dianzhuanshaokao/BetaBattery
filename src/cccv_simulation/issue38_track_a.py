@@ -747,6 +747,22 @@ def _raw_qv_score(result, observed_qv: np.ndarray) -> tuple[float, float, float]
     return _interpolate_model_qv(step_results, observed_qv)
 
 
+def _discharge_capacity_components(step_results: Sequence[Mapping[str, Any]]) -> dict[str, float]:
+    cc = 0.0
+    cv = 0.0
+    for step in step_results:
+        if not isinstance(step, Mapping):
+            raise ValueError("capacity decomposition requires named step evidence")
+        phase = str(step.get("phase", "")).lower()
+        if phase == "discharge_cc":
+            cc += float(step["discharge_capacity_change_ah"])
+        elif phase == "discharge_cv":
+            cv += float(step["discharge_capacity_change_ah"])
+    if not all(math.isfinite(value) for value in (cc, cv)) or cc < 0 or cv < 0:
+        raise ValueError("discharge CC/CV capacity components are nonphysical")
+    return {"q_cc_ah": cc, "q_cv_ah": cv, "q_total_ah": cc + cv}
+
+
 def _placeholder_handoff(nominal_reservoir: Mapping[str, Any]):
     from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
 
@@ -1763,6 +1779,10 @@ def _manual_rpt_history(
                 "negative_jtot_atol_audit"
             ),
         }
+        if batch.get("kind") == "full_discharge":
+            record["discharge_capacity_components"] = _discharge_capacity_components(
+                coupled["forward"].get("step_results", [])
+            )
         if thermal_config is not None:
             record["thermal_parameter_audit"] = forward.get("thermal_parameter_audit")
             record["thermal_state_handoff_audit"] = forward.get("thermal_state_handoff_audit")
@@ -3543,6 +3563,7 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
         p1_pore_residuals.append(float(initial_balance["raw_pore_volume_residual_m3"]))
         forward = coupled["forward"]
         p1_state_solution = forward["continuation_solution"]
+        q1c_components = _discharge_capacity_components(forward.get("step_results", []))
         p1_step_records.extend(
             _collect_p1_step_records(
                 solution=p1_state_solution,
@@ -3567,6 +3588,7 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
             ),
             "initial_conservation": initial_balance,
             "flux_consistent_lithium_closure": flux_closure,
+            "q_1c_capacity_components": q1c_components,
             "plated_lithium_inventory_mol": p1_plated_inventory_mol[-1],
             "runtime_sec": p1_runtime_seconds[-1],
         })
@@ -3648,11 +3670,26 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
         for record in all_step_diagnostics
     ]
     max_heat_residual = max((abs(value) for value in heat_residuals), default=None)
+    p1_deposition_total = sum(
+        float(record["deposition_flux_integral_mol"]) for record in p1_step_records
+    )
+    p1_stripping_total = sum(
+        float(record["stripping_flux_integral_mol"]) for record in p1_step_records
+    )
+    p1_dead_conversion_total = sum(
+        float(record["dead_lithium_conversion_integral_mol"] or 0.0)
+        for record in p1_step_records
+    )
+    p1_net_reversible_return = p1_stripping_total - p1_deposition_total
     plated_benchmarks = {
         str(value): {
-            "inventory_mol": value,
-            "equivalent_capacity_mah": value * FARADAY_C_MOL / 3.6,
-            "max_p1_inventory_ratio": (
+            "benchmark_reversible_lithium_mol": value,
+            "benchmark_capacity_equivalent_mah": value * FARADAY_C_MOL / 3.6,
+            "net_p1_reversible_return_mol": p1_net_reversible_return,
+            "net_return_capacity_equivalent_mah": p1_net_reversible_return * FARADAY_C_MOL / 3.6,
+            "net_return_minus_benchmark_mol": p1_net_reversible_return - value,
+            "maximum_p1_inventory_mol": max(p1_plated_inventory_mol, default=0.0),
+            "maximum_p1_inventory_to_benchmark_ratio": (
                 max(p1_plated_inventory_mol, default=0.0) / value
             ),
         }
@@ -3720,6 +3757,13 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
         "lumped_sec_per_cycle": float(np.median(p1_runtime_seconds)) if p1_runtime_seconds else None,
         "lumped_sec_per_rpt": rpt_cycle_runtime_s,
         "p1_max_plated_mol": p1_max_plated_mol,
+        "p1_deposition_mol": p1_deposition_total,
+        "p1_stripping_mol": p1_stripping_total,
+        "p1_dead_lithium_conversion_mol": p1_dead_conversion_total,
+        "p1_net_reversible_plated_lithium_return_mol": p1_net_reversible_return,
+        "p1_net_reversible_return_capacity_equivalent_mah": (
+            p1_net_reversible_return * FARADAY_C_MOL / 3.6
+        ),
         "p1_negative_overpotential_observed": bool(p1_negative_eta),
         "all_wave1a_gates_passed": all_gates,
     }
@@ -3785,6 +3829,13 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
             "plated_lithium_inventory_mol_by_cycle": p1_plated_inventory_mol,
             "max_plated_lithium_inventory_mol": p1_max_plated_mol,
             "benchmark_comparison": plated_benchmarks,
+            "directional_flux_totals": {
+                "deposition_D_mol": p1_deposition_total,
+                "stripping_S_mol": p1_stripping_total,
+                "dead_conversion_G_mol": p1_dead_conversion_total,
+                "net_reversible_return_S_minus_D_mol": p1_net_reversible_return,
+                "direct_return_separated_from_cutoff_and_polarization_capacity": True,
+            },
         },
         "full_144_step_lumped_rpt": {
             "rpt_cycle": 100,

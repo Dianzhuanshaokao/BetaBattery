@@ -16,6 +16,7 @@ from cccv_simulation.issue38_track_a import (
     _candidate_source_kind_for_proposal,
     _compare_thermal_discharge_curves,
     compare_thermal_energy_convergence,
+    _discharge_capacity_components,
     expected_lithium_pool_deltas_from_fluxes,
     p1_plating_perturbation,
     resolve_cell8_input_path,
@@ -488,6 +489,15 @@ def test_signed_lithium_fluxes_close_every_pool_without_counting_reaction_as_err
     assert changes["plated_mol"] == pytest.approx(0.5)
     assert changes["dead_mol"] == pytest.approx(0.1)
     assert sum(changes.values()) == pytest.approx(0.0, abs=1e-14)
+
+
+def test_discharge_capacity_components_keep_cc_cv_and_total_separate():
+    result = _discharge_capacity_components([
+        {"phase": "CC1", "discharge_capacity_change_ah": 0.0},
+        {"phase": "discharge_CC", "discharge_capacity_change_ah": 2.1},
+        {"phase": "discharge_CV", "discharge_capacity_change_ah": 0.3},
+    ])
+    assert result == {"q_cc_ah": 2.1, "q_cv_ah": 0.3, "q_total_ah": 2.4}
 
 
 def test_lumped_rhs_scales_generation_once_and_keeps_signed_cooling_physical():
