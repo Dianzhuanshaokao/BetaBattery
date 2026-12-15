@@ -37,6 +37,17 @@ _LUMPED_TEMPERATURE_VARIABLE = "Volume-averaged cell temperature [K]"
 _NEGATIVE_JTOT_BASE_ATOL = 1e-12
 _NEGATIVE_JTOT_STATE_INDICES = tuple(range(152, 157))
 _THERMAL_REFERENCE_TEMPERATURE_K = 298.15
+_ISSUE38_FLUX_DIAGNOSTIC_POOLS = (
+    "negative_particles_mol",
+    "positive_particles_mol",
+    "planar_sei_mol",
+    "crack_sei_mol",
+    "plated_mol",
+    "dead_mol",
+    "electrolyte_mol",
+    "lam_negative_mol",
+    "lam_positive_mol",
+)
 LIQUID_LITHIUM_CONCENTRATION_MOL_M3 = 1200.0
 _THERMAL_ACTIVATION_ENERGIES_J_MOL = {
     "Negative electrode diffusivity [m2.s-1]": 42_770.0,
@@ -74,6 +85,134 @@ def _thermal_transition_options_match(source_options: Mapping[str, Any], target_
         and target_capacity == "true"
     )
     return source == target and valid_transition
+
+
+def _issue38_flux_diagnostic_state_names() -> tuple[str, ...]:
+    return tuple(
+        name
+        for pool in _ISSUE38_FLUX_DIAGNOSTIC_POOLS
+        for name in (
+            f"Issue38 diagnostic cumulative net Li transfer to {pool} [mol]",
+            f"Issue38 diagnostic cumulative absolute Li exchange for {pool} [mol]",
+        )
+    )
+
+
+def _install_issue38_flux_diagnostic_accumulators(model) -> dict[str, Any]:
+    """Install opt-in ODE accumulators driven only by physical model fluxes."""
+    if getattr(model, "_issue38_flux_diagnostic_accumulators", None) is not None:
+        return dict(model._issue38_flux_diagnostic_accumulators)
+    import pybamm
+
+    variables = model.variables
+    required = (
+        "X-averaged negative electrode volumetric interfacial current density [A.m-3]",
+        "X-averaged positive electrode volumetric interfacial current density [A.m-3]",
+        "X-averaged negative electrode SEI volumetric interfacial current density [A.m-3]",
+        "X-averaged negative electrode SEI on cracks volumetric interfacial current density [A.m-3]",
+        "X-averaged negative electrode lithium plating volumetric interfacial current density [A.m-3]",
+        "Negative SEI thickness [m]",
+        "Negative lithium plating concentration [mol.m-3]",
+        "Loss of lithium due to loss of active material in negative electrode [mol]",
+        "Loss of lithium due to loss of active material in positive electrode [mol]",
+    )
+    missing = [name for name in required if name not in variables]
+    if missing:
+        raise ValueError(f"Issue38 flux diagnostic model is missing physical flux variables: {missing}")
+    accessible_area = model.param.A_cc
+    faraday = 96485.33212
+
+    def reaction_rate(variable_name: str, thickness_m: float):
+        return variables[variable_name] * accessible_area * float(thickness_m) / faraday
+
+    jn = reaction_rate(required[0], L_N)
+    jp = reaction_rate(required[1], L_P)
+    jsei = reaction_rate(required[2], L_N)
+    jcrack = reaction_rate(required[3], L_N)
+    plating = reaction_rate(required[4], L_N)
+    deposition = pybamm.maximum(-plating, 0)
+    stripping = pybamm.maximum(plating, 0)
+    sei = variables["Negative SEI thickness [m]"]
+    plated = variables["Negative lithium plating concentration [mol.m-3]"]
+    dead_conversion = (
+        accessible_area * float(L_N)
+        * pybamm.x_average(
+            (
+                pybamm.Parameter("Dead lithium decay constant [s-1]")
+                * pybamm.Parameter("Initial SEI thickness [m]")
+                / sei
+            ) * plated
+        )
+    )
+    def rhs_for_named_state(variable_name: str):
+        matches = [
+            rate
+            for state, rate in model.rhs.items()
+            if getattr(state, "name", None) == variable_name
+        ]
+        if len(matches) != 1:
+            raise ValueError(
+                f"Issue38 flux diagnostic requires one native ODE rate for {variable_name!r}"
+            )
+        return matches[0]
+
+    lam_n = rhs_for_named_state(required[7])
+    lam_p = rhs_for_named_state(required[8])
+
+    def magnitude(expression):
+        return pybamm.maximum(expression, -expression)
+
+    net_rates = {
+        "negative_particles_mol": -jn - lam_n,
+        "positive_particles_mol": -jp - lam_p,
+        "planar_sei_mol": -jsei,
+        "crack_sei_mol": -jcrack,
+        "plated_mol": deposition - stripping - dead_conversion,
+        "dead_mol": dead_conversion,
+        "electrolyte_mol": jn + jp + jsei + jcrack + stripping - deposition,
+        "lam_negative_mol": lam_n,
+        "lam_positive_mol": lam_p,
+    }
+    absolute_rates = {
+        "negative_particles_mol": magnitude(jn) + magnitude(lam_n),
+        "positive_particles_mol": magnitude(jp) + magnitude(lam_p),
+        "planar_sei_mol": magnitude(jsei),
+        "crack_sei_mol": magnitude(jcrack),
+        "plated_mol": deposition + stripping + magnitude(dead_conversion),
+        "dead_mol": magnitude(dead_conversion),
+        "electrolyte_mol": (
+            magnitude(jn) + magnitude(jp) + magnitude(jsei)
+            + magnitude(jcrack) + deposition + stripping
+        ),
+        "lam_negative_mol": magnitude(lam_n),
+        "lam_positive_mol": magnitude(lam_p),
+    }
+    net_names: dict[str, str] = {}
+    exchange_names: dict[str, str] = {}
+    for pool in _ISSUE38_FLUX_DIAGNOSTIC_POOLS:
+        net_name = f"Issue38 diagnostic cumulative net Li transfer to {pool} [mol]"
+        exchange_name = f"Issue38 diagnostic cumulative absolute Li exchange for {pool} [mol]"
+        net_state = pybamm.Variable(net_name)
+        exchange_state = pybamm.Variable(exchange_name)
+        model.rhs[net_state] = net_rates[pool]
+        model.initial_conditions[net_state] = pybamm.Scalar(0)
+        model.variables[net_name] = net_state
+        model.rhs[exchange_state] = absolute_rates[pool]
+        model.initial_conditions[exchange_state] = pybamm.Scalar(0)
+        model.variables[exchange_name] = exchange_state
+        net_names[pool] = net_name
+        exchange_names[pool] = exchange_name
+    audit = {
+        "enabled": True,
+        "pool_names": list(_ISSUE38_FLUX_DIAGNOSTIC_POOLS),
+        "net_integral_variables": net_names,
+        "absolute_exchange_variables": exchange_names,
+        "state_variable_names": list(_issue38_flux_diagnostic_state_names()),
+        "inventory_difference_used_as_flux_integral": False,
+        "method": "model_rhs_integrates signed physical flux combinations and separate absolute exchange rates",
+    }
+    model._issue38_flux_diagnostic_accumulators = audit
+    return dict(audit)
 
 
 def build_registered_idaklu_solver(
@@ -255,8 +394,17 @@ def _thermal_state_identity(model, *, expected_rhs: int | None = None) -> dict[s
     if any(isinstance(value, bool) or not isinstance(value, (int, np.integer)) for value in counts):
         raise ValueError("lumped thermal handoff requires discretised state dimensions")
     rhs_count, alg_count, state_count = map(int, counts)
-    if rhs_count != 153 or state_count != rhs_count + alg_count:
-        raise ValueError("lumped thermal model must expose the registered 153-state differential layout")
+    diagnostic_names = tuple(
+        getattr(model, "_issue38_flux_diagnostic_accumulators", {}).get(
+            "state_variable_names", ()
+        )
+    )
+    registered_rhs = 153 + len(diagnostic_names)
+    if rhs_count != registered_rhs or state_count != rhs_count + alg_count:
+        raise ValueError(
+            "lumped thermal model must expose the registered differential layout "
+            "with only named opt-in Issue38 diagnostic states added"
+        )
     if expected_rhs is not None and rhs_count != expected_rhs:
         raise ValueError("lumped thermal differential-state count changed")
     y_slices = getattr(model, "y_slices", None)
@@ -288,6 +436,7 @@ def _thermal_state_identity(model, *, expected_rhs: int | None = None) -> dict[s
             "class": type(variable).__name__,
             "ranges": [[int(indices[0]), int(indices[0]) + 1]],
         }],
+        "issue38_flux_diagnostic_state_count": len(diagnostic_names),
     }
 
 
@@ -355,7 +504,7 @@ def _remap_solution_to_discretised_y0_with_thermal_state(
     if source_has_temperature:
         _negative_jtot_state_mapping(
             source_model,
-            allow_cv=source_size == 182,
+            allow_cv=source_size == source_rhs + 29,
             thermal_enabled=True,
         )
     else:
@@ -379,7 +528,7 @@ def _remap_solution_to_discretised_y0_with_thermal_state(
     target_rhs, target_alg, target_size = map(int, (target_rhs, target_alg, target_size))
     _negative_jtot_state_mapping(
         target_model,
-        allow_cv=target_size == 182,
+        allow_cv=target_size == target_rhs + 29,
         thermal_enabled=True,
     )
 
@@ -390,6 +539,10 @@ def _remap_solution_to_discretised_y0_with_thermal_state(
     except (AttributeError, IndexError, TypeError):
         source_inputs = {}
     thermal_handoff = None
+    diagnostic_state_mappings = []
+    target_diagnostic_names = set(_issue38_flux_diagnostic_state_names()) if (
+        getattr(target_model, "_issue38_flux_diagnostic_accumulators", None) is not None
+    ) else set()
     for name, target_records in target_entries.items():
         source_records = source_entries.get(name, [])
         for target_variable, target_slices, target_length in target_records:
@@ -443,6 +596,23 @@ def _remap_solution_to_discretised_y0_with_thermal_state(
                         "temperature_k": physical_initial,
                         "mapping": "registered_initial_temperature_from_parameter_values",
                     }
+                    continue
+                if name in target_diagnostic_names and not source_records:
+                    if len(target_indices) != 1 or target_indices[0] >= target_rhs:
+                        raise ValueError(
+                            f"new Issue38 diagnostic state {name!r} is not one differential state"
+                        )
+                    initial_value = float(target_y0[target_indices[0]])
+                    if initial_value != 0.0:
+                        raise ValueError(
+                            f"new Issue38 diagnostic state {name!r} must start at zero"
+                        )
+                    diagnostic_state_mappings.append({
+                        "variable_name": name,
+                        "target_state_index": int(target_indices[0]),
+                        "initial_value": initial_value,
+                        "mapping": "new_diagnostic_accumulator_initialized_to_zero",
+                    })
                     continue
                 if source_records:
                     raise ValueError(
@@ -509,6 +679,7 @@ def _remap_solution_to_discretised_y0_with_thermal_state(
         "source_state_count": source_size,
         "target_state_count": target_size,
         "thermal_state": thermal_handoff,
+        "issue38_flux_diagnostic_state_mappings": diagnostic_state_mappings,
         "electrolyte_multiplier": float(electrolyte_multiplier),
     }
 
@@ -574,6 +745,7 @@ def _initialise_wetted_domain_from_state_with_thermal(
     source_options = dict(source_model.options)
     target_options = dict(model.options)
     source_thermal = source_options.get("thermal")
+    target_thermal = target_options.get("thermal")
     if not _thermal_transition_options_match(source_options, target_options):
         raise ValueError("thermal state mapping accepts only identical mechanisms with isothermal-to-lumped thermal options")
     source_rhs = getattr(source_model, "len_rhs", None)
@@ -583,7 +755,7 @@ def _initialise_wetted_domain_from_state_with_thermal(
     if source_thermal == "lumped":
         _negative_jtot_state_mapping(
             source_model,
-            allow_cv=source_state_count == 182,
+            allow_cv=source_state_count == getattr(source_model, "len_rhs", 0) + 29,
             thermal_enabled=True,
         )
     try:
@@ -611,7 +783,8 @@ def _initialise_wetted_domain_from_state_with_thermal(
     if len(electrolyte) != 1:
         raise ValueError("thermal target requires exactly one whole-cell electrolyte amount state")
     inputs = {ACCESSIBLE_DOMAIN_INPUT: float(fraction_after)}
-    model.set_initial_conditions_from(source_solution, inputs=inputs)
+    if getattr(model, "_issue38_flux_diagnostic_accumulators", None) is None:
+        model.set_initial_conditions_from(source_solution, inputs=inputs)
     multiplier = (new_li / old_li) * (float(fraction_before) / float(fraction_after))
     model.initial_conditions[electrolyte[0]] = (
         multiplier * model.initial_conditions[electrolyte[0]]
@@ -682,16 +855,25 @@ def _negative_jtot_state_mapping(
     if any(isinstance(value, bool) or not isinstance(value, (int, np.integer)) for value in counts):
         raise ValueError("negative-jtot atol requires discretised 180-state model dimensions")
     rhs_count, alg_count, state_count = map(int, counts)
+    diagnostic_names = tuple(
+        getattr(model, "_issue38_flux_diagnostic_accumulators", {}).get(
+            "state_variable_names", ()
+        )
+    )
     if thermal_enabled:
         if allow_arbitrary_mesh:
             raise ValueError("lumped thermal jtot mapping requires the registered state layout")
-        if rhs_count != 153 or state_count not in (181, 182) or alg_count != state_count - rhs_count:
+        expected_rhs = 153 + len(diagnostic_names)
+        no_cv_count = expected_rhs + 28
+        cv_count = expected_rhs + 29
+        if rhs_count != expected_rhs or state_count not in (no_cv_count, cv_count) or alg_count != state_count - rhs_count:
             raise ValueError(
-                "lumped thermal negative-jtot mapping requires 153 differential states and 28 or 29 algebraic states"
+                "lumped thermal negative-jtot mapping requires the registered thermal and "
+                "named diagnostic state layout"
             )
         thermal_mapping = _thermal_state_identity(model)
-        if not allow_cv and state_count != 181:
-            raise ValueError("non-CV lumped thermal model must have 181 total states")
+        if not allow_cv and state_count != no_cv_count:
+            raise ValueError("non-CV lumped thermal model has an unexpected algebraic state")
     elif allow_arbitrary_mesh:
         if rhs_count <= 0 or alg_count <= 0 or state_count != rhs_count + alg_count:
             raise ValueError("mesh-aware negative-jtot atol requires positive matching rhs/alg counts")
@@ -752,7 +934,7 @@ def _negative_jtot_state_mapping(
             if cv_indices[0] in indices:
                 raise ValueError("CV Current variable [A] state overlaps negative-jtot state indices")
     elif thermal_enabled:
-        if state_count == 181:
+        if state_count == no_cv_count:
             if cv_indices:
                 raise ValueError("181-state lumped thermal model unexpectedly contains a Current variable state")
         else:
@@ -797,6 +979,7 @@ def _negative_jtot_state_mapping(
             {"class": type(variable).__name__, "ranges": ranges}
             for variable, ranges in cv_aliases
         ],
+        "issue38_flux_diagnostic_state_count": len(diagnostic_names),
         **({"thermal_state": thermal_mapping} if thermal_enabled else {}),
     }
 
@@ -1634,6 +1817,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         volume_diagnostic=False,
         material_volume_porosity_candidate=False,
         thermal_config=None,
+        output_period_s=None,
+        flux_diagnostic_accumulators=False,
         step_runtime_cache=None,
         step_stderr_context=None,
         step_stderr_callback=None,
@@ -1645,6 +1830,18 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         if type(material_volume_porosity_candidate) is not bool:
             raise TypeError("material_volume_porosity_candidate must be a bool")
         thermal_config = _validated_lumped_thermal_config(thermal_config)
+        if type(flux_diagnostic_accumulators) is not bool:
+            raise TypeError("flux_diagnostic_accumulators must be a bool")
+        if flux_diagnostic_accumulators and thermal_config is None:
+            raise ValueError("Issue38 flux diagnostic accumulators require the opt-in lumped thermal model")
+        if output_period_s is not None:
+            if isinstance(output_period_s, (bool, np.bool_)) or not isinstance(
+                output_period_s, (int, float, np.integer, np.floating)
+            ):
+                raise TypeError("output_period_s must be a positive finite number or None")
+            output_period_s = float(output_period_s)
+            if not math.isfinite(output_period_s) or output_period_s <= 0:
+                raise ValueError("output_period_s must be a positive finite number or None")
         from numbers import Real
 
         if isinstance(metal_porosity_lambda, (bool, np.bool_)) or not isinstance(
@@ -1726,6 +1923,9 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             self.positive_current_candidate = bool(positive_current_candidate)
             self.material_volume_porosity_candidate = material_volume_porosity_candidate
             self.thermal_config = thermal_config
+            self.output_period_s = output_period_s
+            self.flux_diagnostic_accumulators_enabled = flux_diagnostic_accumulators
+            self.flux_diagnostic_accumulator_audit = None
             self.volume_diagnostic = volume_diagnostic
             self.equation_diagnostic = equation_diagnostic
             self.metal_porosity_lambda = metal_porosity_lambda
@@ -1793,6 +1993,10 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 self._wire_explicit_dead_lithium_state()
             else:
                 self.model = template
+            if flux_diagnostic_accumulators:
+                self.flux_diagnostic_accumulator_audit = (
+                    _install_issue38_flux_diagnostic_accumulators(self.model)
+                )
             if template is None and base_ready:
                 self.step_runtime_cache.store_template(runtime_key, self.model)
             if thermal_config is not None:
@@ -1860,7 +2064,22 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         thermal_config = getattr(self, "thermal_config", None)
         if thermal_config is not None:
             options["issue38_lumped_thermal_config"] = thermal_config
+        options["issue38_output_period_s"] = getattr(self, "output_period_s", None)
+        options["issue38_flux_diagnostic_accumulators"] = bool(
+            getattr(self, "flux_diagnostic_accumulators_enabled", False)
+        )
         return options
+
+    def _make_steps(self, specs):
+        steps = super()._make_steps(specs)
+        output_period_s = getattr(self, "output_period_s", None)
+        if output_period_s is None:
+            return steps
+        for step in steps:
+            if not hasattr(step, "period"):
+                raise RuntimeError("PyBaMM experiment step does not expose its output period")
+            step.period = float(output_period_s)
+        return steps
 
     def _require_solution(self, solution: Any, name: str) -> None:
         """Allow only the named isothermal-to-lumped source transition when opted in."""

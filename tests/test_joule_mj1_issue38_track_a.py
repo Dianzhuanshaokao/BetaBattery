@@ -15,6 +15,7 @@ from cccv_simulation.issue38_track_a import (
     lumped_thermal_config,
     _candidate_source_kind_for_proposal,
     _batch_initial_conservation,
+    _candidate_indexed_conservation_rows,
     _compare_thermal_discharge_curves,
     compare_thermal_energy_convergence,
     _discharge_capacity_components,
@@ -22,6 +23,9 @@ from cccv_simulation.issue38_track_a import (
     p1_plating_perturbation,
     resolve_cell8_input_path,
     strict_conservation_gates,
+    _hard_conservation_gate,
+    _collect_p1_cycle_step_records,
+    _load_verified_cccv_anchor,
     thermal_and_plating_step_diagnostics,
     _integrate_dead_lithium_conversion,
     validate_ai2020_clean_tail,
@@ -30,6 +34,11 @@ from cccv_simulation.issue38_track_a import (
 )
 from cccv_simulation.wetted_domain_forward import (
     _apply_wetted_lumped_heat_generation_scaling,
+    _install_issue38_flux_diagnostic_accumulators,
+    _issue38_flux_diagnostic_state_names,
+    _negative_jtot_state_mapping,
+    _thermal_state_identity,
+    _initialise_wetted_domain_from_state_with_thermal,
     _LUMPED_TEMPERATURE_VARIABLE,
     _NEGATIVE_JTOT_VARIABLE,
     _install_negative_jtot_atol,
@@ -121,7 +130,11 @@ def _toy_isothermal_and_lumped_models(*, malformed_temperature=False):
             jtot_target: [slice(jtot_start, jtot_start + 5)],
             alg_target: [slice(158, 181)],
         },
-        options={"thermal": "lumped", "lithium plating": "partially reversible"},
+        options={
+            "thermal": "lumped",
+            "use lumped thermal capacity": "true",
+            "lithium plating": "partially reversible",
+        },
         concatenated_initial_conditions=_Vector(
             np.r_[np.zeros(132), 1.0, np.zeros(48)]
         ),
@@ -198,6 +211,62 @@ def test_lumped_thermal_state_maps_native_temperature_on_thermal_continuation(mo
     assert mapped[132] == pytest.approx(1.01)
     assert audit["thermal_state"]["mapping"] == "named_native_temperature_field"
     assert audit["thermal_state"]["temperature_k_min"] == pytest.approx(298.15 * 1.01)
+
+
+def _configure_thermal_initializer_test_target(monkeypatch, model):
+    import pybamm
+    import cccv_simulation.wetted_domain as wetted_domain
+    from cccv_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+
+    monkeypatch.setattr(pybamm, "Solution", _ToySolution)
+    monkeypatch.setattr(
+        wetted_domain,
+        "initialise_wetted_domain_from_state",
+        lambda *_args, **_kwargs: None,
+    )
+    model.variables = {ACCESSIBLE_DOMAIN_INPUT: object()}
+    model.param = SimpleNamespace(physical_electrode_area=1.0)
+    model.initial_conditions = {
+        _Variable("Porosity times concentration [mol.m-3]"): 1200.0,
+    }
+    model.set_initial_conditions_from = lambda *_args, **_kwargs: None
+
+
+def test_wetted_thermal_initializer_maps_directly_from_isothermal_source(monkeypatch):
+    source, target = _toy_isothermal_and_lumped_models()
+    _configure_thermal_initializer_test_target(monkeypatch, target)
+    source_solution = _ToySolution(source, np.zeros(180))
+
+    audit = _initialise_wetted_domain_from_state_with_thermal(
+        target,
+        source_solution,
+        fraction_before=1.0,
+        fraction_after=1.0,
+        liquid_lithium_before_mol=0.5,
+        liquid_lithium_after_mol=0.5,
+    )
+
+    assert audit["thermal_state_transition"] == ["isothermal", "lumped"]
+    assert audit["electrolyte_concentration_multiplier"] == pytest.approx(1.0)
+
+
+def test_wetted_thermal_initializer_accepts_native_lumped_continuation(monkeypatch):
+    _source, lumped_source = _toy_isothermal_and_lumped_models()
+    _configure_thermal_initializer_test_target(monkeypatch, lumped_source)
+    _source2, target = _toy_isothermal_and_lumped_models()
+    _configure_thermal_initializer_test_target(monkeypatch, target)
+    source_solution = _ToySolution(lumped_source, np.zeros(181))
+
+    audit = _initialise_wetted_domain_from_state_with_thermal(
+        target,
+        source_solution,
+        fraction_before=1.0,
+        fraction_after=1.0,
+        liquid_lithium_before_mol=0.5,
+        liquid_lithium_after_mol=0.5,
+    )
+
+    assert audit["thermal_state_transition"] == ["lumped", "lumped"]
 
 
 def test_malformed_lumped_layout_fails_closed_instead_of_guessing_temperature_index():
@@ -472,6 +541,108 @@ def test_stepwise_lumped_heat_balance_and_directional_plating_integrals():
     assert record["stripping_flux_integral_mol"] > 0.0
 
 
+def test_heat_audit_includes_contact_heating_and_records_zero_when_disabled():
+    config = lumped_thermal_config()
+    volume = config["cell_volume_m3"]
+    source = 84.2 / volume
+    solution = _FakeStepSolution(
+        [0.0, 1.0],
+        {
+            "Volume-averaged cell temperature [K]": [298.15, 300.15],
+            "Volume-averaged total heating [W.m-3]": [0.0, 0.0],
+            "Lumped contact resistance heating [W.m-3]": [source, source],
+            "Surface total cooling [W.m-3]": [0.0, 0.0],
+            "Cell thermal volume [m3]": [volume, volume],
+            "Negative electrode surface potential difference [V]": [0.02, 0.02],
+            "Negative electrode SEI film overpotential [V]": [0.03, 0.03],
+            PLATING_JV_VARIABLE: [0.0, 0.0],
+        },
+    )
+    solution.all_models = [
+        SimpleNamespace(
+            variables={"Lumped contact resistance heating [W.m-3]": object()},
+            options={"contact resistance": "true"},
+        )
+    ]
+
+    record = thermal_and_plating_step_diagnostics(solution, thermal_config=config)
+
+    assert record["integrated_contact_resistance_heating_j"] == pytest.approx(84.2)
+    assert record["contact_resistance_heating_variable_present"] is True
+    assert record["contact_resistance_heating_zero_asserted"] is False
+    assert record["heat_balance_residual_j"] == pytest.approx(0.0, abs=1e-8)
+
+    disabled = _FakeStepSolution(
+        [0.0, 1.0],
+        {
+            "Volume-averaged cell temperature [K]": [298.15, 298.15],
+            "Volume-averaged total heating [W.m-3]": [0.0, 0.0],
+            "Lumped contact resistance heating [W.m-3]": [0.0, 0.0],
+            "Surface total cooling [W.m-3]": [0.0, 0.0],
+            "Cell thermal volume [m3]": [volume, volume],
+            "Negative electrode surface potential difference [V]": [0.02, 0.02],
+            "Negative electrode SEI film overpotential [V]": [0.03, 0.03],
+            PLATING_JV_VARIABLE: [0.0, 0.0],
+        },
+    )
+    disabled.all_models = [
+        SimpleNamespace(
+            variables={"Lumped contact resistance heating [W.m-3]": object()},
+            options={"contact resistance": "false"},
+        )
+    ]
+    disabled_record = thermal_and_plating_step_diagnostics(disabled, thermal_config=config)
+    assert disabled_record["contact_resistance_disabled_by_model_option"] is True
+    assert disabled_record["contact_resistance_heating_zero_asserted"] is True
+
+    disabled._values["Lumped contact resistance heating [W.m-3]"] = _Series([1.0, 1.0])
+    with pytest.raises(ValueError, match="exactly zero"):
+        thermal_and_plating_step_diagnostics(disabled, thermal_config=config)
+
+
+def test_p1_cycle_loop_collects_step_diagnostics_by_cycle_identity():
+    config = lumped_thermal_config()
+    volume = config["cell_volume_m3"]
+
+    class Step(_FakeStepSolution):
+        _step_name = "H-CC"
+        all_models = [SimpleNamespace(mesh=None, default_submesh_types=None)]
+
+        def __init__(self):
+            super().__init__(
+                [0.0, 1.0],
+                {
+                    "Volume-averaged cell temperature [K]": [298.15, 298.15],
+                    "Volume-averaged total heating [W.m-3]": [0.0, 0.0],
+                    "Surface total cooling [W.m-3]": [0.0, 0.0],
+                    "Cell thermal volume [m3]": [volume, volume],
+                    "Negative electrode surface potential difference [V]": [0.02, 0.02],
+                    "Negative electrode SEI film overpotential [V]": [0.03, 0.03],
+                    PLATING_JV_VARIABLE: [0.0, 0.0],
+                    "Negative SEI thickness [m]": [[5e-9, 5e-9]],
+                    "Negative lithium plating concentration [mol.m-3]": [[0.0, 0.0]],
+                },
+            )
+
+    step = Step()
+    solution = SimpleNamespace(cycles=[SimpleNamespace(steps=[step])])
+    records = _collect_p1_cycle_step_records(
+        solution=solution,
+        cycle_number=101,
+        thermal_config=config,
+        accessible_fraction=1.0,
+        parameter_values={
+            "Dead lithium decay constant [s-1]": 1e-7,
+            "Initial SEI thickness [m]": 5e-9,
+        },
+    )
+
+    assert records[0]["cycle_number"] == 101
+    assert records[0]["batch_index"] == 101
+    assert records[0]["step_index"] == 0
+    assert records[0]["heat_balance_passed"] is True
+
+
 def test_arrhenius_reference_temperature_is_exactly_unity_and_invalid_state_fails():
     assert all(
         arrhenius_factor(298.15, energy) == 1.0
@@ -550,6 +721,91 @@ def test_batch_initial_conservation_returns_per_pool_and_pore_residuals():
     assert result["raw_pore_volume_residual_m3"] == pytest.approx(1e-16)
 
 
+def test_hard_conservation_gate_requires_strict_lithium_and_exact_raw_pore_closure():
+    initial = {
+        "per_pool_solid_lithium_residuals_mol": {"negative_particles_mol": 0.0},
+        "liquid_lithium_residual_mol": 0.0,
+        "whole_cell_lithium_residual_mol": 0.0,
+        "raw_pore_volume_residual_m3": 0.0,
+    }
+    coupled = {"whole_cell_lithium_balance_residual_mol": 0.0}
+    flux = {
+        "independent_whole_cell_total_lithium_residual_mol": 0.0,
+        "all_strict_lithium_residuals_mol": [0.0, -9e-13],
+    }
+    passed = _hard_conservation_gate(initial, coupled, flux)
+    assert passed["passed"] is True
+
+    failed = _hard_conservation_gate(
+        {**initial, "raw_pore_volume_residual_m3": 1e-20},
+        {"whole_cell_lithium_balance_residual_mol": 1e-12},
+        {**flux, "all_strict_lithium_residuals_mol": [1.1e-12]},
+    )
+    assert failed["passed"] is False
+    assert "raw_pore_volume_residual_not_exact_zero" in failed["reasons"]
+    assert "forward_whole_cell_lithium_residual_ge_1e-12_mol" in failed["reasons"]
+    assert "per_pool_flux_or_handoff_residual_ge_1e-12_mol" in failed["reasons"]
+
+
+def test_candidate_conservation_columns_remain_attached_to_candidate_index():
+    rows = _candidate_indexed_conservation_rows([
+        {
+            "candidate_index": 7,
+            "status": "completed",
+            "capacity_error_mah": -1.25,
+            "initial_state_conservation": {"whole_cell_lithium_residual_mol": 1e-14},
+            "whole_cell_lithium_residual_mol": 2e-14,
+            "flux_consistent_lithium_closure": {
+                "per_pool_flux_residuals_mol": {"plated_mol": 3e-14},
+                "all_strict_lithium_residuals_mol": [3e-14],
+            },
+            "raw_pore_volume_residual_m3": 0.0,
+        },
+        {
+            "candidate_index": 2,
+            "status": "rejected_hard_conservation_gate",
+            "capacity_error_mah": 9.5,
+            "initial_state_conservation": {"whole_cell_lithium_residual_mol": 4e-14},
+            "whole_cell_lithium_residual_mol": 5e-14,
+            "flux_consistent_lithium_closure": {
+                "per_pool_flux_residuals_mol": {"plated_mol": 6e-14},
+                "all_strict_lithium_residuals_mol": [6e-14],
+            },
+            "raw_pore_volume_residual_m3": 1e-20,
+        },
+    ])
+
+    assert [row["candidate_index"] for row in rows] == [2, 7]
+    assert rows[0]["capacity_error_mah"] == 9.5
+    assert rows[0]["per_pool_flux_residuals_mol"] == {"plated_mol": 6e-14}
+    assert rows[1]["capacity_error_mah"] == -1.25
+    assert rows[1]["whole_cell_total_lithium_residual_mol"] == 2e-14
+
+
+def test_verified_anchor_loader_requires_actual_cccv_m1_and_11d_identity(tmp_path):
+    path = tmp_path / "verified_anchor.json"
+    path.write_text(
+        '{"cell_id":8,"rpt_cycle":100,"candidate":{"sampling_coordinates_11d":'
+        '[1,2,3,4,5,6,7,8,9,10,11]},"m1_verification":'
+        '{"status":"passed","protocol":"actual CCCV","e0_mAh":-4.9}}\n',
+        encoding="utf-8",
+    )
+
+    loaded = _load_verified_cccv_anchor(path)
+
+    assert loaded["coordinates_11d"] == [float(value) for value in range(1, 12)]
+    assert loaded["m1_error_mah"] == -4.9
+
+    path.write_text(
+        '{"cell_id":8,"rpt_cycle":100,"coordinates_11d":'
+        '[1,2,3,4,5,6,7,8,9,10,11],"m1_validation":'
+        '{"status":"passed","protocol":"RPT discharge","e0_mAh":-4.9}}\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="actual CCCV M1"):
+        _load_verified_cccv_anchor(path)
+
+
 def test_lumped_rhs_scales_generation_once_and_keeps_signed_cooling_physical():
     import pybamm
     from cccv_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT
@@ -574,6 +830,101 @@ def test_lumped_rhs_scales_generation_once_and_keeps_signed_cooling_physical():
     model.options["use lumped thermal capacity"] = "false"
     with pytest.raises(ValueError, match="both registered lumped"):
         _apply_wetted_lumped_heat_generation_scaling(model)
+
+
+def test_issue38_flux_diagnostic_accumulators_are_physical_rhs_states():
+    import pybamm
+
+    sei = pybamm.Variable("Negative SEI thickness [m]", domain=["negative electrode"])
+    plated = pybamm.Variable(
+        "Negative lithium plating concentration [mol.m-3]",
+        domain=["negative electrode"],
+    )
+    lam_n = pybamm.Variable(
+        "Loss of lithium due to loss of active material in negative electrode [mol]"
+    )
+    lam_p = pybamm.Variable(
+        "Loss of lithium due to loss of active material in positive electrode [mol]"
+    )
+    variables = {
+        "X-averaged negative electrode volumetric interfacial current density [A.m-3]": pybamm.Scalar(1.0),
+        "X-averaged positive electrode volumetric interfacial current density [A.m-3]": pybamm.Scalar(-1.0),
+        "X-averaged negative electrode SEI volumetric interfacial current density [A.m-3]": pybamm.Scalar(0.1),
+        "X-averaged negative electrode SEI on cracks volumetric interfacial current density [A.m-3]": pybamm.Scalar(0.01),
+        "X-averaged negative electrode lithium plating volumetric interfacial current density [A.m-3]": pybamm.Scalar(-0.1),
+        "Negative SEI thickness [m]": sei,
+        "Negative lithium plating concentration [mol.m-3]": plated,
+        lam_n.name: lam_n,
+        lam_p.name: lam_p,
+    }
+    model = SimpleNamespace(
+        variables=variables,
+        param=SimpleNamespace(A_cc=pybamm.Scalar(1.0)),
+        rhs={lam_n: pybamm.Scalar(0.0), lam_p: pybamm.Scalar(0.0)},
+        initial_conditions={},
+    )
+
+    audit = _install_issue38_flux_diagnostic_accumulators(model)
+
+    assert audit["enabled"] is True
+    assert audit["inventory_difference_used_as_flux_integral"] is False
+    assert len(audit["pool_names"]) == 9
+    assert len(audit["state_variable_names"]) == 18
+    assert len(model.initial_conditions) == 18
+    assert all(name in model.variables for name in audit["state_variable_names"])
+
+
+def test_thermal_state_identity_allows_only_named_issue38_accumulator_states():
+    _source, model = _toy_isothermal_and_lumped_models()
+    old_slices = model.y_slices
+    new_slices = {}
+    state_vars = {}
+    for variable, slices in old_slices.items():
+        if variable.name == _NEGATIVE_JTOT_VARIABLE:
+            new_slices[variable] = [slice(171, 176)]
+        elif variable.name == "other algebraic":
+            new_slices[variable] = [slice(176, 199)]
+        else:
+            new_slices[variable] = slices
+    for index, name in enumerate(_issue38_flux_diagnostic_state_names()):
+        variable = _Variable(name)
+        state_vars[name] = variable
+        new_slices[variable] = [slice(153 + index, 154 + index)]
+    model.y_slices = new_slices
+    model.len_rhs = 171
+    model.len_alg = 28
+    model.len_rhs_and_alg = 199
+    model._issue38_flux_diagnostic_accumulators = {
+        "state_variable_names": list(state_vars)
+    }
+
+    thermal = _thermal_state_identity(model)
+    jtot = _negative_jtot_state_mapping(model, thermal_enabled=True)
+
+    assert thermal["rhs_count"] == 171
+    assert thermal["issue38_flux_diagnostic_state_count"] == 18
+    assert jtot["state_indices"] == list(range(171, 176))
+
+
+def test_opt_in_output_period_is_applied_to_each_event_step(monkeypatch):
+    from cccv_simulation.ageing_forward import JouleMj1SevenDForward
+    from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
+
+    class Step:
+        def __init__(self):
+            self.period = None
+
+    monkeypatch.setattr(
+        JouleMj1SevenDForward,
+        "_make_steps",
+        lambda _self, specs: [Step() for _ in specs],
+    )
+    forward = object.__new__(JouleMj1WettedDomainForward)
+    forward.output_period_s = 0.5
+
+    steps = forward._make_steps([{}, {}, {}])
+
+    assert [step.period for step in steps] == [0.5, 0.5, 0.5]
 
 
 def test_thermal_option_transition_tracks_lumped_capacity_flag():
