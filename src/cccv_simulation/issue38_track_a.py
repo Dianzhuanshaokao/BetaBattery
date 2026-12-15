@@ -2352,6 +2352,7 @@ def run_wave1a1(
     allowed_existing = {
         "1a1_round5_physical_regressions.json",
         "1a1_slurm_intent.json",
+        "1a1_1a2_slurm_intent.json",
         "1a2_slurm_intent.json",
     }
     if output.exists() and any(path.name not in allowed_existing for path in output.iterdir()):
