@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
 import numpy as np
@@ -181,3 +182,93 @@ def test_mocked_pipeline_opens_observations_after_64_terminal_attempts_and_verif
         assert summary["key_metrics"]["per_cell_m1_results"][cell_id]["m1_passed"] is True
     assert (output / "summary.json").stat().st_size > 0
     assert (output / "report.md").stat().st_size > 0
+
+
+def _round1_score(candidate_id, capacity_error_mAh, common_qv_rmse_mV):
+    return {
+        "candidate_id": candidate_id,
+        "capacity_error_ah": capacity_error_mAh / 1000.0,
+        "capacity_error_mAh": capacity_error_mAh,
+        "abs_capacity_error_mAh": abs(capacity_error_mAh),
+        "common_qv_rmse_v": common_qv_rmse_mV / 1000.0,
+        "common_qv_rmse_mV": common_qv_rmse_mV,
+    }
+
+
+def test_round1_joint_objective_uses_registered_capacity_and_voltage_scales():
+    metrics = {"capacity_delta_ah": 0.005, "voltage_rmse_v": 0.010}
+    assert smoke._round1_objective(metrics) == pytest.approx(2.0)
+    assert smoke._round1_objective({"capacity_delta_ah": 0.0, "voltage_rmse_v": 0.0}) == 0.0
+
+
+def test_round1_start_selection_uses_three_exact_pareto_points_when_available():
+    config = smoke.load_config(smoke.ROOT / "configs/sbi_0p1c_prior.json")
+    bounds = np.asarray([[item["low"], item["high"]] for item in config["prior"]["parameters"]])
+    theta = np.tile(bounds.mean(axis=1), (4, 1))
+    theta[:, 0] += np.arange(4) * 0.1
+    scores = [
+        _round1_score(0, 1.0, 10.0),
+        _round1_score(1, 5.0, 5.0),
+        _round1_score(2, 10.0, 1.0),
+        _round1_score(3, 12.0, 12.0),
+    ]
+    selected = smoke._round1_select_dispersed_starts(theta, scores, bounds=bounds)
+    assert {item["candidate_id"] for item in selected} == {0, 1, 2}
+    assert all(item["pareto_front_member"] for item in selected)
+    assert all(item["start_selection_basis"] == "exact_capacity_vs_qv_pareto_front" for item in selected)
+
+
+def test_round1_sparse_front_retains_front_and_uses_registered_near_front_fallback():
+    config = smoke.load_config(smoke.ROOT / "configs/sbi_0p1c_prior.json")
+    bounds = np.asarray([[item["low"], item["high"]] for item in config["prior"]["parameters"]])
+    theta = np.tile(bounds.mean(axis=1), (5, 1))
+    theta[:, 0] += np.arange(5) * 0.1
+    scores = [
+        _round1_score(0, 1.0, 7.0),
+        _round1_score(1, 2.0, 5.0),
+        _round1_score(2, 10.0, 15.0),
+        _round1_score(3, 5.0, 14.0),
+        _round1_score(4, 20.0, 20.0),
+    ]
+    selected = smoke._round1_select_dispersed_starts(theta, scores, bounds=bounds)
+    selected_by_id = {item["candidate_id"]: item for item in selected}
+    assert {0, 1}.issubset(selected_by_id)
+    assert selected_by_id[0]["pareto_front_member"] is True
+    assert selected_by_id[1]["pareto_front_member"] is True
+    fallback = [item for item in selected if not item["pareto_front_member"]]
+    assert len(fallback) == 1
+    assert fallback[0]["candidate_id"] == 3
+    assert fallback[0]["start_selection_basis"] == "dispersed_near_front_fallback_J_within_8x_best"
+
+
+def test_round1_recorder_rejects_out_of_domain_theta_without_calling_dfn(tmp_path, monkeypatch):
+    config = smoke.load_config(smoke.ROOT / "configs/sbi_0p1c_prior.json")
+    bounds = np.asarray([[item["low"], item["high"]] for item in config["prior"]["parameters"]])
+    theta = bounds.mean(axis=1)
+    theta[0] = bounds[0, 0] - 0.01
+    calls = 0
+
+    def forbidden_solver(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        raise AssertionError("out-of-domain coordinates must be rejected before DFN solve")
+
+    monkeypatch.setattr(smoke, "run_dfn", forbidden_solver)
+    recorder = smoke._Round1ObjectiveRecorder(
+        cell_id=55,
+        measured=np.zeros((100, 2), dtype=np.float32),
+        config=config,
+        budget={},
+        bounds=bounds,
+        work_dir=tmp_path,
+        prepared_manifest_sha256="a" * 64,
+    )
+    objective, result, evaluation_id = recorder.evaluate(theta, stage="test_outside_prior")
+    assert np.isinf(objective)
+    assert result is None
+    assert evaluation_id == 0
+    assert calls == 0
+    assert recorder.records[0]["status"] == "domain_rejected"
+    assert recorder.records[0]["domain_diagnostics"]["outside_box"] is True
+    saved = json.loads((tmp_path / "local_evaluation_ledger.json").read_text())
+    assert saved["evaluations"][0]["status"] == "domain_rejected"
