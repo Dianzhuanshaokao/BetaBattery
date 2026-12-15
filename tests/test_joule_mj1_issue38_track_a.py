@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -927,24 +927,34 @@ def test_isothermal_posthoc_per_pool_quadrature_remains_diagnostic():
 
 def test_handoff_after_fraction_change_retains_native_source_fraction():
     from cccv_simulation.issue38_track_a import _handoff_after_coupled_result
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from cccv_simulation.dryout_bridge import DryoutBoundary
     from cccv_simulation.wetted_domain import SolidLithiumInventory
 
     solid = SolidLithiumInventory(1, 2, 3, 4, 5, 6)
-    boundary = SimpleNamespace(
+    typed_boundary = AccessibleDomainBoundary(
         accessible_fraction=0.8,
-        local=SimpleNamespace(
-            jelly_roll_lithium_mol=0.09,
+        dry_pore_volume_m3=0.0,
+        local=DryoutBoundary(
             pore_volume_m3=3e-6,
+            jelly_roll_liquid_volume_m3=3e-6,
+            reservoir_volume_m3=0.0,
+            jelly_roll_lithium_mol=0.09,
+            jelly_roll_ec_mol=0.2,
+            reservoir_lithium_mol=0.0,
+            reservoir_ec_mol=0.0,
+            effective_wetted_fraction=1.0,
         ),
+        dry_solid_increment=SolidLithiumInventory(0, 0, 0, 0, 0, 0),
     )
-    transition = SimpleNamespace(
-        accepted=True,
-        state=boundary,
-        diagnostics=SimpleNamespace(old_accessible_fraction=1.0),
-        source_dfn_end_liquid_lithium_mol=0.1,
-        target_mixed_liquid_lithium_mol=0.09,
-        solid_transfer=SimpleNamespace(wetted=solid),
-    )
+    transition = {
+        "accepted": True,
+        "state": asdict(typed_boundary),
+        "diagnostics": {"old_accessible_fraction": 1.0},
+        "source_dfn_end_liquid_lithium_mol": 0.1,
+        "target_mixed_liquid_lithium_mol": 0.09,
+        "solid_transfer": {"wetted": asdict(solid)},
+    }
     native = SimpleNamespace(last_state="native-state")
     result = {
         "boundary_update": transition,
@@ -957,7 +967,7 @@ def test_handoff_after_fraction_change_retains_native_source_fraction():
 
     next_boundary, handoff, _lam, next_state, provenance = _handoff_after_coupled_result(result)
 
-    assert next_boundary is boundary
+    assert next_boundary.accessible_fraction == 0.8
     assert handoff.source_fraction == 1.0
     assert handoff.target_fraction == 0.8
     assert handoff.source_liquid_lithium_mol == 0.1

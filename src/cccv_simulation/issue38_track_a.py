@@ -931,24 +931,39 @@ def _placeholder_handoff(nominal_reservoir: Mapping[str, Any]):
 
 def _handoff_after_coupled_result(result: Mapping[str, Any]):
     from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
+    from cccv_simulation.rpt_protocol import rebuild_boundary_and_handoff
 
     transition = result.get("boundary_update")
-    if transition is None or not getattr(transition, "accepted", False):
-        raise ValueError("coupled result has no accepted boundary update")
-    boundary = transition.state
-    solid = transition.solid_transfer.wetted
-    handoff = WettedDomainHandoff(
-        source_fraction=float(transition.diagnostics.old_accessible_fraction),
-        target_fraction=boundary.accessible_fraction,
-        source_liquid_lithium_mol=float(
-            transition.source_dfn_end_liquid_lithium_mol
-        ),
-        target_liquid_lithium_mol=float(
-            transition.target_mixed_liquid_lithium_mol
-        ),
-        target_pore_volume_m3=boundary.local.pore_volume_m3,
-        target_solid_lithium=solid,
+    accepted = (
+        transition.get("accepted") is True
+        if isinstance(transition, Mapping)
+        else getattr(transition, "accepted", False)
     )
+    if transition is None or not accepted:
+        raise ValueError("coupled result has no accepted boundary update")
+    if isinstance(transition, Mapping) or hasattr(transition, "__dataclass_fields__"):
+        record = dict(result)
+        record["boundary_update"] = (
+            dict(transition)
+            if isinstance(transition, Mapping)
+            else asdict(transition)
+        )
+        boundary, handoff = rebuild_boundary_and_handoff(record)
+    else:
+        # Lightweight test doubles still exercise the same source/target rule.
+        boundary = transition.state
+        handoff = WettedDomainHandoff(
+            source_fraction=float(transition.diagnostics.old_accessible_fraction),
+            target_fraction=boundary.accessible_fraction,
+            source_liquid_lithium_mol=float(
+                transition.source_dfn_end_liquid_lithium_mol
+            ),
+            target_liquid_lithium_mol=float(
+                transition.target_mixed_liquid_lithium_mol
+            ),
+            target_pore_volume_m3=boundary.local.pore_volume_m3,
+            target_solid_lithium=transition.solid_transfer.wetted,
+        )
     forward = result["forward"]
     return (
         boundary,
