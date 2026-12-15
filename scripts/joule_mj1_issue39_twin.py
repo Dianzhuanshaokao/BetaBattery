@@ -23,7 +23,7 @@ from cccv_simulation.issue39_runner import (  # noqa: E402
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--clean-manifest", type=Path, required=True)
+    parser.add_argument("--clean-manifest", type=Path, default=None)
     parser.add_argument("--protocol-history", required=True)
     parser.add_argument("--protocol-code", required=True)
     parser.add_argument("--start-cycle", type=int, required=True)
@@ -37,6 +37,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--data-root", type=Path, default=Path("/home/zxsun/BetaBattery/data"))
     parser.add_argument("--resume-state", action="append", default=[])
     parser.add_argument("--save-final-only", action="store_true")
+    parser.add_argument(
+        "--lineage-tier",
+        choices=("clean_dev51", "historical_mechanism"),
+        default="clean_dev51",
+    )
     return parser
 
 
@@ -67,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
             u3_recal_lam_ratio=args.u3_recal_lam_ratio,
             resume_states=resume or None,
             save_state_every_cycle=not args.save_final_only,
+            lineage_tier=args.lineage_tier,
         )
     except (CleanCheckpointRejected, RunnerContractError, FileExistsError, ValueError) as exc:
         print(json.dumps({"status": "rejected", "error": str(exc)}, ensure_ascii=False))

@@ -80,19 +80,30 @@ def build_checkpoint_identity(
     protocol_history: str,
     clean_lineage_verified: bool,
     clean_manifest_path: Path | None = None,
+    lineage_tier: str = "clean_dev51",
+    lineage_label: str | None = None,
 ) -> dict[str, Any]:
     checkpoint_path = Path(checkpoint_path).resolve()
     if not checkpoint_path.is_file():
         raise HistoryStateError(f"checkpoint JSON not found: {checkpoint_path}")
-    if clean_lineage_verified is not True:
+    if lineage_tier not in ("clean_dev51", "historical_mechanism"):
+        raise HistoryStateError(f"unsupported lineage_tier: {lineage_tier}")
+    if lineage_tier == "clean_dev51" and clean_lineage_verified is not True:
         raise HistoryStateError("continuous history requires a verified clean Dev51 checkpoint")
+    if lineage_tier == "historical_mechanism" and clean_lineage_verified:
+        raise HistoryStateError("historical_mechanism tier cannot claim clean lineage verification")
     identity = {
         "checkpoint_path": str(checkpoint_path),
         "checkpoint_json_sha256": _sha256_file(checkpoint_path),
         "cell_id": int(cell_id),
         "rpt_cycle": int(rpt_cycle),
         "protocol_history": str(protocol_history),
-        "clean_lineage_verified": True,
+        "clean_lineage_verified": bool(clean_lineage_verified),
+        "lineage_tier": lineage_tier,
+        "historical_mechanism_only": lineage_tier == "historical_mechanism",
+        "formal_calibration_allowed": lineage_tier == "clean_dev51",
+        "lineage_label": lineage_label
+        or ("clean_dev51_verified" if lineage_tier == "clean_dev51" else "historical_mechanism_lineage_limited"),
     }
     if clean_manifest_path is not None:
         manifest = Path(clean_manifest_path).resolve()
@@ -163,8 +174,11 @@ def save_continuous_runner_state(
     rows = _validate_history_rows(list(history_rows))
     if not rows or int(rows[-1]["cycle"]) != int(last_cycle):
         raise HistoryStateError("history rows must end at last_cycle")
-    if checkpoint_identity.get("clean_lineage_verified") is not True:
-        raise HistoryStateError("checkpoint identity does not attest clean lineage")
+    if (
+        checkpoint_identity.get("clean_lineage_verified") is not True
+        and checkpoint_identity.get("historical_mechanism_only") is not True
+    ):
+        raise HistoryStateError("checkpoint identity lacks clean or authorized historical lineage attestation")
     arm = _arm_identity(runner)
     saved = runner.save_state(path)
     payload = {
@@ -200,8 +214,11 @@ def load_continuous_runner_state(
     if payload.get("schema_version") != SCHEMA_VERSION or payload.get("state_kind") != "continuous_twin_history":
         raise HistoryStateError("unsupported continuous history state schema")
     identity = payload.get("checkpoint_identity") or {}
-    if identity.get("clean_lineage_verified") is not True:
-        raise HistoryStateError("saved state lacks clean lineage attestation")
+    if (
+        identity.get("clean_lineage_verified") is not True
+        and identity.get("historical_mechanism_only") is not True
+    ):
+        raise HistoryStateError("saved state lacks clean or authorized historical lineage attestation")
     for key, expected in expected_checkpoint_identity.items():
         if identity.get(key) != expected:
             raise HistoryStateError(

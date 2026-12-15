@@ -99,6 +99,7 @@ def run_issue39_pairing(
     resume_states: Mapping[str, Path] | None = None,
     save_state_every_cycle: bool = True,
     base_lam: float | None = None,
+    lineage_tier: str = "clean_dev51",
     runner_factory: Callable[..., Any] | None = None,
     arm_spec_factory: Callable[[Mapping[str, Any]], list[Any]] | None = None,
 ) -> dict[str, Any]:
@@ -108,13 +109,16 @@ def run_issue39_pairing(
         raise RunnerContractError("cycles and start_cycle must be positive")
     gate = validate_clean_dev51_checkpoint(
         checkpoint_path,
-        clean_manifest_path=clean_manifest_path,
+        clean_manifest_path=Path(clean_manifest_path) if clean_manifest_path is not None else None,
         results_root=results_root,
         project_root=repo_root,
         expected_protocol_history=protocol_history,
+        lineage_tier=lineage_tier,
     )
     checkpoint_path = Path(gate["checkpoint_path"])
-    clean_manifest_path = Path(clean_manifest_path).resolve()
+    clean_manifest_path = (
+        Path(clean_manifest_path).resolve() if clean_manifest_path is not None else None
+    )
     if runner_factory is None:
         from cccv_simulation.endpoint_state import load_endpoint_checkpoint
         from cccv_simulation.issue37_experiments import build_shared_components
@@ -160,6 +164,8 @@ def run_issue39_pairing(
         protocol_history=gate["protocol_history"],
         clean_lineage_verified=gate["clean_lineage_verified"],
         clean_manifest_path=clean_manifest_path,
+        lineage_tier=gate.get("lineage_tier", lineage_tier),
+        lineage_label=gate.get("lineage_label"),
     )
     state_dir = output_dir / "states"
     arm_reports: list[dict[str, Any]] = []
@@ -239,8 +245,17 @@ def run_issue39_pairing(
     )
     summary = {
         "schema_version": 1,
-        "experiment": "issue39_clean_gated_twin_pairing",
+        "experiment": "issue39_gated_twin_pairing",
         "checkpoint_attestation": gate,
+        "lineage_tier": gate.get("lineage_tier", lineage_tier),
+        "lineage_label": gate.get("lineage_label"),
+        "formal_calibration_allowed": gate.get("formal_calibration_allowed", lineage_tier == "clean_dev51"),
+        "runtime_entry_check": {
+            "base_includes_issue36_cache_commit_c340829": True,
+            "single_branch_cccv_engine_forced_step_cache": True,
+            "twin_coupled_solver_reused_per_mode_direction": True,
+            "twin_coupled_path_note": "CoupledSystem builds/sets up per (mode,direction) once per runner and reuses across cycles; StepRuntimeCache applies to single-branch CCCV/RPT entry in c340829, not the coupled CasADi system.",
+        },
         "protocol_history": protocol_history,
         "protocol_code": protocol_code,
         "start_cycle": int(start_cycle),

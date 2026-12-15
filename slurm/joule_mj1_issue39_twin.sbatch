@@ -17,7 +17,8 @@ mkdir -p slurm_logs
 : "${BETABATTERY_DATA_DIR:?Set data root}"
 : "${BETABATTERY_RESULTS_DIR:?Set results root}"
 : "${BETABATTERY_ISSUE39_CHECKPOINT:?Set clean Dev51 checkpoint JSON}"
-: "${BETABATTERY_ISSUE39_CLEAN_MANIFEST:?Set clean lineage manifest JSON}"
+clean_manifest="${BETABATTERY_ISSUE39_CLEAN_MANIFEST:-}"
+lineage_tier="${BETABATTERY_ISSUE39_LINEAGE_TIER:-clean_dev51}"
 : "${BETABATTERY_ISSUE39_PROTOCOL_HISTORY:?Set protocol history code}"
 : "${BETABATTERY_ISSUE39_PROTOCOL_CODE:?Set current cycle protocol code}"
 : "${BETABATTERY_ISSUE39_START_CYCLE:?Set start cycle}"
@@ -68,7 +69,6 @@ export GPU=0
 
 args=(
   --checkpoint "${BETABATTERY_ISSUE39_CHECKPOINT}"
-  --clean-manifest "${BETABATTERY_ISSUE39_CLEAN_MANIFEST}"
   --protocol-history "${BETABATTERY_ISSUE39_PROTOCOL_HISTORY}"
   --protocol-code "${BETABATTERY_ISSUE39_PROTOCOL_CODE}"
   --start-cycle "${BETABATTERY_ISSUE39_START_CYCLE}"
@@ -76,7 +76,11 @@ args=(
   --output-dir "${BETABATTERY_ISSUE39_OUTPUT}"
   --results-root "${BETABATTERY_RESULTS_DIR}"
   --data-root "${BETABATTERY_DATA_DIR}"
+  --lineage-tier "${lineage_tier}"
 )
+if [[ -n "${clean_manifest}" ]]; then
+  args+=(--clean-manifest "${clean_manifest}")
+fi
 if [[ -n "${BETABATTERY_ISSUE39_F:-}" ]]; then
   args+=(--f "${BETABATTERY_ISSUE39_F}")
 fi

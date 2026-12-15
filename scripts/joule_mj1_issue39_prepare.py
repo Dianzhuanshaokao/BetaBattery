@@ -48,12 +48,13 @@ def _parser() -> argparse.ArgumentParser:
 
     gate = sub.add_parser("check-clean-checkpoint", help="fail-closed clean Dev51 checkpoint gate")
     gate.add_argument("--checkpoint", type=Path, required=True)
-    gate.add_argument("--clean-manifest", type=Path, required=True)
+    gate.add_argument("--clean-manifest", type=Path, default=None)
     gate.add_argument("--results-root", type=Path, default=ROOT / "results")
     gate.add_argument("--project-root", type=Path, default=ROOT)
     gate.add_argument("--cell-id", type=int, default=None)
     gate.add_argument("--rpt-cycle", type=int, default=None)
     gate.add_argument("--protocol-history", default=None)
+    gate.add_argument("--lineage-tier", choices=("clean_dev51", "historical_mechanism"), default="clean_dev51")
 
     diag = sub.add_parser("write-diagnostics", help="extract CSV/JSON diagnostics from a twin ablation report")
     diag.add_argument("--report", type=Path, required=True)
@@ -117,6 +118,7 @@ def main(argv: list[str] | None = None) -> int:
                 expected_cell_id=args.cell_id,
                 expected_rpt_cycle=args.rpt_cycle,
                 expected_protocol_history=args.protocol_history,
+                lineage_tier=args.lineage_tier,
             )
         except CleanCheckpointRejected as exc:
             print(json.dumps({"passed": False, "error": str(exc)}, ensure_ascii=False))

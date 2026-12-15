@@ -153,3 +153,58 @@ def test_clean_gate_rejects_legacy_contaminated_and_invalid(tmp_path: Path) -> N
             project_root=project_root,
             expected_protocol_history="DHMMM",
         )
+
+
+def test_historical_mechanism_tier_allows_only_approved_cell55_root_and_keeps_trapping_block(tmp_path: Path) -> None:
+    results = tmp_path / "results"
+    project_root = Path(__file__).resolve().parents[1]
+    checkpoint = _write_checkpoint(
+        results / "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/cell_55/rpt_400",
+        cell_id=55,
+        rpt_cycle=400,
+        protocol="DHMMM",
+    )
+    attestation = validate_clean_dev51_checkpoint(
+        checkpoint,
+        clean_manifest_path=None,
+        results_root=results,
+        project_root=project_root,
+        expected_protocol_history="DHMMM",
+        lineage_tier="historical_mechanism",
+    )
+    assert attestation["passed"] is True
+    assert attestation["lineage_tier"] == "historical_mechanism"
+    assert attestation["historical_mechanism_only"] is True
+    assert attestation["clean_lineage_verified"] is False
+    assert attestation["formal_calibration_allowed"] is False
+    # trapping_pool is still rejected in the historical tier.
+    trapped = _write_checkpoint(
+        results / "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/cell_55/rpt_300",
+        cell_id=55,
+        rpt_cycle=300,
+        protocol="DHMMM",
+        trapping=True,
+    )
+    with pytest.raises(CleanCheckpointRejected, match="trapping_pool"):
+        validate_clean_dev51_checkpoint(
+            trapped,
+            clean_manifest_path=None,
+            results_root=results,
+            project_root=project_root,
+            lineage_tier="historical_mechanism",
+        )
+    # Other legacy roots (e.g., cell81 coupled_191d) are rejected in historical tier.
+    other = _write_checkpoint(
+        results / "MSCC/joule_mj1_stage_a_nonlinear_m3/coupled_191d_development/native_chains/cell_81/rpt_100",
+        cell_id=81,
+        rpt_cycle=100,
+        protocol="DHHHH",
+    )
+    with pytest.raises(CleanCheckpointRejected, match="historical_mechanism tier"):
+        validate_clean_dev51_checkpoint(
+            other,
+            clean_manifest_path=None,
+            results_root=results,
+            project_root=project_root,
+            lineage_tier="historical_mechanism",
+        )

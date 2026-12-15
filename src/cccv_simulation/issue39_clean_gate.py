@@ -29,6 +29,10 @@ _LEGACY_RELATIVE_ROOTS = (
     "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_m1",
     "MSCC/joule_mj1_stage_a_nonlinear_m3/coupled_191d_development",
 )
+_HISTORICAL_MECHANISM_RELATIVE_ROOT = (
+    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/cell_55"
+)
+_VALID_LINEAGE_TIERS = ("clean_dev51", "historical_mechanism")
 _CELL_PATH_PATTERN = re.compile(r"(?<![A-Za-z0-9])cell[_-](\d+)(?!\d)", re.IGNORECASE)
 _CSV_CELL_PATTERN = re.compile(r"_(\d+)\.csv(?:$|[?#])", re.IGNORECASE)
 
@@ -71,6 +75,7 @@ def _guard_path(
     allowed_cell_ids: Sequence[int],
     results_root: Path | None,
     allow_legacy: bool,
+    lineage_tier: str = "clean_dev51",
 ) -> Path:
     candidate = Path(path)
     resolved = candidate.resolve(strict=False)
@@ -89,12 +94,20 @@ def _guard_path(
             raise CleanCheckpointRejected(f"sealed cell reference in path: {sorted(referenced & sealed)}")
         if referenced - allowed:
             raise CleanCheckpointRejected(f"non-Dev51 cell reference in path: {sorted(referenced - allowed)}")
-    if results_root is not None and not allow_legacy:
+    if results_root is not None:
         root = Path(results_root).resolve(strict=False)
-        for relative in _LEGACY_RELATIVE_ROOTS:
-            legacy_root = (root / relative).resolve(strict=False)
-            if resolved == legacy_root or legacy_root in resolved.parents:
-                raise CleanCheckpointRejected(f"contaminated legacy checkpoint path rejected: {relative}")
+        if lineage_tier == "historical_mechanism":
+            historical_root = (root / _HISTORICAL_MECHANISM_RELATIVE_ROOT).resolve(strict=False)
+            if not (resolved == historical_root or historical_root in resolved.parents):
+                raise CleanCheckpointRejected(
+                    "historical_mechanism tier is only authorized for the approved "
+                    f"Cell55 Stage-A/RPT historical root: {_HISTORICAL_MECHANISM_RELATIVE_ROOT}"
+                )
+        elif not allow_legacy:
+            for relative in _LEGACY_RELATIVE_ROOTS:
+                legacy_root = (root / relative).resolve(strict=False)
+                if resolved == legacy_root or legacy_root in resolved.parents:
+                    raise CleanCheckpointRejected(f"contaminated legacy checkpoint path rejected: {relative}")
     return resolved
 
 
@@ -182,15 +195,26 @@ def validate_clean_dev51_checkpoint(
     expected_protocol_history: str | None = None,
     allow_legacy: bool = False,
     require_manifest: bool = True,
+    lineage_tier: str = "clean_dev51",
 ) -> dict[str, Any]:
-    """Validate a checkpoint as a clean Dev51 start and return an attestation."""
+    """Validate a checkpoint for clean Dev51 or historical-mechanism sensitivity.
 
+    ``clean_dev51`` is the strict fail-closed tier for formal cross-cell
+    calibration/prediction. ``historical_mechanism`` is explicitly limited to
+    the approved original #37 Cell55 historical checkpoint for mechanism
+    sensitivity; it is lineage-limited, is not clean Dev51 calibration, and
+    still rejects sealed/test48 paths and trapping_pool legacy states.
+    """
+
+    if lineage_tier not in _VALID_LINEAGE_TIERS:
+        raise CleanCheckpointRejected(f"unknown lineage_tier: {lineage_tier}")
     dev51 = registered_dev51_cell_ids(project_root)
     checkpoint_path = _guard_path(
         checkpoint_path,
         allowed_cell_ids=dev51,
         results_root=results_root,
         allow_legacy=allow_legacy,
+        lineage_tier=lineage_tier,
     )
     if not checkpoint_path.is_file():
         raise CleanCheckpointRejected(f"checkpoint JSON not found: {checkpoint_path}")
@@ -230,17 +254,20 @@ def validate_clean_dev51_checkpoint(
         raise CleanCheckpointRejected("checkpoint provenance lists sealed cell access")
 
     manifest: Mapping[str, Any] | None = None
+    if lineage_tier == "historical_mechanism" and cell_id != 55:
+        raise CleanCheckpointRejected("historical_mechanism tier currently authorizes Cell55 only")
     if clean_manifest_path is not None:
         manifest_path = _guard_path(
             clean_manifest_path,
             allowed_cell_ids=dev51,
             results_root=results_root,
             allow_legacy=allow_legacy,
+            lineage_tier=lineage_tier,
         )
         if not manifest_path.is_file():
             raise CleanCheckpointRejected(f"clean manifest not found: {manifest_path}")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    elif require_manifest:
+    elif require_manifest and lineage_tier == "clean_dev51":
         raise CleanCheckpointRejected("clean lineage manifest is required")
     if manifest is not None:
         if manifest.get("heldout_cells_excluded_verified") is not True:
@@ -266,8 +293,17 @@ def validate_clean_dev51_checkpoint(
             )
         if not _manifest_binds_checkpoint(manifest, checkpoint_path, checkpoint_sha):
             raise CleanCheckpointRejected("clean manifest does not cryptographically bind this checkpoint JSON")
+    historical = lineage_tier == "historical_mechanism"
     return {
         "passed": True,
+        "lineage_tier": lineage_tier,
+        "lineage_label": (
+            "historical_mechanism_stage_a_cell55_lineage_limited"
+            if historical
+            else "clean_dev51_verified"
+        ),
+        "historical_mechanism_only": historical,
+        "formal_calibration_allowed": not historical,
         "checkpoint_path": str(checkpoint_path),
         "checkpoint_json_sha256": checkpoint_sha,
         "native_state_path": str(native_state.resolve()),
@@ -275,6 +311,6 @@ def validate_clean_dev51_checkpoint(
         "rpt_cycle": int(rpt_cycle),
         "protocol_history": str(protocol),
         "dev51_cells_verified": True,
-        "clean_lineage_verified": True,
+        "clean_lineage_verified": not historical,
         "manifest_verified": manifest is not None,
     }
