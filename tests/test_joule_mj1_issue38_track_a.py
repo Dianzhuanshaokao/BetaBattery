@@ -321,6 +321,17 @@ def test_p1_perturbs_only_registered_axis_and_parent_branch_state_stays_unchange
     assert audit["p1_fork_isolated"] is True
 
 
+def test_synthetic_11d_config_names_map_to_fixed_draw_order():
+    from identification_7d.fixed_parameters import _EXPECTED_11D_CONFIG_NAMES
+    from cccv_simulation.issue38_track_a import _fixed_draw_physical_vector
+
+    values = {name: float(index + 1) for index, name in enumerate(_EXPECTED_11D_CONFIG_NAMES)}
+    result = _fixed_draw_physical_vector(_EXPECTED_11D_CONFIG_NAMES, values)
+    assert result == tuple(float(index + 1) for index in range(11))
+    with pytest.raises(ValueError, match="names/order"):
+        _fixed_draw_physical_vector(_EXPECTED_11D_CONFIG_NAMES[:-1], values)
+
+
 def test_ai2020_clean_tail_validator_requires_the_full_anchored_20_by_74_record():
     result = {
         "material_volume_porosity_candidate": True,

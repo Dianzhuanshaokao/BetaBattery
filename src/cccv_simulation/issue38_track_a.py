@@ -477,6 +477,7 @@ def _candidate_parameter_bundle(
         RPT100MechanisticInitialState,
         RPT100ReservoirState,
         RPT100_PARAMETER_SEMANTICS,
+        _EXPECTED_11D_CONFIG_NAMES,
         _EXPECTED_11D_NAMES,
         build_joule_mj1_7d_fixed_parameter_candidate,
     )
@@ -484,8 +485,10 @@ def _candidate_parameter_bundle(
     from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
 
     decoded = decode_endpoint_11d_candidate(coordinates, prior_config=prior_config)
-    ordered_physical = tuple(
-        float(decoded.physical_parameters_by_name[name]) for name in _EXPECTED_11D_NAMES
+    ordered_physical = _fixed_draw_physical_vector(
+        decoded.parameter_names,
+        decoded.physical_parameters_by_name,
+        expected_config_names=_EXPECTED_11D_CONFIG_NAMES,
     )
     draw = CellRPT11DDraw(
         draw_index=0,
@@ -533,6 +536,28 @@ def _candidate_parameter_bundle(
         function_overrides=function_overrides,
     )
     return candidate, ordered_physical, mechanism, reservoir
+
+
+def _fixed_draw_physical_vector(
+    parameter_names: Sequence[str],
+    physical_parameters_by_name: Mapping[str, float],
+    *,
+    expected_config_names: Sequence[str] | None = None,
+) -> tuple[float, ...]:
+    """Map endpoint decoder names with units into the fixed-parameter draw order."""
+    from identification_7d.fixed_parameters import _EXPECTED_11D_CONFIG_NAMES
+
+    expected = tuple(
+        _EXPECTED_11D_CONFIG_NAMES
+        if expected_config_names is None
+        else expected_config_names
+    )
+    if tuple(parameter_names) != expected or set(physical_parameters_by_name) != set(expected):
+        raise ValueError("decoded 11D candidate configuration names/order changed")
+    values = tuple(float(physical_parameters_by_name[name]) for name in expected)
+    if not np.isfinite(np.asarray(values, dtype=np.float64)).all():
+        raise ValueError("decoded 11D physical draw contains a nonfinite value")
+    return values
 
 
 def _rpt100_parameter_provenance(candidate: Any) -> dict[str, Any]:
