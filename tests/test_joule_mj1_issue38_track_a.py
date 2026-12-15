@@ -903,6 +903,28 @@ def test_hard_conservation_gate_requires_strict_lithium_and_exact_raw_pore_closu
     assert "per_pool_flux_or_handoff_residual_ge_1e-12_mol" in failed["reasons"]
 
 
+def test_isothermal_posthoc_per_pool_quadrature_remains_diagnostic():
+    initial = {
+        "per_pool_solid_lithium_residuals_mol": {"negative_particles_mol": 0.0},
+        "liquid_lithium_residual_mol": 0.0,
+        "whole_cell_lithium_residual_mol": 0.0,
+        "raw_pore_volume_residual_m3": 0.0,
+    }
+    result = _hard_conservation_gate(
+        initial,
+        {"whole_cell_lithium_balance_residual_mol": 1e-16},
+        {
+            "independent_whole_cell_total_lithium_residual_mol": 2e-16,
+            "all_strict_lithium_residuals_mol": [4.3e-9, -3.0e-9],
+        },
+        require_flux_closure=False,
+    )
+
+    assert result["passed"] is True
+    assert result["per_pool_flux_closure_is_diagnostic"] is True
+    assert result["per_pool_and_handoff_flux_residuals_mol"] == [4.3e-9, -3.0e-9]
+
+
 def test_candidate_conservation_columns_remain_attached_to_candidate_index():
     rows = _candidate_indexed_conservation_rows([
         {

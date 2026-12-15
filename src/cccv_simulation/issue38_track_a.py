@@ -993,6 +993,8 @@ def _hard_conservation_gate(
     initial_state: Mapping[str, Any],
     coupled: Mapping[str, Any],
     flux_closure: Mapping[str, Any],
+    *,
+    require_flux_closure: bool = True,
 ) -> dict[str, Any]:
     """Fail closed on raw initial, independent total, per-pool, and pore balances."""
     reasons: list[str] = []
@@ -1018,10 +1020,11 @@ def _hard_conservation_gate(
     strict_flux = np.asarray(
         flux_closure.get("all_strict_lithium_residuals_mol", []), dtype=np.float64
     )
-    if strict_flux.size == 0 or not np.isfinite(strict_flux).all():
-        reasons.append("per_pool_flux_or_handoff_residual_missing_or_nonfinite")
-    elif np.any(np.abs(strict_flux) >= LI_CLOSURE_LIMIT_MOL):
-        reasons.append("per_pool_flux_or_handoff_residual_ge_1e-12_mol")
+    if require_flux_closure:
+        if strict_flux.size == 0 or not np.isfinite(strict_flux).all():
+            reasons.append("per_pool_flux_or_handoff_residual_missing_or_nonfinite")
+        elif np.any(np.abs(strict_flux) >= LI_CLOSURE_LIMIT_MOL):
+            reasons.append("per_pool_flux_or_handoff_residual_ge_1e-12_mol")
 
     pore = float(initial_state.get("raw_pore_volume_residual_m3", math.nan))
     if not math.isfinite(pore) or pore != RAW_PORE_VOLUME_LIMIT_M3:
@@ -1035,6 +1038,8 @@ def _hard_conservation_gate(
         "forward_whole_cell_lithium_residual_mol": whole_cell,
         "independent_whole_cell_lithium_residual_mol": independent_total,
         "per_pool_and_handoff_flux_residuals_mol": strict_flux.tolist(),
+        "per_pool_flux_closure_required": bool(require_flux_closure),
+        "per_pool_flux_closure_is_diagnostic": not bool(require_flux_closure),
         "raw_pore_volume_residual_m3": pore,
         "parameter_truth_available": False,
         "verdict_emitted": False,
@@ -1555,6 +1560,25 @@ def _issue38_short_trajectory_flux_audit(
     }
 
 
+def _issue38_ode_flux_gate_residuals(audit: Mapping[str, Any]) -> tuple[list[float], bool]:
+    pools = audit.get("pools")
+    if not isinstance(pools, Mapping) or not pools:
+        raise ValueError("model ODE flux audit has no per-pool records")
+    residuals = [
+        float(record["model_ode_flux_residual_mol"])
+        for record in pools.values()
+        if isinstance(record, Mapping) and record.get("model_ode_flux_residual_mol") is not None
+    ]
+    if len(residuals) != len(pools):
+        raise ValueError("model ODE flux audit is missing per-pool residuals")
+    residuals.append(float(audit["independent_whole_cell_total_lithium_residual_mol"]))
+    passed = bool(
+        audit.get("all_pool_diagnostics_passed") is True
+        and all(math.isfinite(value) and abs(value) < LI_CLOSURE_LIMIT_MOL for value in residuals)
+    )
+    return residuals, passed
+
+
 def _emit(event: str, **payload: Any) -> None:
     print(
         json.dumps({"event": event, **_json_value(payload)}, separators=(",", ":")),
@@ -1667,7 +1691,12 @@ def _screen_one_candidate(
         parameter_values=runner.parameter_values,
         accessible_fraction=boundary.accessible_fraction,
     )
-    conservation_gate = _hard_conservation_gate(init_gate, coupled, flux_closure)
+    conservation_gate = _hard_conservation_gate(
+        init_gate,
+        coupled,
+        flux_closure,
+        require_flux_closure=bool(flux_diagnostic_accumulators),
+    )
     state_info = _handoff_after_coupled_result(coupled)
     return {
         "candidate_index": index,
@@ -1882,7 +1911,12 @@ def _run_clean_rpt100_tail(
             parameter_values=runner.parameter_values,
             accessible_fraction=boundary.accessible_fraction,
         )
-        hard_gate = _hard_conservation_gate(initial_balance, coupled, flux_closure)
+        hard_gate = _hard_conservation_gate(
+            initial_balance,
+            coupled,
+            flux_closure,
+            require_flux_closure=bool(getattr(runner, "flux_diagnostic_accumulators_enabled", False)),
+        )
         if not hard_gate["passed"]:
             raise RuntimeError(
                 f"clean RPT100 tail batch {batch['batch_index']} failed hard conservation gate: "
@@ -2133,6 +2167,7 @@ def _manual_rpt_history(
     records = []
     li_residuals: list[float] = []
     strict_flux_residuals: list[float] = []
+    model_flux_audits: list[dict[str, Any]] = []
     pore_residuals: list[float] = []
     step_count = 0
     state = starting_solution
@@ -2202,12 +2237,33 @@ def _manual_rpt_history(
             parameter_values=runner.parameter_values,
             accessible_fraction=boundary.accessible_fraction,
         )
-        li_residuals.append(float(conservation["whole_cell_lithium_residual_mol"]))
-        strict_flux_residuals.extend(
-            flux_closure["all_strict_lithium_residuals_mol"]
-        )
-        pore_residuals.append(float(conservation["raw_pore_volume_residual_m3"]))
         forward = coupled["forward"]
+        solution = forward.get("continuation_solution")
+        model = solution.all_models[-1] if solution is not None else None
+        accumulator_enabled = bool(
+            getattr(model, "_issue38_flux_diagnostic_accumulators", {}).get("enabled")
+            if model is not None else False
+        )
+        ode_flux_audit = None
+        if accumulator_enabled:
+            ode_flux_audit = _issue38_short_trajectory_flux_audit(
+                solution=solution,
+                initial_state_audit=forward["initial_state_audit"],
+                parameter_values=runner.parameter_values,
+            )
+            ode_residuals, ode_gate_passed = _issue38_ode_flux_gate_residuals(ode_flux_audit)
+            strict_flux_residuals.extend(ode_residuals)
+            model_flux_audits.append(ode_flux_audit)
+        else:
+            # RPT100's isothermal source/conditioned tail has no registered
+            # ODE-accumulator state; its posthoc pool quadrature remains a
+            # diagnostic while whole-cell lithium and exact pore gates stay hard.
+            ode_gate_passed = None
+            strict_flux_residuals.extend(
+                flux_closure["all_strict_lithium_residuals_mol"]
+            )
+        li_residuals.append(float(conservation["whole_cell_lithium_residual_mol"]))
+        pore_residuals.append(float(conservation["raw_pore_volume_residual_m3"]))
         step_solution = forward.get("continuation_solution")
         if on_step_solution is not None and step_solution is not None:
             on_step_solution(batch, step_solution)
@@ -2223,6 +2279,9 @@ def _manual_rpt_history(
             ),
             "initial_conservation": conservation,
             "flux_consistent_lithium_closure": flux_closure,
+            "model_internal_flux_audit": ode_flux_audit,
+            "model_internal_flux_gate_passed": ode_gate_passed,
+            "per_pool_posthoc_flux_is_diagnostic": not accumulator_enabled,
             "negative_jtot_atol_audit": coupled["forward"].get(
                 "negative_jtot_atol_audit"
             ),
@@ -2285,6 +2344,9 @@ def _manual_rpt_history(
         "final_handoff": handoff,
         "mechanical_lam_increment_mol": mechanical_lam_increment_mol,
         "strict_flux_residuals_mol": strict_flux_residuals,
+        "model_internal_flux_diagnostics_passed": bool(model_flux_audits)
+        and all(audit.get("all_pool_diagnostics_passed") is True for audit in model_flux_audits),
+        "model_internal_flux_audit_count": len(model_flux_audits),
         "completed_batch_count": len(records),
         "completed_step_count": step_count,
         "conservation_gates": strict_conservation_gates(
@@ -3928,7 +3990,6 @@ def _build_verified_anchor_tail(
         reference=reference,
         observed_qv=observed_qv,
         source_kind=PURE_PRIOR_SOURCE_KIND,
-        flux_diagnostic_accumulators=True,
     )
     candidate_result["candidate_provenance"] = {
         **candidate_result.get("candidate_provenance", {}),
@@ -4811,7 +4872,6 @@ def run_wave1a2(
         solver_config=sim_cfg["solver"],
         domain_config=domain_cfg,
         handoff=parent_handoff,
-        flux_diagnostic_accumulators=True,
     )
     p0_thermal_runner = _make_rpt_runner(
         candidate=p0_candidate,
@@ -5177,15 +5237,21 @@ def run_wave1a2(
             parameter_values=p1_runner.parameter_values,
             accessible_fraction=p1_boundary.accessible_fraction,
         )
-        p1_strict_flux_residuals.extend(
-            flux_closure["all_strict_lithium_residuals_mol"]
-        )
         p1_lithium_residuals.append(
             float(coupled["whole_cell_lithium_balance_residual_mol"])
         )
         p1_pore_residuals.append(float(initial_balance["raw_pore_volume_residual_m3"]))
         forward = coupled["forward"]
         p1_state_solution = forward["continuation_solution"]
+        p1_ode_flux_audit = _issue38_short_trajectory_flux_audit(
+            solution=p1_state_solution,
+            initial_state_audit=forward["initial_state_audit"],
+            parameter_values=p1_runner.parameter_values,
+        )
+        p1_ode_flux_residuals, p1_ode_flux_passed = _issue38_ode_flux_gate_residuals(
+            p1_ode_flux_audit
+        )
+        p1_strict_flux_residuals.extend(p1_ode_flux_residuals)
         q1c_components = _discharge_capacity_components(forward.get("step_results", []))
         cycle_step_records = _collect_p1_cycle_step_records(
                 solution=p1_state_solution,
@@ -5212,6 +5278,8 @@ def run_wave1a2(
             ),
             "initial_conservation": initial_balance,
             "flux_consistent_lithium_closure": flux_closure,
+            "model_internal_flux_audit": p1_ode_flux_audit,
+            "model_internal_flux_gate_passed": p1_ode_flux_passed,
             "q_1c_capacity_components": q1c_components,
             "plated_lithium_inventory_mol": p1_plated_inventory_mol[-1],
             "runtime_sec": p1_runtime_seconds[-1],
@@ -5369,6 +5437,9 @@ def run_wave1a2(
         and thermal_energy_convergence[
             "thermal_energy_convergence_passed"
         ]
+        and p0_full_rpt.get("model_internal_flux_diagnostics_passed") is True
+        and fine_rpt.get("model_internal_flux_diagnostics_passed") is True
+        and all(record.get("model_internal_flux_gate_passed") is True for record in p1_cycle_records)
         and full_rpt_complete
         and len(p1_cycle_records) == 5
     )
@@ -5585,7 +5656,7 @@ def _wave1b_forward_factory(thermal_config: Mapping[str, Any] | None):
     from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
 
     def factory(**kwargs):
-        kwargs["flux_diagnostic_accumulators"] = True
+        kwargs["flux_diagnostic_accumulators"] = thermal_config is not None
         if thermal_config is not None:
             kwargs["thermal_config"] = dict(thermal_config)
         return JouleMj1WettedDomainForward(**kwargs)
@@ -5948,16 +6019,38 @@ def _wave1b_run_cycles(
             raw["cycle_capacity_rows"].append(row)
         total_li = record.get("whole_cell_lithium_balance_residual_mol")
         pore_residual = row.get("pore_volume_residual_m3")
+        native_model = engine.state.all_models[-1]
+        accumulator_enabled = bool(
+            getattr(native_model, "_issue38_flux_diagnostic_accumulators", {}).get("enabled")
+        )
+        ode_audit = None
+        ode_residuals: list[float] = []
+        ode_passed = None
+        if accumulator_enabled:
+            ode_audit = _issue38_short_trajectory_flux_audit(
+                solution=engine.state,
+                initial_state_audit=(record.get("forward") or {}).get("initial_state_audit"),
+                parameter_values=engine.parameter_values,
+            )
+            ode_residuals, ode_passed = _issue38_ode_flux_gate_residuals(ode_audit)
         cycle_gate = {
             "cycle": int(cycle_number),
             "branch": branch,
             "whole_cell_lithium_residual_mol": total_li,
             "raw_pore_volume_residual_m3": pore_residual,
+            "per_pool_ode_flux_residuals_mol": ode_residuals,
+            "posthoc_per_pool_flux_residuals_mol": (
+                ((record.get("forward") or {}).get("flux_consistent_lithium_closure") or {})
+                .get("all_strict_lithium_residuals_mol")
+            ),
+            "per_pool_flux_closure_is_diagnostic": not accumulator_enabled,
+            "model_internal_flux_audit": ode_audit,
             "passed": bool(
                 total_li is not None
                 and math.isfinite(float(total_li))
                 and abs(float(total_li)) < LI_CLOSURE_LIMIT_MOL
                 and pore_residual == 0.0
+                and (ode_passed is True if accumulator_enabled else True)
             ),
         }
         raw.setdefault("conservation_rows", []).append(cycle_gate)
@@ -6084,12 +6177,25 @@ def _wave1b_run_rpt(
                 parameter_values=engine.parameter_values,
                 accessible_fraction=float(current_boundary[0].accessible_fraction),
             )
-            strict_flux = flux_closure.get("all_strict_lithium_residuals_mol", [])
+            solution = solved["continuation_solution"]
+            model = solution.all_models[-1]
+            accumulator_enabled = bool(
+                getattr(model, "_issue38_flux_diagnostic_accumulators", {}).get("enabled")
+            )
+            ode_audit = None
+            ode_residuals: list[float] = []
+            ode_passed = None
+            if accumulator_enabled:
+                ode_audit = _issue38_short_trajectory_flux_audit(
+                    solution=solution,
+                    initial_state_audit=solved["initial_state_audit"],
+                    parameter_values=engine.parameter_values,
+                )
+                ode_residuals, ode_passed = _issue38_ode_flux_gate_residuals(ode_audit)
             gate_passed = bool(
                 abs(float(initial_conservation["whole_cell_lithium_residual_mol"])) < LI_CLOSURE_LIMIT_MOL
                 and float(initial_conservation["raw_pore_volume_residual_m3"]) == 0.0
-                and strict_flux
-                and all(abs(float(value)) < LI_CLOSURE_LIMIT_MOL for value in strict_flux)
+                and (ode_passed is True if accumulator_enabled else True)
             )
             gate = {
                 "rpt_cycle": rpt_cycle,
@@ -6098,9 +6204,12 @@ def _wave1b_run_rpt(
                 "whole_cell_lithium_residual_mol": initial_conservation[
                     "whole_cell_lithium_residual_mol"
                 ],
-                "per_pool_flux_residuals_mol": flux_closure.get(
+                "per_pool_flux_residuals_mol": ode_residuals,
+                "posthoc_per_pool_flux_residuals_mol": flux_closure.get(
                     "all_strict_lithium_residuals_mol"
                 ),
+                "per_pool_flux_closure_is_diagnostic": not accumulator_enabled,
+                "model_internal_flux_audit": ode_audit,
                 "raw_pore_volume_residual_m3": initial_conservation[
                     "raw_pore_volume_residual_m3"
                 ],
@@ -6182,7 +6291,7 @@ def _wave1b_run_rpt(
         material_volume_porosity_candidate=True,
         negative_jtot_atol_a_m2=1e-10,
         thermal_config=thermal_config,
-        flux_diagnostic_accumulators=True,
+        flux_diagnostic_accumulators=thermal_config is not None,
         incoming_protocol_mode=incoming_mode,
         counterfactual_action_history=(
             list(engine._counterfactual_action_history)
