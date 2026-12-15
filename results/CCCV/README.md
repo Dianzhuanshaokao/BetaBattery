@@ -1,5 +1,10 @@
 # CCCV 与数字孪生结果索引
 
+
+## Issue #37 非线性退化机理（阶段二已收口）
+
+Dev51 实测诊断为 15 芯 clear sustained acceleration / 10 芯证据不足 / 26 芯未见明显加速（RPT 边界首圈回容 204/204 为正，中位 +27.60 mAh）。阶段二将现有 CCCV 逐圈 wetting/dryout 边界迁移与 EC 外账接入同参双支路：Cell55 RPT200→M cycles 201–300 的 P0 原生单支路衰减 **29.956086 mAh/100 圈**（官方归档 29.96 mAh/100 圈），P1 一致性/守恒全通（最大容量差 6.46e-6 mAh、整芯 Li 残差 5.16e-14 mol、EC 差 4.88e-13 mol）。官方尺度下 P3 局部 LAM r=4 相对匹配均匀基线末值 −2.03e-5 mAh、P2 固定接触电阻相对初始压降匹配均匀基线额外衰减 +0.0316 mAh/100 圈且减速；两者均无正反馈或容量膝点，P4 不提出。结果与图索引见 [Issue #37 结果索引](issue37_nonlinear_degradation/README.md)（主树 `results/CCCV/issue37_nonlinear_degradation/`，图已同步 GitHub #37 阶段二评论 7723773489）。质量标志 `release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。
+
 ## Issue #36 单核优化与多进程吞吐基准
 
 在 PyBaMM 26.4.3 + CasADi + IDAKLU 方程、网格与分量容差完全不变的前提下完成单核剖析、单变量复用消融与 16 物理核多进程独立轨迹扩展评测（运行时缓存已强制启用并移除旧速度基线开关；历史消融基线结果保留于归档报告。评测严格仅用非留出纯开发集电芯 `cell_8/33/47/60`，零读取 `test48` / 留出六芯 / `sac`）：

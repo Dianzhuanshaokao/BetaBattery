@@ -68,7 +68,7 @@
   - 集群 SMT 诊断证据（Slurm `62370`，`c8`）：实测 `slurm.conf` 将 SMT-2 节点标为 `ThreadsPerCore=1`，导致朴素 `--ntasks=16` 仅分配 9 个物理核并使 `P=2` 效率跌至 `64.8%`、`P=16` 降至 `1,094.7 轨/小时`（`56.9%`）；经物理核去重与直接 `Popen` 绑核修复后 `P=16` 吞吐提升 `+40.8%`。[SMT 诊断归档](results/CCCV/issue36_perf/round3_scaling_job62370_smt_diagnostic/scaling_report.md)
 - **回归与边界**：合入 `feat/digital-twin` 后 9 套 CCCV/湿润域/端点续接/overhang/性能回归测试 **279 passed, 0 failed**。限制：未改动物理模型与积分器，运行时缓存强制启用、不保留旧速度基线回退；无 SMT 争用结论限定于本作业并发 rank 之间；仍保持 `parameter_truth_available=false, verdict_emitted=false, release_ready=false, exact_waveform_match=false`。
 
-## Issue #37 非线性退化机理（阶段一+阶段二官方边界复查）
+## Issue #37 非线性退化机理（阶段一+阶段二官方边界复查，阶段二已收口）
 
 - **Dev51 实测诊断**（仅 51 Dev51，封存列未读）：同协议 101–500 圈 1C 容量单斜率 vs 连续分段线性（k=5 主口径，k=0/10 敏感性；ΔBIC≥10、后段更负≥0.20 mAh/圈、拐点后≥30 观测、额外损失≥5 mAh、knee 位移≤25 圈）：**15 芯明确持续加速**（4,14,17,18,19,25,36,37,39,52,53,54,55,58,75），**10 芯证据不足**，**26 芯未见明显加速**。RPT 边界 `Q[b+1]-Q[b]` 204/204 为正（中位 +27.60 mAh，半衰期 7 圈）；换协议核心台阶中位 +15.91 mAh；80% EOL 另计：0.1C RPT **0/51**，1C/Q1 **4/51**（17@494,53@474,54@423,71@456），对应 0.1C RPT500 仍 81–84%。[报告与图表](results/CCCV/issue37_nonlinear_degradation/measured_diagnosis/report.md)。
 - **最小双支路耦合与 P0/P1 一致性**（cell55 RPT200 checkpoint，DHMMM，cycle201 M；CasADi/IDAKLU 联立，fraction 0.8/0.2，未改正式基线）：P0 cycle201 对齐归档官方 `m_cycle_201.json`（时长差 5.4e-5 s，容量差 2.0e-5 mAh）；P1 同参双支路 vs P0：最大相位时长差 4.0e-5 s、容量差 8.9e-6 mAh、电压差 1.5e-13 V、份额误差 3.7e-11、总锂差 2.17e-13 mol、孔体积差 1.28e-18 m3；rest 与重载续接差 0。见[一致性报告](results/CCCV/issue37_nonlinear_degradation/twin_consistency/report.md)。
