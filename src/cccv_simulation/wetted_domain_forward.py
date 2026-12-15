@@ -37,6 +37,7 @@ _LUMPED_TEMPERATURE_VARIABLE = "Volume-averaged cell temperature [K]"
 _NEGATIVE_JTOT_BASE_ATOL = 1e-12
 _NEGATIVE_JTOT_STATE_INDICES = tuple(range(152, 157))
 _THERMAL_REFERENCE_TEMPERATURE_K = 298.15
+LIQUID_LITHIUM_CONCENTRATION_MOL_M3 = 1200.0
 _THERMAL_ACTIVATION_ENERGIES_J_MOL = {
     "Negative electrode diffusivity [m2.s-1]": 42_770.0,
     "Positive electrode diffusivity [m2.s-1]": 18_550.0,
@@ -44,6 +45,10 @@ _THERMAL_ACTIVATION_ENERGIES_J_MOL = {
     "Positive electrode exchange-current density [A.m-2]": 17_800.0,
     "Electrolyte diffusivity [m2.s-1]": 34_000.0,
     "Electrolyte conductivity [S.m-1]": 34_000.0,
+}
+_LUMPED_THERMAL_OPTIONS = {
+    "thermal": "lumped",
+    "use lumped thermal capacity": "true",
 }
 REGISTERED_ALGEBRAIC_ROOT_TOL = 1e-10
 REGISTERED_ALGEBRAIC_ROOT_STEP_TOL = 1e-12
@@ -179,6 +184,45 @@ def _arrhenius_scaled_function(function, activation_energy_j_mol: float):
 
     scaled.__name__ = f"issue38_arrhenius_{getattr(function, '__name__', 'parameter')}"
     return scaled
+
+
+def _apply_wetted_lumped_heat_generation_scaling(model) -> None:
+    """Use wet-domain area once for generation, with physical cell cooling/capacity.
+
+    PyBaMM's lumped thermal submodel integrates the heat source over the full
+    geometric electrode area. The accessible-domain model represents only the
+    wetted fraction, so its source term must be weighted by that fraction while
+    cell thermal volume, lumped capacity, and cooling remain whole-cell values.
+    """
+    options = dict(getattr(model, "options", {}))
+    if any(options.get(name) != value for name, value in _LUMPED_THERMAL_OPTIONS.items()):
+        raise ValueError("wetted lumped heating requires both registered lumped thermal options")
+    variables = getattr(model, "variables", None)
+    rhs = getattr(model, "rhs", None)
+    if not isinstance(variables, Mapping) or not isinstance(rhs, Mapping):
+        raise TypeError("lumped heat weighting requires a built PyBaMM model")
+    temperature_matches = [
+        variable for variable in rhs
+        if getattr(variable, "name", None) == _LUMPED_TEMPERATURE_VARIABLE
+    ]
+    if len(temperature_matches) != 1:
+        raise ValueError("lumped thermal RHS must contain exactly one volume-averaged temperature")
+    required = (
+        "Volume-averaged total heating [W.m-3]",
+        "Lumped contact resistance heating [W.m-3]",
+        "Surface total cooling [W.m-3]",
+        "Volume-averaged effective heat capacity [J.K-1.m-3]",
+        ACCESSIBLE_DOMAIN_INPUT,
+    )
+    missing = [name for name in required if name not in variables]
+    if missing:
+        raise ValueError(f"lumped thermal model is missing heat terms: {missing}")
+    model.rhs[temperature_matches[0]] = (
+        variables[ACCESSIBLE_DOMAIN_INPUT]
+        * variables["Volume-averaged total heating [W.m-3]"]
+        + variables["Lumped contact resistance heating [W.m-3]"]
+        + variables["Surface total cooling [W.m-3]"]
+    ) / variables["Volume-averaged effective heat capacity [J.K-1.m-3]"]
 
 
 def _thermal_state_identity(model, *, expected_rhs: int | None = None) -> dict[str, Any]:
@@ -1145,6 +1189,182 @@ def _run_coupled_boundary_cycle(
     return result
 
 
+def _axial_cell_widths(simulation, *, expected_count: int) -> np.ndarray:
+    """Return physical finite-volume widths in negative/separator/positive order."""
+    mesh = getattr(simulation, "mesh", None)
+    if mesh is None:
+        raise ValueError("direct volume integrals require the discretised DFN mesh")
+    widths = []
+    for domain in ("negative electrode", "separator", "positive electrode"):
+        try:
+            edges = np.asarray(mesh[domain].edges, dtype=np.float64).reshape(-1)
+        except (KeyError, AttributeError, TypeError, ValueError) as exc:
+            raise ValueError(f"direct volume integral is missing mesh for {domain}") from exc
+        domain_widths = np.diff(edges)
+        if (
+            domain_widths.size == 0
+            or not np.isfinite(domain_widths).all()
+            or np.any(domain_widths <= 0)
+        ):
+            raise ValueError(f"direct volume integral has invalid mesh widths for {domain}")
+        widths.extend(domain_widths.tolist())
+    result = np.asarray(widths, dtype=np.float64)
+    if result.size != int(expected_count):
+        raise ValueError(
+            f"direct volume integral profile has {expected_count} entries but mesh has {result.size} cells"
+        )
+    return result
+
+
+def _spatial_profile(variable, *, t: float, y: np.ndarray, inputs: Mapping[str, Any], label: str):
+    try:
+        values = np.asarray(variable.evaluate(t=t, y=y, inputs=inputs), dtype=np.float64).reshape(-1)
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ValueError(f"could not evaluate spatial DFN variable {label!r}") from exc
+    if values.size == 0 or not np.isfinite(values).all():
+        raise ValueError(f"spatial DFN variable {label!r} is empty or nonfinite")
+    return values
+
+
+def _direct_liquid_lithium_integral(
+    *, built, simulation, state: np.ndarray, inputs: Mapping[str, Any], fraction: float
+) -> dict[str, Any]:
+    """Independently integrate eps_e*c_e and pore volume over the wetted DFN."""
+    porosity = _spatial_profile(
+        built.get_processed_variable_or_event("Porosity"),
+        t=0,
+        y=state,
+        inputs=inputs,
+        label="Porosity",
+    )
+    porosity_times_concentration = _spatial_profile(
+        built.get_processed_variable_or_event("Porosity times concentration [mol.m-3]"),
+        t=0,
+        y=state,
+        inputs=inputs,
+        label="Porosity times concentration [mol.m-3]",
+    )
+    if porosity.shape != porosity_times_concentration.shape:
+        raise ValueError("electrolyte porosity and eps_e*c_e profiles have different meshes")
+    widths = _axial_cell_widths(simulation, expected_count=porosity.size)
+    from configs.cell_specs.lg_mj1_spec import AREA
+
+    pore_m3 = float(fraction) * float(AREA) * float(np.dot(widths, porosity))
+    lithium_mol = float(
+        fraction * AREA * np.dot(widths, porosity_times_concentration)
+    )
+    expected_lithium_mol = LIQUID_LITHIUM_CONCENTRATION_MOL_M3 * pore_m3
+    return {
+        "method": "direct_finite_volume_integral_eps_e_times_c_e_over_negative_separator_positive",
+        "domain_order": ["negative electrode", "separator", "positive electrode"],
+        "wetted_fraction_applied_once": float(fraction),
+        "concentration_mol_m3": LIQUID_LITHIUM_CONCENTRATION_MOL_M3,
+        "pore_volume_m3": pore_m3,
+        "liquid_lithium_mol": lithium_mol,
+        "expected_liquid_lithium_mol": expected_lithium_mol,
+        "raw_liquid_lithium_difference_mol": lithium_mol - expected_lithium_mol,
+        "liquid_lithium_matches_1200_mol_m3_times_wet_pore": bool(
+            math.isclose(lithium_mol, expected_lithium_mol, rel_tol=0.0, abs_tol=1e-12)
+        ),
+    }
+
+
+def _lumped_thermal_equation_audit(
+    *, built, simulation, state: np.ndarray, inputs: Mapping[str, Any], fraction: float,
+    parameter_values: Any,
+) -> dict[str, Any]:
+    """Evaluate the processed temperature RHS against physical heat terms."""
+    options = dict(getattr(built, "options", {}))
+    if any(options.get(name) != value for name, value in _LUMPED_THERMAL_OPTIONS.items()):
+        raise ValueError("processed DFN did not retain both lumped thermal options")
+
+    def read(name: str) -> float:
+        try:
+            value = float(np.asarray(
+                built.get_processed_variable_or_event(name).evaluate(
+                    t=0, y=state, inputs=inputs
+                ), dtype=np.float64
+            ).item())
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise ValueError(f"processed lumped thermal variable is unavailable: {name}") from exc
+        if not math.isfinite(value):
+            raise ValueError(f"processed lumped thermal variable is nonfinite: {name}")
+        return value
+
+    temperature_matches = [
+        variable for variable in built.rhs
+        if getattr(variable, "name", None) == _LUMPED_TEMPERATURE_VARIABLE
+    ]
+    if len(temperature_matches) != 1:
+        raise ValueError("processed model must have one lumped temperature differential state")
+    rhs_expression = built.rhs[temperature_matches[0]]
+    try:
+        rhs_k_s = float(np.asarray(
+            rhs_expression.evaluate(t=0, y=state, inputs=inputs), dtype=np.float64
+        ).item())
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValueError("processed lumped temperature RHS could not be evaluated") from exc
+
+    q_generation = read("Volume-averaged total heating [W.m-3]")
+    q_cooling = read("Surface total cooling [W.m-3]")
+    q_contact = read("Lumped contact resistance heating [W.m-3]")
+    heat_capacity = read("Volume-averaged effective heat capacity [J.K-1.m-3]")
+    volume = read("Cell thermal volume [m3]")
+    expected_heat_capacity = float(parameter_values["Cell heat capacity [J.K-1.m-3]"])
+    expected_volume = float(parameter_values["Cell volume [m3]"])
+    expected_rhs = (fraction * q_generation + q_contact + q_cooling) / heat_capacity
+
+    source_profile = _spatial_profile(
+        built.get_processed_variable_or_event("Total heating [W.m-3]"),
+        t=0,
+        y=state,
+        inputs=inputs,
+        label="Total heating [W.m-3]",
+    )
+    widths = _axial_cell_widths(simulation, expected_count=source_profile.size)
+    from configs.cell_specs.lg_mj1_spec import AREA
+
+    n_parallel = float(parameter_values["Number of electrodes connected in parallel to make a cell"])
+    local_heat_power_w = n_parallel * float(AREA) * float(np.dot(widths, source_profile))
+    represented_heat_power_w = q_generation * volume
+    local_heat_error_w = local_heat_power_w - represented_heat_power_w
+    rhs_tolerance = 1e-12 * max(1.0, abs(expected_rhs), abs(rhs_k_s))
+    source_tolerance = 1e-10 * max(1.0, abs(local_heat_power_w), abs(represented_heat_power_w))
+    if not math.isclose(heat_capacity, expected_heat_capacity, rel_tol=0.0, abs_tol=1e-8):
+        raise ValueError("processed lumped heat capacity differs from C_cell/V_cell")
+    if not math.isclose(volume, expected_volume, rel_tol=0.0, abs_tol=1e-15):
+        raise ValueError("processed lumped thermal volume differs from the physical cell volume")
+    if abs(rhs_k_s - expected_rhs) > rhs_tolerance:
+        raise ValueError("processed lumped temperature RHS does not match wet heat and physical cooling")
+    if abs(local_heat_error_w) > source_tolerance:
+        raise ValueError("local DFN heat-source integral differs from the processed volume average")
+    return {
+        "model_options": {name: options.get(name) for name in _LUMPED_THERMAL_OPTIONS},
+        "processed_temperature_rhs_k_s": rhs_k_s,
+        "recomputed_temperature_rhs_k_s": expected_rhs,
+        "temperature_rhs_abs_difference_k_s": abs(rhs_k_s - expected_rhs),
+        "cell_heat_capacity_j_k": expected_heat_capacity * expected_volume,
+        "cell_volume_m3": volume,
+        "volumetric_heat_capacity_j_m3_k": heat_capacity,
+        "expected_volumetric_heat_capacity_j_m3_k": expected_heat_capacity,
+        "heat_generation_w_m3": q_generation,
+        "wet_heat_generation_factor": float(fraction),
+        "heat_generation_power_before_wet_factor_w": represented_heat_power_w,
+        "heat_generation_power_after_wet_factor_w": fraction * represented_heat_power_w,
+        "local_heat_source_integral_w": local_heat_power_w,
+        "local_heat_source_integral_error_w": local_heat_error_w,
+        "contact_heating_w_m3": q_contact,
+        "signed_cooling_w_m3": q_cooling,
+        "cooling_area_m2": float(parameter_values["Cell cooling surface area [m2]"]),
+        "cell_thermal_volume_is_physical": True,
+        "cooling_area_is_physical": True,
+        "wet_fraction_applied_to_heat_generation_once": True,
+        "wet_fraction_applied_to_cell_capacity_or_cooling": False,
+        "processed_rhs_passed": True,
+        "local_heat_source_recomputation_passed": True,
+    }
+
+
 def evaluate_wetted_initial_state(
     model, parameter_values, solver, var_pts, *, fraction: float,
     runtime_cache=None, runtime_context_key: str | None = None,
@@ -1310,15 +1530,48 @@ def evaluate_wetted_initial_state(
         + L_S * read("X-averaged separator porosity")
         + L_P * read("X-averaged positive electrode porosity")
     )
+    liquid_integral_audit = _direct_liquid_lithium_integral(
+        built=built,
+        simulation=simulation,
+        state=state,
+        inputs=inputs,
+        fraction=fraction,
+    )
+    native_liquid_lithium = read("Total lithium in electrolyte [mol]")
+    liquid_integral_audit["native_total_lithium_variable_mol"] = native_liquid_lithium
+    liquid_integral_audit["native_total_variable_minus_direct_integral_mol"] = (
+        native_liquid_lithium - liquid_integral_audit["liquid_lithium_mol"]
+    )
+    liquid_integral_audit["native_liquid_lithium_matches_direct_integral"] = bool(
+        math.isclose(
+            native_liquid_lithium,
+            liquid_integral_audit["liquid_lithium_mol"],
+            rel_tol=0.0,
+            abs_tol=1e-12,
+        )
+    )
+    if not liquid_integral_audit["liquid_lithium_matches_1200_mol_m3_times_wet_pore"]:
+        raise ValueError("native initial liquid lithium does not match 1200 mol/m3 times wet pore volume")
+    if not liquid_integral_audit["native_liquid_lithium_matches_direct_integral"]:
+        raise ValueError("native electrolyte lithium variable differs from direct eps_e*c_e integral")
     result = {
         "solid_lithium_mol": asdict(solid),
-        "electrolyte_lithium_mol": read("Total lithium in electrolyte [mol]"),
+        "electrolyte_lithium_mol": native_liquid_lithium,
         "accessible_pore_volume_m3": pore,
         "fraction": fraction,
         "ode_or_algebraic_solver_executed": False,
+        "liquid_lithium_integral_audit": liquid_integral_audit,
     }
     if thermal_layout_audit is not None:
         result["thermal_state_layout"] = thermal_layout_audit
+        result["lumped_thermal_equation_audit"] = _lumped_thermal_equation_audit(
+            built=built,
+            simulation=simulation,
+            state=state,
+            inputs=inputs,
+            fraction=fraction,
+            parameter_values=parameter_values,
+        )
     if thermal_handoff_audit is not None:
         result["thermal_state_handoff"] = thermal_handoff_audit
     return result
@@ -1471,7 +1724,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                     "material_volume_porosity_candidate": material_volume_porosity_candidate,
                 }
                 if thermal_config is not None:
-                    model_kwargs["model_option_overrides"] = {"thermal": "lumped"}
+                    model_kwargs["model_option_overrides"] = dict(_LUMPED_THERMAL_OPTIONS)
                 def build_model():
                     if thermal_config is not None:
                         return build_joule_mj1_wetted_domain_dfn(**model_kwargs)
@@ -1488,11 +1741,14 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             else:
                 option_overrides = dict(equation_diagnostic.model_option_overrides)
                 if thermal_config is not None:
-                    if option_overrides.get("thermal", "lumped") != "lumped":
+                    if any(
+                        option_overrides.get(name, expected) != expected
+                        for name, expected in _LUMPED_THERMAL_OPTIONS.items()
+                    ):
                         raise ValueError(
-                            "lumped thermal opt-in conflicts with equation diagnostic thermal option"
+                            "lumped thermal opt-in conflicts with equation diagnostic model options"
                         )
-                    option_overrides["thermal"] = "lumped"
+                    option_overrides.update(_LUMPED_THERMAL_OPTIONS)
                 model_kwargs = {
                     "positive_current_candidate": positive_current_candidate,
                     "material_volume_porosity_candidate": material_volume_porosity_candidate,
@@ -1524,6 +1780,12 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             else:
                 self.model = template
             if thermal_config is not None:
+                if any(
+                    dict(self.model.options).get(name) != expected
+                    for name, expected in _LUMPED_THERMAL_OPTIONS.items()
+                ):
+                    raise ValueError("cached lumped model options differ from the registered thermal contract")
+                _apply_wetted_lumped_heat_generation_scaling(self.model)
                 self._apply_lumped_thermal_parameters(thermal_config)
         self.amount_tolerance_mol = float(amount_tolerance_mol)
         self.volume_tolerance_m3 = float(volume_tolerance_m3)
@@ -1598,10 +1860,20 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         target_options = dict(self.model.options)
         source_thermal = source_options.pop("thermal", None)
         target_thermal = target_options.pop("thermal", None)
-        if source_options != target_options or (source_thermal, target_thermal) not in {
-            ("isothermal", "lumped"),
-            ("lumped", "lumped"),
-        }:
+        source_capacity = source_options.pop("use lumped thermal capacity", "false")
+        target_capacity = target_options.pop("use lumped thermal capacity", "false")
+        thermal_transition_valid = (
+            source_thermal == "isothermal"
+            and source_capacity == "false"
+            and target_thermal == "lumped"
+            and target_capacity == "true"
+        ) or (
+            source_thermal == "lumped"
+            and source_capacity == "true"
+            and target_thermal == "lumped"
+            and target_capacity == "true"
+        )
+        if source_options != target_options or not thermal_transition_valid:
             raise ValueError(
                 f"{name} was not produced with the registered model mechanisms and thermal transition"
             )

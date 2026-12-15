@@ -19,9 +19,9 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 
-CONTRACT_DIGEST = "fnv1a64-utf16:a36e9851e1974e92"
+CONTRACT_DIGEST = "fnv1a64-utf16:5d9e5f0840d152d6"
 RUN_ID = "f2302cf90fea83ef9c6a3de9bb2db4c2"
-ROUND = 0
+ROUND = 1
 CELL_ID = 8
 RPT_CYCLE = 100
 SEED_11D = 3811
@@ -39,6 +39,12 @@ LI_CLOSURE_LIMIT_MOL = 1e-12
 RAW_PORE_VOLUME_LIMIT_M3 = 0.0
 P1_AXIS_INDEX = 3
 P1_AXIS_NAME = "plating_rate_constant"
+PURE_PRIOR_SOURCE_KIND = "pure_synthetic_11d_prior_draw"
+CONDITIONED_BRACKET_SOURCE_KIND = "observation_conditioned_stoichiometry_bracket"
+_LUMPED_THERMAL_MODEL_OPTIONS = {
+    "thermal": "lumped",
+    "use lumped thermal capacity": "true",
+}
 BENCHMARK_REVERSIBLE_PLATED_LI_MOL = (6.34e-4, 2.05e-3)
 QUALITY_FLAGS = {
     "parameter_truth_available": False,
@@ -538,6 +544,14 @@ def _candidate_parameter_bundle(
     return candidate, ordered_physical, mechanism, reservoir
 
 
+def _candidate_source_kind_for_proposal(role: str) -> str:
+    if role == "synthetic_prior_screen":
+        return PURE_PRIOR_SOURCE_KIND
+    if role == "stoichiometry_only_ocv_bracket":
+        return CONDITIONED_BRACKET_SOURCE_KIND
+    raise ValueError(f"unregistered 11D candidate proposal role: {role}")
+
+
 def _fixed_draw_physical_vector(
     parameter_names: Sequence[str],
     physical_parameters_by_name: Mapping[str, float],
@@ -568,7 +582,7 @@ def _rpt100_parameter_provenance(candidate: Any) -> dict[str, Any]:
         "state_kind": "parameter_values_initial_conditions",
         "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
         "complete_7d_initial_conditions": True,
-        "source": "clean_cell8_rpt100_rebuilt_from_pure_synthetic_11d_prior",
+        "source": "clean_cell8_rpt100_rebuilt_from_explicit_11d_candidate_provenance",
         "candidate_provenance": dict(candidate.rpt100_conditioning_state),
     }
 
@@ -602,6 +616,21 @@ def _initial_boundary_and_handoff(runner, nominal_reservoir: Mapping[str, Any]):
         actual_liquid_lithium_mol=lithium,
         nominal_reservoir=nominal_reservoir,
     )
+    ledger["direct_dfn_liquid_lithium_integral"] = dict(
+        actual["liquid_lithium_integral_audit"]
+    )
+    ledger["actual_dfn_initial_pools"] = {
+        "solid_lithium_mol": dict(actual["solid_lithium_mol"]),
+        "liquid_lithium_mol": lithium,
+        "liquid_ec_mol": ledger["actual_dfn_initial_state"]["liquid_ec_mol"],
+        "pore_volume_m3": pore,
+        "external_reservoir_lithium_mol": float(
+            nominal_reservoir["external_reservoir_lithium_mol"]
+        ),
+        "external_reservoir_ec_mol": float(
+            nominal_reservoir["external_reservoir_ec_mol"]
+        ),
+    }
     local = DryoutBoundary(
         pore_volume_m3=pore,
         jelly_roll_liquid_volume_m3=pore,
@@ -644,7 +673,7 @@ def _make_rpt_runner(
         build_registered_idaklu_solver,
     )
 
-    return JouleMj1WettedDomainForward(
+    runner = JouleMj1WettedDomainForward(
         full_parameter_values=candidate.parameter_values,
         log10_7d_parameters=log10_7d_parameters,
         solver=build_registered_idaklu_solver(
@@ -664,6 +693,14 @@ def _make_rpt_runner(
         negative_jtot_atol_allow_cv=True,
         **({"thermal_config": thermal_config} if thermal_config is not None else {}),
     )
+    if thermal_config is not None:
+        model_options = dict(runner.model.options)
+        if any(
+            model_options.get(name) != value
+            for name, value in _LUMPED_THERMAL_MODEL_OPTIONS.items()
+        ):
+            raise ValueError("Issue #38 thermal runner omitted one of the two lumped options")
+    return runner
 
 
 def _run_anchor_discharge(
@@ -767,6 +804,335 @@ def _batch_initial_conservation(
         name: float(solid_actual[name]) - float(solid_expected[name])
         for name in solid_expected
     }
+
+
+def _solution_endpoint_value(solution, variable_name: str, endpoint: int) -> float:
+    try:
+        values = np.asarray(solution[variable_name].entries, dtype=np.float64).reshape(-1)
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise ValueError(f"conservation closure is missing native variable {variable_name!r}") from exc
+    if not values.size or not np.isfinite(values).all():
+        raise ValueError(f"conservation variable {variable_name!r} is empty or nonfinite")
+    return float(values[0] if endpoint == 0 else values[-1])
+
+
+def _integrate_signed_reaction_amount(
+    solution,
+    *,
+    variable_name: str,
+    accessible_fraction: float,
+    electrode_thickness_m: float,
+) -> float:
+    """Integrate signed a*j/F using the discrete wet DFN electrode volume."""
+    from configs.cell_specs.lg_mj1_spec import AREA
+
+    cycle = solution.cycles[-1] if getattr(solution, "cycles", None) else solution
+    steps = list(getattr(cycle, "steps", None) or [])
+    if not steps:
+        raise ValueError("flux integration requires step-resolved native DFN output")
+    amount = 0.0
+    wet_volume_m3 = float(accessible_fraction) * float(AREA) * float(electrode_thickness_m)
+    for step in steps:
+        times = np.asarray(step.t, dtype=np.float64).reshape(-1)
+        current = _solution_series(step, variable_name, expected_time_count=times.size)
+        if times.size < 2 or np.any(np.diff(times) <= 0):
+            raise ValueError("flux integration step must have increasing times")
+        amount += float(
+            np.trapezoid(current, times) * wet_volume_m3 / FARADAY_C_MOL
+        )
+    return amount
+
+
+def _integrate_plating_directional_amounts(
+    solution, *, accessible_fraction: float
+) -> tuple[float, float]:
+    from configs.cell_specs.lg_mj1_spec import AREA, L_N
+
+    cycle = solution.cycles[-1] if getattr(solution, "cycles", None) else solution
+    steps = list(getattr(cycle, "steps", None) or [])
+    deposition_mol = 0.0
+    stripping_mol = 0.0
+    wet_volume_m3 = float(accessible_fraction) * float(AREA) * float(L_N)
+    for step in steps:
+        times = np.asarray(step.t, dtype=np.float64).reshape(-1)
+        current = _solution_series(step, PLATING_JV_VARIABLE, expected_time_count=times.size)
+        if times.size < 2 or np.any(np.diff(times) <= 0):
+            raise ValueError("plating integration step must have increasing times")
+        scale = wet_volume_m3 / FARADAY_C_MOL
+        deposition_mol += float(np.trapezoid(np.maximum(-current, 0.0), times) * scale)
+        stripping_mol += float(np.trapezoid(np.maximum(current, 0.0), times) * scale)
+    return deposition_mol, stripping_mol
+
+
+def _integrate_dead_lithium_conversion(
+    solution,
+    *,
+    accessible_fraction: float,
+    gamma0_s: float,
+    sei_reference_thickness_m: float,
+) -> float:
+    from configs.cell_specs.lg_mj1_spec import AREA, L_N
+    from cccv_simulation.dryout_observables import _normalized_axial_weights
+
+    cycle = solution.cycles[-1] if getattr(solution, "cycles", None) else solution
+    steps = list(getattr(cycle, "steps", None) or [])
+    if not steps:
+        raise ValueError("dead-lithium conversion integration requires step-resolved output")
+    model = solution.all_models[-1]
+    mesh_domain = model.mesh["negative electrode"]
+    amount = 0.0
+    for step in steps:
+        times = np.asarray(step.t, dtype=np.float64).reshape(-1)
+        sei_var = step["Negative SEI thickness [m]"]
+        plated_var = step["Negative lithium plating concentration [mol.m-3]"]
+        sei = np.asarray(sei_var.entries, dtype=np.float64)
+        plated = np.asarray(plated_var.entries, dtype=np.float64)
+        if sei.ndim == 1:
+            sei = sei.reshape(-1, times.size)
+        if plated.ndim == 1:
+            plated = plated.reshape(-1, times.size)
+        if (
+            sei.ndim != 2
+            or plated.shape != sei.shape
+            or sei.shape[1] != times.size
+            or not np.isfinite(sei).all()
+            or not np.isfinite(plated).all()
+            or np.any(sei <= 0)
+        ):
+            raise ValueError("dead-lithium local SEI/plated profiles are invalid")
+        weights = _normalized_axial_weights(
+            sei.shape[0], sei_var, plated_var, mesh_domain,
+            submesh_name="negative electrode", model=model,
+        )
+        rate = (
+            float(accessible_fraction) * float(AREA) * float(L_N)
+            * (weights @ ((float(gamma0_s) * float(sei_reference_thickness_m) / sei) * plated))
+        )
+        if times.size < 2 or np.any(np.diff(times) <= 0):
+            raise ValueError("dead-lithium integration step must have increasing times")
+        amount += float(np.trapezoid(rate, times))
+    return amount
+
+
+def expected_lithium_pool_deltas_from_fluxes(
+    *,
+    j_n_signed_mol: float,
+    j_p_signed_mol: float,
+    j_sei_signed_mol: float,
+    j_crack_signed_mol: float,
+    deposition_mol: float,
+    stripping_mol: float,
+    dead_conversion_mol: float,
+    lam_negative_mol: float,
+    lam_positive_mol: float,
+) -> dict[str, float]:
+    """Apply the frozen signed-flux lithium balance for each native pool."""
+    values = (
+        j_n_signed_mol,
+        j_p_signed_mol,
+        j_sei_signed_mol,
+        j_crack_signed_mol,
+        deposition_mol,
+        stripping_mol,
+        dead_conversion_mol,
+        lam_negative_mol,
+        lam_positive_mol,
+    )
+    if not np.isfinite(np.asarray(values, dtype=np.float64)).all():
+        raise ValueError("lithium flux amounts must be finite")
+    return {
+        "negative_particles_mol": -j_n_signed_mol - lam_negative_mol,
+        "positive_particles_mol": -j_p_signed_mol - lam_positive_mol,
+        "planar_sei_mol": -j_sei_signed_mol,
+        "crack_sei_mol": -j_crack_signed_mol,
+        "plated_mol": deposition_mol - stripping_mol - dead_conversion_mol,
+        "dead_mol": dead_conversion_mol,
+        "electrolyte_mol": (
+            j_n_signed_mol + j_p_signed_mol + j_sei_signed_mol
+            + j_crack_signed_mol + stripping_mol - deposition_mol
+        ),
+        "lam_negative_mol": lam_negative_mol,
+        "lam_positive_mol": lam_positive_mol,
+    }
+
+
+def flux_consistent_lithium_closure(
+    coupled: Mapping[str, Any],
+    *,
+    incoming_handoff,
+    incoming_boundary,
+    mechanical_lam_before_mol: float,
+    parameter_values: Any,
+    accessible_fraction: float,
+) -> dict[str, Any]:
+    """Check native Li pools against signed DFN reaction and handoff fluxes."""
+    from dataclasses import asdict as dataclass_asdict
+    from cccv_simulation.wetted_domain_forward import extract_wetted_solid_lithium
+    from configs.cell_specs.lg_mj1_spec import L_N, L_P
+
+    forward = coupled.get("forward")
+    if (
+        not isinstance(forward, Mapping)
+        or forward.get("continuation_solution") is None
+    ):
+        raise ValueError("flux closure requires a completed native forward trajectory")
+    solution = forward["continuation_solution"]
+    initial_audit = forward.get("initial_state_audit")
+    if not isinstance(initial_audit, Mapping):
+        raise ValueError("flux closure requires the native mapped initial-state audit")
+    start_solid = {name: float(value) for name, value in initial_audit["solid_lithium_mol"].items()}
+    initial_mapping_residuals = {
+        f"initial_{name}_handoff_mapping_mol": float(value)
+        - float(getattr(incoming_handoff.target_solid_lithium, name))
+        for name, value in start_solid.items()
+    }
+    end_solid = dataclass_asdict(extract_wetted_solid_lithium(
+        solution,
+        lithium_per_sei_mole=float(parameter_values["Ratio of lithium moles to SEI moles"]),
+    ))
+    start_liquid = float(initial_audit["electrolyte_lithium_mol"])
+    start_liquid_boundary = float(incoming_handoff.target_liquid_lithium_mol)
+    initial_mapping_residuals["initial_liquid_handoff_mapping_mol"] = (
+        start_liquid - start_liquid_boundary
+    )
+    end_liquid = _solution_endpoint_value(solution, "Total lithium in electrolyte [mol]", -1)
+    dryout = coupled.get("dryout_observables")
+    if not isinstance(dryout, Mapping):
+        raise ValueError("flux closure requires endpoint dryout observables")
+    loss_increments = dryout.get("loss_increments_mol")
+    if not isinstance(loss_increments, Mapping):
+        raise ValueError("flux closure requires registered LAM loss increments")
+    lam_n = float(loss_increments["negative_lam_lithium_loss_mol"])
+    lam_p = float(loss_increments["positive_lam_lithium_loss_mol"])
+    gamma0 = float(parameter_values["Dead lithium decay constant [s-1]"])
+    sei_reference = float(parameter_values["Initial SEI thickness [m]"])
+    j_n = _integrate_signed_reaction_amount(
+        solution,
+        variable_name="X-averaged negative electrode volumetric interfacial current density [A.m-3]",
+        accessible_fraction=accessible_fraction,
+        electrode_thickness_m=L_N,
+    )
+    j_p = _integrate_signed_reaction_amount(
+        solution,
+        variable_name="X-averaged positive electrode volumetric interfacial current density [A.m-3]",
+        accessible_fraction=accessible_fraction,
+        electrode_thickness_m=L_P,
+    )
+    j_sei = _integrate_signed_reaction_amount(
+        solution,
+        variable_name="X-averaged negative electrode SEI volumetric interfacial current density [A.m-3]",
+        accessible_fraction=accessible_fraction,
+        electrode_thickness_m=L_N,
+    )
+    j_crack = _integrate_signed_reaction_amount(
+        solution,
+        variable_name="X-averaged negative electrode SEI on cracks volumetric interfacial current density [A.m-3]",
+        accessible_fraction=accessible_fraction,
+        electrode_thickness_m=L_N,
+    )
+    deposition, stripping = _integrate_plating_directional_amounts(
+        solution, accessible_fraction=accessible_fraction
+    )
+    dead_conversion = _integrate_dead_lithium_conversion(
+        solution,
+        accessible_fraction=accessible_fraction,
+        gamma0_s=gamma0,
+        sei_reference_thickness_m=sei_reference,
+    )
+    expected_delta = expected_lithium_pool_deltas_from_fluxes(
+        j_n_signed_mol=j_n,
+        j_p_signed_mol=j_p,
+        j_sei_signed_mol=j_sei,
+        j_crack_signed_mol=j_crack,
+        deposition_mol=deposition,
+        stripping_mol=stripping,
+        dead_conversion_mol=dead_conversion,
+        lam_negative_mol=lam_n,
+        lam_positive_mol=lam_p,
+    )
+    actual_delta = {
+        name: float(end_solid[name]) - float(start_solid[name])
+        for name in end_solid
+    }
+    actual_delta["electrolyte_mol"] = end_liquid - start_liquid
+    actual_delta["lam_negative_mol"] = lam_n
+    actual_delta["lam_positive_mol"] = lam_p
+    pool_residuals = {
+        name: actual_delta[name] - expected_delta[name]
+        for name in expected_delta
+    }
+    transition = coupled.get("boundary_update")
+    if transition is None or not getattr(transition, "accepted", False):
+        raise ValueError("flux closure requires the accepted wet/dry/reservoir handoff")
+    transfer = transition.solid_transfer
+    end_boundary = transition.state
+    transfer_wet = dataclass_asdict(transfer.wetted)
+    transfer_dry = dataclass_asdict(end_boundary.dry_solid_increment)
+    incoming_dry = dataclass_asdict(incoming_boundary.dry_solid_increment)
+    handoff_residuals = {
+        f"solid_{name}_wet_dry_transfer_mol": (
+            float(transfer_wet[name]) + float(transfer_dry[name])
+            - float(end_solid[name]) - float(incoming_dry[name])
+        )
+        for name in transfer_wet
+    }
+    handoff_residuals["liquid_reservoir_transfer_mol"] = (
+        float(end_boundary.local.jelly_roll_lithium_mol)
+        + float(end_boundary.local.reservoir_lithium_mol)
+        - end_liquid
+        - float(incoming_boundary.local.reservoir_lithium_mol)
+    )
+    whole_cell_residual = (
+        sum(float(value) for value in transfer_wet.values())
+        + sum(float(value) for value in transfer_dry.values())
+        + float(end_boundary.local.jelly_roll_lithium_mol)
+        + float(end_boundary.local.reservoir_lithium_mol)
+        + float(coupled["mechanical_lam_increment_mol"])
+        - sum(start_solid.values())
+        - sum(incoming_dry.values())
+        - start_liquid_boundary
+        - float(incoming_boundary.local.reservoir_lithium_mol)
+        - float(mechanical_lam_before_mol)
+    )
+    all_residuals = [
+        *pool_residuals.values(),
+        *initial_mapping_residuals.values(),
+        *handoff_residuals.values(),
+        whole_cell_residual,
+        float(coupled["whole_cell_lithium_balance_residual_mol"]),
+    ]
+    return {
+        "reaction_amounts_mol": {
+            "J_n_signed": j_n,
+            "J_p_signed": j_p,
+            "J_SEI_signed": j_sei,
+            "J_crack_signed_actual_crack_area": j_crack,
+            "deposition_D_positive": deposition,
+            "stripping_S_positive": stripping,
+            "dead_conversion_G": dead_conversion,
+            "LAM_negative_L_n": lam_n,
+            "LAM_positive_L_p": lam_p,
+        },
+        "actual_pool_deltas_mol": actual_delta,
+        "expected_pool_deltas_from_signed_fluxes_mol": expected_delta,
+        "per_pool_flux_residuals_mol": pool_residuals,
+        "initial_state_handoff_mapping_residuals_mol": initial_mapping_residuals,
+        "handoff_equal_and_opposite_residuals_mol": handoff_residuals,
+        "independent_whole_cell_total_lithium_residual_mol": whole_cell_residual,
+        "forward_whole_cell_lithium_residual_mol": float(
+            coupled["whole_cell_lithium_balance_residual_mol"]
+        ),
+        "all_strict_lithium_residuals_mol": [float(value) for value in all_residuals],
+        "per_pool_flux_closure_passed": bool(
+            max(abs(value) for value in pool_residuals.values()) < LI_CLOSURE_LIMIT_MOL
+        ),
+        "handoff_equal_opposite_passed": bool(
+            max(abs(value) for value in handoff_residuals.values()) < LI_CLOSURE_LIMIT_MOL
+        ),
+        "independent_whole_cell_total_passed": bool(
+            abs(whole_cell_residual) < LI_CLOSURE_LIMIT_MOL
+        ),
+    }
     liquid = float(audit["electrolyte_lithium_mol"]) - float(
         incoming_handoff.target_liquid_lithium_mol
     )
@@ -826,7 +1192,10 @@ def _screen_one_candidate(
     domain_config: Mapping[str, Any],
     reference: Mapping[str, Any],
     observed_qv: np.ndarray,
+    source_kind: str = PURE_PRIOR_SOURCE_KIND,
 ) -> dict[str, Any]:
+    if source_kind not in {PURE_PRIOR_SOURCE_KIND, CONDITIONED_BRACKET_SOURCE_KIND}:
+        raise ValueError("11D candidate source kind is not registered")
     valid, domain_report = _domain_validity(coordinates, prior_config)
     if not valid:
         return {
@@ -884,6 +1253,14 @@ def _screen_one_candidate(
     q_sim, capacity_error_mah, qv_rmse_v = _raw_qv_score(coupled, observed_qv)
     q_obs = float(observed_qv[-1, 0]) * 3.5
     init_gate = _batch_initial_conservation(coupled, handoff)
+    flux_closure = flux_consistent_lithium_closure(
+        coupled,
+        incoming_handoff=handoff,
+        incoming_boundary=boundary,
+        mechanical_lam_before_mol=mechanical_lam,
+        parameter_values=runner.parameter_values,
+        accessible_fraction=boundary.accessible_fraction,
+    )
     state_info = _handoff_after_coupled_result(coupled)
     return {
         "candidate_index": index,
@@ -899,14 +1276,30 @@ def _screen_one_candidate(
         "qv_rmse_v": qv_rmse_v,
         "m1_pass": bool(abs(capacity_error_mah) < 5.0),
         "initial_state_conservation": init_gate,
+        "flux_consistent_lithium_closure": flux_closure,
         "whole_cell_lithium_residual_mol": float(
             coupled["whole_cell_lithium_balance_residual_mol"]
         ),
         "raw_pore_volume_residual_m3": init_gate["raw_pore_volume_residual_m3"],
         "candidate_provenance": {
-            "source_kind": "pure_synthetic_11d_prior_draw",
+            "source_kind": source_kind,
             "prior_seed": SEED_11D,
             "prior_candidate_index": index,
+            "proposal_role": (
+                "stoichiometry_only_ocv_bracket"
+                if source_kind == CONDITIONED_BRACKET_SOURCE_KIND
+                else "synthetic_prior_screen"
+            ),
+            "theta_n_source": (
+                "synthetic_prior_draw_coordinate_9"
+                if source_kind == PURE_PRIOR_SOURCE_KIND
+                else "synthetic_prior_draw_coordinate_9_conditioned_on_base_candidate"
+            ),
+            "theta_p_source": (
+                "synthetic_prior_draw_coordinate_10"
+                if source_kind == PURE_PRIOR_SOURCE_KIND
+                else "brentq_observation_conditioned_to_base_ocv"
+            ),
             "source_checkpoint": None,
             "posterior_sha256": None,
             "parameter_truth_available": False,
@@ -928,6 +1321,68 @@ def _screen_one_candidate(
             "sampling_coordinates_11d": tuple(float(value) for value in coordinates),
             "physical_parameters_11d": tuple(float(value) for value in physical),
         },
+    }
+
+
+def _small_real_dfn_sanity(
+    *,
+    coordinates: Sequence[float],
+    prior_config: Mapping[str, Any],
+    mechanism_config: Mapping[str, Any],
+    p0_log10: Sequence[float],
+    solver_config: Mapping[str, Any],
+    domain_config: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Assemble a full-name 11D candidate and solve one short CPU DFN step."""
+    import pybamm
+    from cccv_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+    from identification_7d.fixed_parameters import _EXPECTED_11D_CONFIG_NAMES
+
+    candidate, physical, _mechanism, _reservoir = _candidate_parameter_bundle(
+        coordinates=coordinates,
+        prior_config=prior_config,
+        mech_config=mechanism_config,
+        p0_log10=p0_log10,
+    )
+    runner = _make_rpt_runner(
+        candidate=candidate,
+        log10_7d_parameters=p0_log10,
+        solver_config=solver_config,
+        domain_config=domain_config,
+        handoff=_placeholder_handoff(candidate.reservoir_state.__dict__),
+    )
+    experiment = pybamm.Experiment([("Discharge at 0.1C for 5 seconds",)])
+    simulation = pybamm.Simulation(
+        model=runner.model,
+        experiment=experiment,
+        parameter_values=runner.parameter_values,
+        solver=runner.solver,
+        var_pts=runner.var_pts,
+    )
+    solution = simulation.solve(inputs={ACCESSIBLE_DOMAIN_INPUT: 1.0})
+    voltage = np.asarray(solution["Terminal voltage [V]"].entries, dtype=np.float64).reshape(-1)
+    time = np.asarray(solution.t, dtype=np.float64).reshape(-1)
+    if (
+        time.size < 2
+        or not np.isfinite(time).all()
+        or not np.isfinite(voltage).all()
+        or np.any((voltage < 2.5) | (voltage > 4.2))
+    ):
+        raise ValueError("short 0.1C real DFN sanity trajectory is invalid")
+    return {
+        "status": "passed",
+        "cell_id": CELL_ID,
+        "duration_s": float(time[-1] - time[0]),
+        "time_sample_count": int(time.size),
+        "terminal_voltage_min_v": float(np.min(voltage)),
+        "terminal_voltage_max_v": float(np.max(voltage)),
+        "parameter_name_count": len(_EXPECTED_11D_CONFIG_NAMES),
+        "decoded_parameter_names": list(_EXPECTED_11D_CONFIG_NAMES),
+        "physical_parameter_values_11d": [float(value) for value in physical],
+        "full_name_11d_parameter_assembly_passed": True,
+        "real_dfn_solve_passed": True,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
     }
 
 
@@ -959,6 +1414,9 @@ def _run_clean_rpt100_tail(
             "status": runtime["coupled_result"]["status"],
             "step_count": 2,
             "initial_conservation": selected["initial_state_conservation"],
+            "flux_consistent_lithium_closure": selected[
+                "flux_consistent_lithium_closure"
+            ],
             "negative_jtot_atol_audit": runtime["coupled_result"]["forward"].get(
                 "negative_jtot_atol_audit"
             ),
@@ -967,6 +1425,9 @@ def _run_clean_rpt100_tail(
     lithium_residuals = [
         float(runtime["coupled_result"]["whole_cell_lithium_balance_residual_mol"])
     ]
+    strict_flux_residuals = list(
+        selected["flux_consistent_lithium_closure"]["all_strict_lithium_residuals_mol"]
+    )
     pore_residuals = [
         float(selected["initial_state_conservation"]["raw_pore_volume_residual_m3"])
     ]
@@ -998,8 +1459,19 @@ def _run_clean_rpt100_tail(
                 f"clean RPT100 batch {batch['batch_index']} failed named jtot tolerance verification"
             )
         initial_balance = _batch_initial_conservation(coupled, incoming_handoff)
+        flux_closure = flux_consistent_lithium_closure(
+            coupled,
+            incoming_handoff=incoming_handoff,
+            incoming_boundary=boundary,
+            mechanical_lam_before_mol=mechanical_lam,
+            parameter_values=runner.parameter_values,
+            accessible_fraction=boundary.accessible_fraction,
+        )
         per_pool_residuals.append(initial_balance)
         lithium_residuals.append(float(coupled["whole_cell_lithium_balance_residual_mol"]))
+        strict_flux_residuals.extend(
+            flux_closure["all_strict_lithium_residuals_mol"]
+        )
         pore_residuals.append(float(initial_balance["raw_pore_volume_residual_m3"]))
         boundary, handoff, mechanical_lam, state, provenance = _handoff_after_coupled_result(
             coupled
@@ -1016,6 +1488,7 @@ def _run_clean_rpt100_tail(
                 coupled["whole_cell_lithium_balance_residual_mol"]
             ),
             "initial_conservation": initial_balance,
+            "flux_consistent_lithium_closure": flux_closure,
             "negative_jtot_atol_audit": coupled["forward"].get(
                 "negative_jtot_atol_audit"
             ),
@@ -1071,8 +1544,9 @@ def _run_clean_rpt100_tail(
         "continuation_state_provenance": completion,
         "initial_liquid_inventory_ledger": runtime["initial_liquid_inventory_ledger"],
         "per_pool_and_total_lithium_residuals": per_pool_residuals,
+        "strict_flux_residuals_mol": strict_flux_residuals,
         "conservation_gates": strict_conservation_gates(
-            lithium_residuals_mol=lithium_residuals,
+            lithium_residuals_mol=[*lithium_residuals, *strict_flux_residuals],
             pore_residuals_m3=pore_residuals,
         ),
         "selected_sampling_coordinates_11d": list(runtime["sampling_coordinates_11d"]),
@@ -1194,6 +1668,7 @@ def _manual_rpt_history(
         raise ValueError("parameter anchor must not be mixed with native source provenance")
     records = []
     li_residuals: list[float] = []
+    strict_flux_residuals: list[float] = []
     pore_residuals: list[float] = []
     step_count = 0
     state = starting_solution
@@ -1240,6 +1715,7 @@ def _manual_rpt_history(
                 "completed_batch_count": len(records),
                 "completed_step_count": step_count,
                 "batch_records": records,
+                "strict_flux_residuals_mol": strict_flux_residuals,
                 "conservation_gates": strict_conservation_gates(
                     lithium_residuals_mol=li_residuals or [0.0],
                     pore_residuals_m3=pore_residuals or [0.0],
@@ -1254,7 +1730,18 @@ def _manual_rpt_history(
                 f"RPT batch {batch['batch_index']} failed named jtot tolerance verification"
             )
         conservation = _batch_initial_conservation(coupled, incoming_handoff)
+        flux_closure = flux_consistent_lithium_closure(
+            coupled,
+            incoming_handoff=incoming_handoff,
+            incoming_boundary=boundary,
+            mechanical_lam_before_mol=mechanical_lam_increment_mol,
+            parameter_values=runner.parameter_values,
+            accessible_fraction=boundary.accessible_fraction,
+        )
         li_residuals.append(float(conservation["whole_cell_lithium_residual_mol"]))
+        strict_flux_residuals.extend(
+            flux_closure["all_strict_lithium_residuals_mol"]
+        )
         pore_residuals.append(float(conservation["raw_pore_volume_residual_m3"]))
         forward = coupled["forward"]
         step_solution = forward.get("continuation_solution")
@@ -1271,6 +1758,7 @@ def _manual_rpt_history(
                 coupled["whole_cell_lithium_balance_residual_mol"]
             ),
             "initial_conservation": conservation,
+            "flux_consistent_lithium_closure": flux_closure,
             "negative_jtot_atol_audit": coupled["forward"].get(
                 "negative_jtot_atol_audit"
             ),
@@ -1328,10 +1816,11 @@ def _manual_rpt_history(
         "final_boundary": boundary,
         "final_handoff": handoff,
         "mechanical_lam_increment_mol": mechanical_lam_increment_mol,
+        "strict_flux_residuals_mol": strict_flux_residuals,
         "completed_batch_count": len(records),
         "completed_step_count": step_count,
         "conservation_gates": strict_conservation_gates(
-            lithium_residuals_mol=li_residuals,
+            lithium_residuals_mol=[*li_residuals, *strict_flux_residuals],
             pore_residuals_m3=pore_residuals,
         ),
     }
@@ -1395,10 +1884,15 @@ def thermal_and_plating_step_diagnostics(
     *,
     thermal_config: Mapping[str, Any],
     accessible_fraction: float = 1.0,
+    dead_lithium_decay_constant_s: float | None = None,
+    sei_reference_thickness_m: float | None = None,
 ) -> dict[str, Any]:
     """Return stepwise heat closure and signed reversible plating flux integrals."""
     from configs.cell_specs.lg_mj1_spec import AREA, L_N
 
+    fraction = float(accessible_fraction)
+    if not math.isfinite(fraction) or not 0 < fraction <= 1:
+        raise ValueError("thermal/plating diagnostic requires a wetted fraction in (0, 1]")
     times = np.asarray(solution.t, dtype=np.float64).reshape(-1)
     if times.size < 2 or not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
         raise ValueError("thermal/plating step requires at least two increasing time samples")
@@ -1410,14 +1904,29 @@ def thermal_and_plating_step_diagnostics(
     thermal_volume = _solution_series(
         solution, HEAT_VOLUME_VARIABLE, expected_time_count=times.size
     )
-    if np.any(thermal_volume <= 0):
-        raise ValueError("cell thermal volume must remain positive")
-    heat_rate_w = (heat_generation + cooling) * thermal_volume
+    if np.any(thermal_volume <= 0) or not np.allclose(
+        thermal_volume,
+        float(thermal_config["cell_volume_m3"]),
+        rtol=0.0,
+        atol=1e-15,
+    ):
+        raise ValueError("cell thermal volume must remain the physical full-cell volume")
+    heat_rate_w = (fraction * heat_generation + cooling) * thermal_volume
     integrated_heat_j = float(np.trapezoid(heat_rate_w, times))
+    absolute_heat_j = float(
+        np.trapezoid(
+            (fraction * np.abs(heat_generation) + np.abs(cooling)) * thermal_volume,
+            times,
+        )
+    )
     stored_energy_change_j = float(
         thermal_config["cell_heat_capacity_j_k"] * (temperature[-1] - temperature[0])
     )
     heat_residual_j = stored_energy_change_j - integrated_heat_j
+    heat_balance_threshold_j = min(
+        0.0421,
+        max(0.00421, 1e-3 * absolute_heat_j),
+    )
 
     phi = np.asarray(solution[PLATING_PHI_VARIABLE].entries, dtype=np.float64)
     sei = np.asarray(solution[PLATING_SEI_ETA_VARIABLE].entries, dtype=np.float64)
@@ -1429,13 +1938,58 @@ def thermal_and_plating_step_diagnostics(
     )
     if plating_jv.shape != times.shape:
         raise ValueError("X-averaged plating current and time axes differ")
-    physical_active_volume = float(accessible_fraction) * float(AREA) * float(L_N)
+    physical_active_volume = fraction * float(AREA) * float(L_N)
     deposition_rate = np.maximum(-plating_jv, 0.0) * physical_active_volume / FARADAY_C_MOL
     stripping_rate = np.maximum(plating_jv, 0.0) * physical_active_volume / FARADAY_C_MOL
     deposition_mol = float(np.trapezoid(deposition_rate, times))
     stripping_mol = float(np.trapezoid(stripping_rate, times))
+    dead_conversion_mol = None
+    if (dead_lithium_decay_constant_s is None) != (sei_reference_thickness_m is None):
+        raise ValueError("dead-lithium conversion requires both gamma0 and L_SEI,ref")
+    if dead_lithium_decay_constant_s is not None:
+        gamma0 = float(dead_lithium_decay_constant_s)
+        lref = float(sei_reference_thickness_m)
+        if not math.isfinite(gamma0) or gamma0 < 0 or not math.isfinite(lref) or lref <= 0:
+            raise ValueError("dead-lithium conversion parameters must be physical")
+        try:
+            sei_var = solution["Negative SEI thickness [m]"]
+            plated_var = solution["Negative lithium plating concentration [mol.m-3]"]
+            sei = np.asarray(sei_var.entries, dtype=np.float64)
+            plated = np.asarray(plated_var.entries, dtype=np.float64)
+        except (KeyError, TypeError, AttributeError, ValueError) as error:
+            raise ValueError("dead-lithium flux requires local SEI and plated-lithium fields") from error
+        if sei.ndim == 1:
+            sei = sei.reshape(-1, times.size)
+        if plated.ndim == 1:
+            plated = plated.reshape(-1, times.size)
+        if (
+            sei.ndim != 2
+            or plated.shape != sei.shape
+            or sei.shape[1] != times.size
+            or not np.isfinite(sei).all()
+            or not np.isfinite(plated).all()
+            or np.any(sei <= 0)
+        ):
+            raise ValueError("local SEI/plated-lithium profiles have invalid shape or values")
+        try:
+            model = solution.all_models[-1]
+            mesh_domain = model.mesh["negative electrode"]
+        except (AttributeError, IndexError, KeyError, TypeError) as error:
+            raise ValueError("dead-lithium flux requires the negative-electrode DFN mesh") from error
+        from cccv_simulation.dryout_observables import _normalized_axial_weights
+
+        axial_weights = _normalized_axial_weights(
+            sei.shape[0], sei_var, plated_var, mesh_domain,
+            submesh_name="negative electrode", model=model,
+        )
+        dead_rate_mol_s = fraction * AREA * L_N * (
+            axial_weights @ ((gamma0 * lref / sei) * plated)
+        )
+        dead_conversion_mol = float(np.trapezoid(dead_rate_mol_s, times))
     if not all(math.isfinite(value) for value in (deposition_mol, stripping_mol, heat_residual_j)):
         raise ValueError("integrated heat or plating diagnostics are nonfinite")
+    if dead_conversion_mol is not None and not math.isfinite(dead_conversion_mol):
+        raise ValueError("integrated dead-lithium conversion is nonfinite")
     return {
         "time_start_s": float(times[0]),
         "time_end_s": float(times[-1]),
@@ -1452,7 +2006,12 @@ def thermal_and_plating_step_diagnostics(
         "stored_energy_change_j": stored_energy_change_j,
         "integrated_heat_plus_cooling_j": integrated_heat_j,
         "heat_balance_residual_j": heat_residual_j,
-        "heat_balance_identity": "C_cell*dT = integral(Q_gen - h*A_cool*(T-T_amb))",
+        "heat_balance_threshold_j": heat_balance_threshold_j,
+        "absolute_heat_integral_j": absolute_heat_j,
+        "heat_balance_passed": bool(abs(heat_residual_j) < heat_balance_threshold_j),
+        "heat_balance_identity": "C_cell*dT = integral(f_wet*Q_gen + Q_cool) using signed PyBaMM cooling",
+        "wet_fraction_applied_to_generation_once": True,
+        "cooling_and_cell_capacity_scaled_with_wetting": False,
         "local_phi_s_minus_phi_e_min_v": float(np.min(phi)),
         "local_phi_s_minus_phi_e_max_v": float(np.max(phi)),
         "sei_included_plating_overpotential_min_v": float(np.min(eta)),
@@ -1460,6 +2019,11 @@ def thermal_and_plating_step_diagnostics(
         "negative_sei_included_overpotential_observed": bool(np.any(eta < 0.0)),
         "deposition_flux_integral_mol": deposition_mol,
         "stripping_flux_integral_mol": stripping_mol,
+        "dead_lithium_conversion_integral_mol": dead_conversion_mol,
+        "dead_lithium_conversion_formula": (
+            "integral((gamma0*L_SEI,ref/L_SEI)*c_plated dV_wet dt)"
+            if dead_conversion_mol is not None else None
+        ),
         "plating_current_sign_convention": "negative=deposition, positive=stripping",
         "integrated_accessible_volume_m3": physical_active_volume,
         "wetted_fraction_applied_to_area_more_than_once": False,
@@ -1505,10 +2069,19 @@ def _wave1a1_candidate_budget(
     p0_specs = load_li2025_7d_prior(root / "configs/internal/joule_mj1_7d_prior_margins.json")
     p0 = tuple(float(spec.mode) for spec in p0_specs)
     draws, sampling_report = sample_prior(prior_cfg, SEED_CANDIDATE_COUNT, seed=SEED_11D)
+    small_real_dfn_sanity = _small_real_dfn_sanity(
+        coordinates=draws[0],
+        prior_config=prior_cfg,
+        mechanism_config=base_cfg,
+        p0_log10=p0,
+        solver_config=sim_cfg["solver"],
+        domain_config=domain_cfg,
+    )
     attempts: list[dict[str, Any]] = []
     best_completed: dict[str, Any] | None = None
 
     def run_attempt(index: int, coordinates: Sequence[float], role: str) -> dict[str, Any]:
+        source_kind = _candidate_source_kind_for_proposal(role)
         try:
             result = _screen_one_candidate(
                 index=index,
@@ -1520,6 +2093,7 @@ def _wave1a1_candidate_budget(
                 domain_config=domain_cfg,
                 reference=reference,
                 observed_qv=observed_qv,
+                source_kind=source_kind,
             )
             result["proposal_role"] = role
             return result
@@ -1663,6 +2237,7 @@ def _wave1a1_candidate_budget(
             "stoichiometry_only_ocv_bracket": 8,
         },
         "initial_temperature_k": _THERMAL_REFERENCE_TEMPERATURE_K,
+        "small_real_dfn_sanity": small_real_dfn_sanity,
     }
 
 
@@ -1680,7 +2255,9 @@ def _tail_checkpoint_payload(tail: Mapping[str, Any]) -> dict[str, Any]:
         "candidate": {
             "sampling_coordinates_11d": tail["selected_sampling_coordinates_11d"],
             "seven_d_p0_log10": tail["selected_7d_p0_log10"],
-            "source_kind": "pure_synthetic_11d_prior_draw",
+            "source_kind": tail["candidate_provenance"]["source_kind"],
+            "proposal_role": tail["candidate_provenance"]["proposal_role"],
+            "theta_p_source": tail["candidate_provenance"]["theta_p_source"],
             "source_checkpoint": None,
             "posterior_sha256": None,
             "parameter_truth_available": False,
@@ -1712,13 +2289,30 @@ def run_wave1a1(
     if output.exists() and any(path.name not in allowed_existing for path in output.iterdir()):
         raise FileExistsError(f"refusing to reuse nonempty Track A Wave 1A output directory: {output}")
     output.mkdir(parents=True, exist_ok=True)
-    screen = _wave1a1_candidate_budget(data_root=data_root_path, output_dir=output)
+    try:
+        screen = _wave1a1_candidate_budget(data_root=data_root_path, output_dir=output)
+    except Exception as error:
+        failure = {
+            "status": "small_real_dfn_or_candidate_setup_failed",
+            "task_id": "subtask-r1-track-a-physics",
+            "work_item": "1A-1",
+            "exception_type": type(error).__name__,
+            "failure_message": str(error),
+            "failure_traceback": __import__("traceback").format_exc(),
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+            "release_ready": False,
+            "exact_waveform_match": False,
+            "all_wave1a1_gates_passed": False,
+        }
+        atomic_json(output / "1a1_summary.json", failure)
+        return failure
     candidates = list(screen["attempts"])
     selected = screen["selected"]
     if selected is None:
         summary = {
             "status": "m1_replay_gate_failed",
-            "task_id": "subtask-track-a-1a1",
+            "task_id": "subtask-r1-track-a-physics",
             "work_item": "1A-1",
             "cell_id": CELL_ID,
             "rpt_cycle": RPT_CYCLE,
@@ -1738,6 +2332,7 @@ def run_wave1a1(
                 "observation_path": str(screen["observed_qv_path"]),
                 "selection": "M1_pass_then_lowest_cell8_RPT100_QV_RMSE",
             },
+            "small_real_dfn_sanity": screen["small_real_dfn_sanity"],
             "parameter_truth_available": False,
             "verdict_emitted": False,
             "release_ready": False,
@@ -1758,11 +2353,12 @@ def run_wave1a1(
         domain_config=screen["domain_cfg"],
         reference=screen["reference"],
         observed_qv=screen["observed_qv"],
+        source_kind=selected["candidate_provenance"]["source_kind"],
     )
     if independent_replay.get("status") != "completed" or independent_replay.get("m1_pass") is not True:
         summary = {
             "status": "independent_m1_replay_failed",
-            "task_id": "subtask-track-a-1a1",
+            "task_id": "subtask-r1-track-a-physics",
             "work_item": "1A-1",
             "selected_candidate": _candidate_public_record(selected),
             "independent_m1_replay": _candidate_public_record(independent_replay),
@@ -1815,6 +2411,7 @@ def run_wave1a1(
         float(record["whole_cell_lithium_residual_mol"])
         for record in tail["batch_records"]
     ]
+    strict_flux_residuals = list(tail["strict_flux_residuals_mol"])
     pore_residuals = [
         float(record["initial_conservation"]["raw_pore_volume_residual_m3"])
         for record in tail["batch_records"]
@@ -1840,6 +2437,17 @@ def run_wave1a1(
             raise RuntimeError(f"isothermal M cycle {cycle} failed: {coupled.get('status')}")
         m_cycle_runtime_seconds.append(__import__("time").perf_counter() - cycle_start)
         conservation = _batch_initial_conservation(coupled, incoming_handoff)
+        flux_closure = flux_consistent_lithium_closure(
+            coupled,
+            incoming_handoff=incoming_handoff,
+            incoming_boundary=boundary,
+            mechanical_lam_before_mol=mechanical_lam,
+            parameter_values=runner.parameter_values,
+            accessible_fraction=boundary.accessible_fraction,
+        )
+        strict_flux_residuals.extend(
+            flux_closure["all_strict_lithium_residuals_mol"]
+        )
         lithium_residuals.append(
             float(coupled["whole_cell_lithium_balance_residual_mol"])
         )
@@ -1856,6 +2464,7 @@ def run_wave1a1(
                 coupled["whole_cell_lithium_balance_residual_mol"]
             ),
             "initial_conservation": conservation,
+            "flux_consistent_lithium_closure": flux_closure,
         })
         _emit("isothermal_m_cycle_completed", cycle_number=cycle)
     full_rpt_runner = _initial_placeholder_runner(
@@ -1895,12 +2504,13 @@ def run_wave1a1(
         float(record["whole_cell_lithium_residual_mol"])
         for record in full_rpt["batch_records"]
     )
+    strict_flux_residuals.extend(full_rpt["strict_flux_residuals_mol"])
     pore_residuals.extend(
         float(record["initial_conservation"]["raw_pore_volume_residual_m3"])
         for record in full_rpt["batch_records"]
     )
     conservation = strict_conservation_gates(
-        lithium_residuals_mol=lithium_residuals,
+        lithium_residuals_mol=[*lithium_residuals, *strict_flux_residuals],
         pore_residuals_m3=pore_residuals,
     )
     all_gates = bool(
@@ -1917,7 +2527,7 @@ def run_wave1a1(
     )
     summary = {
         "status": "completed" if full_rpt.get("status") == "completed" else str(full_rpt.get("status")),
-        "task_id": "subtask-track-a-1a1",
+        "task_id": "subtask-r1-track-a-physics",
         "work_item": "1A-1",
         "cell_id": CELL_ID,
         "rpt_cycle": RPT_CYCLE,
@@ -1934,6 +2544,7 @@ def run_wave1a1(
             "selected_candidate": _candidate_public_record(selected),
             "attempts": candidates,
             "independent_m1_replay": _candidate_public_record(independent_replay),
+            "small_real_dfn_sanity": screen["small_real_dfn_sanity"],
         },
         "reload_continuation": {
             "state_path": str(state_path),
@@ -1962,6 +2573,7 @@ def run_wave1a1(
             "failure_traceback": full_rpt.get("failure_traceback"),
         },
         "conservation_gates": conservation,
+        "strict_flux_residuals_mol": strict_flux_residuals,
         "physical_regression_result": (
             None if physical_regression_result is None else dict(physical_regression_result)
         ),
@@ -1997,8 +2609,11 @@ def _restore_checkpoint_solution(
     candidate = metadata.get("candidate")
     if not isinstance(candidate, Mapping):
         raise ValueError("clean RPT100 checkpoint has no candidate provenance")
-    if candidate.get("source_kind") != "pure_synthetic_11d_prior_draw":
-        raise ValueError("clean RPT100 checkpoint is not from a synthetic prior draw")
+    if candidate.get("source_kind") not in {
+        PURE_PRIOR_SOURCE_KIND,
+        CONDITIONED_BRACKET_SOURCE_KIND,
+    }:
+        raise ValueError("clean RPT100 checkpoint has unregistered 11D source provenance")
     if candidate.get("source_checkpoint") or candidate.get("posterior_sha256"):
         raise ValueError("clean RPT100 checkpoint reuses a prohibited state or posterior")
     if summary.get("clean_tail", {}).get("m1_gate", {}).get("m1_pass") is not True:
@@ -2134,24 +2749,114 @@ def _collect_p1_step_records(
     cycle_number: int,
     thermal_config: Mapping[str, Any],
     accessible_fraction: float,
+    parameter_values: Any,
+    batch_index: int,
 ) -> list[dict[str, Any]]:
     cycle = solution.cycles[-1] if getattr(solution, "cycles", None) else solution
     steps = list(getattr(cycle, "steps", None) or [])
     if not steps:
         raise ValueError("accepted H/RPT solution does not expose stepwise solutions")
+    gamma0 = float(parameter_values["Dead lithium decay constant [s-1]"])
+    sei_reference = float(parameter_values["Initial SEI thickness [m]"])
     return [
         {
             "cycle_number": int(cycle_number),
+            "batch_index": int(batch_index),
             "step_index": index,
             "step_description": str(getattr(step, "_step_name", None) or getattr(step, "termination", "step")),
+            "protocol_phase": (
+                "rest"
+                if "rest" in str(
+                    getattr(step, "_step_name", None)
+                    or getattr(step, "termination", "step")
+                ).lower()
+                else "cv"
+                if "cv" in str(
+                    getattr(step, "_step_name", None)
+                    or getattr(step, "termination", "step")
+                ).lower()
+                else "cc"
+            ),
             **thermal_and_plating_step_diagnostics(
                 step,
                 thermal_config=thermal_config,
                 accessible_fraction=accessible_fraction,
+                dead_lithium_decay_constant_s=gamma0,
+                sei_reference_thickness_m=sei_reference,
             ),
         }
         for index, step in enumerate(steps)
     ]
+
+
+def compare_thermal_energy_convergence(
+    coarse_records: Sequence[Mapping[str, Any]],
+    fine_records: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Compare paired coarse/fine RPT heat integrals using a quarter gate."""
+    def key(record):
+        return (int(record["batch_index"]), int(record["step_index"]))
+
+    coarse = {key(record): record for record in coarse_records}
+    fine = {key(record): record for record in fine_records}
+    if not coarse or coarse.keys() != fine.keys():
+        raise ValueError("coarse and fine thermal runs must contain the same RPT steps")
+    phase_counts: dict[str, int] = {}
+    pairs = []
+    for identity in sorted(coarse):
+        left, right = coarse[identity], fine[identity]
+        threshold = float(left["heat_balance_threshold_j"])
+        limit = 0.25 * threshold
+        heat_difference = abs(
+            float(left["integrated_heat_plus_cooling_j"])
+            - float(right["integrated_heat_plus_cooling_j"])
+        )
+        energy_difference = abs(
+            float(left["stored_energy_change_j"])
+            - float(right["stored_energy_change_j"])
+        )
+        phase = str(left.get("protocol_phase", "unknown"))
+        phase_counts[phase] = phase_counts.get(phase, 0) + 1
+        pairs.append({
+            "batch_index": identity[0],
+            "step_index": identity[1],
+            "protocol_phase": phase,
+            "quarter_threshold_j": limit,
+            "integrated_heat_abs_difference_j": heat_difference,
+            "stored_energy_abs_difference_j": energy_difference,
+            "both_differences_below_quarter_threshold": bool(
+                heat_difference < limit and energy_difference < limit
+            ),
+            "fine_heat_balance_passed": bool(right["heat_balance_passed"]),
+        })
+    required_phases = {"cc", "cv", "rest"}
+    phase_coverage = required_phases <= set(phase_counts)
+    passed = phase_coverage and all(
+        pair["both_differences_below_quarter_threshold"]
+        and pair["fine_heat_balance_passed"]
+        for pair in pairs
+    )
+    return {
+        "method": "full_RPT_stepwise_fine_run_with_half_max_step_duration_and_10x_tighter_rtol_atol",
+        "coarse_step_count": len(coarse),
+        "fine_step_count": len(fine),
+        "phase_counts": phase_counts,
+        "required_cc_cv_rest_phases_present": phase_coverage,
+        "max_integrated_heat_difference_j": max(
+            pair["integrated_heat_abs_difference_j"] for pair in pairs
+        ),
+        "max_stored_energy_difference_j": max(
+            pair["stored_energy_abs_difference_j"] for pair in pairs
+        ),
+        "per_step_comparisons": pairs,
+        "fine_solution_closes_each_step": all(
+            pair["fine_heat_balance_passed"] for pair in pairs
+        ),
+        "coarse_fine_differences_below_quarter_threshold": all(
+            pair["both_differences_below_quarter_threshold"] for pair in pairs
+        ),
+        "thermal_energy_convergence_passed": passed,
+    }
 
 
 def _thermal_candidate_metrics(p0_log10: Sequence[float], p1_log10: Sequence[float]) -> dict[str, Any]:
@@ -2167,13 +2872,227 @@ def _thermal_candidate_metrics(p0_log10: Sequence[float], p1_log10: Sequence[flo
         ).astype(int).tolist(),
         "p1_changed_axis_name": P1_AXIS_NAME,
         "arrhenius_factors_at_298p15_k": factors,
-        "isothermal_limit_max_diff": max(abs(value - 1.0) for value in factors.values()),
+        "arrhenius_reference_max_abs_difference_from_unity": max(
+            abs(value - 1.0) for value in factors.values()
+        ),
         "built_in_temperature_dependencies_retained": [
             "RT/F in Butler-Volmer and reversible plating kinetics",
             "PyBaMM SEI and plating submodel temperature terms",
         ],
         "ocp_entropic_heat": "zero from existing MJ1 OCP entropic coefficients",
     }
+
+
+def _compare_thermal_discharge_curves(
+    *,
+    isothermal_q_ah: Sequence[float],
+    isothermal_voltage_v: Sequence[float],
+    thermal_curves: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Measure whether increasing heat transfer converges to the iso DFN result."""
+    q_iso = np.asarray(isothermal_q_ah, dtype=np.float64).reshape(-1)
+    v_iso = np.asarray(isothermal_voltage_v, dtype=np.float64).reshape(-1)
+    if (
+        q_iso.size < 2
+        or q_iso.shape != v_iso.shape
+        or not np.isfinite(q_iso).all()
+        or not np.isfinite(v_iso).all()
+        or np.any(np.diff(q_iso) < 0)
+    ):
+        raise ValueError("isothermal discharge curve must be a finite increasing Q-V trace")
+    if not thermal_curves:
+        raise ValueError("numerical isothermal-limit check requires thermal discharge curves")
+    q_iso = q_iso - q_iso[0]
+    q_iso_end = float(q_iso[-1])
+    grid = np.linspace(0.0, q_iso_end, 1000)
+    v_iso_grid = np.interp(grid, q_iso, v_iso)
+    records = []
+    prior = None
+    for curve in sorted(
+        thermal_curves,
+        key=lambda item: float(item["heat_transfer_coefficient_w_m2_k"]),
+    ):
+        h = float(curve["heat_transfer_coefficient_w_m2_k"])
+        q = np.asarray(curve["q_ah"], dtype=np.float64).reshape(-1)
+        v = np.asarray(curve["voltage_v"], dtype=np.float64).reshape(-1)
+        temperature = np.asarray(curve["temperature_k"], dtype=np.float64).reshape(-1)
+        if (
+            not math.isfinite(h)
+            or h <= 0
+            or q.size < 2
+            or q.shape != v.shape
+            or not np.isfinite(q).all()
+            or not np.isfinite(v).all()
+            or not temperature.size
+            or not np.isfinite(temperature).all()
+            or np.any(np.diff(q) < 0)
+        ):
+            raise ValueError("thermal discharge curve or temperature trace is invalid")
+        q = q - q[0]
+        common_end = min(q_iso_end, float(q[-1]))
+        common_grid = grid[grid <= common_end]
+        if common_grid.size < 2:
+            raise ValueError("isothermal and thermal curves have no common discharge capacity range")
+        iso_v = np.interp(common_grid, q_iso, v_iso)
+        thermal_v = np.interp(common_grid, q, v)
+        qv_rmse = float(np.sqrt(np.mean((thermal_v - iso_v) ** 2)))
+        capacity_difference_mah = abs(float(q[-1]) - q_iso_end) * 1000.0
+        temperature_difference_k = float(np.max(np.abs(temperature - REFERENCE_TEMPERATURE_K)))
+        metrics = {
+            "heat_transfer_coefficient_w_m2_k": h,
+            "thermal_cutoff_capacity_ah": float(q[-1]),
+            "isothermal_cutoff_capacity_ah": q_iso_end,
+            "cutoff_capacity_abs_difference_mah": capacity_difference_mah,
+            "full_qv_rmse_v": qv_rmse,
+            "max_abs_temperature_difference_from_298p15_k": temperature_difference_k,
+            "temperature_min_k": float(np.min(temperature)),
+            "temperature_max_k": float(np.max(temperature)),
+        }
+        if prior is not None:
+            metrics["capacity_difference_nonincreasing"] = bool(
+                capacity_difference_mah <= prior["cutoff_capacity_abs_difference_mah"] + 1e-9
+            )
+            metrics["qv_rmse_nonincreasing"] = bool(qv_rmse <= prior["full_qv_rmse_v"] + 1e-12)
+            metrics["temperature_difference_nonincreasing"] = bool(
+                temperature_difference_k
+                <= prior["max_abs_temperature_difference_from_298p15_k"] + 1e-12
+            )
+        records.append(metrics)
+        prior = metrics
+    passed = all(
+        record.get(key, True)
+        for record in records
+        for key in (
+            "capacity_difference_nonincreasing",
+            "qv_rmse_nonincreasing",
+            "temperature_difference_nonincreasing",
+        )
+    ) and records[-1]["cutoff_capacity_abs_difference_mah"] < 5.0
+    return {
+        "method": "real_same_initial_state_0p1c_DFN_discharge_with_increasing_h",
+        "isothermal_solution_temperature_k": REFERENCE_TEMPERATURE_K,
+        "thermal_solutions": records,
+        "temperature_qv_and_cutoff_capacity_converge_stepwise": passed,
+        "highest_h_cutoff_capacity_abs_difference_lt_5_mAh": bool(
+            records[-1]["cutoff_capacity_abs_difference_mah"] < 5.0
+        ),
+        "analytical_arrhenius_unity_is_not_used_as_the_physical_gate": True,
+    }
+
+
+def _run_numerical_isothermal_limit(
+    *,
+    candidate,
+    p0_log10: Sequence[float],
+    solver_config: Mapping[str, Any],
+    domain_config: Mapping[str, Any],
+    reference: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Run matched isothermal and increasing-h 0.1C DFN discharges."""
+    from data_processing.mj1_raw_qv import concatenate_cc_cv_discharge_steps
+
+    def run_one(thermal_config):
+        runner = _initial_placeholder_runner(
+            candidate=candidate,
+            p0_log10=p0_log10,
+            solver_config=solver_config,
+            domain_config=domain_config,
+            reservoir_state=candidate.reservoir_state,
+            thermal_config=thermal_config,
+        )
+        boundary, handoff, lam_increment, _ledger = _initial_boundary_and_handoff(
+            runner, candidate.reservoir_state.__dict__
+        )
+        _plan, coupled = _run_anchor_discharge(
+            runner=runner,
+            candidate=candidate,
+            reference=reference,
+            boundary=boundary,
+            handoff=handoff,
+            mechanical_lam_increment_mol=lam_increment,
+            ec_partial_molar_volume_m3_mol=float(
+                domain_config["ec_partial_molar_volume_m3_mol"]
+            ),
+        )
+        if coupled.get("status") != "completed":
+            raise RuntimeError(
+                f"isothermal-limit 0.1C discharge failed: {coupled.get('status')} "
+                f"{coupled.get('failure_message', '')}"
+            )
+        q, voltage, _ = concatenate_cc_cv_discharge_steps(
+            coupled["forward"]["step_results"]
+        )
+        solution = coupled["forward"]["continuation_solution"]
+        cycle = solution.cycles[-1] if getattr(solution, "cycles", None) else solution
+        temperature = []
+        if thermal_config is not None:
+            for step in list(getattr(cycle, "steps", None) or []):
+                temperature.extend(
+                    _solution_series(step, TEMPERATURE_VARIABLE).tolist()
+                )
+        else:
+            temperature = [REFERENCE_TEMPERATURE_K]
+        return {
+            "q_ah": np.asarray(q, dtype=np.float64).reshape(-1),
+            "voltage_v": np.asarray(voltage, dtype=np.float64).reshape(-1),
+            "temperature_k": np.asarray(temperature, dtype=np.float64).reshape(-1),
+            "whole_cell_lithium_residual_mol": float(
+                coupled["whole_cell_lithium_balance_residual_mol"]
+            ),
+            "raw_pore_volume_residual_m3": float(
+                _batch_initial_conservation(coupled, handoff)["raw_pore_volume_residual_m3"]
+            ),
+            "runner": runner,
+        }
+
+    isothermal = run_one(None)
+    h_values = (
+        HEAT_TRANSFER_COEFFICIENT_W_M2_K,
+        HEAT_TRANSFER_COEFFICIENT_W_M2_K * 10.0,
+        HEAT_TRANSFER_COEFFICIENT_W_M2_K * 100.0,
+        HEAT_TRANSFER_COEFFICIENT_W_M2_K * 1000.0,
+    )
+    thermal_results = []
+    for h_value in h_values:
+        config = lumped_thermal_config(heat_transfer_coefficient_w_m2_k=h_value)
+        result = run_one(config)
+        thermal_results.append({
+            "heat_transfer_coefficient_w_m2_k": h_value,
+            "q_ah": result["q_ah"],
+            "voltage_v": result["voltage_v"],
+            "temperature_k": result["temperature_k"],
+            "whole_cell_lithium_residual_mol": result[
+                "whole_cell_lithium_residual_mol"
+            ],
+            "raw_pore_volume_residual_m3": result["raw_pore_volume_residual_m3"],
+        })
+    comparison = _compare_thermal_discharge_curves(
+        isothermal_q_ah=isothermal["q_ah"],
+        isothermal_voltage_v=isothermal["voltage_v"],
+        thermal_curves=thermal_results,
+    )
+    comparison["isothermal_cutoff_capacity_ah"] = float(
+        isothermal["q_ah"][-1] - isothermal["q_ah"][0]
+    )
+    comparison["isothermal_whole_cell_lithium_residual_mol"] = isothermal[
+        "whole_cell_lithium_residual_mol"
+    ]
+    comparison["isothermal_raw_pore_volume_residual_m3"] = isothermal[
+        "raw_pore_volume_residual_m3"
+    ]
+    comparison["raw_isothermal_curve"] = {
+        "q_ah": isothermal["q_ah"].tolist(),
+        "voltage_v": isothermal["voltage_v"].tolist(),
+    }
+    comparison["raw_thermal_curves"] = [
+        {
+            key: (_json_value(value) if key not in {"q_ah", "voltage_v", "temperature_k"}
+                  else np.asarray(value, dtype=np.float64).tolist())
+            for key, value in item.items()
+        }
+        for item in thermal_results
+    ]
+    return comparison
 
 
 def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, Any]:
@@ -2195,7 +3114,7 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
     if not all(path.is_file() and path.stat().st_size > 0 for path in prerequisite_paths):
         blocked = {
             "status": "blocked_missing_clean_rpt100_checkpoint",
-            "task_id": "subtask-track-a-1a2",
+            "task_id": "subtask-r1-track-a-physics",
             "work_item": "1A-2",
             "missing_or_empty_prerequisites": [
                 str(path) for path in prerequisite_paths
@@ -2234,6 +3153,13 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
         prior_config=prior_cfg,
         mech_config=base_cfg,
         p0_log10=p1_log10,
+    )
+    numerical_isothermal_limit = _run_numerical_isothermal_limit(
+        candidate=p0_candidate,
+        p0_log10=p0_log10,
+        solver_config=sim_cfg["solver"],
+        domain_config=domain_cfg,
+        reference=reference,
     )
     thermal = lumped_thermal_config()
     thermal_high_h = lumped_thermal_config(
@@ -2302,6 +3228,20 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
         electrolyte_multiplier=1.0,
         allow_thermal_state_handoff=True,
     )
+    wet_fraction_heat_audit = evaluate_wetted_initial_state(
+        p0_thermal_runner.model,
+        p0_thermal_runner.parameter_values,
+        p0_thermal_runner.solver,
+        p0_thermal_runner.var_pts,
+        fraction=0.5,
+        runtime_cache=p0_thermal_runner.step_runtime_cache,
+        runtime_context_key=p0_thermal_key,
+        allow_thermal_state_handoff=True,
+    )
+    if not wet_fraction_heat_audit["lumped_thermal_equation_audit"][
+        "local_heat_source_recomputation_passed"
+    ]:
+        raise ValueError("f_wet=0.5 thermal source recomputation did not pass")
     p0_cache_entry = p0_thermal_runner.step_runtime_cache.lookup_audit(p0_thermal_key)
     if p0_cache_entry is None:
         raise RuntimeError("P0 lumped model audit was not cached")
@@ -2381,6 +3321,8 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
                 cycle_number=RPT_CYCLE,
                 thermal_config=thermal,
                 accessible_fraction=1.0,
+                parameter_values=p0_initial_thermal_runner.parameter_values,
+                batch_index=batch["batch_index"],
             )
         )
 
@@ -2400,6 +3342,85 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
         on_step_solution=collect_p0_rpt_steps,
     )
     full_rpt_runtime_s = __import__("time").perf_counter() - full_rpt_start
+    fine_solver_config = None
+    if p0_full_rpt.get("status") == "completed":
+        fine_solver_config = dict(sim_cfg["solver"])
+        fine_solver_config["rtol"] = float(fine_solver_config["rtol"]) / 10.0
+        fine_solver_config["atol"] = float(fine_solver_config["atol"]) / 10.0
+        max_step = fine_solver_config["max_step_duration"]
+        if isinstance(max_step, str):
+            fields = max_step.strip().split()
+            if len(fields) != 2 or fields[1].lower().rstrip("s") not in {
+                "second", "minute", "hour", "day"
+            }:
+                raise ValueError("registered max_step_duration cannot be halved safely")
+            scale_s = {
+                "second": 1.0,
+                "minute": 60.0,
+                "hour": 3600.0,
+                "day": 86400.0,
+            }[fields[1].lower().rstrip("s")]
+            fine_solver_config["max_step_duration"] = float(fields[0]) * scale_s / 2.0
+        else:
+            fine_solver_config["max_step_duration"] = float(max_step) / 2.0
+        fine_runner = _initial_placeholder_runner(
+            candidate=p0_candidate,
+            p0_log10=p0_log10,
+            solver_config=fine_solver_config,
+            domain_config=domain_cfg,
+            reservoir_state=p0_candidate.reservoir_state,
+            thermal_config=thermal,
+        )
+        fine_boundary, fine_handoff, fine_lam, _fine_ledger = _initial_boundary_and_handoff(
+            fine_runner, p0_candidate.reservoir_state.__dict__
+        )
+        fine_rpt_step_records: list[dict[str, Any]] = []
+
+        def collect_fine_rpt_steps(batch, solution):
+            fine_rpt_step_records.extend(
+                _collect_p1_step_records(
+                    solution=solution,
+                    cycle_number=RPT_CYCLE,
+                    thermal_config=thermal,
+                    accessible_fraction=1.0,
+                    parameter_values=fine_runner.parameter_values,
+                    batch_index=batch["batch_index"],
+                )
+            )
+
+        fine_rpt = _manual_rpt_history(
+            runner=fine_runner,
+            plan=full_rpt100_plan,
+            candidate=p0_candidate,
+            starting_solution=None,
+            starting_provenance=None,
+            boundary=fine_boundary,
+            handoff=fine_handoff,
+            mechanical_lam_increment_mol=fine_lam,
+            domain_config=domain_cfg,
+            thermal_config=thermal,
+            first_batch_parameter_anchor=True,
+            on_step_solution=collect_fine_rpt_steps,
+        )
+        if fine_rpt.get("status") == "completed":
+            thermal_energy_convergence = compare_thermal_energy_convergence(
+                p0_rpt_step_records,
+                fine_rpt_step_records,
+            )
+        else:
+            thermal_energy_convergence = {
+                "status": "fine_RPT_failed",
+                "failure_message": fine_rpt.get("failure_message"),
+                "fine_completed_step_count": fine_rpt.get("completed_step_count"),
+                "thermal_energy_convergence_passed": False,
+            }
+    else:
+        fine_rpt_step_records = []
+        fine_rpt = {"status": "not_run_coarse_RPT_failed"}
+        thermal_energy_convergence = {
+            "status": "not_run_coarse_RPT_failed",
+            "thermal_energy_convergence_passed": False,
+        }
 
     # Fork P1 from the clean RPT100 isothermal checkpoint, changing only k_Li.
     # The thermal mapper introduces one named temperature state at 298.15 K.
@@ -2413,6 +3434,7 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
     p1_step_records = []
     p1_plated_inventory_mol = []
     p1_lithium_residuals = []
+    p1_strict_flux_residuals = []
     p1_pore_residuals = []
     p1_runtime_seconds = []
     p1_reload = None
@@ -2436,6 +3458,17 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
         if coupled.get("status") != "completed":
             raise RuntimeError(f"lumped P1 H cycle {cycle} failed: {coupled.get('status')}")
         initial_balance = _batch_initial_conservation(coupled, incoming_handoff)
+        flux_closure = flux_consistent_lithium_closure(
+            coupled,
+            incoming_handoff=incoming_handoff,
+            incoming_boundary=p1_boundary,
+            mechanical_lam_before_mol=p1_mechanical_lam,
+            parameter_values=p1_runner.parameter_values,
+            accessible_fraction=p1_boundary.accessible_fraction,
+        )
+        p1_strict_flux_residuals.extend(
+            flux_closure["all_strict_lithium_residuals_mol"]
+        )
         p1_lithium_residuals.append(
             float(coupled["whole_cell_lithium_balance_residual_mol"])
         )
@@ -2448,6 +3481,8 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
                 cycle_number=cycle,
                 thermal_config=thermal,
                 accessible_fraction=p1_boundary.accessible_fraction,
+                parameter_values=p1_runner.parameter_values,
+                batch_index=batch["batch_index"],
             )
         )
         p1_boundary, p1_handoff, p1_mechanical_lam, p1_state, p1_provenance = (
@@ -2463,6 +3498,7 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
                 coupled["whole_cell_lithium_balance_residual_mol"]
             ),
             "initial_conservation": initial_balance,
+            "flux_consistent_lithium_closure": flux_closure,
             "plated_lithium_inventory_mol": p1_plated_inventory_mol[-1],
             "runtime_sec": p1_runtime_seconds[-1],
         })
@@ -2524,6 +3560,8 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
             float(record["whole_cell_lithium_residual_mol"])
             for record in p0_full_rpt["batch_records"]
         ],
+        *p1_strict_flux_residuals,
+        *p0_full_rpt["strict_flux_residuals_mol"],
     ]
     combined_pore = [
         *p1_pore_residuals,
@@ -2557,9 +3595,6 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
         for record in p1_step_records
     )
     p1_max_plated_mol = max(p1_plated_inventory_mol, default=0.0)
-    isothermal_limit_max_diff = _thermal_candidate_metrics(p0_log10, p1_log10)[
-        "isothermal_limit_max_diff"
-    ]
     rpt_cycle_runtime_s = full_rpt_runtime_s
     full_rpt_complete = bool(
         p0_full_rpt.get("status") == "completed"
@@ -2581,10 +3616,19 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
             "named_native_temperature_field",
         }
         and cache_equivalence_max_diff == 0.0
-        and isothermal_limit_max_diff == 0.0
+        and numerical_isothermal_limit[
+            "temperature_qv_and_cutoff_capacity_converge_stepwise"
+        ]
         and conservation["lithium_closure_passed"]
         and conservation["pore_exact_zero_passed"]
         and heat_balance_observed
+        and all(
+            record["heat_balance_passed"]
+            for record in all_step_diagnostics
+        )
+        and thermal_energy_convergence[
+            "thermal_energy_convergence_passed"
+        ]
         and full_rpt_complete
         and len(p1_cycle_records) == 5
     )
@@ -2598,7 +3642,9 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
         ],
         "pore_exact_zero_passed": conservation["pore_exact_zero_passed"],
         "heat_balance_residual_j": max_heat_residual,
-        "isothermal_limit_max_diff": float(isothermal_limit_max_diff),
+        "isothermal_limit_convergence_passed": numerical_isothermal_limit[
+            "temperature_qv_and_cutoff_capacity_converge_stepwise"
+        ],
         "cache_equivalence_max_diff": cache_equivalence_max_diff,
         "lumped_sec_per_cycle": float(np.median(p1_runtime_seconds)) if p1_runtime_seconds else None,
         "lumped_sec_per_rpt": rpt_cycle_runtime_s,
@@ -2608,7 +3654,7 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
     }
     summary = {
         "status": p0_full_rpt.get("status", "failed"),
-        "task_id": "subtask-track-a-1a2",
+        "task_id": "subtask-r1-track-a-physics",
         "work_item": "1A-2",
         "cell_id": CELL_ID,
         "source_checkpoint": str(output / "cell8_rpt100_isothermal_anchor.pkl"),
@@ -2620,8 +3666,17 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
             "audit": thermal_handoff_audit.get("thermal_state_handoff"),
             "target_layout": thermal_handoff_audit.get("thermal_state_layout"),
             "initial_mapping_residuals": initial_map_residuals,
+            "processed_temperature_rhs": thermal_handoff_audit.get(
+                "lumped_thermal_equation_audit"
+            ),
+            "f_wet_half_source_recomputation": wet_fraction_heat_audit.get(
+                "lumped_thermal_equation_audit"
+            ),
         },
-        "isothermal_limit": _thermal_candidate_metrics(p0_log10, p1_log10),
+        "isothermal_limit": {
+            **_thermal_candidate_metrics(p0_log10, p1_log10),
+            **numerical_isothermal_limit,
+        },
         "cache_audit": cache_key_audit,
         "cache_equivalence": {
             "cached_fresh_max_abs_initial_state_difference": cache_equivalence_max_diff,
@@ -2662,7 +3717,18 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
             "initial_liquid_inventory_ledger": p0_initial_ledger,
             "step_diagnostics": p0_rpt_step_records,
         },
+        "fine_thermal_energy_convergence": {
+            "fine_solver_config": fine_solver_config,
+            "status": fine_rpt.get("status"),
+            "completed_step_count": fine_rpt.get("completed_step_count"),
+            "thermal_energy_convergence": thermal_energy_convergence,
+            "step_diagnostics": fine_rpt_step_records,
+        },
         "conservation_gates": conservation,
+        "strict_flux_residuals_mol": [
+            *p1_strict_flux_residuals,
+            *p0_full_rpt["strict_flux_residuals_mol"],
+        ],
         "metrics": metrics,
         "quality_flags": dict(QUALITY_FLAGS),
         "parameter_truth_available": False,

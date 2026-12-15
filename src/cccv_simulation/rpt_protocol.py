@@ -689,6 +689,15 @@ def run_nominal_rpt(
                     runner_kwargs["negative_jtot_atol_a_m2"] = negative_jtot_atol_a_m2
                     runner_kwargs["negative_jtot_atol_allow_cv"] = True
                 runner = JouleMj1WettedDomainForward(**runner_kwargs)
+                if thermal_config is not None:
+                    options = dict(runner.model.options)
+                    if (
+                        options.get("thermal") != "lumped"
+                        or options.get("use lumped thermal capacity") != "true"
+                    ):
+                        raise ValueError(
+                            "RPT thermal execution requires lumped thermal mode and lumped heat capacity"
+                        )
                 kwargs = dict(starting_solution=state, starting_state_provenance=provenance,
                               boundary=boundary, mechanical_lam_increment_mol=lam,
                               ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol)

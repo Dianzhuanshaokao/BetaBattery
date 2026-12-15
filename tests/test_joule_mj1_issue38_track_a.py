@@ -10,7 +10,13 @@ import pytest
 from cccv_simulation.issue38_track_a import (
     ACTIVATION_ENERGIES_J_MOL,
     arrhenius_factor,
+    CONDITIONED_BRACKET_SOURCE_KIND,
+    PLATING_JV_VARIABLE,
     lumped_thermal_config,
+    _candidate_source_kind_for_proposal,
+    _compare_thermal_discharge_curves,
+    compare_thermal_energy_convergence,
+    expected_lithium_pool_deltas_from_fluxes,
     p1_plating_perturbation,
     resolve_cell8_input_path,
     strict_conservation_gates,
@@ -19,6 +25,7 @@ from cccv_simulation.issue38_track_a import (
     verify_p1_fork_isolation,
 )
 from cccv_simulation.wetted_domain_forward import (
+    _apply_wetted_lumped_heat_generation_scaling,
     _LUMPED_TEMPERATURE_VARIABLE,
     _NEGATIVE_JTOT_VARIABLE,
     _install_negative_jtot_atol,
@@ -426,3 +433,134 @@ def test_arrhenius_reference_temperature_is_exactly_unity_and_invalid_state_fail
     )
     with pytest.raises(ValueError):
         arrhenius_factor(0.0, 10.0)
+
+
+def test_brentq_stoichiometry_proposal_has_conditioned_provenance():
+    assert _candidate_source_kind_for_proposal("synthetic_prior_screen") == (
+        "pure_synthetic_11d_prior_draw"
+    )
+    assert _candidate_source_kind_for_proposal("stoichiometry_only_ocv_bracket") == (
+        CONDITIONED_BRACKET_SOURCE_KIND
+    )
+    with pytest.raises(ValueError, match="unregistered"):
+        _candidate_source_kind_for_proposal("unknown")
+
+
+def test_signed_lithium_fluxes_close_every_pool_without_counting_reaction_as_error():
+    changes = expected_lithium_pool_deltas_from_fluxes(
+        j_n_signed_mol=2.0,
+        j_p_signed_mol=-2.0,
+        j_sei_signed_mol=-0.3,
+        j_crack_signed_mol=-0.05,
+        deposition_mol=1.0,
+        stripping_mol=0.4,
+        dead_conversion_mol=0.1,
+        lam_negative_mol=0.01,
+        lam_positive_mol=0.02,
+    )
+    assert changes["negative_particles_mol"] == pytest.approx(-2.01)
+    assert changes["positive_particles_mol"] == pytest.approx(1.98)
+    assert changes["plated_mol"] == pytest.approx(0.5)
+    assert changes["dead_mol"] == pytest.approx(0.1)
+    assert sum(changes.values()) == pytest.approx(0.0, abs=1e-14)
+
+
+def test_lumped_rhs_scales_generation_once_and_keeps_signed_cooling_physical():
+    import pybamm
+    from cccv_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+
+    temperature = pybamm.Variable(_LUMPED_TEMPERATURE_VARIABLE)
+    fraction = pybamm.InputParameter(ACCESSIBLE_DOMAIN_INPUT)
+    model = SimpleNamespace(
+        options={"thermal": "lumped", "use lumped thermal capacity": "true"},
+        variables={
+            "Volume-averaged total heating [W.m-3]": pybamm.Scalar(10.0),
+            "Lumped contact resistance heating [W.m-3]": pybamm.Scalar(0.0),
+            "Surface total cooling [W.m-3]": pybamm.Scalar(-2.0),
+            "Volume-averaged effective heat capacity [J.K-1.m-3]": pybamm.Scalar(2.0),
+            ACCESSIBLE_DOMAIN_INPUT: fraction,
+        },
+        rhs={temperature: pybamm.Scalar(0.0)},
+    )
+    _apply_wetted_lumped_heat_generation_scaling(model)
+    rhs = float(model.rhs[temperature].evaluate(inputs={ACCESSIBLE_DOMAIN_INPUT: 0.5}))
+    assert rhs == pytest.approx((0.5 * 10.0 - 2.0) / 2.0)
+    assert model.variables["Surface total cooling [W.m-3]"].evaluate() == -2.0
+    model.options["use lumped thermal capacity"] = "false"
+    with pytest.raises(ValueError, match="both registered lumped"):
+        _apply_wetted_lumped_heat_generation_scaling(model)
+
+
+def test_half_wet_thermal_integral_scales_generation_once_only():
+    config = lumped_thermal_config()
+    volume = config["cell_volume_m3"]
+    source = 84.2 / volume
+    solution = _FakeStepSolution(
+        [0.0, 1.0],
+        {
+            "Volume-averaged cell temperature [K]": [298.15, 298.15],
+            "Volume-averaged total heating [W.m-3]": [2 * source, 2 * source],
+            "Surface total cooling [W.m-3]": [-source, -source],
+            "Cell thermal volume [m3]": [volume, volume],
+            "Negative electrode surface potential difference [V]": [0.02, 0.02],
+            "Negative electrode SEI film overpotential [V]": [0.03, 0.03],
+            PLATING_JV_VARIABLE: [-1.0, 1.0],
+        },
+    )
+    record = thermal_and_plating_step_diagnostics(
+        solution, thermal_config=config, accessible_fraction=0.5
+    )
+    assert record["integrated_heat_plus_cooling_j"] == pytest.approx(0.0)
+    assert record["heat_balance_passed"] is True
+    assert record["wet_fraction_applied_to_generation_once"] is True
+    assert record["cooling_and_cell_capacity_scaled_with_wetting"] is False
+
+
+def test_numerical_isothermal_limit_requires_stepwise_temperature_qv_and_capacity_convergence():
+    result = _compare_thermal_discharge_curves(
+        isothermal_q_ah=[0.0, 0.5, 1.0],
+        isothermal_voltage_v=[4.0, 3.5, 3.0],
+        thermal_curves=[
+            {
+                "heat_transfer_coefficient_w_m2_k": h,
+                "q_ah": q,
+                "voltage_v": v,
+                "temperature_k": t,
+            }
+            for h, q, v, t in [
+                (28.0, [0.0, 0.5, 0.99], [4.0, 3.48, 2.98], [298.15, 298.4]),
+                (280.0, [0.0, 0.5, 0.999], [4.0, 3.498, 2.998], [298.15, 298.2]),
+                (2800.0, [0.0, 0.5, 1.0], [4.0, 3.5, 3.0], [298.15, 298.151]),
+            ]
+        ],
+    )
+    assert result["temperature_qv_and_cutoff_capacity_converge_stepwise"] is True
+    assert result["analytical_arrhenius_unity_is_not_used_as_the_physical_gate"] is True
+
+
+def test_thermal_energy_convergence_compares_cc_cv_and_rest_under_quarter_threshold():
+    coarse = [
+        {
+            "batch_index": 0,
+            "step_index": index,
+            "protocol_phase": phase,
+            "heat_balance_threshold_j": 0.04,
+            "integrated_heat_plus_cooling_j": float(index),
+            "stored_energy_change_j": float(index) + 0.1,
+            "heat_balance_passed": True,
+        }
+        for index, phase in enumerate(("cc", "cv", "rest"))
+    ]
+    fine = [
+        {
+            **record,
+            "integrated_heat_plus_cooling_j": record["integrated_heat_plus_cooling_j"] + 0.001,
+            "stored_energy_change_j": record["stored_energy_change_j"] + 0.001,
+        }
+        for record in coarse
+    ]
+    result = compare_thermal_energy_convergence(coarse, fine)
+    assert result["required_cc_cv_rest_phases_present"] is True
+    assert result["coarse_fine_differences_below_quarter_threshold"] is True
+    assert result["fine_solution_closes_each_step"] is True
+    assert result["thermal_energy_convergence_passed"] is True
