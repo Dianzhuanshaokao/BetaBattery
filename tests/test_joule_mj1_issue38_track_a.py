@@ -976,6 +976,77 @@ def test_handoff_after_fraction_change_retains_native_source_fraction():
     assert provenance == {"completed_cycle": 100}
 
 
+def test_handoff_fraction_rounding_preserves_exact_raw_pore_equality():
+    import math
+    from configs.cell_specs.lg_mj1_spec import AREA, L_N, L_P, L_S
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.issue38_track_a import _handoff_after_coupled_result
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+
+    porosity = {"negative_porosity": 0.27, "separator_porosity": 0.4, "positive_porosity": 0.31}
+    pore_by_fraction = (
+        L_N * porosity["negative_porosity"]
+        + L_S * porosity["separator_porosity"]
+        + L_P * porosity["positive_porosity"]
+    )
+    source_fraction = 0.9994726931746989
+    source_model_pore = source_fraction * AREA * pore_by_fraction
+    target_pore = math.nextafter(source_model_pore, 0.0)
+    solid = SolidLithiumInventory(1, 2, 3, 4, 5, 6)
+    boundary = AccessibleDomainBoundary(
+        accessible_fraction=source_fraction,
+        dry_pore_volume_m3=1e-9,
+        local=DryoutBoundary(
+            pore_volume_m3=target_pore,
+            jelly_roll_liquid_volume_m3=target_pore,
+            reservoir_volume_m3=0.0,
+            jelly_roll_lithium_mol=0.09,
+            jelly_roll_ec_mol=0.2,
+            reservoir_lithium_mol=0.0,
+            reservoir_ec_mol=0.0,
+            effective_wetted_fraction=1.0,
+        ),
+        dry_solid_increment=SolidLithiumInventory(0, 0, 0, 0, 0, 0),
+    )
+    transition = {
+        "accepted": True,
+        "state": asdict(boundary),
+        "diagnostics": {"old_accessible_fraction": 1.0},
+        "source_dfn_end_liquid_lithium_mol": 0.1,
+        "target_mixed_liquid_lithium_mol": 0.09,
+        "solid_transfer": {"wetted": asdict(solid)},
+    }
+    native = SimpleNamespace(last_state="native-state")
+    result = {
+        "boundary_update": transition,
+        "mechanical_lam_increment_mol": 0.0,
+        "forward": {
+            "continuation_solution": native,
+            "continuation_state_provenance": {"completed_cycle": 100},
+        },
+        "dryout_observables": {
+            "endpoint_values": {
+                "negative_porosity": (porosity["negative_porosity"],) * 2,
+                "separator_porosity": (porosity["separator_porosity"],) * 2,
+                "positive_porosity": (porosity["positive_porosity"],) * 2,
+            }
+        },
+    }
+
+    next_boundary, handoff, _lam, _state, _provenance = _handoff_after_coupled_result(result)
+
+    assert source_model_pore != target_pore
+    assert next_boundary.accessible_fraction == handoff.target_fraction
+    assert handoff.source_fraction == 1.0
+    assert (
+        handoff.target_fraction * AREA * pore_by_fraction
+        == handoff.target_pore_volume_m3
+        == target_pore
+    )
+    assert result["accessible_fraction_exact_pore_mapping"]["tolerance_changed"] is False
+
+
 def test_clean_rpt100_tail_rebuilds_each_batch_runner_for_current_handoff(monkeypatch):
     import cccv_simulation.issue38_track_a as track_a
     import cccv_simulation.wetted_domain_forward as wetted_forward

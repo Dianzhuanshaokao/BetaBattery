@@ -9,7 +9,7 @@ each paired arm can start from the same accepted native RPT100 parent.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 import json
 import math
@@ -991,6 +991,81 @@ def _handoff_after_coupled_result(result: Mapping[str, Any]):
             target_pore_volume_m3=boundary.local.pore_volume_m3,
             target_solid_lithium=transition.solid_transfer.wetted,
         )
+    dryout_observables = result.get("dryout_observables")
+    endpoint_values = (
+        dryout_observables.get("endpoint_values")
+        if isinstance(dryout_observables, Mapping)
+        else None
+    )
+    if isinstance(endpoint_values, Mapping):
+        from configs.cell_specs.lg_mj1_spec import AREA, L_N, L_P, L_S
+
+        try:
+            pore_by_fraction = (
+                L_N * float(np.asarray(endpoint_values["negative_porosity"]).reshape(-1)[-1])
+                + L_S * float(np.asarray(endpoint_values["separator_porosity"]).reshape(-1)[-1])
+                + L_P * float(np.asarray(endpoint_values["positive_porosity"]).reshape(-1)[-1])
+            )
+            target_pore_volume_m3 = float(handoff.target_pore_volume_m3)
+            current_fraction = float(handoff.target_fraction)
+            source_fraction = float(handoff.source_fraction)
+        except (KeyError, TypeError, ValueError, IndexError, OverflowError):
+            pore_by_fraction = math.nan
+            target_pore_volume_m3 = math.nan
+            current_fraction = math.nan
+            source_fraction = math.nan
+        if (
+            math.isfinite(pore_by_fraction)
+            and pore_by_fraction > 0.0
+            and math.isfinite(target_pore_volume_m3)
+            and target_pore_volume_m3 > 0.0
+            and math.isfinite(current_fraction)
+            and math.isfinite(source_fraction)
+        ):
+            def model_pore_volume(fraction: float) -> float:
+                # Match evaluate_wetted_initial_state's multiplication order exactly.
+                return float(fraction * AREA * pore_by_fraction)
+
+            fraction_candidates = {current_fraction}
+            ideal_fraction = target_pore_volume_m3 / (AREA * pore_by_fraction)
+            for seed in (ideal_fraction, current_fraction):
+                lower = upper = float(seed)
+                for _ in range(9):
+                    fraction_candidates.update((lower, upper))
+                    lower = math.nextafter(lower, 0.0)
+                    upper = math.nextafter(upper, math.inf)
+            exact_fractions = [
+                fraction
+                for fraction in fraction_candidates
+                if (
+                    math.isfinite(fraction)
+                    and 0.0 < fraction <= source_fraction
+                    and model_pore_volume(fraction) == target_pore_volume_m3
+                )
+            ]
+            if exact_fractions:
+                corrected_fraction = min(
+                    exact_fractions,
+                    key=lambda fraction: (
+                        abs(fraction - current_fraction),
+                        abs(fraction - ideal_fraction),
+                    ),
+                )
+                if corrected_fraction != current_fraction:
+                    boundary = replace(boundary, accessible_fraction=corrected_fraction)
+                    handoff = replace(handoff, target_fraction=corrected_fraction)
+                    if isinstance(result, dict):
+                        result["accessible_fraction_exact_pore_mapping"] = {
+                            "applied": True,
+                            "original_fraction": current_fraction,
+                            "mapped_fraction": corrected_fraction,
+                            "fraction_delta": corrected_fraction - current_fraction,
+                            "target_pore_volume_m3": target_pore_volume_m3,
+                            "reconstructed_pore_before_m3": model_pore_volume(current_fraction),
+                            "reconstructed_pore_after_m3": model_pore_volume(corrected_fraction),
+                            "method": "nearest_float_fraction_with_exact_registered_pore_equality",
+                            "tolerance_changed": False,
+                        }
     forward = result["forward"]
     return (
         boundary,
@@ -2014,6 +2089,9 @@ def _run_clean_rpt100_tail(
             "initial_conservation": initial_balance,
             "flux_consistent_lithium_closure": flux_closure,
             "hard_conservation_gate": hard_gate,
+            "accessible_fraction_exact_pore_mapping": coupled.get(
+                "accessible_fraction_exact_pore_mapping"
+            ),
             "negative_jtot_atol_audit": coupled["forward"].get(
                 "negative_jtot_atol_audit"
             ),
@@ -2366,6 +2444,9 @@ def _manual_rpt_history(
             "flux_consistent_lithium_closure": flux_closure,
             "model_internal_flux_audit": ode_flux_audit,
             "model_internal_flux_gate_passed": ode_gate_passed,
+            "accessible_fraction_exact_pore_mapping": coupled.get(
+                "accessible_fraction_exact_pore_mapping"
+            ),
             "per_pool_posthoc_flux_is_diagnostic": not accumulator_enabled,
             "negative_jtot_atol_audit": coupled["forward"].get(
                 "negative_jtot_atol_audit"
