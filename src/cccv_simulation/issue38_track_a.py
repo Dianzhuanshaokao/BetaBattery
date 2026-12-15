@@ -3066,8 +3066,11 @@ def _wave1a1_candidate_budget(
     }
 
 
-def _tail_checkpoint_payload(tail: Mapping[str, Any]) -> dict[str, Any]:
-    checkpoint = tail["_checkpoint"]
+def _tail_checkpoint_payload(
+    tail: Mapping[str, Any], *, checkpoint: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    if checkpoint is None:
+        checkpoint = tail["_checkpoint"]
     return {
         "schema_version": 1,
         "contract_digest": CONTRACT_DIGEST,
@@ -4297,7 +4300,7 @@ def _build_verified_anchor_tail(
     reloaded_y = np.asarray(reloaded.last_state.y, dtype=np.float64)
     reload_difference = float(np.max(np.abs(original_y - reloaded_y)))
     reload_passed = bool(np.array_equal(original_y, reloaded_y))
-    metadata = _tail_checkpoint_payload(tail)
+    metadata = _tail_checkpoint_payload(tail, checkpoint=checkpoint)
     metadata.update({
         "state_path": str(state_path),
         "reload_max_abs_native_state_difference": reload_difference,

@@ -1123,6 +1123,58 @@ def test_handoff_fraction_rounding_repartitions_one_ulp_of_dry_pore_when_needed(
     assert handoff.target_fraction * AREA * pore_by_fraction == handoff.target_pore_volume_m3
 
 
+def test_tail_checkpoint_payload_accepts_detached_native_checkpoint():
+    from cccv_simulation.dryout_bridge import DryoutBoundary
+    from cccv_simulation.issue38_track_a import _tail_checkpoint_payload
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
+    from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from cccv_simulation.wetted_domain_forward import WettedDomainHandoff
+
+    solid = SolidLithiumInventory(1, 2, 3, 4, 5, 6)
+    zero_solid = SolidLithiumInventory(0, 0, 0, 0, 0, 0)
+    boundary = AccessibleDomainBoundary(
+        accessible_fraction=1.0,
+        dry_pore_volume_m3=0.0,
+        local=DryoutBoundary(
+            pore_volume_m3=4e-6,
+            jelly_roll_liquid_volume_m3=4e-6,
+            reservoir_volume_m3=0.0,
+            jelly_roll_lithium_mol=0.1,
+            jelly_roll_ec_mol=0.2,
+            reservoir_lithium_mol=0.0,
+            reservoir_ec_mol=0.0,
+            effective_wetted_fraction=1.0,
+        ),
+        dry_solid_increment=zero_solid,
+    )
+    handoff = WettedDomainHandoff(1.0, 1.0, 0.1, 0.1, 4e-6, solid)
+    tail = {
+        "candidate_index": 3,
+        "candidate_provenance": {
+            "source_kind": "test_anchor",
+            "proposal_role": "verified_anchor",
+            "theta_p_source": "test_source",
+        },
+        "selected_sampling_coordinates_11d": [0.0] * 11,
+        "selected_7d_p0_log10": [0.0] * 7,
+        "continuation_state_provenance": {"completed_cycle": 100},
+        "initial_liquid_inventory_ledger": {},
+    }
+    detached_checkpoint = {
+        "state_provenance": {"source": "test"},
+        "boundary": boundary,
+        "handoff": handoff,
+        "mechanical_lam_increment_mol": 0.0,
+    }
+
+    payload = _tail_checkpoint_payload(tail, checkpoint=detached_checkpoint)
+
+    assert payload["candidate"]["candidate_index"] == 3
+    assert payload["state_provenance"] == {"source": "test"}
+    assert payload["boundary"]["accessible_fraction"] == 1.0
+    assert payload["handoff"]["target_pore_volume_m3"] == 4e-6
+
+
 def test_clean_rpt100_tail_rebuilds_each_batch_runner_for_current_handoff(monkeypatch):
     import cccv_simulation.issue38_track_a as track_a
     import cccv_simulation.wetted_domain_forward as wetted_forward
