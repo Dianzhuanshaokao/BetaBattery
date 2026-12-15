@@ -53,6 +53,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--uniform-match-scale", action="append", type=float, default=[])
     parser.add_argument("--contact-r-b", type=float, default=5e-4)
     parser.add_argument("--no-contact-match", action="store_true")
+    parser.add_argument(
+        "--branch-current-atol-a",
+        type=float,
+        default=None,
+        help="optional absolute tolerance for coupled branch-current algebraic variables (Issue #39 diagnostic)",
+    )
     return parser
 
 
@@ -79,6 +85,11 @@ def main(argv: list[str] | None = None) -> int:
         data_root=data_root,
         repo_root=ROOT,
     )
+    if args.branch_current_atol_a is not None:
+        comps = dict(comps)
+        solver_cfg = dict(comps["solver_cfg"])
+        solver_cfg["branch_current_atol_a"] = float(args.branch_current_atol_a)
+        comps["solver_cfg"] = solver_cfg
     if args.mode == "consistency":
         archive_dir = (
             args.archive_dir.expanduser().resolve()
