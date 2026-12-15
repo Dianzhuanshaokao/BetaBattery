@@ -23,6 +23,7 @@ from cccv_simulation.issue38_track_a import (
     strict_conservation_gates,
     thermal_and_plating_step_diagnostics,
     validate_ai2020_clean_tail,
+    validate_initial_liquid_integral_against_nominal_pore,
     verify_p1_fork_isolation,
 )
 from cccv_simulation.wetted_domain_forward import (
@@ -427,6 +428,20 @@ def test_liquid_ledger_labels_raw_config_delta_and_strict_pore_gate_never_rounds
     gates = strict_conservation_gates(lithium_residuals_mol=[0.0], pore_residuals_m3=[1e-20])
     assert gates["pore_exact_zero_passed"] is False
     assert gates["pore_residuals_rounded_or_truncated"] is False
+
+
+def test_native_liquid_integral_gate_uses_nominal_initial_wet_pore_and_records_raw_delta():
+    gate = validate_initial_liquid_integral_against_nominal_pore(
+        direct_liquid_lithium_mol=0.004994568,
+        nominal_wet_pore_volume_m3=4.16214e-6,
+    )
+    assert gate["matches_nominal_1200_mol_m3_times_initial_wet_pore"] is True
+    assert gate["raw_initial_state_definition_difference_mol"] == 0.0
+    failed = validate_initial_liquid_integral_against_nominal_pore(
+        direct_liquid_lithium_mol=0.00499455,
+        nominal_wet_pore_volume_m3=4.16214e-6,
+    )
+    assert failed["matches_nominal_1200_mol_m3_times_initial_wet_pore"] is False
 
 
 def test_stepwise_lumped_heat_balance_and_directional_plating_integrals():

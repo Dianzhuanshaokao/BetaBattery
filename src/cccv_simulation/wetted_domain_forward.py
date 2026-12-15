@@ -1278,9 +1278,10 @@ def _direct_liquid_lithium_integral(
         "concentration_mol_m3": LIQUID_LITHIUM_CONCENTRATION_MOL_M3,
         "pore_volume_m3": pore_m3,
         "liquid_lithium_mol": lithium_mol,
+        "implied_mean_li_concentration_mol_m3": lithium_mol / pore_m3,
         "expected_liquid_lithium_mol": expected_lithium_mol,
         "raw_liquid_lithium_difference_mol": lithium_mol - expected_lithium_mol,
-        "liquid_lithium_matches_1200_mol_m3_times_wet_pore": bool(
+        "liquid_lithium_matches_1200_mol_m3_times_current_native_pore": bool(
             math.isclose(lithium_mol, expected_lithium_mol, rel_tol=0.0, abs_tol=1e-12)
         ),
     }
@@ -1567,8 +1568,6 @@ def evaluate_wetted_initial_state(
             abs_tol=1e-12,
         )
     )
-    if not liquid_integral_audit["liquid_lithium_matches_1200_mol_m3_times_wet_pore"]:
-        raise ValueError("native initial liquid lithium does not match 1200 mol/m3 times wet pore volume")
     if not liquid_integral_audit["native_liquid_lithium_matches_direct_integral"]:
         raise ValueError("native electrolyte lithium variable differs from direct eps_e*c_e integral")
     result = {
@@ -1792,10 +1791,10 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                         self.model, handoff.target_fraction,
                     )
                 self._wire_explicit_dead_lithium_state()
-                if base_ready:
-                    self.step_runtime_cache.store_template(runtime_key, self.model)
             else:
                 self.model = template
+            if template is None and base_ready:
+                self.step_runtime_cache.store_template(runtime_key, self.model)
             if thermal_config is not None:
                 if any(
                     dict(self.model.options).get(name) != expected

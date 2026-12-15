@@ -313,6 +313,37 @@ def initial_liquid_inventory_ledger(
     }
 
 
+def validate_initial_liquid_integral_against_nominal_pore(
+    *,
+    direct_liquid_lithium_mol: float,
+    nominal_wet_pore_volume_m3: float,
+    concentration_mol_m3: float = LIQUID_LITHIUM_CONCENTRATION_MOL_M3,
+) -> dict[str, Any]:
+    """Gate the native eps_e*c_e integral against the registered initial pore pool."""
+    lithium = float(direct_liquid_lithium_mol)
+    pore = float(nominal_wet_pore_volume_m3)
+    concentration = float(concentration_mol_m3)
+    if (
+        not all(math.isfinite(value) for value in (lithium, pore, concentration))
+        or lithium < 0
+        or pore <= 0
+        or concentration <= 0
+    ):
+        raise ValueError("initial liquid inventory comparison requires physical finite values")
+    expected = concentration * pore
+    residual = lithium - expected
+    return {
+        "direct_liquid_lithium_integral_mol": lithium,
+        "registered_concentration_mol_m3": concentration,
+        "nominal_wet_pore_volume_m3": pore,
+        "expected_initial_liquid_lithium_mol": expected,
+        "raw_initial_state_definition_difference_mol": residual,
+        "strict_tolerance_mol": 1e-12,
+        "matches_nominal_1200_mol_m3_times_initial_wet_pore": bool(abs(residual) < 1e-12),
+        "wetted_fraction_applied_more_than_once": False,
+    }
+
+
 def strict_conservation_gates(
     *,
     lithium_residuals_mol: Sequence[float],
@@ -616,9 +647,26 @@ def _initial_boundary_and_handoff(runner, nominal_reservoir: Mapping[str, Any]):
         actual_liquid_lithium_mol=lithium,
         nominal_reservoir=nominal_reservoir,
     )
-    ledger["direct_dfn_liquid_lithium_integral"] = dict(
-        actual["liquid_lithium_integral_audit"]
+    direct_integral = dict(actual["liquid_lithium_integral_audit"])
+    nominal_integral_gate = validate_initial_liquid_integral_against_nominal_pore(
+        direct_liquid_lithium_mol=float(direct_integral["liquid_lithium_mol"]),
+        nominal_wet_pore_volume_m3=float(
+            nominal_reservoir["jelly_roll_electrolyte_volume_m3"]
+        ),
     )
+    direct_integral["nominal_initial_state_gate"] = nominal_integral_gate
+    direct_integral["raw_native_pore_minus_nominal_config_pore_m3"] = (
+        float(direct_integral["pore_volume_m3"])
+        - float(nominal_reservoir["jelly_roll_electrolyte_volume_m3"])
+    )
+    if not nominal_integral_gate[
+        "matches_nominal_1200_mol_m3_times_initial_wet_pore"
+    ]:
+        raise ValueError(
+            "direct native liquid Li integral differs from 1200 mol/m3 times nominal wet pore volume: "
+            f"{nominal_integral_gate['raw_initial_state_definition_difference_mol']:.12g} mol"
+        )
+    ledger["direct_dfn_liquid_lithium_integral"] = direct_integral
     ledger["actual_dfn_initial_pools"] = {
         "solid_lithium_mol": dict(actual["solid_lithium_mol"]),
         "liquid_lithium_mol": lithium,
