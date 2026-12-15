@@ -108,3 +108,7 @@
 
 - 新增独立研究模块（不改正式引擎/模型/configs）：`src/cccv_simulation/issue39_twin.py`、`issue39_history.py`、`issue39_clean_gate.py`、`issue39_weibull.py`、`issue39_runner.py`；CLI `scripts/joule_mj1_issue39_prepare.py`、`scripts/joule_mj1_issue39_twin.py`；测试 `tests/test_joule_mj1_issue39_{twin,clean_gate,weibull}.py`。
 - 验证：Issue #37 + #39 测试 **25 passed**（#39 新测试 17）；合成覆盖 q 条件失联/存活乘积/零损伤/禁双计数/无未来泄漏、共享 Dc 合成回收与整芯留出误报/漏报、T3/U3 配置 area-weight 一次计权、空间增量 vs 平均系数效应分离、连续历史状态往返/arm-cycle-time 错误拒绝、clean gate 对 legacy/sealed/trapping/hash/protocol 拒绝。离线 CLI `twin-plan`/`check-clean-checkpoint`/Weibull 工具烟雾通过；现有 legacy Cell55 checkpoint 被 clean gate 拒绝（exit3）。无 Slurm/新仿真；审批请求与代码范围/预算/检查点契约/作业合同/停止条件记录于 `results/CCCV/issue39_development/issue39_round2_status_and_approval_request.md`；第二轮评论：https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7730394209 。
+
+## Issue #39 第三轮：仿真直接授权与 clean 输入阻塞（2026-12-15）
+
+- 新增 `slurm/joule_mj1_issue39_twin.sbatch`（CPUcompute 单核、`--no-requeue`、省略 `--mem`/`--time`，按集群默认/UNLIMITED 时限，不设人工预算上限）；调用 clean-gated runner。当前合格 clean Dev51 checkpoint/manifest 数为 0：现有 Cell55/81 legacy 路径被 clean gate 拒绝、Cell54 无 checkpoint、#38 round1 仅运行中 ledger（无 endpoint_checkpoint/pkl/manifest）。队列仅 #38 jobs `62410/62411/62412` RUNNING (33–34min, UNLIMITED, c8)；**#39 未提交任何作业/仿真**，未绕过门禁、未读封存/test48、未改 #38 分组/阈值。状态工件：`results/CCCV/issue39_development/clean_input_readiness.json`、`issue39_round3_submission_status.md`。待 #38 合规 clean input 产出后立即提交 U0/T1 一致性及 T3/U3 配对。
