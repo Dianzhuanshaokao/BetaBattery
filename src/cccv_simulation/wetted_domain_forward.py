@@ -280,6 +280,10 @@ def _validated_lumped_thermal_config(value: Any) -> dict[str, Any] | None:
         "heat_transfer_coefficient_w_m2_k",
         "ambient_temperature_k",
         "activation_energies_j_mol",
+        "current_collector_ohmic_heating_excluded_0d_lumped",
+        "negative_current_collector_thickness_m",
+        "positive_current_collector_thickness_m",
+        "current_collector_ohmic_heating_upper_bound_w_at_1c",
     }
     if set(value) != required:
         raise ValueError(
@@ -318,6 +322,29 @@ def _validated_lumped_thermal_config(value: Any) -> dict[str, Any] | None:
             raise ValueError(f"activation energy {name!r} must be finite and nonnegative")
         normalised_energies[str(name)] = energy
     result["activation_energies_j_mol"] = normalised_energies
+    if result["current_collector_ohmic_heating_excluded_0d_lumped"] is not True:
+        raise ValueError(
+            "the registered 0D lumped thermal contract excludes collector ohmic heating"
+        )
+    for name in (
+        "negative_current_collector_thickness_m",
+        "positive_current_collector_thickness_m",
+    ):
+        raw = result[name]
+        if isinstance(raw, (bool, np.bool_)) or not isinstance(
+            raw, (int, float, np.integer, np.floating)
+        ) or float(raw) != 0.0:
+            raise ValueError(f"thermal_config[{name!r}] must be exactly zero for the 0D closure")
+        result[name] = 0.0
+    upper_bound = result["current_collector_ohmic_heating_upper_bound_w_at_1c"]
+    if isinstance(upper_bound, (bool, np.bool_)) or not isinstance(
+        upper_bound, (int, float, np.integer, np.floating)
+    ):
+        raise TypeError("current collector heat bound must be a finite positive scalar")
+    upper_bound = float(upper_bound)
+    if not math.isfinite(upper_bound) or upper_bound <= 0:
+        raise ValueError("current collector heat bound must be a finite positive scalar")
+    result["current_collector_ohmic_heating_upper_bound_w_at_1c"] = upper_bound
     return result
 
 
@@ -2030,6 +2057,12 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             "Initial temperature [K]": config["ambient_temperature_k"],
             "Ambient temperature [K]": config["ambient_temperature_k"],
             "Reference temperature [K]": _THERMAL_REFERENCE_TEMPERATURE_K,
+            "Negative current collector thickness [m]": config[
+                "negative_current_collector_thickness_m"
+            ],
+            "Positive current collector thickness [m]": config[
+                "positive_current_collector_thickness_m"
+            ],
         })
         for name, activation_energy in config["activation_energies_j_mol"].items():
             self.parameter_values.update({
@@ -2057,6 +2090,22 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 "RT/F in Butler-Volmer and reversible plating kinetics",
                 "existing SEI and plating submodel temperature terms",
             ],
+            "current_collector_ohmic_heating_excluded_0d_lumped": config[
+                "current_collector_ohmic_heating_excluded_0d_lumped"
+            ],
+            "negative_current_collector_thickness_m": config[
+                "negative_current_collector_thickness_m"
+            ],
+            "positive_current_collector_thickness_m": config[
+                "positive_current_collector_thickness_m"
+            ],
+            "current_collector_ohmic_heating_upper_bound_w_at_1c": config[
+                "current_collector_ohmic_heating_upper_bound_w_at_1c"
+            ],
+            "current_collector_heating_note": (
+                "The 0D lumped heat source excludes the unresolved collector contribution; "
+                "its estimated 1C upper bound is approximately 1e-10 W."
+            ),
         }
 
     def runtime_physics_options(self) -> dict[str, Any]:

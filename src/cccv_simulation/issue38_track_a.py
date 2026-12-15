@@ -109,6 +109,14 @@ def lumped_thermal_config(
         "heat_transfer_coefficient_w_m2_k": h,
         "ambient_temperature_k": REFERENCE_TEMPERATURE_K,
         "activation_energies_j_mol": energies,
+        # PyBaMM's 0D lumped thermal closure still references collector
+        # thicknesses while forming Q_av. Their heat contribution is exactly
+        # absent from this 0D closure, so zero thickness keeps L == L_x and
+        # avoids introducing an unregistered foil geometry assumption.
+        "current_collector_ohmic_heating_excluded_0d_lumped": True,
+        "negative_current_collector_thickness_m": 0.0,
+        "positive_current_collector_thickness_m": 0.0,
+        "current_collector_ohmic_heating_upper_bound_w_at_1c": 1.0e-10,
     }
 
 

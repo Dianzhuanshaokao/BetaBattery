@@ -437,6 +437,71 @@ def test_track_a_registered_p0_mode_assembles_as_an_explicit_prior_draw():
     assert candidate.model_keys_verified is True
 
 
+def test_lumped_thermal_collector_overrides_process_and_discretise_without_missing_parameters():
+    import pybamm
+
+    from cccv_simulation.issue38_track_a import (
+        _candidate_parameter_bundle,
+        _initial_placeholder_runner,
+        _load_runtime_configs,
+    )
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_7d.prior import load_li2025_7d_prior
+
+    root = Path(__file__).resolve().parents[1]
+    sim_cfg, mech_cfg, domain_cfg, prior_cfg = _load_runtime_configs(root)
+    coordinates, _ = sample_prior(prior_cfg, 1, seed=3811)
+    p0_specs = load_li2025_7d_prior(
+        root / "configs/internal/joule_mj1_7d_prior_margins.json"
+    )
+    p0 = tuple(float(spec.mode) for spec in p0_specs)
+    candidate, _physical, _mechanism, reservoir = _candidate_parameter_bundle(
+        coordinates=coordinates[0],
+        prior_config=prior_cfg,
+        mech_config=mech_cfg,
+        p0_log10=p0,
+    )
+    thermal = lumped_thermal_config()
+    runner = _initial_placeholder_runner(
+        candidate=candidate,
+        p0_log10=p0,
+        solver_config=sim_cfg["solver"],
+        domain_config=domain_cfg,
+        reservoir_state=reservoir,
+        thermal_config=thermal,
+    )
+
+    assert runner.parameter_values["Negative current collector thickness [m]"] == 0.0
+    assert runner.parameter_values["Positive current collector thickness [m]"] == 0.0
+    assert runner.thermal_parameter_audit[
+        "current_collector_ohmic_heating_excluded_0d_lumped"
+    ] is True
+    assert runner.thermal_parameter_audit[
+        "current_collector_ohmic_heating_upper_bound_w_at_1c"
+    ] == pytest.approx(1.0e-10)
+
+    parameterised = runner.parameter_values.process_model(
+        runner.model, inplace=False
+    )
+    geometry = parameterised.default_geometry
+    runner.parameter_values.process_geometry(geometry)
+    mesh = pybamm.Mesh(
+        geometry,
+        parameterised.default_submesh_types,
+        parameterised.default_var_pts,
+    )
+    discretisation = pybamm.Discretisation(
+        mesh, parameterised.default_spatial_methods
+    )
+    discretised = discretisation.process_model(
+        parameterised,
+        inplace=False,
+        delayed_variable_processing=True,
+    )
+    assert discretised.len_rhs > 0
+    assert discretised.len_rhs_and_alg >= discretised.len_rhs
+
+
 def test_ai2020_clean_tail_validator_requires_the_full_anchored_20_by_74_record():
     result = {
         "material_volume_porosity_candidate": True,
