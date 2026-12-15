@@ -284,6 +284,8 @@ def run_official_consistency(
     protocol_code: str = "M",
     archive_dir: Path | None = None,
     rest_reload_cycles: bool = True,
+    rest_duration_s: float = 600.0,
+    skip_rest: bool = False,
 ) -> dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=False)
     base_lam = float(comps["candidate"].parameter_values[
@@ -454,39 +456,44 @@ def run_official_consistency(
                 )
             ),
         }
-        p0_rest_runner = OfficialTwinExperiment(
-            checkpoint=checkpoint,
-            protocol_history=protocol_history,
-            arm=ArmSpec("p0_official_single", [1.0], [base_lam]),
-            comps=comps,
-            data_root=data_root,
-            repo_root=repo_root,
-        )
-        p1_rest_runner = OfficialTwinExperiment(
-            checkpoint=checkpoint,
-            protocol_history=protocol_history,
-            arm=ArmSpec("p1_official_twin", [0.8, 0.2], [base_lam, base_lam]),
-            comps=comps,
-            data_root=data_root,
-            repo_root=repo_root,
-        )
-        p0_rest_runner.load_state(p0_state)
-        p1_rest_runner.load_state(p1_state)
-        p0_rest = p0_rest_runner.run_rest(600.0, label="rest_600s")
-        p1_rest = p1_rest_runner.run_rest(600.0, label="rest_600s")
-        rest_compare = _phase_comparison(p0_rest, p1_rest)
-        rest_compare.update(
-            {
-                "p0_final_current_a": p0_rest["diagnostics"]["branches"][0]["current_a"],
-                "p1_final_branch_currents_a": [
-                    b["current_a"] for b in p1_rest["diagnostics"]["branches"]
-                ],
-                "p0_dq_mah": p0_rest["dq_mah"],
-                "p1_dq_mah": p1_rest["dq_mah"],
-            }
-        )
+        if not skip_rest:
+            p0_rest_runner = OfficialTwinExperiment(
+                checkpoint=checkpoint,
+                protocol_history=protocol_history,
+                arm=ArmSpec("p0_official_single", [1.0], [base_lam]),
+                comps=comps,
+                data_root=data_root,
+                repo_root=repo_root,
+            )
+            p1_rest_runner = OfficialTwinExperiment(
+                checkpoint=checkpoint,
+                protocol_history=protocol_history,
+                arm=ArmSpec("p1_official_twin", [0.8, 0.2], [base_lam, base_lam]),
+                comps=comps,
+                data_root=data_root,
+                repo_root=repo_root,
+            )
+            p0_rest_runner.load_state(p0_state)
+            p1_rest_runner.load_state(p1_state)
+            rest_label = f"rest_{float(rest_duration_s):g}s"
+            p0_rest = p0_rest_runner.run_rest(float(rest_duration_s), label=rest_label)
+            p1_rest = p1_rest_runner.run_rest(float(rest_duration_s), label=rest_label)
+            rest_compare = _phase_comparison(p0_rest, p1_rest)
+            rest_compare.update(
+                {
+                    "p0_final_current_a": p0_rest["diagnostics"]["branches"][0]["current_a"],
+                    "p1_final_branch_currents_a": [
+                        b["current_a"] for b in p1_rest["diagnostics"]["branches"]
+                    ],
+                    "p0_dq_mah": p0_rest["dq_mah"],
+                    "p1_dq_mah": p1_rest["dq_mah"],
+                }
+            )
+        else:
+            rest_compare = None
         rest_reload_report = {
             "rest_comparison": rest_compare,
+            "rest_skipped": bool(skip_rest),
             "reload_cycle_comparison": reload_compare,
             "wall_time_s": float(time.perf_counter() - rest_started),
         }
@@ -667,15 +674,15 @@ def run_official_consistency(
     for key, value in payload["summary"].items():
         lines.append(f"| {key} | {value} |")
     if rest_reload_report:
-        lines.extend(
-            [
-                "",
-                "## Rest and reload continuation",
-                "",
-                f"- rest duration/dq: `{rest_reload_report['rest_comparison']['duration_abs_diff_s']:.3e} s / {abs(rest_reload_report['rest_comparison']['dq_abs_diff_mah']):.3e} mAh`",
-                f"- reload cycle: `{rest_reload_report['reload_cycle_comparison']}`",
-            ]
-        )
+        lines.extend(["", "## Rest and reload continuation", ""])
+        rest_cmp = rest_reload_report.get("rest_comparison")
+        if rest_cmp is None:
+            lines.append("- rest: skipped (`--skip-rest`; rest solver was not used)")
+        else:
+            lines.append(
+                f"- rest duration/dq: `{rest_cmp['duration_abs_diff_s']:.3e} s / {abs(rest_cmp['dq_abs_diff_mah']):.3e} mAh`"
+            )
+        lines.append(f"- reload cycle: `{rest_reload_report['reload_cycle_comparison']}`")
     if archive_rows:
         lines.extend(
             [

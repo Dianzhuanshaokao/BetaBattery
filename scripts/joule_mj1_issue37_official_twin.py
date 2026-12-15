@@ -39,6 +39,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--checkpoint", type=Path, default=None)
     parser.add_argument("--archive-dir", type=Path, default=None)
     parser.add_argument("--no-rest-reload", action="store_true")
+    parser.add_argument("--rest-duration", type=float, default=600.0)
+    parser.add_argument("--skip-rest", action="store_true")
     parser.add_argument("--data-root", type=Path, default=Path(os.environ.get("BETABATTERY_DATA_DIR", ROOT / "data")))
     parser.add_argument("--results-root", type=Path, default=Path(os.environ.get("BETABATTERY_RESULTS_DIR", ROOT / "results")))
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -96,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
             protocol_code=args.protocol_code,
             archive_dir=archive_dir,
             rest_reload_cycles=not args.no_rest_reload,
+            rest_duration_s=args.rest_duration,
+            skip_rest=args.skip_rest,
         )
         print(json.dumps({
             "status": payload["status"],

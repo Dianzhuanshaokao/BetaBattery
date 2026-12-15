@@ -32,7 +32,7 @@ _LEGACY_RELATIVE_ROOTS = (
 _HISTORICAL_MECHANISM_RELATIVE_ROOT = (
     "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/cell_55"
 )
-_VALID_LINEAGE_TIERS = ("clean_dev51", "historical_mechanism")
+_VALID_LINEAGE_TIERS = ("clean_dev51", "historical_mechanism", "synthetic_reference_mechanism")
 _CELL_PATH_PATTERN = re.compile(r"(?<![A-Za-z0-9])cell[_-](\d+)(?!\d)", re.IGNORECASE)
 _CSV_CELL_PATTERN = re.compile(r"_(\d+)\.csv(?:$|[?#])", re.IGNORECASE)
 
@@ -102,6 +102,18 @@ def _guard_path(
                 raise CleanCheckpointRejected(
                     "historical_mechanism tier is only authorized for the approved "
                     f"Cell55 Stage-A/RPT historical root: {_HISTORICAL_MECHANISM_RELATIVE_ROOT}"
+                )
+        elif lineage_tier == "synthetic_reference_mechanism":
+            try:
+                relative = resolved.relative_to(root).as_posix()
+            except ValueError as exc:
+                raise CleanCheckpointRejected("synthetic reference baseline must live under results_root") from exc
+            if not (
+                relative.startswith("CCCV/issue39_heterogeneity/reference_baseline_cell")
+            ):
+                raise CleanCheckpointRejected(
+                    "synthetic_reference_mechanism tier is only authorized under "
+                    "CCCV/issue39_heterogeneity/reference_baseline_cell*"
                 )
         elif not allow_legacy:
             for relative in _LEGACY_RELATIVE_ROOTS:
@@ -245,7 +257,11 @@ def validate_clean_dev51_checkpoint(
     trapping = provenance.get("trapping_pool")
     if isinstance(trapping, Mapping) and bool(trapping.get("enabled", False)):
         raise CleanCheckpointRejected("legacy trapping_pool coupling is not allowed")
-    if provenance.get("heldout_cells_excluded_verified") is not None and provenance.get("heldout_cells_excluded_verified") is not True:
+    if (
+        lineage_tier == "clean_dev51"
+        and provenance.get("heldout_cells_excluded_verified") is not None
+        and provenance.get("heldout_cells_excluded_verified") is not True
+    ):
         raise CleanCheckpointRejected("checkpoint provenance denies clean lineage")
     if provenance.get("test48_read") is True:
         raise CleanCheckpointRejected("checkpoint provenance indicates test48 read")
@@ -256,6 +272,15 @@ def validate_clean_dev51_checkpoint(
     manifest: Mapping[str, Any] | None = None
     if lineage_tier == "historical_mechanism" and cell_id != 55:
         raise CleanCheckpointRejected("historical_mechanism tier currently authorizes Cell55 only")
+    if lineage_tier == "synthetic_reference_mechanism":
+        if provenance.get("synthetic_reference") is not True:
+            raise CleanCheckpointRejected("synthetic_reference_mechanism requires synthetic_reference=true provenance")
+        if provenance.get("not_cell_calibrated") is not True:
+            raise CleanCheckpointRejected("synthetic_reference_mechanism requires not_cell_calibrated=true provenance")
+        if provenance.get("formal_clean_dev51") is not False:
+            raise CleanCheckpointRejected("synthetic_reference_mechanism must not claim formal clean Dev51 lineage")
+        if "issue39_synthetic_reference" not in str(provenance.get("lineage_label", "")):
+            raise CleanCheckpointRejected("synthetic_reference_mechanism lacks issue39_synthetic_reference lineage label")
     if clean_manifest_path is not None:
         manifest_path = _guard_path(
             clean_manifest_path,
@@ -294,16 +319,20 @@ def validate_clean_dev51_checkpoint(
         if not _manifest_binds_checkpoint(manifest, checkpoint_path, checkpoint_sha):
             raise CleanCheckpointRejected("clean manifest does not cryptographically bind this checkpoint JSON")
     historical = lineage_tier == "historical_mechanism"
+    synthetic = lineage_tier == "synthetic_reference_mechanism"
+    if historical:
+        lineage_label = "historical_mechanism_stage_a_cell55_lineage_limited"
+    elif synthetic:
+        lineage_label = str(provenance.get("lineage_label"))
+    else:
+        lineage_label = "clean_dev51_verified"
     return {
         "passed": True,
         "lineage_tier": lineage_tier,
-        "lineage_label": (
-            "historical_mechanism_stage_a_cell55_lineage_limited"
-            if historical
-            else "clean_dev51_verified"
-        ),
+        "lineage_label": lineage_label,
         "historical_mechanism_only": historical,
-        "formal_calibration_allowed": not historical,
+        "synthetic_reference_mechanism_only": synthetic,
+        "formal_calibration_allowed": lineage_tier == "clean_dev51",
         "checkpoint_path": str(checkpoint_path),
         "checkpoint_json_sha256": checkpoint_sha,
         "native_state_path": str(native_state.resolve()),
@@ -311,6 +340,6 @@ def validate_clean_dev51_checkpoint(
         "rpt_cycle": int(rpt_cycle),
         "protocol_history": str(protocol),
         "dev51_cells_verified": True,
-        "clean_lineage_verified": not historical,
+        "clean_lineage_verified": not (historical or synthetic),
         "manifest_verified": manifest is not None,
     }
