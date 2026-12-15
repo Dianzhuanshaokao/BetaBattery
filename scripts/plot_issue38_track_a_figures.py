@@ -1,0 +1,424 @@
+#!/usr/bin/env python3
+"""Plot Issue #38 Track A figures from measured Wave 1B arm artifacts.
+
+The script reads only JSON files under ``<track-a-dir>/data``. Missing arm data
+is shown as an explicit unmeasured panel; this script never synthesizes a curve.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+from pathlib import Path
+import textwrap
+from typing import Any, Mapping, Sequence
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+
+ARM_NAMES = ("iso_P0", "lumped_P0", "iso_P1", "lumped_P1")
+COLORS = {
+    "iso_P0": "#2166ac",
+    "lumped_P0": "#b2182b",
+    "iso_P1": "#67a9cf",
+    "lumped_P1": "#ef8a62",
+    "observed": "#222222",
+}
+FIGURES = (
+    "fig1_thermal_v_i_traces",
+    "fig2_four_arm_1c_vs_obs",
+    "fig3_plating_dead_li_fluxes",
+    "fig4_cc_cv_recovery_hd_interaction",
+)
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--track-a-dir", type=Path, required=True)
+    return parser
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    if not path.is_file() or path.stat().st_size == 0:
+        return None
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError(f"arm artifact must be a JSON object: {path}")
+    return value
+
+
+def _load_arm_data(data_dir: Path) -> dict[str, dict[str, Any]]:
+    result = {}
+    for arm in ARM_NAMES:
+        payload = _read_json(data_dir / f"arm_{arm}.json")
+        if payload is not None:
+            if payload.get("arm") != arm:
+                raise ValueError(f"arm identity mismatch in {data_dir / f'arm_{arm}.json'}")
+            result[arm] = payload
+    return result
+
+
+def _records(payload: Mapping[str, Any], key: str) -> list[dict[str, Any]]:
+    value = payload.get(key)
+    if not isinstance(value, list):
+        return []
+    return [row for row in value if isinstance(row, dict)]
+
+
+def _mark_unmeasured(ax, reason: str) -> None:
+    wrapped = textwrap.fill(reason, width=25)
+    ax.text(
+        0.5,
+        0.5,
+        f"UNMEASURED\n{wrapped}",
+        transform=ax.transAxes,
+        ha="center",
+        va="center",
+        fontsize=7.5,
+        color="#555555",
+        bbox={"boxstyle": "round,pad=0.3", "facecolor": "#f2f2f2", "edgecolor": "#cccccc"},
+    )
+    ax.grid(False)
+
+
+def _annotate_missing_arms(ax, available: set[str], *, extra: str = "") -> list[str]:
+    missing = [arm for arm in ARM_NAMES if arm not in available]
+    if missing or extra:
+        label = "Unmeasured: " + (", ".join(missing) if missing else "")
+        if extra:
+            label += ("; " if missing else "") + extra
+        ax.text(
+            0.99,
+            0.98,
+            label,
+            transform=ax.transAxes,
+            ha="right",
+            va="top",
+            fontsize=7,
+            color="#555555",
+        )
+    return missing
+
+
+def _plot_thermal_traces(figures_dir: Path, arms: Mapping[str, Mapping[str, Any]], reason: str):
+    fig, axes = plt.subplots(3, 1, figsize=(7.2, 7.0), sharex=True, constrained_layout=True)
+    panels = (
+        ("temperature_k", "Cell temperature (K)"),
+        ("voltage_v", "Terminal voltage (V)"),
+        ("current_a", "Current (A)"),
+    )
+    for ax, (field, ylabel) in zip(axes, panels, strict=True):
+        plotted = False
+        available_arms = set()
+        for arm, payload in arms.items():
+            for trace in _records(payload, "time_traces"):
+                time = np.asarray(trace.get("time_s", []), dtype=np.float64)
+                value = np.asarray(trace.get(field, []), dtype=np.float64)
+                if time.size >= 2 and value.shape == time.shape and np.isfinite(time).all() and np.isfinite(value).all():
+                    ax.plot(time / 3600.0, value, color=COLORS[arm], lw=1.15, label=arm)
+                    plotted = True
+                    available_arms.add(arm)
+        ax.set_ylabel(ylabel)
+        if not plotted:
+            _mark_unmeasured(ax, reason)
+        else:
+            ax.legend(frameon=False, ncol=2, fontsize=8)
+            _annotate_missing_arms(ax, available_arms)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[-1].set_xlabel("Elapsed time (h)")
+    fig.suptitle("Thermal, voltage, and current traces")
+    return fig
+
+
+def _plot_cycle_capacity(arms: Mapping[str, Mapping[str, Any]], reason: str):
+    fig, ax = plt.subplots(figsize=(7.2, 4.2), constrained_layout=True)
+    observed_rows = []
+    plotted = False
+    observed_plotted = False
+    available_arms = set()
+    for arm, payload in arms.items():
+        rows = _records(payload, "cycle_capacity_rows")
+        if rows:
+            cycles = np.asarray([row.get("cycle") for row in rows], dtype=np.float64)
+            capacity = np.asarray([row.get("q_1c_ah") for row in rows], dtype=np.float64)
+            valid = np.isfinite(cycles) & np.isfinite(capacity)
+            if np.count_nonzero(valid) >= 2:
+                ax.plot(cycles[valid], capacity[valid], color=COLORS[arm], lw=1.3, label=arm)
+                plotted = True
+                available_arms.add(arm)
+        observed_rows.extend(_records(payload, "observed_cycle_capacity_rows"))
+    if observed_rows:
+        cycles = np.asarray([row.get("cycle") for row in observed_rows], dtype=np.float64)
+        capacity = np.asarray([row.get("q_1c_ah") for row in observed_rows], dtype=np.float64)
+        valid = np.isfinite(cycles) & np.isfinite(capacity)
+        if np.any(valid):
+            ax.scatter(cycles[valid], capacity[valid], color=COLORS["observed"], s=16, marker="x", label="cell_8 observed")
+            plotted = True
+            observed_plotted = True
+    ax.set_xlabel("Cycle")
+    ax.set_ylabel("1C discharge capacity (Ah)")
+    ax.set_title("Four-arm 1C capacity and cell_8 observations")
+    if plotted:
+        ax.legend(frameon=False, fontsize=8, ncol=2)
+        _annotate_missing_arms(
+            ax,
+            available_arms,
+            extra="cell_8 observations" if not observed_plotted else "",
+        )
+    else:
+        _mark_unmeasured(ax, reason)
+    ax.spines[["top", "right"]].set_visible(False)
+    return fig
+
+
+def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str):
+    fig, axes = plt.subplots(3, 1, figsize=(7.2, 7.0), sharex=True, constrained_layout=True)
+    panels = (
+        ("reversible_plated_li_mol", "Reversible plated Li (mol)"),
+        ("dead_li_mol", "Dead Li (mol)"),
+        ("deposition_mol", "Cumulative deposition (mol)"),
+    )
+    any_measured = False
+    for ax, (field, ylabel) in zip(axes, panels, strict=True):
+        plotted = False
+        available_arms = set()
+        for arm, payload in arms.items():
+            rows = _records(payload, "lithium_flux_rows")
+            time = np.asarray([row.get("time_s") for row in rows], dtype=np.float64)
+            value = np.asarray([row.get(field) for row in rows], dtype=np.float64)
+            valid = np.isfinite(time) & np.isfinite(value)
+            if np.count_nonzero(valid) >= 2:
+                label = f"{arm} deposition" if field == "deposition_mol" else arm
+                ax.plot(time[valid] / 3600.0, value[valid], color=COLORS[arm], lw=1.2, label=label)
+                plotted = True
+                available_arms.add(arm)
+        if not plotted:
+            _mark_unmeasured(ax, reason)
+        else:
+            any_measured = True
+            ax.legend(frameon=False, fontsize=8, ncol=2)
+            _annotate_missing_arms(ax, available_arms)
+        ax.set_ylabel(ylabel)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[-1].set_xlabel("Elapsed time (h)")
+    axes[-1].set_ylabel("Directional Li transfer (mol)")
+    if any_measured:
+        for arm, payload in arms.items():
+            rows = _records(payload, "lithium_flux_rows")
+            time = np.asarray([row.get("time_s") for row in rows], dtype=np.float64)
+            value = np.asarray([row.get("stripping_mol") for row in rows], dtype=np.float64)
+            valid = np.isfinite(time) & np.isfinite(value)
+            if np.count_nonzero(valid) >= 2:
+                axes[-1].plot(
+                    time[valid] / 3600.0,
+                    value[valid],
+                    color=COLORS[arm],
+                    lw=1.0,
+                    ls="--",
+                    label=f"{arm} stripping",
+                )
+        if any(_records(payload, "lithium_flux_rows") for payload in arms.values()):
+            axes[-1].legend(frameon=False, fontsize=7, ncol=2)
+    fig.suptitle("Plating, dead-Li inventory, and directional fluxes")
+    return fig
+
+
+def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: str):
+    fig, axes = plt.subplots(2, 3, figsize=(10.0, 6.2), constrained_layout=True)
+    panels = (
+        ("cc_cv_rows", "q_cc_ah", "q_cv_ah", "CC/CV discharge capacity (Ah)"),
+        ("rpt_recovery_rows", "q_0p1c_ah", "q_1c_ah", "RPT 0.1C and next 1C (Ah)"),
+        ("rpt_recovery_rows", "j_mAh", "g_mAh", "J and G (mAh)"),
+        ("interaction_rows", "dd_j_mAh", "dd_g_mAh", "H/D interaction (mAh)"),
+        ("error_rows", "capacity_error_mah", "qv_rmse_v", "Capacity error and Q-V RMSE"),
+        ("probe_rows", "native_temperature_q1c_ah", "ambient_temperature_q1c_ah", "Native and 298.15 K probe capacity (Ah)"),
+    )
+    for ax, (key, x_field, y_field, ylabel) in zip(axes.flat, panels, strict=True):
+        plotted = False
+        available_arms = set()
+        for arm, payload in arms.items():
+            rows = _records(payload, key)
+            x = np.asarray([row.get(x_field) for row in rows], dtype=np.float64)
+            y = np.asarray([row.get(y_field) for row in rows], dtype=np.float64)
+            valid = np.isfinite(x) & np.isfinite(y)
+            if np.any(valid):
+                ax.scatter(x[valid], y[valid], s=20, color=COLORS[arm], label=arm)
+                plotted = True
+                available_arms.add(arm)
+        ax.set_ylabel(ylabel)
+        if not plotted:
+            _mark_unmeasured(ax, reason)
+        else:
+            ax.set_xlabel(x_field.replace("_", " "))
+            ax.legend(frameon=False, fontsize=7, ncol=2)
+            _annotate_missing_arms(ax, available_arms)
+        ax.spines[["top", "right"]].set_visible(False)
+    fig.suptitle("CC/CV decomposition, RPT recovery, and H/D interaction")
+    return fig
+
+
+def _flatten_source_rows(arms: Mapping[str, Mapping[str, Any]]) -> list[dict[str, Any]]:
+    output = []
+    for arm, payload in arms.items():
+        for key in (
+            "cycle_capacity_rows",
+            "observed_cycle_capacity_rows",
+            "lithium_flux_rows",
+            "cc_cv_rows",
+            "rpt_recovery_rows",
+            "interaction_rows",
+            "error_rows",
+            "probe_rows",
+        ):
+            for row in _records(payload, key):
+                output.append({"arm": arm, "source_table": key, **row})
+    return output
+
+
+def _data_availability(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    contracts = {
+        FIGURES[0]: ("time_traces",),
+        FIGURES[1]: ("cycle_capacity_rows", "observed_cycle_capacity_rows"),
+        FIGURES[2]: ("lithium_flux_rows",),
+        FIGURES[3]: (
+            "cc_cv_rows",
+            "rpt_recovery_rows",
+            "interaction_rows",
+            "error_rows",
+            "probe_rows",
+        ),
+    }
+    output = {}
+    for figure, keys in contracts.items():
+        by_table = {
+            key: {
+                "row_count": sum(len(_records(payload, key)) for payload in arms.values()),
+                "arms_with_rows": [
+                    arm for arm, payload in arms.items() if _records(payload, key)
+                ],
+            }
+            for key in keys
+        }
+        present_arms = sorted({
+            arm
+            for table in by_table.values()
+            for arm in table["arms_with_rows"]
+        })
+        output[figure] = {
+            "status": "measured" if len(present_arms) == len(ARM_NAMES) else "partially_measured_or_unmeasured",
+            "arms_with_data": present_arms,
+            "missing_arms": [arm for arm in ARM_NAMES if arm not in present_arms],
+            "tables": by_table,
+        }
+    return output
+
+
+def _wave1a_unmeasured_reason(root: Path) -> str:
+    wave1a_root = root / "wave1a"
+    for run_dir in (
+        wave1a_root / "fix6",
+        wave1a_root / "fix5",
+        wave1a_root / "fix4",
+        wave1a_root / "fix3",
+        wave1a_root / "fix2",
+        wave1a_root / "fix1",
+        wave1a_root,
+    ):
+        summary = _read_json(run_dir / "1a2_summary.json")
+        if summary is not None:
+            if summary.get("all_wave1a_gates_passed") is True:
+                return "Wave 1B outputs are not available"
+            return f"Wave 1A-2 gates did not pass ({summary.get('status', 'unknown')})"
+        summary = _read_json(run_dir / "1a1_summary.json")
+        if summary is not None:
+            if summary.get("all_wave1a1_gates_passed") is not True:
+                return f"Wave 1A-1 gates did not pass ({summary.get('status', 'unknown')})"
+            return "Wave 1A-2 has not produced a summary"
+    return "Wave 1A summaries are absent"
+
+
+def _save_figure(fig, figures_dir: Path, name: str) -> dict[str, str]:
+    png = figures_dir / f"{name}.png"
+    svg = figures_dir / f"{name}.svg"
+    if png.exists() or svg.exists():
+        raise FileExistsError(f"refusing to overwrite figure artifacts for {name}")
+    fig.savefig(png, dpi=300, bbox_inches="tight", facecolor="white")
+    fig.savefig(svg, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    return {"png": str(png), "svg": str(svg)}
+
+
+def generate_figures(track_a_dir: Path) -> dict[str, Any]:
+    root = Path(track_a_dir).expanduser().resolve()
+    data_dir = root / "data"
+    figures_dir = root / "figures"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    figures_dir.mkdir(parents=True, exist_ok=True)
+    arms = _load_arm_data(data_dir)
+    measured = bool(_flatten_source_rows(arms))
+    reason = _wave1a_unmeasured_reason(root) if not measured else "required panel data are absent"
+    plt.rcParams.update({
+        "font.family": "DejaVu Sans",
+        "font.size": 9,
+        "axes.labelsize": 9,
+        "axes.titlesize": 10,
+        "legend.fontsize": 8,
+        "svg.fonttype": "none",
+        "axes.linewidth": 0.7,
+        "xtick.major.width": 0.7,
+        "ytick.major.width": 0.7,
+        "xtick.direction": "out",
+        "ytick.direction": "out",
+    })
+    figures = {
+        FIGURES[0]: _plot_thermal_traces(figures_dir, arms, reason),
+        FIGURES[1]: _plot_cycle_capacity(arms, reason),
+        FIGURES[2]: _plot_plating_dead_fluxes(arms, reason),
+        FIGURES[3]: _plot_recovery_interactions(arms, reason),
+    }
+    generated = {name: _save_figure(fig, figures_dir, name) for name, fig in figures.items()}
+    table = _flatten_source_rows(arms)
+    csv_path = data_dir / "issue38_track_a_figure_source.csv"
+    json_path = data_dir / "issue38_track_a_figure_manifest.json"
+    if csv_path.exists() or json_path.exists():
+        raise FileExistsError("refusing to overwrite figure source tables")
+    fields = sorted({key for row in table for key in row})
+    with csv_path.open("x", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields or ["arm", "source_table"])
+        writer.writeheader()
+        writer.writerows(table)
+    manifest = {
+        "schema_version": 1,
+        "track_a_dir": str(root),
+        "arm_artifacts": [str(data_dir / f"arm_{arm}.json") for arm in arms],
+        "figure_data_rows": len(table),
+        "wave1b_data_available": measured,
+        "data_availability": _data_availability(arms),
+        "figures": generated,
+        "source_csv": str(csv_path),
+        "unmeasured_panel_policy": "explicitly label panel; no placeholder or fabricated curves",
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "release_ready": False,
+        "exact_waveform_match": False,
+    }
+    with json_path.open("x", encoding="utf-8") as stream:
+        json.dump(manifest, stream, ensure_ascii=False, indent=2)
+        stream.write("\n")
+    return manifest
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    manifest = generate_figures(args.track_a_dir)
+    print(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
