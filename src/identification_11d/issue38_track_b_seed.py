@@ -397,7 +397,6 @@ def _validate_parent_chain(run_root: Path) -> bool:
     except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
         return False
 
-
 def _render_report(summary: Mapping[str, Any]) -> str:
     key = summary["key_metrics"]
     lines = [
@@ -849,4 +848,3 @@ def _validate_parent_chain_before_summary(output: Path, parents: Mapping[str, st
         return True
     except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
         return False
-
