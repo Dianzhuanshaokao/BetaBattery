@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
     except (CleanCheckpointRejected, RunnerContractError, FileExistsError, ValueError) as exc:
         print(json.dumps({"status": "rejected", "error": str(exc)}, ensure_ascii=False))
         return 3
-    print(json.dumps({"status": "completed", "output_dir": str(args.output_dir), "arms": [a["name"] for a in summary["pairing_config"]["arms"]]}, ensure_ascii=False))
+    print(json.dumps({"status": "completed", "output_dir": str(args.output_dir), "arms": [a["label"] for a in summary["pairing_config"]["arms"]]}, ensure_ascii=False))
     return 0
 
 
