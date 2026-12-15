@@ -55,6 +55,27 @@ REGISTERED_ALGEBRAIC_ROOT_STEP_TOL = 1e-12
 _THERMAL_REMAP_LOCK = threading.RLock()
 
 
+def _thermal_transition_options_match(source_options: Mapping[str, Any], target_options: Mapping[str, Any]) -> bool:
+    source = dict(source_options)
+    target = dict(target_options)
+    source_thermal = source.pop("thermal", None)
+    target_thermal = target.pop("thermal", None)
+    source_capacity = source.pop("use lumped thermal capacity", "false")
+    target_capacity = target.pop("use lumped thermal capacity", "false")
+    valid_transition = (
+        source_thermal == "isothermal"
+        and source_capacity == "false"
+        and target_thermal == "lumped"
+        and target_capacity == "true"
+    ) or (
+        source_thermal == "lumped"
+        and source_capacity == "true"
+        and target_thermal == "lumped"
+        and target_capacity == "true"
+    )
+    return source == target and valid_transition
+
+
 def build_registered_idaklu_solver(
     *,
     rtol: float,
@@ -552,12 +573,8 @@ def _initialise_wetted_domain_from_state_with_thermal(
     source_model = source_solution.all_models[-1]
     source_options = dict(source_model.options)
     target_options = dict(model.options)
-    source_thermal = source_options.pop("thermal", None)
-    target_thermal = target_options.pop("thermal", None)
-    if source_options != target_options or (source_thermal, target_thermal) not in {
-        ("isothermal", "lumped"),
-        ("lumped", "lumped"),
-    }:
+    source_thermal = source_options.get("thermal")
+    if not _thermal_transition_options_match(source_options, target_options):
         raise ValueError("thermal state mapping accepts only identical mechanisms with isothermal-to-lumped thermal options")
     source_rhs = getattr(source_model, "len_rhs", None)
     source_state_count = getattr(source_model, "len_rhs_and_alg", None)
@@ -1856,24 +1873,10 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             raise TypeError(f"{name} must be a non-empty explicit PyBaMM Solution")
         if np.asarray(solution.t).size == 0 or not getattr(solution, "all_models", None):
             raise ValueError(f"{name} must retain a solved state and originating model")
-        source_options = dict(solution.all_models[-1].options)
-        target_options = dict(self.model.options)
-        source_thermal = source_options.pop("thermal", None)
-        target_thermal = target_options.pop("thermal", None)
-        source_capacity = source_options.pop("use lumped thermal capacity", "false")
-        target_capacity = target_options.pop("use lumped thermal capacity", "false")
-        thermal_transition_valid = (
-            source_thermal == "isothermal"
-            and source_capacity == "false"
-            and target_thermal == "lumped"
-            and target_capacity == "true"
-        ) or (
-            source_thermal == "lumped"
-            and source_capacity == "true"
-            and target_thermal == "lumped"
-            and target_capacity == "true"
-        )
-        if source_options != target_options or not thermal_transition_valid:
+        if not _thermal_transition_options_match(
+            solution.all_models[-1].options,
+            self.model.options,
+        ):
             raise ValueError(
                 f"{name} was not produced with the registered model mechanisms and thermal transition"
             )

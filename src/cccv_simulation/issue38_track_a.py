@@ -3288,6 +3288,74 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
     if cache_initial_y.shape != fresh_initial_y.shape:
         raise ValueError("cached and fresh lumped thermal state layouts differ")
     cache_equivalence_max_diff = float(np.max(np.abs(cache_initial_y - fresh_initial_y)))
+    p1_cached_audit = evaluate_wetted_initial_state(
+        p1_thermal_runner.model,
+        p1_thermal_runner.parameter_values,
+        p1_thermal_runner.solver,
+        p1_thermal_runner.var_pts,
+        fraction=parent_handoff.target_fraction,
+        runtime_cache=p1_thermal_runner.step_runtime_cache,
+        runtime_context_key=p1_thermal_key,
+        source_solution=parent_solution,
+        electrolyte_multiplier=1.0,
+        allow_thermal_state_handoff=True,
+    )
+    p1_cached_entry = p1_thermal_runner.step_runtime_cache.lookup_audit(p1_thermal_key)
+    if p1_cached_entry is None:
+        raise RuntimeError("P1 lumped model audit was not cached under its parameter key")
+    p1_cached_y, p1_cached_map = _remap_solution_to_discretised_y0_with_thermal_state(
+        parent_solution,
+        p1_cached_entry["model"],
+        electrolyte_multiplier=1.0,
+        inputs={"Joule MJ1 accessible electrode domain fraction": parent_handoff.target_fraction},
+        initial_temperature_k=REFERENCE_TEMPERATURE_K,
+    )
+    fresh_p1_runner = _make_rpt_runner(
+        candidate=p1_candidate,
+        log10_7d_parameters=p1_log10,
+        solver_config=sim_cfg["solver"],
+        domain_config=domain_cfg,
+        handoff=parent_handoff,
+        thermal_config=thermal,
+    )
+    fresh_p1_key = fresh_p1_runner.runtime_context_key()
+    fresh_p1_audit = evaluate_wetted_initial_state(
+        fresh_p1_runner.model,
+        fresh_p1_runner.parameter_values,
+        fresh_p1_runner.solver,
+        fresh_p1_runner.var_pts,
+        fraction=parent_handoff.target_fraction,
+        runtime_cache=fresh_p1_runner.step_runtime_cache,
+        runtime_context_key=fresh_p1_key,
+        source_solution=parent_solution,
+        electrolyte_multiplier=1.0,
+        allow_thermal_state_handoff=True,
+    )
+    fresh_p1_entry = fresh_p1_runner.step_runtime_cache.lookup_audit(fresh_p1_key)
+    if fresh_p1_entry is None:
+        raise RuntimeError("fresh P1 thermal model audit was not built")
+    fresh_p1_y, fresh_p1_map = _remap_solution_to_discretised_y0_with_thermal_state(
+        parent_solution,
+        fresh_p1_entry["model"],
+        electrolyte_multiplier=1.0,
+        inputs={"Joule MJ1 accessible electrode domain fraction": parent_handoff.target_fraction},
+        initial_temperature_k=REFERENCE_TEMPERATURE_K,
+    )
+    if p1_cached_y.shape != fresh_p1_y.shape:
+        raise ValueError("cached and fresh P1 thermal initial state layouts differ")
+    p1_cache_equivalence_max_diff = float(np.max(np.abs(p1_cached_y - fresh_p1_y)))
+    p1_cache_equivalence_passed = bool(
+        np.array_equal(p1_cached_y, fresh_p1_y)
+        and p1_cached_audit.get("thermal_state_handoff", {}).get(
+            "thermal_state", {}
+        ).get("temperature_k")
+        == REFERENCE_TEMPERATURE_K
+        and fresh_p1_audit.get("thermal_state_handoff", {}).get(
+            "thermal_state", {}
+        ).get("temperature_k")
+        == REFERENCE_TEMPERATURE_K
+        and fresh_p1_key == p1_thermal_key
+    )
     initial_map_residuals = _initial_map_residuals(thermal_handoff_audit, parent_handoff)
     thermal_handoff_record = thermal_handoff_audit.get("thermal_state_handoff")
     if not isinstance(thermal_handoff_record, Mapping):
@@ -3616,6 +3684,8 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
             "named_native_temperature_field",
         }
         and cache_equivalence_max_diff == 0.0
+        and p1_cache_equivalence_max_diff == 0.0
+        and p1_cache_equivalence_passed
         and numerical_isothermal_limit[
             "temperature_qv_and_cutoff_capacity_converge_stepwise"
         ]
@@ -3646,6 +3716,7 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
             "temperature_qv_and_cutoff_capacity_converge_stepwise"
         ],
         "cache_equivalence_max_diff": cache_equivalence_max_diff,
+        "p1_cache_equivalence_max_diff": p1_cache_equivalence_max_diff,
         "lumped_sec_per_cycle": float(np.median(p1_runtime_seconds)) if p1_runtime_seconds else None,
         "lumped_sec_per_rpt": rpt_cycle_runtime_s,
         "p1_max_plated_mol": p1_max_plated_mol,
@@ -3686,6 +3757,18 @@ def run_wave1a2(*, data_root: str | Path, output_dir: str | Path) -> dict[str, A
             "cached_state_mapping": cache_map_record,
             "fresh_state_mapping": fresh_map_record,
             "cache_reuse_status": "mandatory runtime reuse; compared against a fresh-cache model build",
+            "p1_cached_fresh_max_abs_initial_state_difference": p1_cache_equivalence_max_diff,
+            "p1_cached_fresh_initial_state_exactly_equal": bool(
+                np.array_equal(p1_cached_y, fresh_p1_y)
+            ),
+            "p1_cached_context_key": p1_thermal_key,
+            "p1_fresh_context_key": fresh_p1_key,
+            "p1_cache_key_stable": fresh_p1_key == p1_thermal_key,
+            "p1_cached_audit": p1_cached_audit,
+            "p1_fresh_audit": fresh_p1_audit,
+            "p1_cached_state_mapping": p1_cached_map,
+            "p1_fresh_state_mapping": fresh_p1_map,
+            "p1_cache_equivalence_passed": p1_cache_equivalence_passed,
         },
         "p1_fork": {
             "p0_log10": list(p0_log10),

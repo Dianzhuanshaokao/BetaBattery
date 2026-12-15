@@ -31,6 +31,7 @@ from cccv_simulation.wetted_domain_forward import (
     _install_negative_jtot_atol,
     _negative_jtot_state_mapping,
     _remap_solution_to_discretised_y0_with_thermal_state,
+    _thermal_transition_options_match,
     _validated_lumped_thermal_config,
 )
 
@@ -513,6 +514,22 @@ def test_lumped_rhs_scales_generation_once_and_keeps_signed_cooling_physical():
     model.options["use lumped thermal capacity"] = "false"
     with pytest.raises(ValueError, match="both registered lumped"):
         _apply_wetted_lumped_heat_generation_scaling(model)
+
+
+def test_thermal_option_transition_tracks_lumped_capacity_flag():
+    common = {"lithium plating": "partially reversible"}
+    assert _thermal_transition_options_match(
+        {**common, "thermal": "isothermal", "use lumped thermal capacity": "false"},
+        {**common, "thermal": "lumped", "use lumped thermal capacity": "true"},
+    )
+    assert _thermal_transition_options_match(
+        {**common, "thermal": "lumped", "use lumped thermal capacity": "true"},
+        {**common, "thermal": "lumped", "use lumped thermal capacity": "true"},
+    )
+    assert not _thermal_transition_options_match(
+        {**common, "thermal": "isothermal", "use lumped thermal capacity": "false"},
+        {**common, "thermal": "lumped", "use lumped thermal capacity": "false"},
+    )
 
 
 def test_half_wet_thermal_integral_scales_generation_once_only():
