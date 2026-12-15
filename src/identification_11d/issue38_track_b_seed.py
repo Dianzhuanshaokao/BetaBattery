@@ -53,6 +53,7 @@ ROUND1_OPTIMIZER = {
     "coordinate_order": "registered 11D prior order",
     "directions_per_coordinate": [-1, 1],
     "out_of_domain_policy": "record_rejection_without_clipping_or_forward_solve",
+    "sparse_front_rule": "retain every exact Pareto-front point; if fewer than three, add the most dispersed points with J <= 8 times the best pure-synthetic J, recording their fallback status",
 }
 ROUND1_PROFILE_OFFSETS = (-0.10, -0.05, 0.05, 0.10)
 ROUND1_JACOBIAN_STEP = 0.01
@@ -946,41 +947,57 @@ def _round1_select_dispersed_starts(
     theta: np.ndarray,
     scores: Sequence[Mapping[str, Any]],
     *,
+    bounds: np.ndarray,
     count: int = 3,
 ) -> list[Mapping[str, Any]]:
     """Pick deterministic, scaled-coordinate dispersed points from the Pareto front."""
     values = np.asarray(theta, dtype=float)
-    eligible = _round1_is_pareto_front(scores)
-    if len(eligible) < count:
-        eligible = sorted(
-            scores,
-            key=lambda item: (
-                _round1_objective({
-                    "capacity_delta_ah": float(item["capacity_error_mAh"]) / 1000.0,
-                    "voltage_rmse_v": float(item["common_qv_rmse_mV"]) / 1000.0,
-                }),
-                int(item["candidate_id"]),
-            ),
-        )
-    if len(eligible) < count:
+    prior_bounds = np.asarray(bounds, dtype=float)
+    if prior_bounds.shape != (11, 2):
+        raise ValueError("starting-point selection requires the registered 11D prior bounds")
+    front = _round1_is_pareto_front(scores)
+    finite = [
+        item for item in scores
+        if np.isfinite(float(item["abs_capacity_error_mAh"]))
+        and np.isfinite(float(item["common_qv_rmse_mV"]))
+    ]
+    if len(finite) < count:
         raise ValueError(f"need {count} completed pure-synthetic candidates to seed multi-start search")
-    lower = values.min(axis=0)
-    span = values.max(axis=0) - lower
-    span[span == 0] = 1.0
-    coords = {int(item["candidate_id"]): (values[int(item["candidate_id"])] - lower) / span for item in eligible}
-    first = min(
-        eligible,
-        key=lambda item: (
-            _round1_objective({
-                "capacity_delta_ah": float(item["capacity_error_ah"]) / 1000.0,
-                "voltage_rmse_v": float(item["common_qv_rmse_mV"]) / 1000.0,
-            }),
-            int(item["candidate_id"]),
-        ),
+    span = prior_bounds[:, 1] - prior_bounds[:, 0]
+    coords = {
+        int(item["candidate_id"]): (values[int(item["candidate_id"])] - prior_bounds[:, 0]) / span
+        for item in finite
+    }
+    objective = {
+        int(item["candidate_id"]): _round1_objective({
+            "capacity_delta_ah": float(item["capacity_error_ah"]),
+            "voltage_rmse_v": float(item["common_qv_rmse_v"]),
+        })
+        for item in finite
+    }
+    front_ids = {int(item["candidate_id"]) for item in front}
+    best_objective = min(objective.values())
+    near_front = [item for item in finite if objective[int(item["candidate_id"])] <= 8.0 * best_objective]
+    eligible_ids = (
+        front_ids
+        if len(front) >= count
+        else front_ids | {int(item["candidate_id"]) for item in near_front}
     )
-    selected = [first]
-    remaining = [item for item in eligible if int(item["candidate_id"]) != int(first["candidate_id"])]
+    eligible = [item for item in finite if int(item["candidate_id"]) in eligible_ids]
+    eligible = sorted(eligible, key=lambda item: (objective[int(item["candidate_id"])], int(item["candidate_id"])))
+    selected: list[Mapping[str, Any]] = []
+    # Preserve every exact Pareto point when the front is sparse. Only the remaining
+    # start slots use the pre-registered near-front objective cutoff.
+    if len(front) < count:
+        selected.extend(sorted(front, key=lambda item: (objective[int(item["candidate_id"])], int(item["candidate_id"]))))
+    if not selected:
+        selected.append(eligible[0])
+    remaining = [item for item in eligible if int(item["candidate_id"]) not in {int(v["candidate_id"]) for v in selected}]
     while len(selected) < count:
+        if not remaining:
+            remaining = [item for item in finite if int(item["candidate_id"]) not in {int(v["candidate_id"]) for v in selected}]
+        if not remaining:
+            raise ValueError("could not select three distinct deterministic local starts")
         next_item = max(
             remaining,
             key=lambda item: (
@@ -993,7 +1010,16 @@ def _round1_select_dispersed_starts(
         )
         selected.append(next_item)
         remaining.remove(next_item)
-    return selected
+    return [
+        dict(item,
+             pareto_front_member=int(item["candidate_id"]) in front_ids,
+             start_selection_basis=(
+                 "exact_capacity_vs_qv_pareto_front"
+                 if int(item["candidate_id"]) in front_ids
+                 else "dispersed_near_front_fallback_J_within_8x_best"
+             ))
+        for item in selected
+    ]
 
 
 def _round1_curve_arrays(qv: np.ndarray, nominal_capacity_ah: float) -> tuple[np.ndarray, np.ndarray]:
@@ -1212,7 +1238,9 @@ def prepare_track_b1_identification(
             },
             "bracket_interpretation": "Empirical capacity bracket from valid Round 0 11D prior draws; the two bracket draws can differ on other 9 coordinates and are not a ceteris-paribus stoichiometry sweep.",
         }
-        starts = _round1_select_dispersed_starts(theta, scores, count=ROUND1_OPTIMIZER["start_count_per_cell"])
+        starts = _round1_select_dispersed_starts(
+            theta, scores, bounds=prior_bounds, count=ROUND1_OPTIMIZER["start_count_per_cell"]
+        )
         base_score = min(
             scores,
             key=lambda item: (
@@ -1329,6 +1357,8 @@ def prepare_track_b1_identification(
                     "start_index": index,
                     "candidate_id": int(item["candidate_id"]),
                     "candidate_role": R0_CANDIDATE_ROLE,
+                    "pareto_front_member": bool(item["pareto_front_member"]),
+                    "start_selection_basis": item["start_selection_basis"],
                     "theta_11d": theta[int(item["candidate_id"])].tolist(),
                     "capacity_error_mAh": float(item["capacity_error_mAh"]),
                     "common_qv_rmse_mV": float(item["common_qv_rmse_mV"]),
