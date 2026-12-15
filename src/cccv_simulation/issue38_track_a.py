@@ -1909,9 +1909,25 @@ def _run_clean_rpt100_tail(
             ),
         )
         if coupled.get("status") != "completed":
+            forward_failure = coupled.get("forward")
+            failure_details = {
+                "status": coupled.get("status"),
+                "failure_message": coupled.get("failure_message"),
+                "failure_traceback": coupled.get("failure_traceback"),
+                "forward_status": (
+                    forward_failure.get("status")
+                    if isinstance(forward_failure, Mapping) else None
+                ),
+                "forward_failure_step_diagnostic": (
+                    forward_failure.get("failure_step_diagnostic")
+                    if isinstance(forward_failure, Mapping) else None
+                ),
+                "boundary_update": _json_value(coupled.get("boundary_update")),
+                "dryout_observables": _json_value(coupled.get("dryout_observables")),
+            }
             raise RuntimeError(
                 f"clean RPT100 tail batch {batch['batch_index']} failed: {coupled.get('status')} "
-                f"{coupled.get('failure_message', '')}"
+                f"{json.dumps(failure_details, ensure_ascii=False, allow_nan=False)}"
             )
         if runner.negative_jtot_atol_a_m2 is not None and not _negative_jtot_atol_audit_matches_batch(
             coupled["forward"].get("negative_jtot_atol_audit"),
