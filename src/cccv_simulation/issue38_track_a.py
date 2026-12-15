@@ -3323,6 +3323,7 @@ def run_wave1a1(
             ec_partial_molar_volume_m3_mol=float(
                 domain_cfg["ec_partial_molar_volume_m3_mol"]
             ),
+            cell_id=CELL_ID,
             protocol_code="M",
             history_code="DMMMM",
             allow_counterfactual_transition=True,
@@ -5528,6 +5529,7 @@ def run_wave1a2(
             ec_partial_molar_volume_m3_mol=float(
                 domain_cfg["ec_partial_molar_volume_m3_mol"]
             ),
+            cell_id=CELL_ID,
             protocol_code="H",
             history_code="DMMMM",
             allow_counterfactual_transition=True,
