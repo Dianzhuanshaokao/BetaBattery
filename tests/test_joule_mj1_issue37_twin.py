@@ -111,3 +111,16 @@ def test_scale_boundary_and_handoff_split_extensive_ledgers_by_weight() -> None:
         )
     with pytest.raises(ValueError):
         scale_boundary(boundary, 0.0)
+
+
+def test_single_break_fit_recovers_synthetic_late_knee() -> None:
+    from cccv_simulation.issue37_stage3_summary import _single_break_fit
+
+    cycles = np.arange(401.0, 501.0)
+    values = 3028.0 - 0.5 * (cycles - 401.0) - 0.5 * np.maximum(0.0, cycles - 428.0)
+    fit = _single_break_fit(cycles, values)
+    assert fit is not None
+    assert abs(fit["knee_cycle"] - 428.0) <= 0.5
+    assert np.isclose(fit["early_slope_mah_per_cycle"], -0.5, atol=1e-9)
+    assert np.isclose(fit["late_slope_mah_per_cycle"], -1.0, atol=1e-9)
+    assert fit["delta_bic"] > 10.0

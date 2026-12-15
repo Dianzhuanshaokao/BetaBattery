@@ -1,9 +1,9 @@
 # CCCV 与数字孪生结果索引
 
 
-## Issue #37 非线性退化机理（阶段二已收口）
+## Issue #37 非线性退化机理（已收束并关闭）
 
-Dev51 实测诊断为 15 芯 clear sustained acceleration / 10 芯证据不足 / 26 芯未见明显加速（RPT 边界首圈回容 204/204 为正，中位 +27.60 mAh）。阶段二将现有 CCCV 逐圈 wetting/dryout 边界迁移与 EC 外账接入同参双支路：Cell55 RPT200→M cycles 201–300 的 P0 原生单支路衰减 **29.956086 mAh/100 圈**（官方归档 29.96 mAh/100 圈），P1 一致性/守恒全通（最大容量差 6.46e-6 mAh、整芯 Li 残差 5.16e-14 mol、EC 差 4.88e-13 mol）。官方尺度下 P3 局部 LAM r=4 相对匹配均匀基线末值 −2.03e-5 mAh、P2 固定接触电阻相对初始压降匹配均匀基线额外衰减 +0.0316 mAh/100 圈且减速；两者均无正反馈或容量膝点，P4 不提出。结果与图索引见 [Issue #37 结果索引](issue37_nonlinear_degradation/README.md)（主树 `results/CCCV/issue37_nonlinear_degradation/`，图已同步 GitHub #37 阶段二评论 7723773489）。质量标志 `release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。
+Dev51 实测诊断为 15 芯 clear sustained acceleration / 10 芯证据不足 / 26 芯未见明显加速（RPT 边界首圈回容 204/204 为正，中位 +27.60 mAh）。阶段二将现有 CCCV 逐圈 wetting/dryout 边界迁移与 EC 外账接入同参双支路：Cell55 RPT200→M cycles 201–300 的 P0 原生单支路衰减 **29.956086 mAh/100 圈**（官方归档 29.96 mAh/100 圈），P1 一致性/守恒全通（最大容量差 6.46e-6 mAh、整芯 Li 残差 5.16e-14 mol、EC 差 4.88e-13 mol）；官方尺度下 P3 局部 LAM r=4 相对匹配均匀基线末值 −2.03e-5 mAh、P2 固定接触电阻相对初始压降匹配均匀基线额外衰减 +0.0316 mAh/100 圈且减速，两者均无正反馈/膝点。阶段三使用 Stage A 原生 RPT400 checkpoint（DHMMM，401–500 M）做最后晚期配对：401–403 P0/P1 一致性/守恒/rest/reload 全通（容量差 2.415e-6 mAh、Li 残差 1.554e-14 mol、EC 差 6.757e-13 mol）；100 圈 U0/T1/P3/matched uniform 均衰减 20.578571 mAh，P3−matched final −1.288e-5 mAh（relative cycle401 −1.505e-5），局部 LAM B/A=4.000494、share 偏差 2.09e-6→2.12e-4、wetting 偏差 ≤9.81e-8、析锂过电位 0.3177→0.3262 V（无新增析锂），仍为极弱负反馈/无拐点（仅晚期敏感性）。但 Cell55 实测 1C 401–500 衰减 101.793 mAh、稳健 knee 427.5（early/late −0.4568/−0.9375 mAh/cycle，extra 35.09 mAh，ΔBIC 628.6）、RPT400 jump +25.617 mAh/half-life12 圈；模型基线仅衰减 20.579 mAh、略减速无膝点、RPT jump −2.402 mAh，未能重现实测晚期膝点/RPT 瞬态。结论：已测试条件下局部 LAM/固定接触空间异质性不是 MJ1 knee 主因；当前等温 11D+7D+官方边界基线仍不能解释实测晚期衰减，需按 #38 优先 Track A（非等温/可逆析锂）与 Track B（干净 Dev51 11D+7D 辨识）。结果与图索引见 [Issue #37 结果索引](issue37_nonlinear_degradation/README.md)；GitHub #37 已关闭（阶段三图嵌入评论，既有 gist commit `26e05d8cf288d30f0a8675c43dbe96ff0aebf80b`），#38 已补充结论评论。质量标志 `release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。
 
 ## Issue #36 单核优化与多进程吞吐基准
 
