@@ -113,3 +113,12 @@ Phase 3 的三个终点超差都发生在 M1、M2 已通过的区间。c60 的 R
 - 新 CCCV 与 Issue #33 数字孪生结果写入本目录（Issue #33 归档位于 `results/CCCV/issue33_digital_twin/`）。默认起点检查点路径为 `CCCV/cell_<id>/rpt_<cycle>/endpoint_full_charge/endpoint_checkpoint.json`。存于旧目录的 CCCV 原生检查点用 `--checkpoint-path` 显式指定。
 - 区间入口 `--seven-d-mode cccv_model` 默认使用条件 11D、容量代理与 **CCCV 7D-C**（注册先验）；实验性 `7D-E` v6/v7、11D 权重及 Wave 9 归档路径、SHA-256 与复现命令见 [模型与归档索引](../../model/README.md)。
 - 全量总账仍为 405 个端点、324 个区间，保留缺测、排除和失败。独立 `test` 48 区间已按 Dispatcher 授权于 Wave 9 完成一次性预登记终验（`34/48` M3 `<5 mAh`、`41/48 <10 mAh`、`cell_74` 4 条保留于固定分母）并冻结为已消耗测试集（不再用于新模型选模）；`release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。留出终点仅用于评分。
+
+## Issue #39 双支路连续历史配对与 Weibull 局部失联研究
+
+- 分支/工作树：`feat/heterogeneous-model`。核心结果（机制层，非 clean 正式标定/预测）：
+  - Cell54 合成参考（DDHHH，synthetic_reference_mechanism）与 Cell81 合成参考（DHHHH，synthetic_reference_mechanism）RPT100 检查点 cycles101–339 + RPT200/300 连续 5 臂×239 圈；Cell55 历史 RPT100（DHMMM，historical_mechanism lineage-limited）同窗口。
+  - 平均系数效应 `L(U3)-L(U0)` = +0.012924 / +0.012947 / +0.076181 mAh；空间增量 `L(T3)-L(U3)` = −2.55e-6 / +3.01e-6 / +1.445e-4 mAh；T1−U0 同参一致性 ≤1.54e-5 mAh；无加速膝点，弱负反馈。
+  - 静置零电流数值修复：仅 #39 连续 twin RPT 设 `branch_current_atol_a=1e-10 A`（物理静置电流 0 A）；Cell81 rest600 一致性全通过（job 62456）。
+  - Weibull 机械 LAM 驱动离线审计：全臂非负/窗口内无 gap，T3/U3 总驱动比 1.0000080/1.0000102/1.0000658；cycles1–100 缺口条件化；无正式 Dc 标定/预测。
+- 工件与图索引：`results/CCCV/issue39_heterogeneity/continuous_pairing_analysis_t3u3_101_339/issue39_continuous_pairing_report.md`、`continuous_pairing_combined_summary.json`、`continuous_pairing_timeseries.csv`、各臂 PNG；Weibull JSON `results/CCCV/issue39_heterogeneity/weibull_mechanism_cell*_101_339.json`；一致性报告 `reference_baseline_cell81_consistency_101_103_rest_atol/consistency_report.json`。图已同步 GitHub #39 评论（gist commit `3d9bcc73c4b4b64cc89b895c2a3b6e6f743455ee`）。

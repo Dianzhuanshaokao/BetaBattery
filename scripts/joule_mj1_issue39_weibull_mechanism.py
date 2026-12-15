@@ -149,6 +149,19 @@ def main(argv: list[str] | None = None) -> int:
         "reference_scale": float(args.reference_scale),
         "start_cycle": start_cycle,
         "end_cycle": int(summary.get("end_cycle", arm_reports[0]["extraction"]["last_cycle"])),
+        "history_completeness": {
+            "history_starts_at_checkpoint_cycle": start_cycle,
+            "pre_start_cycles_not_simulated": int(start_cycle),
+            "within_window_cycle_gaps": audit.get("cells_with_history_gaps", []),
+            "conditional_on_checkpoint_state": True,
+            "all_required_arms_present": len(audit.get("cells_missing", [])) == 0,
+            "note": (
+                "cycles 1..start_cycle were not simulated in this RPT100-anchored run; "
+                "D=0 is defined at the checkpoint cycle and driver histories are conditional "
+                "on the saved checkpoint state, not full BOL histories"
+            ),
+        },
+        "checkpoint_seven_d_log10_values": checkpoint.get("seven_d_log10_values"),
         "audit": audit,
         "arms": arm_reports,
         "arm_comparisons": comparisons,

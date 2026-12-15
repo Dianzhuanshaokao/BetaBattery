@@ -121,22 +121,35 @@ def _plot_run(label: str, run: Mapping[str, Any], rows: list[dict[str, Any]], ou
     title = f"{label} | cell {cell_id} | {history} | {tier}"
     outputs: dict[str, str] = {}
 
-    # 1. capacity trajectories
-    fig, ax = plt.subplots(figsize=(8.6, 4.8))
+    # 1. capacity trajectories + offset from U0 (small-effect arms overlap on absolute scale)
+    rpt_cycles = sorted({int(r) for recs in run["rpt_summary"].values() for r in (x["rpt_cycle"] for x in recs)})
+    u0_name = "u0_uniform_k0" if "u0_uniform_k0" in run["capacity_by_arm"] else None
+    if u0_name is not None:
+        fig, (ax, ax_diff) = plt.subplots(2, 1, figsize=(8.8, 6.8), sharex=True)
+    else:
+        fig, ax = plt.subplots(figsize=(8.8, 4.8))
+        ax_diff = None
+    u0_caps = np.asarray(run["capacity_by_arm"][u0_name], dtype=float) if u0_name else None
     for arm in arms:
         caps = np.asarray(run["capacity_by_arm"][arm], dtype=float)
-        ax.plot(cycles, caps, lw=2.0, color=ARM_COLORS.get(arm, PALETTE[0]), label=arm)
-        ax.annotate(f"{arm}  {caps[-1]:.3f}", xy=(cycles[-1], caps[-1]), xytext=(4, 0),
-                    textcoords="offset points", fontsize=7, va="center", color="#191919")
-    rpt_cycles = sorted({int(r) for recs in run["rpt_summary"].values() for r in (x["rpt_cycle"] for x in recs)})
+        ax.plot(cycles, caps, lw=1.8, color=ARM_COLORS.get(arm, PALETTE[0]), label=arm)
+        if ax_diff is not None and u0_caps is not None and arm != u0_name:
+            ax_diff.plot(cycles, caps - u0_caps, lw=1.6, color=ARM_COLORS.get(arm, PALETTE[0]), label=arm + " - U0")
     for rc in rpt_cycles:
         ax.axvline(rc, color="#9c9c9c", lw=0.8, ls="--", zorder=0)
-    ax.set_xlabel("Cycle")
+        if ax_diff is not None:
+            ax_diff.axvline(rc, color="#9c9c9c", lw=0.8, ls="--", zorder=0)
     ax.set_ylabel("1C discharge capacity (mAh)")
     ax.set_title(title + " — continuous 1C capacity")
     ax.grid(True, color="#e6e6e6", lw=0.6)
     ax.legend(fontsize=7, frameon=False, loc="best")
-    ax.margins(x=0.16)
+    if ax_diff is not None:
+        ax_diff.axhline(0.0, color="#666666", lw=0.7, zorder=0)
+        ax_diff.set_xlabel("Cycle")
+        ax_diff.set_ylabel("Capacity minus U0 (mAh)")
+        ax_diff.set_title("Arm capacity offset from U0 (small spatial/mean effects)", fontsize=9)
+        ax_diff.grid(True, color="#e6e6e6", lw=0.6)
+        ax_diff.legend(fontsize=7, frameon=False, loc="best")
     p1 = output_dir / f"{label}_continuous_capacities.png"
     _write_plot(p1, fig)
     outputs["capacities_png"] = str(p1)
