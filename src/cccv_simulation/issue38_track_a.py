@@ -938,10 +938,14 @@ def _handoff_after_coupled_result(result: Mapping[str, Any]):
     boundary = transition.state
     solid = transition.solid_transfer.wetted
     handoff = WettedDomainHandoff(
-        source_fraction=boundary.accessible_fraction,
+        source_fraction=float(transition.diagnostics.old_accessible_fraction),
         target_fraction=boundary.accessible_fraction,
-        source_liquid_lithium_mol=boundary.local.jelly_roll_lithium_mol,
-        target_liquid_lithium_mol=boundary.local.jelly_roll_lithium_mol,
+        source_liquid_lithium_mol=float(
+            transition.source_dfn_end_liquid_lithium_mol
+        ),
+        target_liquid_lithium_mol=float(
+            transition.target_mixed_liquid_lithium_mol
+        ),
         target_pore_volume_m3=boundary.local.pore_volume_m3,
         target_solid_lithium=solid,
     )

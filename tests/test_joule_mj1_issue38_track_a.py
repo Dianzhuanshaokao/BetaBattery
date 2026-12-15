@@ -925,6 +925,47 @@ def test_isothermal_posthoc_per_pool_quadrature_remains_diagnostic():
     assert result["per_pool_and_handoff_flux_residuals_mol"] == [4.3e-9, -3.0e-9]
 
 
+def test_handoff_after_fraction_change_retains_native_source_fraction():
+    from cccv_simulation.issue38_track_a import _handoff_after_coupled_result
+    from cccv_simulation.wetted_domain import SolidLithiumInventory
+
+    solid = SolidLithiumInventory(1, 2, 3, 4, 5, 6)
+    boundary = SimpleNamespace(
+        accessible_fraction=0.8,
+        local=SimpleNamespace(
+            jelly_roll_lithium_mol=0.09,
+            pore_volume_m3=3e-6,
+        ),
+    )
+    transition = SimpleNamespace(
+        accepted=True,
+        state=boundary,
+        diagnostics=SimpleNamespace(old_accessible_fraction=1.0),
+        source_dfn_end_liquid_lithium_mol=0.1,
+        target_mixed_liquid_lithium_mol=0.09,
+        solid_transfer=SimpleNamespace(wetted=solid),
+    )
+    native = SimpleNamespace(last_state="native-state")
+    result = {
+        "boundary_update": transition,
+        "mechanical_lam_increment_mol": 1e-9,
+        "forward": {
+            "continuation_solution": native,
+            "continuation_state_provenance": {"completed_cycle": 100},
+        },
+    }
+
+    next_boundary, handoff, _lam, next_state, provenance = _handoff_after_coupled_result(result)
+
+    assert next_boundary is boundary
+    assert handoff.source_fraction == 1.0
+    assert handoff.target_fraction == 0.8
+    assert handoff.source_liquid_lithium_mol == 0.1
+    assert handoff.target_liquid_lithium_mol == 0.09
+    assert next_state == native.last_state
+    assert provenance == {"completed_cycle": 100}
+
+
 def test_candidate_conservation_columns_remain_attached_to_candidate_index():
     rows = _candidate_indexed_conservation_rows([
         {
