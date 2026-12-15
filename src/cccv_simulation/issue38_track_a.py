@@ -1066,6 +1066,87 @@ def _handoff_after_coupled_result(result: Mapping[str, Any]):
                             "method": "nearest_float_fraction_with_exact_registered_pore_equality",
                             "tolerance_changed": False,
                         }
+            else:
+                valid_fractions = [
+                    fraction
+                    for fraction in fraction_candidates
+                    if math.isfinite(fraction) and 0.0 < fraction <= source_fraction
+                ]
+                if valid_fractions:
+                    closest_fraction = min(
+                        valid_fractions,
+                        key=lambda fraction: (
+                            abs(model_pore_volume(fraction) - target_pore_volume_m3),
+                            abs(fraction - current_fraction),
+                        ),
+                    )
+                    representable_pore_volume_m3 = model_pore_volume(closest_fraction)
+                    pore_roundoff = representable_pore_volume_m3 - target_pore_volume_m3
+                    if abs(pore_roundoff) <= math.ulp(target_pore_volume_m3):
+                        original_dry_pore_volume_m3 = float(boundary.dry_pore_volume_m3)
+                        original_physical_pore_volume_m3 = (
+                            original_dry_pore_volume_m3 + target_pore_volume_m3
+                        )
+                        dry_candidate = (
+                            original_physical_pore_volume_m3
+                            - representable_pore_volume_m3
+                        )
+                        dry_candidates = {dry_candidate}
+                        lower = upper = dry_candidate
+                        for _ in range(9):
+                            lower = math.nextafter(lower, 0.0)
+                            upper = math.nextafter(upper, math.inf)
+                            dry_candidates.update((lower, upper))
+                        exact_dry_volumes = [
+                            value
+                            for value in dry_candidates
+                            if (
+                                math.isfinite(value)
+                                and value >= 0.0
+                                and value + representable_pore_volume_m3
+                                == original_physical_pore_volume_m3
+                            )
+                        ]
+                        if exact_dry_volumes:
+                            corrected_dry_pore_volume_m3 = min(
+                                exact_dry_volumes,
+                                key=lambda value: abs(value - dry_candidate),
+                            )
+                            corrected_local = replace(
+                                boundary.local,
+                                pore_volume_m3=representable_pore_volume_m3,
+                                jelly_roll_liquid_volume_m3=representable_pore_volume_m3,
+                            )
+                            boundary = replace(
+                                boundary,
+                                accessible_fraction=closest_fraction,
+                                dry_pore_volume_m3=corrected_dry_pore_volume_m3,
+                                local=corrected_local,
+                            )
+                            handoff = replace(
+                                handoff,
+                                target_fraction=closest_fraction,
+                                target_pore_volume_m3=representable_pore_volume_m3,
+                            )
+                            if isinstance(result, dict):
+                                result["accessible_fraction_exact_pore_mapping"] = {
+                                    "applied": True,
+                                    "original_fraction": current_fraction,
+                                    "mapped_fraction": closest_fraction,
+                                    "fraction_delta": closest_fraction - current_fraction,
+                                    "external_target_pore_volume_m3": target_pore_volume_m3,
+                                    "model_representable_pore_volume_m3": representable_pore_volume_m3,
+                                    "wet_pore_volume_delta_m3": pore_roundoff,
+                                    "original_dry_pore_volume_m3": original_dry_pore_volume_m3,
+                                    "mapped_dry_pore_volume_m3": corrected_dry_pore_volume_m3,
+                                    "physical_total_pore_volume_before_m3": original_physical_pore_volume_m3,
+                                    "physical_total_pore_volume_after_m3": (
+                                        corrected_dry_pore_volume_m3
+                                        + representable_pore_volume_m3
+                                    ),
+                                    "method": "one_ulp_wet_dry_pore_repartition_for_exact_native_volume",
+                                    "tolerance_changed": False,
+                                }
     forward = result["forward"]
     return (
         boundary,
