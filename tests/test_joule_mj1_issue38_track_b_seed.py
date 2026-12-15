@@ -49,10 +49,14 @@ def test_actual_anchor_conservation_helper_uses_strict_lithium_and_exact_pore_ga
     base = {
         "status": "completed",
         "conservation_passed": True,
+        "metrics": {"capacity_error_mAh": 0.0, "common_qv_rmse_v": 0.0},
         "initial_total_lithium_residual_mol": 0.5e-12,
         "cc_to_cv_switch_total_lithium_residual_mol": -0.5e-12,
         "independent_whole_cell_total_lithium_residual_mol": 0.0,
+        "initial_state_handoff_mapping_residuals_mol": {"initial_liquid_handoff_mapping_mol": 0.0},
         "raw_pore_volume_residual_m3": 0.0,
+        "max_abs_all_strict_lithium_residual_mol": 1e-8,
+        "per_pool_flux_closure_below_1e_12_mol": False,
     }
     assert cell8_anchor.recorder_record_conservation_passed(base) is True
     assert cell8_anchor.recorder_record_conservation_passed({
@@ -99,6 +103,35 @@ def test_round0_zero_sealed_proof_uses_the_complete_observation_manifest():
     }
     with pytest.raises(ValueError, match="only cells 55, 71 and 54"):
         cell8_anchor._validate_round0_zero_sealed_provenance(provenance, manifest)
+
+
+def test_saved_actual_search_selection_prefers_m1_core_gate_candidates():
+    def record(evaluation_id, start_index, capacity_error, qv_rmse):
+        return {
+            "evaluation_id": evaluation_id,
+            "stage": f"actual_start_{start_index}_initial",
+            "status": "completed_conservation_failed",
+            "sampling_coordinates_11d": np.full(11, start_index, dtype=float).tolist(),
+            "metrics": {"capacity_error_mAh": capacity_error, "common_qv_rmse_v": qv_rmse},
+            "initial_total_lithium_residual_mol": 0.0,
+            "cc_to_cv_switch_total_lithium_residual_mol": 0.0,
+            "independent_whole_cell_total_lithium_residual_mol": 0.0,
+            "initial_state_handoff_mapping_residuals_mol": {"initial_liquid_handoff_mapping_mol": 0.0},
+            "raw_pore_volume_residual_m3": 0.0,
+            "max_abs_all_strict_lithium_residual_mol": 1e-8,
+        }
+
+    records = [record(0, 0, 1.0, 0.020), record(1, 1, 6.0, 0.001), record(2, 2, 2.0, 0.030)]
+    solutions = [{"start_index": i, "start_theta_11d": [float(i)] * 11} for i in range(3)]
+
+    selected = cell8_anchor._select_saved_actual_candidates(
+        evaluations=records, original_solutions=solutions
+    )
+
+    assert selected["core_conservation_candidate_count"] == 3
+    assert selected["m1_and_core_conservation_candidate_count"] == 2
+    assert selected["selected_candidate"]["evaluation_id"] == 0
+    assert selected["selected_candidate"]["requested_aggregate_conservation_passed"] is True
 
 
 @pytest.mark.parametrize("cohort", ["test48", "sac", "validation", "unknown"])
