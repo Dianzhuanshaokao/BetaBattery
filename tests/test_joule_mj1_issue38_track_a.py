@@ -976,6 +976,176 @@ def test_handoff_after_fraction_change_retains_native_source_fraction():
     assert provenance == {"completed_cycle": 100}
 
 
+def test_clean_rpt100_tail_rebuilds_each_batch_runner_for_current_handoff(monkeypatch):
+    import cccv_simulation.issue38_track_a as track_a
+    import cccv_simulation.wetted_domain_forward as wetted_forward
+
+    runtime_cache = object()
+    constructed_fractions = []
+    constructed_caches = []
+    executed_fractions = []
+
+    class FakeRunner:
+        def __init__(self, **kwargs):
+            self.handoff = kwargs["handoff"]
+            fraction = self.handoff.target_fraction
+            self._wetting_inputs = {
+                "Joule MJ1 accessible electrode domain fraction": fraction
+            }
+            self._runtime_log10_7d_parameters = kwargs.get(
+                "log10_7d_parameters", (0.0,) * 7
+            )
+            self.step_runtime_cache = kwargs.get("step_runtime_cache")
+            self.parameter_values = kwargs.get("full_parameter_values")
+            self.negative_jtot_atol_a_m2 = None
+            self.thermal_config = kwargs.get("thermal_config")
+            self.output_period_s = kwargs.get("output_period_s")
+            self.flux_diagnostic_accumulators_enabled = kwargs.get(
+                "flux_diagnostic_accumulators", False
+            )
+            constructed_fractions.append(fraction)
+            constructed_caches.append(self.step_runtime_cache)
+
+        def run_coupled_rpt_batch(self, **kwargs):
+            executed_fractions.append(
+                self._wetting_inputs[
+                    "Joule MJ1 accessible electrode domain fraction"
+                ]
+            )
+            return {
+                "status": "completed",
+                "whole_cell_lithium_balance_residual_mol": 0.0,
+                "forward": {"negative_jtot_atol_audit": []},
+            }
+
+    monkeypatch.setattr(wetted_forward, "JouleMj1WettedDomainForward", FakeRunner)
+    monkeypatch.setattr(
+        wetted_forward, "build_registered_idaklu_solver", lambda **kwargs: object()
+    )
+
+    def handoff(fraction):
+        return SimpleNamespace(target_fraction=fraction)
+
+    def boundary(fraction):
+        return SimpleNamespace(accessible_fraction=fraction)
+
+    batches = [
+        {
+            "batch_index": index,
+            "kind": "full_discharge" if index == 0 else "pulse_point",
+            "mode_c_rate": 0.1,
+            "soc_index": None,
+            "steps": [{"step": index}],
+        }
+        for index in range(3)
+    ]
+    monkeypatch.setattr(
+        "cccv_simulation.rpt_protocol.nominal_rpt_batch_plan",
+        lambda *args, **kwargs: {
+            "batches": batches,
+            "step_count": 3,
+            "batch_count": 3,
+        },
+    )
+    monkeypatch.setattr(
+        track_a,
+        "_batch_initial_conservation",
+        lambda *args, **kwargs: {
+            "raw_pore_volume_residual_m3": 0.0,
+            "whole_cell_lithium_residual_mol": 0.0,
+            "per_pool_solid_lithium_residuals_mol": {},
+        },
+    )
+    monkeypatch.setattr(
+        track_a,
+        "flux_consistent_lithium_closure",
+        lambda *args, **kwargs: {"all_strict_lithium_residuals_mol": [0.0]},
+    )
+    monkeypatch.setattr(
+        track_a,
+        "_hard_conservation_gate",
+        lambda *args, **kwargs: {"passed": True},
+    )
+    transitions = iter([
+        (boundary(0.8), handoff(0.8), 0.0, "state-1", {"batch": 1}),
+        (boundary(0.7), handoff(0.7), 0.0, "state-2", {"batch": 2}),
+    ])
+    monkeypatch.setattr(
+        track_a, "_handoff_after_coupled_result", lambda coupled: next(transitions)
+    )
+    monkeypatch.setattr(track_a, "_emit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        track_a, "validate_ai2020_clean_tail", lambda tail: {"status": "tested"}
+    )
+
+    candidate = SimpleNamespace(parameter_values=object())
+    initial_runner = FakeRunner(
+        handoff=handoff(1.0),
+        full_parameter_values=candidate.parameter_values,
+        log10_7d_parameters=(0.0,) * 7,
+        step_runtime_cache=runtime_cache,
+    )
+    selected = {
+        "candidate_index": 2,
+        "candidate_provenance": {"source_kind": "test"},
+        "m1_pass": True,
+        "q_sim_ah": 3.5,
+        "q_obs_ah": 3.5,
+        "capacity_error_mah": 0.0,
+        "initial_state_conservation": {
+            "raw_pore_volume_residual_m3": 0.0,
+        },
+        "flux_consistent_lithium_closure": {
+            "all_strict_lithium_residuals_mol": [0.0],
+        },
+        "hard_conservation_gate": {"passed": True},
+        "_runtime": {
+            "candidate": candidate,
+            "runner": initial_runner,
+            "reference": {"protocol_code": "DMMMM", "reference_id": "rpt100"},
+            "boundary": boundary(0.9),
+            "handoff": handoff(0.9),
+            "mechanical_lam_increment_mol": 0.0,
+            "state": "state-0",
+            "state_provenance": {"batch": 0},
+            "coupled_result": {
+                "status": "completed",
+                "whole_cell_lithium_balance_residual_mol": 0.0,
+                "forward": {"negative_jtot_atol_audit": []},
+            },
+            "initial_liquid_inventory_ledger": {},
+            "sampling_coordinates_11d": (0.0,),
+            "physical_parameters_11d": (0.0,),
+        },
+    }
+
+    tail = track_a._run_clean_rpt100_tail(
+        selected,
+        solver_config={
+            "rtol": 1e-7,
+            "atol": 1e-8,
+            "registered_algebraic_root_tol": 1e-10,
+            "registered_algebraic_root_step_tol": 1e-12,
+            "max_step_duration": 10.0,
+            "var_pts": {"x_n": 4},
+            "negative_jtot_atol_a_m2": 1e-10,
+        },
+        domain_config={
+            "amount_tolerance_mol": 1e-12,
+            "volume_tolerance_m3": 1e-12,
+            "ec_partial_molar_volume_m3_mol": 1e-5,
+        },
+    )
+
+    assert [record["batch_index"] for record in tail["batch_records"]] == [0, 1, 2]
+    assert executed_fractions == [0.9, 0.8]
+    assert constructed_fractions == [1.0, 0.9, 0.8, 0.7]
+    assert constructed_caches == [runtime_cache] * 4
+    assert tail["_checkpoint"]["runner"]._wetting_inputs[
+        "Joule MJ1 accessible electrode domain fraction"
+    ] == 0.7
+
+
 def test_candidate_conservation_columns_remain_attached_to_candidate_index():
     rows = _candidate_indexed_conservation_rows([
         {

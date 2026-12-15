@@ -816,6 +816,7 @@ def _make_rpt_runner(
     thermal_config=None,
     output_period_s=None,
     flux_diagnostic_accumulators=False,
+    step_runtime_cache=None,
 ):
     from cccv_simulation.wetted_domain_forward import (
         JouleMj1WettedDomainForward,
@@ -842,6 +843,7 @@ def _make_rpt_runner(
         negative_jtot_atol_allow_cv=True,
         output_period_s=output_period_s,
         flux_diagnostic_accumulators=flux_diagnostic_accumulators,
+        step_runtime_cache=step_runtime_cache,
         **({"thermal_config": thermal_config} if thermal_config is not None else {}),
     )
     if thermal_config is not None:
@@ -852,6 +854,31 @@ def _make_rpt_runner(
         ):
             raise ValueError("Issue #38 thermal runner omitted one of the two lumped options")
     return runner
+
+
+def _rebuild_rpt_runner_for_handoff(
+    runner,
+    *,
+    candidate,
+    solver_config,
+    domain_config,
+    handoff,
+    thermal_config,
+):
+    """Build a batch runner with inputs bound to this handoff and reuse its cache."""
+    return _make_rpt_runner(
+        candidate=candidate,
+        log10_7d_parameters=runner._runtime_log10_7d_parameters,
+        solver_config=solver_config,
+        domain_config=domain_config,
+        handoff=handoff,
+        thermal_config=thermal_config,
+        output_period_s=getattr(runner, "output_period_s", None),
+        flux_diagnostic_accumulators=bool(
+            getattr(runner, "flux_diagnostic_accumulators_enabled", False)
+        ),
+        step_runtime_cache=getattr(runner, "step_runtime_cache", None),
+    )
 
 
 def _run_anchor_discharge(
@@ -1867,7 +1894,6 @@ def _run_clean_rpt100_tail(
     mechanical_lam = runtime["mechanical_lam_increment_mol"]
     state = runtime["state"]
     provenance = runtime["state_provenance"]
-    runner.handoff = handoff
     batch_records = [
         {
             "candidate_index": selected.get("candidate_index"),
@@ -1898,6 +1924,14 @@ def _run_clean_rpt100_tail(
 
     for batch in plan["batches"][1:]:
         incoming_handoff = handoff
+        runner = _rebuild_rpt_runner_for_handoff(
+            runner,
+            candidate=runtime["candidate"],
+            solver_config=solver_config,
+            domain_config=domain_config,
+            handoff=handoff,
+            thermal_config=getattr(runner, "thermal_config", None),
+        )
         coupled = runner.run_coupled_rpt_batch(
             batch=batch,
             starting_solution=state,
@@ -1966,7 +2000,6 @@ def _run_clean_rpt100_tail(
         boundary, handoff, mechanical_lam, state, provenance = _handoff_after_coupled_result(
             coupled
         )
-        runner.handoff = handoff
         batch_records.append({
             "candidate_index": selected.get("candidate_index"),
             "batch_index": int(batch["batch_index"]),
@@ -1991,6 +2024,14 @@ def _run_clean_rpt100_tail(
             batch_count=len(batch_records),
             step_count=sum(item["step_count"] for item in batch_records),
         )
+    runner = _rebuild_rpt_runner_for_handoff(
+        runner,
+        candidate=runtime["candidate"],
+        solver_config=solver_config,
+        domain_config=domain_config,
+        handoff=handoff,
+        thermal_config=getattr(runner, "thermal_config", None),
+    )
     completed_batch_count = len(batch_records)
     completed_step_count = sum(record["step_count"] for record in batch_records)
     completion = {
@@ -2186,6 +2227,7 @@ def _manual_rpt_history(
     boundary,
     handoff,
     mechanical_lam_increment_mol: float,
+    solver_config: Mapping[str, Any],
     domain_config: Mapping[str, Any],
     thermal_config: Mapping[str, Any] | None,
     first_batch_parameter_anchor: bool,
@@ -2209,6 +2251,14 @@ def _manual_rpt_history(
     provenance = None if starting_provenance is None else dict(starting_provenance)
     for index, batch in enumerate(batches):
         incoming_handoff = handoff
+        runner = _rebuild_rpt_runner_for_handoff(
+            runner,
+            candidate=candidate,
+            solver_config=solver_config,
+            domain_config=domain_config,
+            handoff=handoff,
+            thermal_config=thermal_config,
+        )
         if index == 0 and first_batch_parameter_anchor:
             coupled = runner.run_coupled_rpt100_anchor(
                 batch=batch,
@@ -2333,7 +2383,6 @@ def _manual_rpt_history(
         boundary, handoff, mechanical_lam_increment_mol, state, provenance = (
             _handoff_after_coupled_result(coupled)
         )
-        runner.handoff = handoff
         _emit(
             "rpt_batch_completed",
             rpt_cycle=batch["rpt_cycle"],
@@ -3129,6 +3178,7 @@ def run_wave1a1(
         boundary=full_rpt_boundary,
         handoff=full_rpt_handoff,
         mechanical_lam_increment_mol=full_rpt_lam,
+        solver_config=sim_cfg["solver"],
         domain_config=domain_cfg,
         thermal_config=None,
         first_batch_parameter_anchor=True,
@@ -5140,6 +5190,7 @@ def run_wave1a2(
         boundary=p0_boundary,
         handoff=p0_handoff,
         mechanical_lam_increment_mol=p0_lam,
+        solver_config=sim_cfg["solver"],
         domain_config=domain_cfg,
         thermal_config=thermal,
         first_batch_parameter_anchor=True,
@@ -5203,6 +5254,7 @@ def run_wave1a2(
             boundary=fine_boundary,
             handoff=fine_handoff,
             mechanical_lam_increment_mol=fine_lam,
+            solver_config=fine_solver_config,
             domain_config=domain_cfg,
             thermal_config=thermal,
             first_batch_parameter_anchor=True,
