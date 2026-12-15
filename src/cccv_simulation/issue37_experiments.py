@@ -88,6 +88,14 @@ class ArmSpec:
     name: str
     weights: list[float]
     lam_values: list[float]
+    contact_resistances_ohm_m2: list[float] | None = None
+
+    def contact_resistances(self) -> list[float]:
+        if self.contact_resistances_ohm_m2 is None:
+            return [0.0] * len(self.weights)
+        if len(self.contact_resistances_ohm_m2) != len(self.weights):
+            raise ValueError("contact resistances must match branch weights")
+        return [float(v) for v in self.contact_resistances_ohm_m2]
 
     def record(self, base_lam: float) -> dict[str, Any]:
         return {
@@ -99,6 +107,7 @@ class ArmSpec:
             "area_weighted_mean_lam": float(
                 sum(w * k for w, k in zip(self.weights, self.lam_values))
             ),
+            "contact_resistances_ohm_m2": self.contact_resistances(),
         }
 
 
@@ -140,6 +149,7 @@ class TwinExperiment:
                 repo_root=repo_root,
             )
             self.branches.append(branch)
+        self.n_branches = len(self.branches)
         fractions = [float(w * self.total_fraction) for w in arm.weights]
         initial_states, mapping = initial_branch_states(
             checkpoint=checkpoint,
@@ -163,6 +173,8 @@ class TwinExperiment:
                 solver_cfg=self.comps["solver_cfg"],
                 mode=mode,
                 direction=direction,
+                contact_resistances=self.arm.contact_resistances(),
+                area_weights=[float(w) for w in self.arm.weights],
             )
         return self.systems[key]
 
@@ -181,7 +193,7 @@ class TwinExperiment:
         for index, branch in enumerate(self.branches):
             system = self._system_for_diagnostics()
             current = float(currents[index])
-            voltage = float(branch.voltage_fn(0.0, branch_states[index], current))
+            voltage = float(branch.voltage_fn(0.0, branch_states[index], current, branch.fraction))
             branch_diag: dict[str, Any] = {
                 "name": branch.name,
                 "fraction": branch.fraction,
@@ -194,7 +206,7 @@ class TwinExperiment:
             # Diagnostic functions live on any built system's diag_fns; use the
             # branch model directly to stay independent of system mode.
             for var_name, fn in branch.diagnostic_fns.items():
-                raw = np.asarray(fn(0.0, branch_states[index], current), dtype=float).reshape(-1)
+                raw = np.asarray(fn(0.0, branch_states[index], current, branch.fraction), dtype=float).reshape(-1)
                 branch_diag["variables"][var_name] = _summary_stats(raw)
             variables = branch_diag["variables"]
             if "Total lithium [mol]" in variables:
@@ -249,6 +261,7 @@ class TwinExperiment:
         event_expected: bool,
         t_eval: np.ndarray | None = None,
         metadata: Mapping[str, Any] | None = None,
+        fractions: Sequence[float] | None = None,
     ) -> dict[str, Any]:
         system = self._system(mode, direction)
         q_start = float(self.X[-1])
@@ -260,6 +273,7 @@ class TwinExperiment:
             direction=direction,
             max_duration_s=max_duration_s,
             t_eval=t_eval,
+            fractions=fractions,
         )
         result_wall = time.perf_counter() - stage_start
         if result["status"] != "completed":
@@ -286,6 +300,7 @@ class TwinExperiment:
             "outer_wall_time_s": float(result_wall),
             "dq_mah": float(dq_mah),
             "final_event_values": result["event_values"],
+            "fractions": result.get("fractions"),
             "diagnostics": diag,
         }
         if metadata:

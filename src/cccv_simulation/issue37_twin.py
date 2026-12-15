@@ -17,6 +17,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from configs.cell_specs.lg_mj1_spec import AREA as MJ1_AREA
 from cccv_simulation.equation_diagnostic import apply_diagnostic_parameter_overrides
 from cccv_simulation.spatial_average import corrected_spatial_averages
 from cccv_simulation.step_runtime_cache import remap_solution_to_discretised_y0
@@ -52,6 +53,18 @@ DIAGNOSTIC_VARIABLES = (
     "X-averaged negative electrode interfacial current density [A.m-2]",
     "X-averaged negative electrode total volumetric interfacial current density [A.m-3]",
     "Volume-averaged negative SEI thickness [m]",
+    "X-averaged negative electrode porosity",
+    "X-averaged separator porosity",
+    "X-averaged positive electrode porosity",
+    "Total lithium lost to side reactions [mol]",
+    "Loss of lithium due to loss of active material in positive electrode [mol]",
+    "X-averaged negative lithium plating concentration [mol.m-3]",
+    "X-averaged negative dead lithium concentration [mol.m-3]",
+    "X-averaged negative SEI concentration [mol.m-3]",
+    "X-averaged negative SEI on cracks concentration [mol.m-3]",
+    "Positive electrode active material volume fraction",
+    "R-averaged negative particle concentration [mol.m-3]",
+    "R-averaged positive particle concentration [mol.m-3]",
 )
 
 
@@ -151,6 +164,9 @@ def build_cell_runtime_components(
         "equation_diagnostic": equation_diagnostic,
         "seven_d": seven_d,
         "coords_11d": coords_11d,
+        "amount_tolerance_mol": float(domain_cfg["amount_tolerance_mol"]),
+        "volume_tolerance_m3": float(domain_cfg["volume_tolerance_m3"]),
+        "ec_partial_molar_volume_m3_mol": float(domain_cfg["ec_partial_molar_volume_m3_mol"]),
     }
 
 
@@ -246,17 +262,26 @@ def build_branch_model(
     t_sym = ca.MX.sym("t")
     y_sym = ca.MX.sym("y", built_model.len_rhs_and_alg)
     i_sym = ca.MX.sym("branch_current")
-    p_vec = _ordered_input_vector({"input_order": order}, i_sym, float(fraction))
+    f_sym = ca.MX.sym("branch_fraction")
+    p_vec = _ordered_input_vector({"input_order": order}, i_sym, f_sym)
     rhs_expr = built_model.rhs_algebraic_eval(t_sym, y_sym, p_vec)
-    rhs_fn = ca.Function(f"{safe_name}_rhs_alg", [t_sym, y_sym, i_sym], [rhs_expr])
+    rhs_fn = ca.Function(
+        f"{safe_name}_rhs_alg", [t_sym, y_sym, i_sym, f_sym], [rhs_expr]
+    )
     voltage_raw = solver.computed_var_fcns["Terminal voltage [V]"]
     voltage_expr = voltage_raw(t_sym, y_sym, p_vec)
-    voltage_fn = ca.Function(f"{safe_name}_voltage", [t_sym, y_sym, i_sym], [voltage_expr])
+    voltage_fn = ca.Function(
+        f"{safe_name}_voltage", [t_sym, y_sym, i_sym, f_sym], [voltage_expr]
+    )
     voltage_dy_fn = ca.Function(
-        f"{safe_name}_voltage_dy", [t_sym, y_sym, i_sym], [ca.jacobian(voltage_expr, y_sym)]
+        f"{safe_name}_voltage_dy",
+        [t_sym, y_sym, i_sym, f_sym],
+        [ca.jacobian(voltage_expr, y_sym)],
     )
     voltage_dp_fn = ca.Function(
-        f"{safe_name}_voltage_dp", [t_sym, y_sym, i_sym], [ca.jacobian(voltage_expr, i_sym)]
+        f"{safe_name}_voltage_dp",
+        [t_sym, y_sym, i_sym, f_sym],
+        [ca.jacobian(voltage_expr, i_sym)],
     )
     diagnostic_fns = {}
     for var_name in DIAGNOSTIC_VARIABLES:
@@ -265,7 +290,7 @@ def build_branch_model(
             continue
         diagnostic_fns[var_name] = ca.Function(
             f"{safe_name}_diag_{len(diagnostic_fns)}",
-            [t_sym, y_sym, i_sym],
+            [t_sym, y_sym, i_sym, f_sym],
             [raw(t_sym, y_sym, p_vec)],
         )
     lam_value = float(values[LAM_PARAMETER])
@@ -295,6 +320,9 @@ class CoupledSystem:
         mode: str,
         direction: str,
         weights: Sequence[float] | None = None,
+        fractions: Sequence[float] | None = None,
+        contact_resistances: Sequence[float] | None = None,
+        area_weights: Sequence[float] | None = None,
     ):
         import casadi as ca
         import pybammsolvers.idaklu as idaklu
@@ -315,6 +343,20 @@ class CoupledSystem:
             self.weights = [value / total_frac for value in fracs]
         else:
             self.weights = [float(w) for w in weights]
+        self.contact_resistances = (
+            [0.0] * self.n_branches
+            if contact_resistances is None
+            else [float(v) for v in contact_resistances]
+        )
+        if len(self.contact_resistances) != self.n_branches:
+            raise ValueError("contact resistances must match branch count")
+        self.area_weights = (
+            [1.0] * self.n_branches
+            if area_weights is None
+            else [float(v) for v in area_weights]
+        )
+        if len(self.area_weights) != self.n_branches or any(v <= 0 for v in self.area_weights):
+            raise ValueError("area weights must be positive and match branch count")
         self.len_rhs_branch = self.branches[0].len_rhs
         self.len_alg_branch = self.branches[0].len_alg
         self.n_branch_states = self.len_rhs_branch + self.len_alg_branch
@@ -328,7 +370,14 @@ class CoupledSystem:
         self._X = ca.MX.sym("X", self.n_rhs)
         self._Z = ca.MX.sym("Z", self.n_alg)
         self._y = ca.vertcat(self._X, self._Z)
-        self._p = ca.MX.sym("p", 2)
+        if fractions is None:
+            self.fractions = [float(branch.fraction) for branch in self.branches]
+        else:
+            self.fractions = [float(value) for value in fractions]
+            if len(self.fractions) != self.n_branches:
+                raise ValueError("fractions must match branch count")
+        self.p_dim = 2 + self.n_branches
+        self._p = ca.MX.sym("p", self.p_dim)
         self._build_functions(ca)
         self._setup_idaklu(idaklu, solver_cfg, direction)
 
@@ -349,14 +398,21 @@ class CoupledSystem:
         p_sp = p[0]
         p_cut = p[1]
         branch_residuals = []
+        dfn_voltages = []
         voltages = []
         currents = []
         for index, branch in enumerate(self.branches):
             yb = self._branch_y(index)
             ib = self._branch_current(index)
+            fb = p[2 + index]
             currents.append(ib)
-            branch_residuals.append(branch.rhs_alg_fn(t, yb, ib))
-            voltages.append(branch.voltage_fn(t, yb, ib))
+            branch_residuals.append(branch.rhs_alg_fn(t, yb, ib, fb))
+            dfn_voltage = branch.voltage_fn(t, yb, ib, fb)
+            dfn_voltages.append(dfn_voltage)
+            contact_drop = (
+                ib / (self.area_weights[index] * MJ1_AREA)
+            ) * self.contact_resistances[index]
+            voltages.append(dfn_voltage - contact_drop)
         rhs_blocks = []
         alg_blocks = []
         for res in branch_residuals:
@@ -408,8 +464,12 @@ class CoupledSystem:
         self.branch_voltage_fns = [
             ca.Function(
                 f"branch_voltage_{i}",
-                [t, y],
-                [self.branches[i].voltage_fn(t, self._branch_y(i), currents[i])],
+                [t, y, p],
+                [
+                    self.branches[i].voltage_fn(
+                        t, self._branch_y(i), currents[i], p[2 + i]
+                    )
+                ],
             )
             for i in range(self.n_branches)
         ]
@@ -419,8 +479,15 @@ class CoupledSystem:
             for name, fn in branch.diagnostic_fns.items():
                 entry[name] = ca.Function(
                     f"diag_{index}_{len(entry)}",
-                    [t, y],
-                    [fn(t, self._branch_y(index), currents[index])],
+                    [t, y, p],
+                    [
+                        fn(
+                            t,
+                            self._branch_y(index),
+                            currents[index],
+                            p[2 + index],
+                        )
+                    ],
                 )
             self.diag_fns.append(entry)
 
@@ -467,7 +534,7 @@ class CoupledSystem:
         ids = np.concatenate((np.ones(self.n_rhs), np.zeros(self.n_alg)))
         setup = {
             "number_of_states": n,
-            "inputs": 2,
+            "inputs": self.p_dim,
             "jac_bandwidth_upper": jac_sparsity.bw_upper(),
             "jac_bandwidth_lower": jac_sparsity.bw_lower(),
             "jac_times_cjmass_colptrs": np.array(jac_sparsity.colind(), dtype=np.int64),
@@ -524,10 +591,10 @@ class CoupledSystem:
 
 
     def consistent_algebraic(
-        self, X: np.ndarray, Z_guess: np.ndarray, p_values: Sequence[float], *, tol: float = 1e-9, max_iter: int = 25
+        self, X: np.ndarray, Z_guess: np.ndarray, p_values: Sequence[float], *, tol: float = 1e-11, max_iter: int = 25
     ) -> tuple[np.ndarray, dict[str, Any]]:
         Z = np.asarray(Z_guess, dtype=float).reshape(-1).copy()
-        p_arr = np.asarray(p_values, dtype=float).reshape(1, 2)
+        p_arr = np.asarray(p_values, dtype=float).reshape(1, self.p_dim)
         def residual(z: np.ndarray) -> np.ndarray:
             y = np.concatenate([X, z]).reshape(-1, 1)
             return np.asarray(self.gz_fn(0.0, y, p_arr), dtype=float).reshape(-1)
@@ -595,17 +662,28 @@ class CoupledSystem:
         direction: str,
         max_duration_s: float,
         t_eval: np.ndarray | None = None,
+        fractions: Sequence[float] | None = None,
     ) -> dict[str, Any]:
+        if len(p_values) != 2:
+            raise ValueError("p_values must contain [setpoint, cutoff]")
+        fracs = (
+            list(self.fractions)
+            if fractions is None
+            else [float(value) for value in fractions]
+        )
+        if len(fracs) != self.n_branches:
+            raise ValueError("fractions must match branch count")
+        full_p = [float(p_values[0]), float(p_values[1]), *fracs]
         Z_guess = np.asarray(Z0, dtype=float).reshape(-1).copy()
         if self.mode == "CC":
             p_sp = float(p_values[0])
-            total_w = sum(self.weights) if sum(self.weights) != 0 else float(self.n_branches)
+            total_w = sum(fracs) if sum(fracs) != 0 else float(self.n_branches)
             for b in range(self.n_branches):
-                Z_guess[self.len_alg_branch * self.n_branches + b] = self.weights[b] / total_w * p_sp
-        Z, ic_info = self.consistent_algebraic(X0, Z_guess, p_values)
+                Z_guess[self.len_alg_branch * self.n_branches + b] = fracs[b] / total_w * p_sp
+        Z, ic_info = self.consistent_algebraic(X0, Z_guess, full_p)
         if not ic_info["converged"]:
             raise RuntimeError(f"algebraic consistent initialization failed: {ic_info}")
-        inputs = np.asarray(p_values, dtype=float).reshape(1, 2)
+        inputs = np.asarray(full_p, dtype=float).reshape(1, self.p_dim)
         y0 = np.concatenate([X0, Z]).reshape(1, -1)
         ydot0 = np.zeros_like(y0)
         fx0 = np.asarray(self.fx_fn(0.0, y0.T, inputs), dtype=float).reshape(-1)
@@ -640,7 +718,8 @@ class CoupledSystem:
             "Z0": Z.copy(),
             "initial_ic": ic_info,
             "event_values": event_values.tolist(),
-            "p_values": [float(v) for v in p_values],
+            "p_values": [float(v) for v in full_p],
+            "fractions": [float(v) for v in fracs],
         }
 
 def map_checkpoint_to_branch_state(

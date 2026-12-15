@@ -1,15 +1,12 @@
 # 当前任务
 
-## Issue #37 非线性退化机理（本对话唯一主开发，首轮+夜间授权已完成，待收尾/后续授权）
+## Issue #37 非线性退化机理（阶段二官方边界复查已完成，当前无运行作业）
 
-- Worktree：`/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`，分支 `feat/issue-37-nonlinear-degradation`，基线 `c340829`（含 #36 合入）；结果统一写主树 `results/CCCV/issue37_nonlinear_degradation/`。
-- 已完成：
-  1. Dev51 实测诊断（51 芯，15 clear sustained acceleration / 10 insufficient / 26 no clear；204/204 RPT 边界首圈回容为正，中位 +27.60 mAh；0.1C 80% EOL 0/51，1C 80% EOL 4/51: 17,53,54,71）。图/表/报告见 `measured_diagnosis/`。
-  2. 最小双支路耦合 + P0/P1 一致性全部通过（cell55 RPT200, DHMMM cycle201；P0 对齐官方归档 cycle201 时长差 5.4e-5 s、容量差 2.0e-5 mAh；P1 同参双支路最大相位时长差 4.0e-5 s、容量差 8.9e-6 mAh、电压差 1.5e-13 V、总 Li 差 2.17e-13 mol、孔体积差 1.28e-18 m3，rest/reload 差 0）。见 `twin_consistency/`。
-  3. 20 圈 pilot + 230 圈延长（cycles 201–430，覆盖实测 knee 427.5）：U0/T1/P3 r=4 容量衰减 6.97624/6.97624/6.97634 mAh；P3−U0 最大 |ΔQ| 1.04e-4 mAh、末值 −1.03e-4 mAh；局部 LAM B/A=4.001，面积加权总 LAM 与 U0 一致（早期比 1.000081），支路份额偏离面积权重线性增至 4.93e-4（A 份额升、B 降，弱负反馈），析锂过电位保持正 ~0.30–0.32 V。匹配早期校准的均匀基线（k/k0=1.000081）与 P3 最大 |ΔQ| 9.48e-5 mAh、末值 −8.66e-5 mAh，无容量拐点/加速曲率。结论：最小模型中局部 LAM 异质性单独不足以诱发容量跳水；真实 MJ1 主因仍需考虑当前最小模型未含的每圈 wetting/dryout 边界、接触电阻/压力演化与析锂等（本模型基线 230 圈衰减弱于官方归档/实测，限制已记录）。见 `p3_extended_230cyc_analysis/` 与 `p3_uniform_match_230cyc_analysis/`。
-- 预算：Slurm 62372(20m)+62373(30m)+62374(120m)+62375(failed,20m)+62376(failed,15m)+62377(15m) = 按申请 **3.67 核时 / 8 核时**（1 CPU 单线程，CPUcompute，--no-requeue，省略 mem），无运行中作业。
-- 下一步（待用户确认）：若继续，需决定是否把现有 `advance_accessible_domain_boundary`/wetting 逐圈更新和 P2 接触电阻双向耦合纳入双支路（恢复官方基线绝对衰减尺度）并做新授权预算；当前不合流、不关单。
-- 阻塞：无。
+- Worktree：`/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`（分支 `feat/issue-37-nonlinear-degradation`，基线 `c340829`）；结果统一写主树 `results/CCCV/issue37_nonlinear_degradation/`，新阶段产物均在独立子目录，未覆盖阶段一结果。
+- 当前结论（阶段一+二）：官方 CCCV 逐圈 wetting/dryout 边界与 EC 外账接入双支路后，Cell55 RPT200→M 的官方绝对衰减尺度恢复（P0 100 圈 29.956086 mAh ≈ 官方归档 29.96 mAh/100 圈），P0/P1 一致性与守恒全通过；官方尺度下 P3 r=4 local LAM 异质性仍未出现正反馈或容量拐点（P3−匹配均匀基线 100 圈末值 −2.03e-5 mAh，分流仍向弱衰退支路转移、湿边界份额偏差 ≤1.49e-7）；P2 固定接触电阻异质性仅带来相对匹配均匀基线 +0.0316 mAh/100 圈的额外衰减（约 0.1%，且减速：早/晚 10 圈斜率 −4.51e-4→−2.08e-4 mAh/圈，份额偏差 0.0961→0.0920 减小），亦无正反馈。当前证据不支持局部 LAM 单独或固定接触电阻触发 knee，P4 不提出（无独立演化证据）；阶段二可诚实收口。
+- 待办：如需继续，待用户决定阶段三是否纳入随损伤演化的接触电阻/压力、析锂可逆性或干涸边界验证，并给予新资源预算；当前不合流、不关单、不改正式基线。
+- 资源账本：总计 **365 min / 480 min（6.08 / 8 核时）** 按申请核时；阶段一 220 min；阶段二 11 作业共 145 min（62393 8+62394 5+62395 5+62396 5+62397 5+62398 5+62399 25+62400 12+62401 30+62402 10+62403 35；含 62393–62397 五个修复前失败作业，未自动重投）；余 **115 min（1.92 核时）**。全部 CPUcompute 1 核单线程、`--no-requeue`、省略 `--mem`；无运行作业。
+- 阻塞：无。质量标志保持 `release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。
 
 ## 当前主线（`feat/digital-twin`）
 
