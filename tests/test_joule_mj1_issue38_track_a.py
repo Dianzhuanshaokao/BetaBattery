@@ -22,6 +22,7 @@ from cccv_simulation.issue38_track_a import (
     resolve_cell8_input_path,
     strict_conservation_gates,
     thermal_and_plating_step_diagnostics,
+    _integrate_dead_lithium_conversion,
     validate_ai2020_clean_tail,
     validate_initial_liquid_integral_against_nominal_pore,
     verify_p1_fork_isolation,
@@ -583,6 +584,36 @@ def test_half_wet_thermal_integral_scales_generation_once_only():
     assert record["heat_balance_passed"] is True
     assert record["wet_fraction_applied_to_generation_once"] is True
     assert record["cooling_and_cell_capacity_scaled_with_wetting"] is False
+
+
+def test_dead_lithium_flux_uses_uniform_df_n_weights_without_assuming_model_mesh():
+    import pybamm
+
+    class SpatialSeries:
+        def __init__(self, values):
+            self.entries = np.asarray(values, dtype=np.float64)
+
+    class Step:
+        t = np.asarray([0.0, 1.0])
+
+        def __getitem__(self, name):
+            if name == "Negative SEI thickness [m]":
+                return SpatialSeries([[5e-9, 5e-9], [5e-9, 5e-9]])
+            if name == "Negative lithium plating concentration [mol.m-3]":
+                return SpatialSeries([[1.0, 1.0], [1.0, 1.0]])
+            raise KeyError(name)
+
+    model = SimpleNamespace(
+        default_submesh_types={"negative electrode": pybamm.Uniform1DSubMesh}
+    )
+    solution = SimpleNamespace(cycles=[SimpleNamespace(steps=[Step()])], all_models=[model])
+    amount = _integrate_dead_lithium_conversion(
+        solution,
+        accessible_fraction=1.0,
+        gamma0_s=1.0,
+        sei_reference_thickness_m=5e-9,
+    )
+    assert amount == pytest.approx(0.076 * 8.5e-5)
 
 
 def test_numerical_isothermal_limit_requires_stepwise_temperature_qv_and_capacity_convergence():

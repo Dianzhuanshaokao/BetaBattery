@@ -943,7 +943,8 @@ def _integrate_dead_lithium_conversion(
     if not steps:
         raise ValueError("dead-lithium conversion integration requires step-resolved output")
     model = solution.all_models[-1]
-    mesh_domain = model.mesh["negative electrode"]
+    mesh = getattr(model, "mesh", None)
+    mesh_domain = mesh["negative electrode"] if mesh is not None else None
     amount = 0.0
     for step in steps:
         times = np.asarray(step.t, dtype=np.float64).reshape(-1)
@@ -2041,7 +2042,8 @@ def thermal_and_plating_step_diagnostics(
             raise ValueError("local SEI/plated-lithium profiles have invalid shape or values")
         try:
             model = solution.all_models[-1]
-            mesh_domain = model.mesh["negative electrode"]
+            mesh = getattr(model, "mesh", None)
+            mesh_domain = mesh["negative electrode"] if mesh is not None else None
         except (AttributeError, IndexError, KeyError, TypeError) as error:
             raise ValueError("dead-lithium flux requires the negative-electrode DFN mesh") from error
         from cccv_simulation.dryout_observables import _normalized_axial_weights
