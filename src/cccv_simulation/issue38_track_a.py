@@ -3917,11 +3917,11 @@ def run_flux_convergence_probe(*, output_dir: str | Path) -> dict[str, Any]:
 
     # Exercise the actual isothermal-to-lumped state initializer with a solved
     # same-candidate source, then audit its thermal RHS and model flux states.
-    from ccccv_simulation.wetted_domain_forward import (
+    from cccv_simulation.wetted_domain_forward import (
         WettedDomainHandoff,
         extract_wetted_solid_lithium,
     )
-    from ccccv_simulation.dryout_observables import extract_joule_mj1_dryout_observables
+    from cccv_simulation.dryout_observables import extract_joule_mj1_dryout_observables
 
     diagnostic_event = {
         "phase": "issue38_short_1c_diagnostic_discharge",
