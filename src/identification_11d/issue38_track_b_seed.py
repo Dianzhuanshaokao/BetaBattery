@@ -302,6 +302,21 @@ def m1_passed(independent_replay_error_mah: float | None) -> bool:
     ) < 5.0
 
 
+def _fresh_independent_replay_provenance() -> dict[str, Any]:
+    """Describe the one fresh solve retained in both curve and replay artifacts."""
+    return {
+        "solve_id": "selected_candidate_fresh_independent_forward",
+        "forward_solve_count": 1,
+        "fresh_relative_to_optimizer_evaluations": True,
+        "identified_curve_and_independent_replay_share_solve": True,
+        "independent_curve_solves": False,
+        "interpretation": (
+            "The identified_curve and independent_replay artifacts are two records of the same single fresh "
+            "forward solve. It is independent of the optimizer evaluations, not an independent second curve solve."
+        ),
+    }
+
+
 def _load_contract(prior_config_path: Path, simulation_config_path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     config = load_config(prior_config_path)
     budget = json.loads(simulation_config_path.read_text(encoding="utf-8"))
@@ -1969,6 +1984,7 @@ def run_track_b1_identification_cell(
         m1 = m1_passed(absolute_error)
         replay_record = {
             "status": "completed",
+            "provenance": _fresh_independent_replay_provenance(),
             "signed_capacity_error_mAh": signed_error,
             "absolute_capacity_error_mAh": absolute_error,
             "qv_rmse_v_common": float(replay_metrics["voltage_rmse_v"]),
@@ -2094,6 +2110,7 @@ def run_track_b1_identification_cell(
         )
         result_record["identified_curve_artifact"] = optimized_path.relative_to(prepared).as_posix()
         result_record["identified_curve_sha256"] = sha256_file(optimized_path)
+        result_record["identified_curve_provenance"] = _fresh_independent_replay_provenance()
         result_record["parents_sha256"]["identified_curve.npz"] = result_record["identified_curve_sha256"]
     _write_json_atomic(data_dir / f"cell_{cell_id}_result.json", result_record)
     result_record["result_sha256"] = sha256_file(data_dir / f"cell_{cell_id}_result.json")

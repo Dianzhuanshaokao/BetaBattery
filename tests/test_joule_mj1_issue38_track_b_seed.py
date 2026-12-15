@@ -9,6 +9,58 @@ import pandas as pd
 import pytest
 
 from identification_11d import issue38_track_b_seed as smoke
+from scripts import plot_issue38_track_b_figures as figures
+from scripts import joule_mj1_issue38_cell8_anchor as cell8_anchor
+
+
+def test_identified_curve_and_independent_replay_provenance_names_one_fresh_solve():
+    provenance = smoke._fresh_independent_replay_provenance()
+    assert provenance["forward_solve_count"] == 1
+    assert provenance["fresh_relative_to_optimizer_evaluations"] is True
+    assert provenance["identified_curve_and_independent_replay_share_solve"] is True
+    assert provenance["independent_curve_solves"] is False
+
+
+def test_actual_cccv_metrics_score_only_the_common_qv_coverage():
+    q_observed = np.linspace(0.0, 3.5, 100)
+    v_observed = 2.5 + 0.1 * q_observed
+    observed = np.column_stack((q_observed / 3.5, (v_observed - 2.5) / 1.7)).astype(np.float32)
+    q_simulated = np.linspace(0.0, 3.495, 100)
+    steps = [{
+        "discharge_capacity_ah": q_simulated,
+        "terminal_voltage_v": 2.5 + 0.1 * q_simulated,
+    }]
+
+    metrics, q_model, _v_model = cell8_anchor._actual_qv_metrics(
+        steps,
+        observed,
+        {"nominal_capacity_ah": 3.5, "lower_voltage_v": 2.5, "upper_voltage_v": 4.2},
+    )
+
+    assert metrics["capacity_error_mAh"] == pytest.approx(-5.0)
+    assert metrics["common_capacity_point_count"] == 99
+    assert metrics["full_measured_capacity_covered"] is False
+    assert metrics["last_common_capacity_ah"] < 3.5
+    assert q_model[-1] == pytest.approx(3.495)
+    assert metrics["common_qv_rmse_v"] == pytest.approx(0.0, abs=2e-8)
+
+
+def test_actual_anchor_conservation_helper_uses_strict_lithium_and_exact_pore_gates():
+    base = {
+        "status": "completed",
+        "conservation_passed": True,
+        "initial_total_lithium_residual_mol": 0.5e-12,
+        "cc_to_cv_switch_total_lithium_residual_mol": -0.5e-12,
+        "independent_whole_cell_total_lithium_residual_mol": 0.0,
+        "raw_pore_volume_residual_m3": 0.0,
+    }
+    assert cell8_anchor.recorder_record_conservation_passed(base) is True
+    assert cell8_anchor.recorder_record_conservation_passed({
+        **base, "cc_to_cv_switch_total_lithium_residual_mol": 1e-12,
+    }) is False
+    assert cell8_anchor.recorder_record_conservation_passed({
+        **base, "raw_pore_volume_residual_m3": 1e-30,
+    }) is False
 
 
 @pytest.mark.parametrize("cohort", ["test48", "sac", "validation", "unknown"])
@@ -216,6 +268,29 @@ def test_round1_start_selection_uses_three_exact_pareto_points_when_available():
     assert {item["candidate_id"] for item in selected} == {0, 1, 2}
     assert all(item["pareto_front_member"] for item in selected)
     assert all(item["start_selection_basis"] == "exact_capacity_vs_qv_pareto_front" for item in selected)
+
+
+def test_figure5_selected_solution_uses_selected_start_index_and_checks_metadata():
+    selected_theta = np.linspace(0.0, 1.0, 11)
+    other_theta = np.linspace(1.0, 2.0, 11)
+    result = {
+        "multi_start_optimizer": {
+            "selected_start_index": 2,
+            "selected_theta_11d": selected_theta.tolist(),
+            "selected_optimizer_objective_J": 2.0,
+            "solutions": [
+                {"start_index": 1, "final_theta_11d": other_theta.tolist(), "final_objective_J": 1.0},
+                {"start_index": 2, "final_theta_11d": selected_theta.tolist(), "final_objective_J": 2.0},
+            ],
+        }
+    }
+    solution, theta = figures._selected_start_solution(result)
+    assert solution["start_index"] == 2
+    np.testing.assert_array_equal(theta, selected_theta)
+
+    result["multi_start_optimizer"]["selected_theta_11d"] = other_theta.tolist()
+    with pytest.raises(ValueError, match="coordinates disagree"):
+        figures._selected_start_solution(result)
 
 
 def test_round1_sparse_front_retains_front_and_uses_registered_near_front_fallback():

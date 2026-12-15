@@ -235,6 +235,42 @@ def _common_residual(measured_q: np.ndarray, measured_v: np.ndarray, simulated_q
     return q, residual_mV
 
 
+def _selected_start_solution(result: dict[str, Any]) -> tuple[dict[str, Any], np.ndarray]:
+    """Resolve the selected optimizer endpoint by its recorded start identity."""
+    optimizer = result.get("multi_start_optimizer", {})
+    selected_index = optimizer.get("selected_start_index")
+    if isinstance(selected_index, bool) or not isinstance(selected_index, int):
+        raise ValueError("selected_start_index must be an integer")
+    solutions = optimizer.get("solutions", [])
+    matches = [item for item in solutions if item.get("start_index") == selected_index]
+    if len(matches) != 1:
+        raise ValueError(
+            f"selected_start_index={selected_index} must match exactly one optimizer solution; found {len(matches)}"
+        )
+    selected_solution = matches[0]
+    selected_theta = np.asarray(selected_solution.get("final_theta_11d"), dtype=float)
+    declared_theta = np.asarray(optimizer.get("selected_theta_11d"), dtype=float)
+    if (
+        selected_theta.shape != (11,)
+        or declared_theta.shape != (11,)
+        or not np.isfinite(selected_theta).all()
+        or not np.isfinite(declared_theta).all()
+        or not np.allclose(selected_theta, declared_theta, rtol=0.0, atol=1e-12)
+    ):
+        raise ValueError("selected optimizer coordinates disagree with the selected start solution")
+    selected_objective = selected_solution.get("final_objective_J")
+    declared_objective = optimizer.get("selected_optimizer_objective_J")
+    if (
+        selected_objective is None
+        or declared_objective is None
+        or not np.isfinite(float(selected_objective))
+        or not np.isfinite(float(declared_objective))
+        or not np.isclose(float(selected_objective), float(declared_objective), rtol=0.0, atol=1e-12)
+    ):
+        raise ValueError("selected optimizer objective disagrees with the selected start solution")
+    return selected_solution, selected_theta
+
+
 def _fig5a(cells: list[dict[str, Any]], curves: list[dict[str, tuple[np.ndarray, np.ndarray]]], out: Path) -> tuple[Path, Path]:
     colors = {"measured_rpt100": "#111111", "round0_diagnostic_36": "#d55e00", "round1_independent_replay": "#0072b2"}
     labels = {"measured_rpt100": "Measured RPT100", "round0_diagnostic_36": "Round 0 diagnostic #36", "round1_independent_replay": "Round 1 independent replay"}
@@ -367,8 +403,9 @@ def _fig5b(cells: list[dict[str, Any]], out: Path) -> tuple[Path, Path, dict[str
         if not solutions:
             continue
         selected = cell["result"].get("multi_start_optimizer", {}).get("selected_start_index")
-        selected_solution = min(solutions, key=lambda item: float(item.get("final_objective_J", np.inf)))
-        selected_theta = np.asarray(selected_solution["final_theta_11d"], dtype=float)
+        selected_solution, selected_theta = _selected_start_solution(cell["result"])
+        if selected_solution.get("start_index") != selected:
+            raise ValueError("selected solution identity changed after selection validation")
         bounds = np.asarray([[item["low"], item["high"]] for item in _read_json(ROOT / "configs/sbi_0p1c_prior.json")["prior"]["parameters"]])
         selected_scaled = (selected_theta - bounds[:, 0]) / (bounds[:, 1] - bounds[:, 0])
         for solution in solutions:
@@ -650,11 +687,46 @@ def generate_figures(results_dir: str | Path) -> dict[str, Any]:
     }
 
 
+def generate_revised_fig5(results_dir: str | Path, figure_output_dir: str | Path) -> dict[str, Any]:
+    """Render only the corrected Figure 5 panels from existing Round 1 artifacts."""
+    root = Path(results_dir).expanduser().resolve(strict=True)
+    output = Path(figure_output_dir).expanduser().resolve()
+    if output.exists() and any(output.iterdir()):
+        raise FileExistsError(f"refusing to overwrite revised Figure 5 output: {output}")
+    output.mkdir(parents=True, exist_ok=True)
+    cells = [_load_verified_cell(root, cell_id) for cell_id in CELLS]
+    if any(cell["result"].get("candidate_role") != R1_CANDIDATE_ROLE for cell in cells):
+        raise ValueError("each cell artifact must distinguish observation-conditioned candidates")
+    curves_all = []
+    for cell in cells:
+        _rows, curves = _curve_rows(cell)
+        curves_all.append(curves)
+    fig5a_paths = _fig5a(cells, curves_all, output)
+    fig5b_png, fig5b_svg, _multisolution, _sensitivity_rows = _fig5b(cells, output)
+    paths = [*fig5a_paths, fig5b_png, fig5b_svg]
+    return {
+        "source_results_dir": root.as_posix(),
+        "output_dir": output.as_posix(),
+        "figures_generated": [
+            {"path": path.as_posix(), "sha256": sha256_file(path), "format": path.suffix[1:]}
+            for path in paths
+        ],
+        "png_dpi": 300,
+        "recomputed_round1_cells": False,
+        "selected_start_identity_checked": True,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results-dir", type=Path, required=True)
+    parser.add_argument("--figure-output-dir", type=Path)
     args = parser.parse_args(argv)
-    result = generate_figures(args.results_dir)
+    result = (
+        generate_revised_fig5(args.results_dir, args.figure_output_dir)
+        if args.figure_output_dir is not None
+        else generate_figures(args.results_dir)
+    )
     print(json.dumps(result, indent=2, allow_nan=False), flush=True)
     return 0
 
