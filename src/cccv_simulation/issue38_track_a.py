@@ -5256,6 +5256,7 @@ def run_wave1a2(
         domain_config=domain_cfg,
         handoff=parent_handoff,
         thermal_config=thermal,
+        flux_diagnostic_accumulators=True,
     )
     fresh_key = fresh_runner.runtime_context_key()
     fresh_audit = evaluate_wetted_initial_state(
@@ -5312,6 +5313,7 @@ def run_wave1a2(
         domain_config=domain_cfg,
         handoff=parent_handoff,
         thermal_config=thermal,
+        flux_diagnostic_accumulators=True,
     )
     fresh_p1_key = fresh_p1_runner.runtime_context_key()
     fresh_p1_audit = evaluate_wetted_initial_state(
