@@ -103,3 +103,8 @@
 - Weibull 驱动审计：现有 legacy Cell55/81 mechanical LAM 增量 cycles101–400 全非负（sum 1.861e-3/1.793e-3 mol）但历史 cycles1–100 缺口、401–500 缺失且血缘不干净；Cell54 无轨迹；当前无 clean Dev51-only 驱动，未做 Weibull 拟合、未耦合 DFN、未启动 R1。已给出 D 定义/归一化约束、φ_max{5,10,20%}×m{2,3,5}×共享 D_c 候选、#38 兼容整芯留出与误报/漏报/基线方案。
 - 双支路最小设计：U0/T1/T2(r=4)/T3(λ=3)/U3(kbar=1.4k0)/U3_recal，f=0.2；空间增量 `L(T3)-L(U3)`，平均系数效应 `L(U3)-L(U0)`；核时估算最小6臂约1.0–1.25核时/100圈，三芯约6–8核时申请（未提交/待审批）；停止条件与因果时序判据见 #39 评论与工件。
 - 工件：`/home/zxsun/BetaBattery/results/CCCV/issue39_first_round/`（报告/CSV/JSON/2 PNG/来源哈希/离线脚本）；#39 首轮评论 https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7730064522 ；实际分支 `feat/heterogeneous-model`（基线3ba82f8，大写分支保留），仅文档记录提交，无正式代码/新计算/推送/合流/关单。
+
+## Issue #39 第二轮可执行研究工具与合成验证（2026-12-15，无新计算）
+
+- 新增独立研究模块（不改正式引擎/模型/configs）：`src/cccv_simulation/issue39_twin.py`、`issue39_history.py`、`issue39_clean_gate.py`、`issue39_weibull.py`、`issue39_runner.py`；CLI `scripts/joule_mj1_issue39_prepare.py`、`scripts/joule_mj1_issue39_twin.py`；测试 `tests/test_joule_mj1_issue39_{twin,clean_gate,weibull}.py`。
+- 验证：Issue #37 + #39 测试 **25 passed**（#39 新测试 17）；合成覆盖 q 条件失联/存活乘积/零损伤/禁双计数/无未来泄漏、共享 Dc 合成回收与整芯留出误报/漏报、T3/U3 配置 area-weight 一次计权、空间增量 vs 平均系数效应分离、连续历史状态往返/arm-cycle-time 错误拒绝、clean gate 对 legacy/sealed/trapping/hash/protocol 拒绝。离线 CLI `twin-plan`/`check-clean-checkpoint`/Weibull 工具烟雾通过；现有 legacy Cell55 checkpoint 被 clean gate 拒绝（exit3）。无 Slurm/新仿真；审批请求与代码范围/预算/检查点契约/作业合同/停止条件记录于 `results/CCCV/issue39_development/issue39_round2_status_and_approval_request.md`。

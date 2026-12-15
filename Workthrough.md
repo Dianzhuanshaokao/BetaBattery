@@ -1,6 +1,6 @@
 # 当前任务
 
-## Issue #39 首轮证据整理与最小设计（P0 双支路 + P0 Weibull；仅离线、零新计算）
+## Issue #39 两项 P0：首轮离线证据 + 第二轮可执行研究工具（待 clean 起点与 ≤8 核时审批）
 
 - 当前分支/工作树：`feat/heterogeneous-model`（小写，从已合流大写 `feat/Heterogeneous-model@3ba82f8` 安全创建并切换；工作树 `/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`）；保留大写本地/远端分支，未改名/删除/强推；基线 `3ba82f8`，本轮无正式代码/模型改动、无 Slurm、无新仿真/独立评分；文档记录提交见 `git log`（仅 docs）。
 - 已完成：读取 #39 完整正文与 #37/#38/#36 记录、AGENTS/TEAM/审批规则；T3 原生 `link_issue` 成功关联 #39（外部 MyT3 credential 无 issues 权限已记录）；#39 首轮评论已发布：https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7730064522 。
@@ -8,6 +8,8 @@
 - 最小设计：U0/T1/T2(r=4)/T3(λ=3; λ=1 等价 T1)/U3(kbar=1.4k0)/U3_recal（同预算重标定均匀），f=0.2 先扫；`L(T3)-L(U3)` 为空间增量，`L(U3)-L(U0)` 为平均系数效应；先 H 段 Cell54/81（需 clean 起点），再 Cell55 M 201–458；因果时序/停止条件与核时估算（最小6臂≈1.0–1.25核时/100圈；三芯合计约6–8核时申请，待审批）已写入 #39 评论与工件报告。
 - Weibull：离线已生成 Dev51 51芯筛选表与图、三芯实测筛选图/可用性矩阵、legacy 驱动非负性审计（Cell55/81 仅101–400圈，Cell54无；D 驱动缺 clean 轨迹）；未做 Weibull 拟合/耦合/DFN；仅提出 D 定义、φ_max{5,10,20%}×m{2,3,5}×共享D_c候选、按 #38 分组整芯留出、误报/漏报与基线方案；当前证据不足，不支持耦合 DFN 或启动 R1。
 - 工件：`/home/zxsun/BetaBattery/results/CCCV/issue39_first_round/`（`issue39_first_round_report.md`、`issue39_checkpoint_inventory.json`、`issue39_weibull_driver_audit.json`、`issue39_dev51_measured_screening.csv`、`issue39_cell54_55_81_measured_screening.png`、`issue39_dev51_screening_and_availability.png`、`issue39_provenance.json`、`build_issue39_first_round.py`）；零新仿真、未读 test48/预登记六芯、未改 #38 阈值/分组/授权。
+
+- 第二轮开发（2026-12-15，仅新增独立研究模块/脚本/合成单测，无正式模型改动、无新仿真/Slurm）：新增 `src/cccv_simulation/issue39_twin.py`（U0/T1/T2/T3/U3/U3_recal 配对配置、空间增量/平均系数效应、诊断/守恒/同参一致性）、`issue39_history.py`（连续历史状态保存/恢复与 arm/cycle/time/clean identity 校验）、`issue39_clean_gate.py`（clean Dev51 checkpoint fail-closed 路径/血缘/哈希门禁）、`issue39_weibull.py`（非负驱动审计、Weibull φ、q、存活乘积、禁双计数账本、共享 Dc 标定、整芯留出/误报漏报评估、无未来泄漏）、`issue39_runner.py`（clean-gated T3/U3 可执行 runner 与连续快照）、`scripts/joule_mj1_issue39_prepare.py`、`scripts/joule_mj1_issue39_twin.py` 及 3 个测试文件；`PYTHONPATH=src:. pp -m pytest` 覆盖 Issue #37/#39 共 **25 passed（#39 17）**；当前离线 CLI `check-clean-checkpoint` 拒绝 legacy Cell55（exit3）。已生成审批请求 `/home/zxsun/BetaBattery/results/CCCV/issue39_development/issue39_round2_status_and_approval_request.md`（代码范围、clean manifest 契约、输入检查点、作业合同、6–8 核时预算、停止条件）。clean 起点仍无（#38 最新 64 次仅诊断级、heldout=false），未执行真实配对/Weibull 标定，未追加 Slurm，未强推/合流/关单。
 - 阻塞/待审批：① 干净 Dev51-only 11D+7D 起点（Cell54/81 缺，Cell55旧血缘；需 Track B/另行批准）；② 双支路最小6臂扫描新 Slurm 预算与合同；③ 若 Weibull 离线有信号后的最小 DFN 耦合预算；④ 正式代码改动/独立评分/正式模型改动。获批前不执行；不合流、不关单、不推送、不强推。
 
 ## Issue #37 非线性退化机理（阶段三已完成，科学收束并关闭 #37；待合流授权）
