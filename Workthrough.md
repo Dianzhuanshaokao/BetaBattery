@@ -1,5 +1,16 @@
 # 当前任务
 
+## Issue #37 非线性退化机理（本对话唯一主开发，首轮+夜间授权已完成，待收尾/后续授权）
+
+- Worktree：`/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`，分支 `feat/issue-37-nonlinear-degradation`，基线 `c340829`（含 #36 合入）；结果统一写主树 `results/CCCV/issue37_nonlinear_degradation/`。
+- 已完成：
+  1. Dev51 实测诊断（51 芯，15 clear sustained acceleration / 10 insufficient / 26 no clear；204/204 RPT 边界首圈回容为正，中位 +27.60 mAh；0.1C 80% EOL 0/51，1C 80% EOL 4/51: 17,53,54,71）。图/表/报告见 `measured_diagnosis/`。
+  2. 最小双支路耦合 + P0/P1 一致性全部通过（cell55 RPT200, DHMMM cycle201；P0 对齐官方归档 cycle201 时长差 5.4e-5 s、容量差 2.0e-5 mAh；P1 同参双支路最大相位时长差 4.0e-5 s、容量差 8.9e-6 mAh、电压差 1.5e-13 V、总 Li 差 2.17e-13 mol、孔体积差 1.28e-18 m3，rest/reload 差 0）。见 `twin_consistency/`。
+  3. 20 圈 pilot + 230 圈延长（cycles 201–430，覆盖实测 knee 427.5）：U0/T1/P3 r=4 容量衰减 6.97624/6.97624/6.97634 mAh；P3−U0 最大 |ΔQ| 1.04e-4 mAh、末值 −1.03e-4 mAh；局部 LAM B/A=4.001，面积加权总 LAM 与 U0 一致（早期比 1.000081），支路份额偏离面积权重线性增至 4.93e-4（A 份额升、B 降，弱负反馈），析锂过电位保持正 ~0.30–0.32 V。匹配早期校准的均匀基线（k/k0=1.000081）与 P3 最大 |ΔQ| 9.48e-5 mAh、末值 −8.66e-5 mAh，无容量拐点/加速曲率。结论：最小模型中局部 LAM 异质性单独不足以诱发容量跳水；真实 MJ1 主因仍需考虑当前最小模型未含的每圈 wetting/dryout 边界、接触电阻/压力演化与析锂等（本模型基线 230 圈衰减弱于官方归档/实测，限制已记录）。见 `p3_extended_230cyc_analysis/` 与 `p3_uniform_match_230cyc_analysis/`。
+- 预算：Slurm 62372(20m)+62373(30m)+62374(120m)+62375(failed,20m)+62376(failed,15m)+62377(15m) = 按申请 **3.67 核时 / 8 核时**（1 CPU 单线程，CPUcompute，--no-requeue，省略 mem），无运行中作业。
+- 下一步（待用户确认）：若继续，需决定是否把现有 `advance_accessible_domain_boundary`/wetting 逐圈更新和 P2 接触电阻双向耦合纳入双支路（恢复官方基线绝对衰减尺度）并做新授权预算；当前不合流、不关单。
+- 阻塞：无。
+
 ## 当前主线（`feat/digital-twin`）
 
 - 已完成并合入：Stage A CCCV 引擎（[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31)，成果冻结保留）、数字孪生 Path 1 科学边界（Issue #33，保持 `release_ready=false`，并非全精度通过）与数值等价的单核优化及多进程吞吐基准（[Issue #36](https://github.com/Dianzhuanshaokao/BetaBattery/issues/36)，单核热态单圈 `5.304→1.977 s` / **2.68×**、完整 RPT400 `111.61→68.42 s` / **1.63×**、16 物理核 `1,541.6 轨/小时` / **26.3×** 相对未优化单核且位级一致；运行时缓存强制启用，旧速度基线回退已移除）。六芯 `9/13/69/80/77/21` 评分及未执行的配对 overhang smoke 已退役；本阶段没有再次使用 `test48`。科学证据与数据边界见 [CCCV 结果索引](results/CCCV/README.md#issue-33-第五轮实测精度) 与 [Issue #36 基准索引](results/CCCV/README.md#issue-36-单核优化与多进程吞吐基准)。
