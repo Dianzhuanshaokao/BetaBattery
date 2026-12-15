@@ -535,7 +535,7 @@ def _candidate_parameter_bundle(
         mechanistic_state=mechanism,
         reservoir_state=reservoir,
         seven_d_log10_values=p0_log10,
-        seven_d_role="registered_Li2025_triangular_prior_mode_candidate",
+        seven_d_role="explicit_prior_draw",
         plating_state_scale_mol_m3=float(
             mech_config["mechanistic_state"].get("plating_state_scale_mol_m3", 1e-5)
         ),

@@ -339,6 +339,30 @@ def test_synthetic_11d_config_names_map_to_fixed_draw_order():
         _fixed_draw_physical_vector(_EXPECTED_11D_CONFIG_NAMES[:-1], values)
 
 
+def test_track_a_registered_p0_mode_assembles_as_an_explicit_prior_draw():
+    from cccv_simulation.issue38_track_a import (
+        _candidate_parameter_bundle,
+        _load_runtime_configs,
+    )
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_7d.prior import load_li2025_7d_prior
+
+    root = Path(__file__).resolve().parents[1]
+    sim_cfg, mech_cfg, _domain_cfg, prior_cfg = _load_runtime_configs(root)
+    draws, _ = sample_prior(prior_cfg, 1, seed=3811)
+    specs = load_li2025_7d_prior(root / "configs/internal/joule_mj1_7d_prior_margins.json")
+    p0 = tuple(float(spec.mode) for spec in specs)
+    candidate, _physical, _mechanism, _reservoir = _candidate_parameter_bundle(
+        coordinates=draws[0],
+        prior_config=prior_cfg,
+        mech_config=mech_cfg,
+        p0_log10=p0,
+    )
+    assert candidate.seven_d_role == "explicit_prior_draw"
+    assert candidate.seven_d_log10_values == p0
+    assert candidate.model_keys_verified is True
+
+
 def test_ai2020_clean_tail_validator_requires_the_full_anchored_20_by_74_record():
     result = {
         "material_volume_porosity_candidate": True,
