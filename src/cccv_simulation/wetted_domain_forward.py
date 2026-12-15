@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
+from contextlib import contextmanager
 import math
+import threading
 from typing import Any, Mapping
 
 import numpy as np
@@ -31,10 +33,21 @@ from cccv_simulation.wetted_domain_boundary import (
 
 _NEGATIVE_JTOT_VARIABLE = "Total negative electrode interfacial current density variable [A.m-2]"
 _CV_CURRENT_VARIABLE = "Current variable [A]"
+_LUMPED_TEMPERATURE_VARIABLE = "Volume-averaged cell temperature [K]"
 _NEGATIVE_JTOT_BASE_ATOL = 1e-12
 _NEGATIVE_JTOT_STATE_INDICES = tuple(range(152, 157))
+_THERMAL_REFERENCE_TEMPERATURE_K = 298.15
+_THERMAL_ACTIVATION_ENERGIES_J_MOL = {
+    "Negative electrode diffusivity [m2.s-1]": 42_770.0,
+    "Positive electrode diffusivity [m2.s-1]": 18_550.0,
+    "Negative electrode exchange-current density [A.m-2]": 35_000.0,
+    "Positive electrode exchange-current density [A.m-2]": 17_800.0,
+    "Electrolyte diffusivity [m2.s-1]": 34_000.0,
+    "Electrolyte conductivity [S.m-1]": 34_000.0,
+}
 REGISTERED_ALGEBRAIC_ROOT_TOL = 1e-10
 REGISTERED_ALGEBRAIC_ROOT_STEP_TOL = 1e-12
+_THERMAL_REMAP_LOCK = threading.RLock()
 
 
 def build_registered_idaklu_solver(
@@ -89,6 +102,474 @@ def _positive_finite_atol_candidate(value: Any) -> float:
     return result
 
 
+def _validated_lumped_thermal_config(value: Any) -> dict[str, Any] | None:
+    """Validate the strictly opt-in thermal hypothesis without changing defaults."""
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise TypeError("thermal_config must be a mapping or None")
+    required = {
+        "cell_heat_capacity_j_k",
+        "cell_volume_m3",
+        "cooling_area_m2",
+        "heat_transfer_coefficient_w_m2_k",
+        "ambient_temperature_k",
+        "activation_energies_j_mol",
+    }
+    if set(value) != required:
+        raise ValueError(
+            "thermal_config must contain exactly the registered lumped thermal fields"
+        )
+    result = dict(value)
+    for name in (
+        "cell_heat_capacity_j_k",
+        "cell_volume_m3",
+        "cooling_area_m2",
+        "heat_transfer_coefficient_w_m2_k",
+        "ambient_temperature_k",
+    ):
+        raw = result[name]
+        if isinstance(raw, (bool, np.bool_)) or not isinstance(
+            raw, (int, float, np.integer, np.floating)
+        ):
+            raise TypeError(f"thermal_config[{name!r}] must be a finite scalar")
+        scalar = float(raw)
+        if not math.isfinite(scalar) or scalar <= 0:
+            raise ValueError(f"thermal_config[{name!r}] must be positive and finite")
+        result[name] = scalar
+    energies = result["activation_energies_j_mol"]
+    if not isinstance(energies, Mapping) or set(energies) != set(
+        _THERMAL_ACTIVATION_ENERGIES_J_MOL
+    ):
+        raise ValueError("thermal activation energies must use the six registered PyBaMM function keys")
+    normalised_energies = {}
+    for name, raw in energies.items():
+        if isinstance(raw, (bool, np.bool_)) or not isinstance(
+            raw, (int, float, np.integer, np.floating)
+        ):
+            raise TypeError(f"activation energy {name!r} must be a finite nonnegative scalar")
+        energy = float(raw)
+        if not math.isfinite(energy) or energy < 0:
+            raise ValueError(f"activation energy {name!r} must be finite and nonnegative")
+        normalised_energies[str(name)] = energy
+    result["activation_energies_j_mol"] = normalised_energies
+    return result
+
+
+def _arrhenius_scaled_function(function, activation_energy_j_mol: float):
+    """Scale one already-assembled MJ1 function by its registered Arrhenius slope."""
+    if not callable(function):
+        raise TypeError("temperature-coupled MJ1 parameter must be a callable")
+    energy = float(activation_energy_j_mol)
+
+    def scaled(*args):
+        if not args:
+            raise ValueError("temperature-coupled MJ1 parameter requires a temperature argument")
+        temperature = args[-1]
+        if energy == 0.0:
+            factor = 1.0
+        else:
+            import pybamm
+
+            factor = pybamm.exp(
+                -energy / pybamm.constants.R
+                * (1 / temperature - 1 / _THERMAL_REFERENCE_TEMPERATURE_K)
+            )
+        return function(*args) * factor
+
+    scaled.__name__ = f"issue38_arrhenius_{getattr(function, '__name__', 'parameter')}"
+    return scaled
+
+
+def _thermal_state_identity(model, *, expected_rhs: int | None = None) -> dict[str, Any]:
+    """Resolve the lumped temperature state by exact name and state layout."""
+    rhs_count = getattr(model, "len_rhs", None)
+    alg_count = getattr(model, "len_alg", None)
+    state_count = getattr(model, "len_rhs_and_alg", None)
+    counts = (rhs_count, alg_count, state_count)
+    if any(isinstance(value, bool) or not isinstance(value, (int, np.integer)) for value in counts):
+        raise ValueError("lumped thermal handoff requires discretised state dimensions")
+    rhs_count, alg_count, state_count = map(int, counts)
+    if rhs_count != 153 or state_count != rhs_count + alg_count:
+        raise ValueError("lumped thermal model must expose the registered 153-state differential layout")
+    if expected_rhs is not None and rhs_count != expected_rhs:
+        raise ValueError("lumped thermal differential-state count changed")
+    y_slices = getattr(model, "y_slices", None)
+    if not isinstance(y_slices, Mapping):
+        raise ValueError("lumped thermal model must expose y_slices")
+    matches, indices = _named_state_slices(
+        y_slices,
+        variable_name=_LUMPED_TEMPERATURE_VARIABLE,
+        state_count=state_count,
+    )
+    if len(matches) != 1 or len(indices) != 1 or indices[0] >= rhs_count:
+        raise ValueError("lumped temperature identity must map exactly one differential state")
+    variable = matches[0][0]
+    scale = _constant_scalar_value(getattr(variable, "scale", None), label="temperature scale")
+    reference = _constant_scalar_value(
+        getattr(variable, "reference", None), label="temperature reference"
+    )
+    if scale != _THERMAL_REFERENCE_TEMPERATURE_K or reference != 0.0:
+        raise ValueError("lumped temperature state must use the registered 298.15 K scale and zero reference")
+    return {
+        "state_count": state_count,
+        "rhs_count": rhs_count,
+        "alg_count": alg_count,
+        "variable_name": _LUMPED_TEMPERATURE_VARIABLE,
+        "state_indices": list(indices),
+        "scale": scale,
+        "reference": reference,
+        "variable_aliases": [{
+            "class": type(variable).__name__,
+            "ranges": [[int(indices[0]), int(indices[0]) + 1]],
+        }],
+    }
+
+
+def _remap_solution_to_discretised_y0_with_thermal_state(
+    source_solution: Any,
+    target_model: Any,
+    *,
+    electrolyte_multiplier: float,
+    inputs: Mapping[str, Any] | None = None,
+    initial_temperature_k: float = _THERMAL_REFERENCE_TEMPERATURE_K,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Map a native state into the opt-in 153-state model by named fields.
+
+    An isothermal-to-lumped conversion may introduce exactly one new
+    differential field, ``Volume-averaged cell temperature [K]``. Its target
+    initial condition is retained only after its named identity, scale,
+    reference, and initialized physical temperature have all been checked.
+    All other source/target fields follow the standard cache mapper contract.
+    """
+    import pybamm
+
+    from cccv_simulation.step_runtime_cache import (
+        _evaluate_scale,
+        _state_variable_entries,
+    )
+
+    if not isinstance(source_solution, pybamm.Solution) or not source_solution.all_models:
+        raise TypeError("source_solution must retain native PyBaMM models")
+    if not math.isfinite(float(electrolyte_multiplier)) or float(electrolyte_multiplier) <= 0:
+        raise ValueError("electrolyte_multiplier must be finite and positive")
+    if not math.isfinite(float(initial_temperature_k)) or float(initial_temperature_k) <= 0:
+        raise ValueError("initial_temperature_k must be positive and finite")
+    target_inputs = dict(inputs or {})
+    source = source_solution.last_state
+    source_model = source_solution.all_models[-1]
+    source_state = np.asarray(source.y, dtype=np.float64)
+    source_state = source_state[:, -1] if source_state.ndim > 1 else source_state.reshape(-1)
+    target_initial = getattr(target_model, "concatenated_initial_conditions", None)
+    if target_initial is None:
+        raise ValueError("target model has no concatenated initial conditions")
+    target_y0 = np.asarray(
+        target_initial.evaluate(inputs=target_inputs), dtype=np.float64
+    ).reshape(-1)
+    if not np.isfinite(source_state).all() or not np.isfinite(target_y0).all():
+        raise ValueError("source or target state contains nonfinite values")
+
+    source_rhs = getattr(source_model, "len_rhs", None)
+    source_alg = getattr(source_model, "len_alg", None)
+    source_size = getattr(source_model, "len_rhs_and_alg", None)
+    if any(
+        isinstance(value, bool) or not isinstance(value, (int, np.integer))
+        for value in (source_rhs, source_alg, source_size)
+    ) or int(source_size) != source_state.size:
+        raise ValueError("source model state layout is malformed")
+    source_rhs, source_alg, source_size = map(int, (source_rhs, source_alg, source_size))
+    source_y_slices = getattr(source_model, "y_slices", None)
+    if not isinstance(source_y_slices, Mapping):
+        raise ValueError("source model must expose y_slices")
+    source_temp_matches, _source_temp_indices = _named_state_slices(
+        source_y_slices,
+        variable_name=_LUMPED_TEMPERATURE_VARIABLE,
+        state_count=source_size,
+    )
+    source_has_temperature = bool(source_temp_matches)
+    if source_has_temperature:
+        _negative_jtot_state_mapping(
+            source_model,
+            allow_cv=source_size == 182,
+            thermal_enabled=True,
+        )
+    else:
+        if source_rhs != 152 or source_size not in (180, 181) or source_alg != source_size - source_rhs:
+            raise ValueError("thermal state handoff accepts only the registered 152-state isothermal source")
+        _negative_jtot_state_mapping(source_model, allow_cv=source_size == 181)
+
+    target_rhs = getattr(target_model, "len_rhs", None)
+    target_alg = getattr(target_model, "len_alg", None)
+    target_size = getattr(target_model, "len_rhs_and_alg", None)
+    if (
+        isinstance(target_rhs, bool)
+        or not isinstance(target_rhs, (int, np.integer))
+        or isinstance(target_alg, bool)
+        or not isinstance(target_alg, (int, np.integer))
+        or isinstance(target_size, bool)
+        or not isinstance(target_size, (int, np.integer))
+        or int(target_size) != target_y0.size
+    ):
+        raise ValueError("target model state layout is malformed")
+    target_rhs, target_alg, target_size = map(int, (target_rhs, target_alg, target_size))
+    _negative_jtot_state_mapping(
+        target_model,
+        allow_cv=target_size == 182,
+        thermal_enabled=True,
+    )
+
+    source_entries = _state_variable_entries(source_model, state_size=source_state.size)
+    target_entries = _state_variable_entries(target_model, state_size=target_y0.size)
+    try:
+        source_inputs = dict(source_solution.all_inputs[-1])
+    except (AttributeError, IndexError, TypeError):
+        source_inputs = {}
+    thermal_handoff = None
+    for name, target_records in target_entries.items():
+        source_records = source_entries.get(name, [])
+        for target_variable, target_slices, target_length in target_records:
+            matching = [record for record in source_records if record[2] == target_length]
+            if len(matching) > 1:
+                target_domain = tuple(getattr(target_variable, "domain", ()) or ())
+                matching = [
+                    record for record in matching
+                    if tuple(getattr(record[0], "domain", ()) or ()) == target_domain
+                ]
+            if len(matching) != 1:
+                target_indices = [
+                    index
+                    for state_slice in target_slices
+                    for index in range(state_slice.start, state_slice.stop)
+                ]
+                if name == _LUMPED_TEMPERATURE_VARIABLE and not source_records:
+                    if source_has_temperature:
+                        raise ValueError("source thermal field is not uniquely mappable")
+                    if len(target_indices) != 1 or target_indices[0] >= target_rhs:
+                        raise ValueError("new lumped temperature field is not one differential state")
+                    temperature_index = target_indices[0]
+                    target_scale = _evaluate_scale(
+                        target_variable.scale,
+                        inputs=target_inputs,
+                        size=1,
+                        label="lumped temperature target scale",
+                    )
+                    target_reference = _evaluate_scale(
+                        target_variable.reference,
+                        inputs=target_inputs,
+                        size=1,
+                        label="lumped temperature target reference",
+                    )
+                    physical_initial = float(
+                        target_reference[0] + target_scale[0] * target_y0[temperature_index]
+                    )
+                    if not math.isclose(
+                        physical_initial,
+                        float(initial_temperature_k),
+                        rel_tol=0.0,
+                        abs_tol=1e-10,
+                    ):
+                        raise ValueError(
+                            "named thermal handoff target does not contain the registered initial temperature"
+                        )
+                    thermal_handoff = {
+                        "source_temperature_state_present": False,
+                        "target_temperature_state_name": name,
+                        "target_temperature_state_index": int(temperature_index),
+                        "temperature_k": physical_initial,
+                        "mapping": "registered_initial_temperature_from_parameter_values",
+                    }
+                    continue
+                if source_records:
+                    raise ValueError(
+                        f"native source field {name!r} does not map uniquely to target state length {target_length}"
+                    )
+                if any(index < target_rhs for index in target_indices):
+                    raise ValueError(f"source solution is missing differential state field {name!r}")
+                continue
+
+            source_variable, source_slices, source_length = matching[0]
+            source_native = np.concatenate([
+                source_state[state_slice] for state_slice in source_slices
+            ])
+            if source_native.size != source_length or source_native.size != target_length:
+                raise ValueError(f"native source field {name!r} has inconsistent slice length")
+            source_scale = _evaluate_scale(
+                source_variable.scale,
+                inputs=source_inputs,
+                size=source_length,
+                label=f"{name} source scale",
+            )
+            source_reference = _evaluate_scale(
+                source_variable.reference,
+                inputs=source_inputs,
+                size=source_length,
+                label=f"{name} source reference",
+            )
+            target_scale = _evaluate_scale(
+                target_variable.scale,
+                inputs=target_inputs,
+                size=target_length,
+                label=f"{name} target scale",
+            )
+            target_reference = _evaluate_scale(
+                target_variable.reference,
+                inputs=target_inputs,
+                size=target_length,
+                label=f"{name} target reference",
+            )
+            physical = source_reference + source_scale * source_native
+            if name == "Porosity times concentration [mol.m-3]":
+                physical = physical * float(electrolyte_multiplier)
+            target_native = (physical - target_reference) / target_scale
+            offset = 0
+            for state_slice in target_slices:
+                width = state_slice.stop - state_slice.start
+                target_y0[state_slice] = target_native[offset:offset + width]
+                offset += width
+            if offset != target_length:
+                raise ValueError(f"target field {name!r} did not fill its complete state range")
+            if name == _LUMPED_TEMPERATURE_VARIABLE:
+                thermal_handoff = {
+                    "source_temperature_state_present": True,
+                    "target_temperature_state_name": name,
+                    "temperature_k_min": float(np.min(physical)),
+                    "temperature_k_max": float(np.max(physical)),
+                    "mapping": "named_native_temperature_field",
+                }
+    if not np.isfinite(target_y0).all():
+        raise ValueError("mapped fresh y0 contains nonfinite state values")
+    if thermal_handoff is None:
+        raise ValueError("lumped thermal state identity was not included in the handoff audit")
+    return target_y0, {
+        "source_state_count": source_size,
+        "target_state_count": target_size,
+        "thermal_state": thermal_handoff,
+        "electrolyte_multiplier": float(electrolyte_multiplier),
+    }
+
+
+@contextmanager
+def _issue38_thermal_remapper(forward):
+    """Scope named thermal mapping around the inherited serial solver call."""
+    import cccv_simulation.step_runtime_cache as runtime_cache_module
+
+    original = runtime_cache_module.remap_solution_to_discretised_y0
+    with _THERMAL_REMAP_LOCK:
+        def remap(source_solution, target_model, *, electrolyte_multiplier, inputs=None):
+            target_slices = getattr(target_model, "y_slices", None)
+            has_named_temperature = (
+                isinstance(target_slices, Mapping)
+                and any(
+                    getattr(variable, "name", None) == _LUMPED_TEMPERATURE_VARIABLE
+                    for variable in target_slices
+                )
+            )
+            if not has_named_temperature:
+                return original(
+                    source_solution,
+                    target_model,
+                    electrolyte_multiplier=electrolyte_multiplier,
+                    inputs=inputs,
+                )
+            mapped, audit = _remap_solution_to_discretised_y0_with_thermal_state(
+                source_solution,
+                target_model,
+                electrolyte_multiplier=electrolyte_multiplier,
+                inputs=inputs,
+                initial_temperature_k=float(
+                    forward.parameter_values["Initial temperature [K]"]
+                ),
+            )
+            forward.thermal_state_handoff_audit.append(audit)
+            return mapped
+
+        runtime_cache_module.remap_solution_to_discretised_y0 = remap
+        try:
+            yield
+        finally:
+            runtime_cache_module.remap_solution_to_discretised_y0 = original
+
+
+def _initialise_wetted_domain_from_state_with_thermal(
+    model,
+    source_solution,
+    *,
+    fraction_before: float,
+    fraction_after: float,
+    liquid_lithium_before_mol: float,
+    liquid_lithium_after_mol: float,
+) -> dict[str, Any]:
+    """Map only the named opt-in isothermal-to-lumped native state transition."""
+    import pybamm
+    from cccv_simulation.wetted_domain import initialise_wetted_domain_from_state
+
+    if not isinstance(source_solution, pybamm.Solution) or not source_solution.all_models:
+        raise TypeError("thermal handoff requires a native PyBaMM source Solution")
+    source_model = source_solution.all_models[-1]
+    source_options = dict(source_model.options)
+    target_options = dict(model.options)
+    source_thermal = source_options.pop("thermal", None)
+    target_thermal = target_options.pop("thermal", None)
+    if source_options != target_options or (source_thermal, target_thermal) not in {
+        ("isothermal", "lumped"),
+        ("lumped", "lumped"),
+    }:
+        raise ValueError("thermal state mapping accepts only identical mechanisms with isothermal-to-lumped thermal options")
+    source_rhs = getattr(source_model, "len_rhs", None)
+    source_state_count = getattr(source_model, "len_rhs_and_alg", None)
+    if source_thermal == "isothermal" and (source_rhs != 152 or source_state_count not in (180, 181)):
+        raise ValueError("isothermal source must have the registered 152 differential-state layout")
+    if source_thermal == "lumped":
+        _negative_jtot_state_mapping(
+            source_model,
+            allow_cv=source_state_count == 182,
+            thermal_enabled=True,
+        )
+    try:
+        source_inputs = dict(source_solution.all_inputs[-1])
+    except (AttributeError, IndexError, TypeError):
+        source_inputs = {}
+    if ACCESSIBLE_DOMAIN_INPUT in source_inputs:
+        source_fraction = float(source_inputs[ACCESSIBLE_DOMAIN_INPUT])
+        if not math.isclose(source_fraction, float(fraction_before), rel_tol=0.0, abs_tol=1e-12):
+            raise ValueError("source accessible-domain fraction differs from thermal handoff")
+    elif float(fraction_before) != 1.0:
+        raise ValueError("an original full-domain source must use fraction_before=1")
+    if ACCESSIBLE_DOMAIN_INPUT not in model.variables or not hasattr(model.param, "physical_electrode_area"):
+        raise ValueError("target model does not implement the accessible-domain area contract")
+    if not (0 < float(fraction_after) <= float(fraction_before) <= 1):
+        raise ValueError("thermal handoff accessible fractions are invalid")
+    old_li = float(liquid_lithium_before_mol)
+    new_li = float(liquid_lithium_after_mol)
+    if not all(math.isfinite(value) and value > 0 for value in (old_li, new_li)):
+        raise ValueError("thermal handoff requires finite positive liquid lithium amounts")
+    electrolyte = [
+        variable for variable in model.initial_conditions
+        if getattr(variable, "name", None) == "Porosity times concentration [mol.m-3]"
+    ]
+    if len(electrolyte) != 1:
+        raise ValueError("thermal target requires exactly one whole-cell electrolyte amount state")
+    inputs = {ACCESSIBLE_DOMAIN_INPUT: float(fraction_after)}
+    model.set_initial_conditions_from(source_solution, inputs=inputs)
+    multiplier = (new_li / old_li) * (float(fraction_before) / float(fraction_after))
+    model.initial_conditions[electrolyte[0]] = (
+        multiplier * model.initial_conditions[electrolyte[0]]
+    )
+    return {
+        "fraction_before": float(fraction_before),
+        "fraction_after": float(fraction_after),
+        "required_inputs": inputs,
+        "liquid_lithium_before_mol": old_li,
+        "liquid_lithium_after_mol": new_li,
+        "electrolyte_concentration_multiplier": multiplier,
+        "local_solid_states_modified": False,
+        "source_state_vectors_modified": False,
+        "thermal_state_transition": [source_thermal, target_thermal],
+        "mixing_hypothesis": "uniform_multiplier_preserves_electrolyte_profile_shape",
+        "solver_executed": False,
+    }
+
+
 def _constant_scalar_value(value: Any, *, label: str) -> float:
     try:
         raw = value.evaluate() if callable(getattr(value, "evaluate", None)) else value
@@ -131,6 +612,7 @@ def _named_state_slices(y_slices, *, variable_name: str, state_count: int):
 
 def _negative_jtot_state_mapping(
     model, *, allow_cv: bool = False, allow_arbitrary_mesh: bool = False,
+    thermal_enabled: bool = False,
 ) -> dict[str, Any]:
     rhs_count = getattr(model, "len_rhs", None)
     alg_count = getattr(model, "len_alg", None)
@@ -139,7 +621,17 @@ def _negative_jtot_state_mapping(
     if any(isinstance(value, bool) or not isinstance(value, (int, np.integer)) for value in counts):
         raise ValueError("negative-jtot atol requires discretised 180-state model dimensions")
     rhs_count, alg_count, state_count = map(int, counts)
-    if allow_arbitrary_mesh:
+    if thermal_enabled:
+        if allow_arbitrary_mesh:
+            raise ValueError("lumped thermal jtot mapping requires the registered state layout")
+        if rhs_count != 153 or state_count not in (181, 182) or alg_count != state_count - rhs_count:
+            raise ValueError(
+                "lumped thermal negative-jtot mapping requires 153 differential states and 28 or 29 algebraic states"
+            )
+        thermal_mapping = _thermal_state_identity(model)
+        if not allow_cv and state_count != 181:
+            raise ValueError("non-CV lumped thermal model must have 181 total states")
+    elif allow_arbitrary_mesh:
         if rhs_count <= 0 or alg_count <= 0 or state_count != rhs_count + alg_count:
             raise ValueError("mesh-aware negative-jtot atol requires positive matching rhs/alg counts")
     else:
@@ -198,6 +690,21 @@ def _negative_jtot_state_mapping(
                 raise ValueError("mesh-aware CV model must map one algebraic Current variable [A] state")
             if cv_indices[0] in indices:
                 raise ValueError("CV Current variable [A] state overlaps negative-jtot state indices")
+    elif thermal_enabled:
+        if state_count == 181:
+            if cv_indices:
+                raise ValueError("181-state lumped thermal model unexpectedly contains a Current variable state")
+        else:
+            if (
+                len(cv_indices) != 1
+                or cv_indices[0] < rhs_count
+                or cv_indices[0] >= state_count
+            ):
+                raise ValueError("182-state lumped thermal CV model must map one algebraic Current variable [A] state")
+            if cv_indices[0] in indices:
+                raise ValueError("CV Current variable [A] state overlaps negative-jtot state indices")
+            if len(cv_aliases) == 0:
+                raise ValueError("182-state lumped thermal CV model has no Current variable [A] identity")
     else:
         if not allow_cv and indices != _NEGATIVE_JTOT_STATE_INDICES:
             raise ValueError("negative-jtot state identity must map exactly to indices 152:157")
@@ -229,6 +736,7 @@ def _negative_jtot_state_mapping(
             {"class": type(variable).__name__, "ranges": ranges}
             for variable, ranges in cv_aliases
         ],
+        **({"thermal_state": thermal_mapping} if thermal_enabled else {}),
     }
 
 
@@ -251,10 +759,12 @@ def _install_negative_jtot_atol(
     candidate: float,
     allow_cv: bool = False,
     allow_arbitrary_mesh: bool = False,
+    thermal_enabled: bool = False,
     previous=None,
 ) -> dict[str, Any]:
     mapping = _negative_jtot_state_mapping(
-        model, allow_cv=allow_cv, allow_arbitrary_mesh=allow_arbitrary_mesh
+        model, allow_cv=allow_cv, allow_arbitrary_mesh=allow_arbitrary_mesh,
+        thermal_enabled=thermal_enabled,
     )
     base_atol = _solver_base_atol(solver, allow_arbitrary_base_atol=allow_arbitrary_mesh)
     current = getattr(model, "atol", None)
@@ -294,6 +804,7 @@ def _install_negative_jtot_atol(
         **mapping,
         "negative_jtot_atol_allow_cv": allow_cv,
         "negative_jtot_atol_mesh_aware": allow_arbitrary_mesh,
+        "negative_jtot_atol_thermal_enabled": thermal_enabled,
         "initial_source": initial_source,
         "base_atol": float(base_atol),
         "negative_jtot_atol_a_m2": candidate,
@@ -638,9 +1149,14 @@ def evaluate_wetted_initial_state(
     model, parameter_values, solver, var_pts, *, fraction: float,
     runtime_cache=None, runtime_context_key: str | None = None,
     source_solution=None, electrolyte_multiplier: float | None = None,
+    allow_thermal_state_handoff: bool = False,
 ) -> dict:
     """Evaluate mapped initial expressions; no ODE or algebraic solve occurs."""
     import pybamm
+
+    if type(allow_thermal_state_handoff) is not bool:
+        raise TypeError("allow_thermal_state_handoff must be a bool")
+    thermal_handoff_audit = None
 
     for key, expected in (
         ("Negative electrode thickness [m]", L_N),
@@ -653,6 +1169,7 @@ def evaluate_wetted_initial_state(
     if not math.isclose(area, AREA, rel_tol=0, abs_tol=1e-15):
         raise ValueError("fixed MJ1 physical area differs")
     inputs = {ACCESSIBLE_DOMAIN_INPUT: float(fraction)}
+    thermal_layout_audit = None
     if runtime_cache is None:
         with corrected_spatial_averages():
             simulation = pybamm.Simulation(
@@ -660,9 +1177,6 @@ def evaluate_wetted_initial_state(
             )
             simulation.build(inputs=inputs)
         built = simulation.built_model
-        state_vector = np.asarray(
-            built.concatenated_initial_conditions.evaluate(inputs=inputs)
-        ).reshape(-1)
     else:
         if not isinstance(runtime_context_key, str) or not runtime_context_key:
             raise ValueError("audit runtime reuse requires its strict context key")
@@ -680,13 +1194,54 @@ def evaluate_wetted_initial_state(
         else:
             simulation = entry["simulation"]
             built = entry["model"]
-        if source_solution is None:
-            state_vector = np.asarray(
-                built.concatenated_initial_conditions.evaluate(inputs=inputs)
-            ).reshape(-1)
+    if allow_thermal_state_handoff:
+        mapping = _negative_jtot_state_mapping(
+            built,
+            allow_cv=False,
+            thermal_enabled=True,
+        )
+        temperature_index = mapping["thermal_state"]["state_indices"][0]
+        initial_vector = np.asarray(
+            built.concatenated_initial_conditions.evaluate(inputs=inputs),
+            dtype=np.float64,
+        ).reshape(-1)
+        expected_temperature = float(parameter_values["Initial temperature [K]"])
+        temperature_scale = float(mapping["thermal_state"]["scale"])
+        temperature_reference = float(mapping["thermal_state"]["reference"])
+        physical_initial_temperature = (
+            temperature_reference + temperature_scale * float(initial_vector[temperature_index])
+        )
+        if not math.isclose(
+            physical_initial_temperature,
+            expected_temperature,
+            rel_tol=0.0,
+            abs_tol=1e-10,
+        ):
+            raise ValueError("named lumped temperature state differs from Initial temperature [K]")
+        thermal_layout_audit = {
+            "thermal_state": mapping["thermal_state"],
+            "initial_temperature_k": expected_temperature,
+        }
+    if source_solution is None:
+        state_vector = np.asarray(
+            built.concatenated_initial_conditions.evaluate(inputs=inputs)
+        ).reshape(-1)
+    else:
+        if electrolyte_multiplier is None:
+            raise ValueError("mapped audit state requires its electrolyte multiplier")
+        if allow_thermal_state_handoff:
+            state_vector, thermal_handoff_audit = (
+                _remap_solution_to_discretised_y0_with_thermal_state(
+                    source_solution,
+                    built,
+                    electrolyte_multiplier=electrolyte_multiplier,
+                    inputs=inputs,
+                    initial_temperature_k=float(
+                        parameter_values["Initial temperature [K]"]
+                    ),
+                )
+            )
         else:
-            if electrolyte_multiplier is None:
-                raise ValueError("mapped audit state requires its electrolyte multiplier")
             from cccv_simulation.step_runtime_cache import remap_solution_to_discretised_y0
 
             state_vector = remap_solution_to_discretised_y0(
@@ -755,13 +1310,18 @@ def evaluate_wetted_initial_state(
         + L_S * read("X-averaged separator porosity")
         + L_P * read("X-averaged positive electrode porosity")
     )
-    return {
+    result = {
         "solid_lithium_mol": asdict(solid),
         "electrolyte_lithium_mol": read("Total lithium in electrolyte [mol]"),
         "accessible_pore_volume_m3": pore,
         "fraction": fraction,
         "ode_or_algebraic_solver_executed": False,
     }
+    if thermal_layout_audit is not None:
+        result["thermal_state_layout"] = thermal_layout_audit
+    if thermal_handoff_audit is not None:
+        result["thermal_state_handoff"] = thermal_handoff_audit
+    return result
 
 
 @dataclass(frozen=True)
@@ -804,6 +1364,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         negative_jtot_atol_mesh_aware=False,
         volume_diagnostic=False,
         material_volume_porosity_candidate=False,
+        thermal_config=None,
         step_runtime_cache=None,
         step_stderr_context=None,
         step_stderr_callback=None,
@@ -814,6 +1375,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             raise TypeError("volume_diagnostic must be a bool")
         if type(material_volume_porosity_candidate) is not bool:
             raise TypeError("material_volume_porosity_candidate must be a bool")
+        thermal_config = _validated_lumped_thermal_config(thermal_config)
         from numbers import Real
 
         if isinstance(metal_porosity_lambda, (bool, np.bool_)) or not isinstance(
@@ -894,6 +1456,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             self.handoff = handoff
             self.positive_current_candidate = bool(positive_current_candidate)
             self.material_volume_porosity_candidate = material_volume_porosity_candidate
+            self.thermal_config = thermal_config
             self.volume_diagnostic = volume_diagnostic
             self.equation_diagnostic = equation_diagnostic
             self.metal_porosity_lambda = metal_porosity_lambda
@@ -901,12 +1464,17 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             self.negative_jtot_atol_a_m2 = negative_jtot_atol_a_m2
             self.negative_jtot_atol_allow_cv = negative_jtot_atol_allow_cv
             self.negative_jtot_atol_mesh_aware = negative_jtot_atol_mesh_aware
+            self.negative_jtot_atol_thermal_enabled = thermal_config is not None
             if equation_diagnostic is None:
                 model_kwargs = {
                     "positive_current_candidate": positive_current_candidate,
                     "material_volume_porosity_candidate": material_volume_porosity_candidate,
                 }
+                if thermal_config is not None:
+                    model_kwargs["model_option_overrides"] = {"thermal": "lumped"}
                 def build_model():
+                    if thermal_config is not None:
+                        return build_joule_mj1_wetted_domain_dfn(**model_kwargs)
                     if material_volume_porosity_candidate:
                         return build_joule_mj1_wetted_domain_dfn(
                             positive_current_candidate=positive_current_candidate,
@@ -918,10 +1486,17 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                         )
                     return build_joule_mj1_wetted_domain_dfn()
             else:
+                option_overrides = dict(equation_diagnostic.model_option_overrides)
+                if thermal_config is not None:
+                    if option_overrides.get("thermal", "lumped") != "lumped":
+                        raise ValueError(
+                            "lumped thermal opt-in conflicts with equation diagnostic thermal option"
+                        )
+                    option_overrides["thermal"] = "lumped"
                 model_kwargs = {
                     "positive_current_candidate": positive_current_candidate,
                     "material_volume_porosity_candidate": material_volume_porosity_candidate,
-                    "model_option_overrides": equation_diagnostic.model_option_overrides,
+                    "model_option_overrides": option_overrides,
                     "submodel_hook": equation_diagnostic.submodel_hook,
                     "metal_porosity_lambda": metal_porosity_lambda,
                     "metal_porosity_reference_profile": metal_porosity_reference_profile,
@@ -948,10 +1523,88 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                     self.step_runtime_cache.store_template(runtime_key, self.model)
             else:
                 self.model = template
+            if thermal_config is not None:
+                self._apply_lumped_thermal_parameters(thermal_config)
         self.amount_tolerance_mol = float(amount_tolerance_mol)
         self.volume_tolerance_m3 = float(volume_tolerance_m3)
         self._wetting_inputs = {ACCESSIBLE_DOMAIN_INPUT: handoff.target_fraction}
         self.negative_jtot_atol_audit = []
+        self.thermal_state_handoff_audit = []
+
+    def _apply_lumped_thermal_parameters(self, thermal_config: Mapping[str, Any]) -> None:
+        """Apply registered whole-cell thermal parameters after 7D assembly."""
+        config = _validated_lumped_thermal_config(thermal_config)
+        if config is None:
+            raise ValueError("lumped thermal parameter application requires explicit opt-in")
+        self.parameter_values.update({
+            "Cell volume [m3]": config["cell_volume_m3"],
+            "Cell cooling surface area [m2]": config["cooling_area_m2"],
+            "Total heat transfer coefficient [W.m-2.K-1]": config[
+                "heat_transfer_coefficient_w_m2_k"
+            ],
+            "Cell heat capacity [J.K-1.m-3]": (
+                config["cell_heat_capacity_j_k"] / config["cell_volume_m3"]
+            ),
+            "Initial temperature [K]": config["ambient_temperature_k"],
+            "Ambient temperature [K]": config["ambient_temperature_k"],
+            "Reference temperature [K]": _THERMAL_REFERENCE_TEMPERATURE_K,
+        })
+        for name, activation_energy in config["activation_energies_j_mol"].items():
+            self.parameter_values.update({
+                name: _arrhenius_scaled_function(
+                    self.parameter_values[name], activation_energy
+                )
+            })
+        self.thermal_parameter_audit = {
+            "thermal_mode": "lumped",
+            "cell_heat_capacity_j_k": config["cell_heat_capacity_j_k"],
+            "cell_volume_m3": config["cell_volume_m3"],
+            "volumetric_heat_capacity_j_m3_k": (
+                config["cell_heat_capacity_j_k"] / config["cell_volume_m3"]
+            ),
+            "cooling_area_m2": config["cooling_area_m2"],
+            "heat_transfer_coefficient_w_m2_k": config[
+                "heat_transfer_coefficient_w_m2_k"
+            ],
+            "ambient_temperature_k": config["ambient_temperature_k"],
+            "reference_temperature_k": _THERMAL_REFERENCE_TEMPERATURE_K,
+            "activation_energies_j_mol": dict(config["activation_energies_j_mol"]),
+            "arrhenius_functions_applied_after_7d_assembly": True,
+            "ocp_entropic_heat_assumption": "zero_existing_MJ1_OCP_entropic_coefficients",
+            "remaining_temperature_dependencies": [
+                "RT/F in Butler-Volmer and reversible plating kinetics",
+                "existing SEI and plating submodel temperature terms",
+            ],
+        }
+
+    def runtime_physics_options(self) -> dict[str, Any]:
+        options = super().runtime_physics_options()
+        thermal_config = getattr(self, "thermal_config", None)
+        if thermal_config is not None:
+            options["issue38_lumped_thermal_config"] = thermal_config
+        return options
+
+    def _require_solution(self, solution: Any, name: str) -> None:
+        """Allow only the named isothermal-to-lumped source transition when opted in."""
+        if getattr(self, "thermal_config", None) is None:
+            return super()._require_solution(solution, name)
+        if not isinstance(solution, self.pybamm.Solution) or isinstance(
+            solution, self.pybamm.EmptySolution
+        ):
+            raise TypeError(f"{name} must be a non-empty explicit PyBaMM Solution")
+        if np.asarray(solution.t).size == 0 or not getattr(solution, "all_models", None):
+            raise ValueError(f"{name} must retain a solved state and originating model")
+        source_options = dict(solution.all_models[-1].options)
+        target_options = dict(self.model.options)
+        source_thermal = source_options.pop("thermal", None)
+        target_thermal = target_options.pop("thermal", None)
+        if source_options != target_options or (source_thermal, target_thermal) not in {
+            ("isothermal", "lumped"),
+            ("lumped", "lumped"),
+        }:
+            raise ValueError(
+                f"{name} was not produced with the registered model mechanisms and thermal transition"
+            )
 
     def _simulation(self, key, specs):
         simulation = super()._simulation(key, specs)
@@ -987,6 +1640,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 candidate=self.negative_jtot_atol_a_m2,
                 allow_cv=self.negative_jtot_atol_allow_cv,
                 allow_arbitrary_mesh=getattr(self, "negative_jtot_atol_mesh_aware", False),
+                thermal_enabled=getattr(self, "negative_jtot_atol_thermal_enabled", False),
                 previous=cached,
             )
             component_cache = applied.pop("_cache")
@@ -1105,6 +1759,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
     def run_coupled_rpt100_anchor(
         self, *, batch, starting_solution, starting_state_provenance,
         boundary, mechanical_lam_increment_mol, ec_partial_molar_volume_m3_mol,
+        allow_non_discharge_parameter_anchor=False,
         anode_overhang_params=None,
         anode_overhang_state=None,
     ):
@@ -1121,9 +1776,29 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         history_code = batch.get("history_code", "DMMMM")
         provenance = _rpt100_parameter_state_provenance(
             starting_state_provenance, cell_id=cell_id, rpt_cycle=cycle)
-        if (starting_solution is not None or batch["batch_index"] != 0 or batch["mode_c_rate"] != .1
-                or batch["kind"] != "full_discharge" or len(batch["steps"]) != 2):
-            raise ValueError("RPT100 parameter anchor must be the initial 0.1C discharge")
+        if type(allow_non_discharge_parameter_anchor) is not bool:
+            raise TypeError("allow_non_discharge_parameter_anchor must be a bool")
+        valid_discharge_anchor = (
+            batch["batch_index"] == 0
+            and batch["mode_c_rate"] == .1
+            and batch["kind"] == "full_discharge"
+            and len(batch["steps"]) == 2
+        )
+        valid_named_initial_batch = (
+            allow_non_discharge_parameter_anchor
+            and cycle == 100
+            and batch["batch_index"] == 0
+            and batch["mode_c_rate"] == .1
+            and batch["kind"] == "pulse_point"
+            and len(batch["steps"]) == 4
+        )
+        if starting_solution is not None or not (
+            valid_discharge_anchor or valid_named_initial_batch
+        ):
+            raise ValueError(
+                "RPT100 parameter anchor must be the registered first 0.1C discharge, "
+                "or an explicitly opted-in first 0.1C named parameter-anchor batch"
+            )
         if self.handoff.source_fraction != 1 or self.handoff.target_fraction != 1:
             raise ValueError("RPT100 parameter anchor requires its registered fraction-one origin")
         completion = {
@@ -1163,6 +1838,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
     def _run(self, **kwargs):
         source = kwargs["starting_solution"]
         material_candidate = getattr(self, "material_volume_porosity_candidate", False)
+        thermal_config = getattr(self, "thermal_config", None)
         if source is None:
             if not getattr(self, "_parameter_anchor_active", False):
                 raise ValueError("accessible-domain execution requires an explicit source Solution")
@@ -1182,13 +1858,23 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 raise ValueError(
                     "source and forward material_volume_porosity_candidate identities must match"
                 )
-            mapping = initialise_wetted_domain_from_state(
-                self.model, source,
-                fraction_before=h.source_fraction, fraction_after=h.target_fraction,
+            initializer = (
+                _initialise_wetted_domain_from_state_with_thermal
+                if thermal_config is not None
+                else initialise_wetted_domain_from_state
+            )
+            mapping = initializer(
+                self.model,
+                source,
+                fraction_before=h.source_fraction,
+                fraction_after=h.target_fraction,
                 liquid_lithium_before_mol=h.source_liquid_lithium_mol,
                 liquid_lithium_after_mol=h.target_liquid_lithium_mol,
             )
-        audit_kwargs = {"fraction": h.target_fraction}
+        audit_kwargs = {
+            "fraction": h.target_fraction,
+            "allow_thermal_state_handoff": thermal_config is not None,
+        }
         runtime_cache = getattr(self, "step_runtime_cache", None)
         if runtime_cache is not None:
             audit_kwargs.update(
@@ -1233,7 +1919,11 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         )
         try:
             with corrected_spatial_averages():
-                result = super()._run(**execution)
+                if thermal_config is None:
+                    result = super()._run(**execution)
+                else:
+                    with _issue38_thermal_remapper(self):
+                        result = super()._run(**execution)
         finally:
             self.__dict__.pop("_runtime_source_solution", None)
             self.__dict__.pop("_runtime_electrolyte_multiplier", None)
@@ -1249,6 +1939,11 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             "initial_liquid_alignment_residual_mol": liquid_error,
             "initial_pore_alignment_residual_m3": volume_error,
         })
+        if thermal_config is not None:
+            result["thermal_parameter_audit"] = dict(self.thermal_parameter_audit)
+            result["thermal_state_handoff_audit"] = list(
+                self.thermal_state_handoff_audit
+            )
         if getattr(self, "negative_jtot_atol_a_m2", None) is not None:
             result["negative_jtot_atol_audit"] = list(self.negative_jtot_atol_audit)
         if material_candidate:

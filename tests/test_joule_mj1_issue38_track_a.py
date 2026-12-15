@@ -1,0 +1,417 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from cccv_simulation.issue38_track_a import (
+    ACTIVATION_ENERGIES_J_MOL,
+    arrhenius_factor,
+    lumped_thermal_config,
+    p1_plating_perturbation,
+    resolve_cell8_input_path,
+    strict_conservation_gates,
+    thermal_and_plating_step_diagnostics,
+    validate_ai2020_clean_tail,
+    verify_p1_fork_isolation,
+)
+from cccv_simulation.wetted_domain_forward import (
+    _LUMPED_TEMPERATURE_VARIABLE,
+    _NEGATIVE_JTOT_VARIABLE,
+    _install_negative_jtot_atol,
+    _negative_jtot_state_mapping,
+    _remap_solution_to_discretised_y0_with_thermal_state,
+    _validated_lumped_thermal_config,
+)
+
+
+@dataclass(eq=False)
+class _Variable:
+    name: str
+    scale: float = 1.0
+    reference: float = 0.0
+    domain: tuple[str, ...] = ()
+
+
+class _Vector:
+    def __init__(self, values):
+        self.values = np.asarray(values, dtype=np.float64)
+
+    def evaluate(self, inputs=None):
+        return self.values.copy()
+
+
+class _State:
+    def __init__(self, y):
+        self.y = np.asarray(y, dtype=np.float64).reshape(-1, 1)
+
+
+class _ToySolution:
+    def __init__(self, model, y, inputs=None):
+        self.all_models = [model]
+        self.all_ys = [np.asarray(y, dtype=np.float64).reshape(-1, 1)]
+        self.all_inputs = [dict(inputs or {})]
+        self.last_state = _State(y)
+        self.t = np.asarray([0.0])
+
+
+class _Series:
+    def __init__(self, entries):
+        self.entries = np.asarray(entries, dtype=np.float64)
+
+
+class _FakeStepSolution:
+    def __init__(self, times, values):
+        self.t = np.asarray(times, dtype=np.float64)
+        self._values = {name: _Series(entries) for name, entries in values.items()}
+
+    def __getitem__(self, name):
+        return self._values[name]
+
+
+def _toy_isothermal_and_lumped_models(*, malformed_temperature=False):
+    bulk_source = _Variable("bulk", domain=("negative electrode",))
+    jtot_source = _Variable(_NEGATIVE_JTOT_VARIABLE)
+    alg_source = _Variable("other algebraic")
+    source = SimpleNamespace(
+        len_rhs=152,
+        len_alg=28,
+        len_rhs_and_alg=180,
+        y_slices={
+            bulk_source: [slice(0, 152)],
+            jtot_source: [slice(152, 157)],
+            alg_source: [slice(157, 180)],
+        },
+        options={"thermal": "isothermal", "lithium plating": "partially reversible"},
+    )
+
+    bulk_target = _Variable("bulk", domain=("negative electrode",))
+    temp_idx = 153 if malformed_temperature else 132
+    temp_target = _Variable(
+        _LUMPED_TEMPERATURE_VARIABLE,
+        scale=298.15,
+        reference=0.0,
+    )
+    jtot_target = _Variable(_NEGATIVE_JTOT_VARIABLE)
+    alg_target = _Variable("other algebraic")
+    bulk_slices = [slice(0, 132), slice(133, 153)]
+    jtot_start = 153
+    target = SimpleNamespace(
+        len_rhs=153,
+        len_alg=28,
+        len_rhs_and_alg=181,
+        y_slices={
+            bulk_target: bulk_slices,
+            temp_target: [slice(temp_idx, temp_idx + 1)],
+            jtot_target: [slice(jtot_start, jtot_start + 5)],
+            alg_target: [slice(158, 181)],
+        },
+        options={"thermal": "lumped", "lithium plating": "partially reversible"},
+        concatenated_initial_conditions=_Vector(
+            np.r_[np.zeros(132), 1.0, np.zeros(48)]
+        ),
+    )
+    return source, target
+
+
+def test_default_152_state_mapping_remains_isothermal_and_has_no_thermal_identity():
+    source, _ = _toy_isothermal_and_lumped_models()
+    mapping = _negative_jtot_state_mapping(source)
+    assert mapping["rhs_count"] == 152
+    assert mapping["state_count"] == 180
+    assert mapping["state_indices"] == [152, 153, 154, 155, 156]
+    assert "thermal_state" not in mapping
+    assert _validated_lumped_thermal_config(None) is None
+
+
+def test_lumped_thermal_state_uses_named_layout_and_maps_from_isothermal_source(monkeypatch):
+    import pybamm
+
+    source, target = _toy_isothermal_and_lumped_models()
+    source_y = np.arange(180, dtype=np.float64)
+    source_solution = _ToySolution(source, source_y)
+    monkeypatch.setattr(pybamm, "Solution", _ToySolution)
+
+    target_mapping = _negative_jtot_state_mapping(target, thermal_enabled=True)
+    assert target_mapping["rhs_count"] == 153
+    assert target_mapping["state_count"] == 181
+    assert target_mapping["state_indices"] == [153, 154, 155, 156, 157]
+    assert target_mapping["thermal_state"]["variable_name"] == _LUMPED_TEMPERATURE_VARIABLE
+    assert target_mapping["thermal_state"]["state_indices"] == [132]
+    assert target_mapping["thermal_state"]["scale"] == 298.15
+
+    mapped, audit = _remap_solution_to_discretised_y0_with_thermal_state(
+        source_solution,
+        target,
+        electrolyte_multiplier=1.0,
+        initial_temperature_k=298.15,
+    )
+    assert mapped.shape == (181,)
+    assert np.array_equal(mapped[:132], source_y[:132])
+    assert mapped[132] == 1.0
+    assert np.array_equal(mapped[133:153], source_y[132:152])
+    assert audit["thermal_state"]["mapping"] == "registered_initial_temperature_from_parameter_values"
+
+
+def test_lumped_thermal_state_maps_native_temperature_on_thermal_continuation(monkeypatch):
+    import pybamm
+
+    _source_isothermal, target = _toy_isothermal_and_lumped_models()
+    source_model = SimpleNamespace(
+        len_rhs=153,
+        len_alg=28,
+        len_rhs_and_alg=181,
+        y_slices={
+            _Variable("bulk", domain=("negative electrode",)): [slice(0, 132), slice(133, 153)],
+            _Variable(_LUMPED_TEMPERATURE_VARIABLE, scale=298.15): [slice(132, 133)],
+            _Variable(_NEGATIVE_JTOT_VARIABLE): [slice(153, 158)],
+            _Variable("other algebraic"): [slice(158, 181)],
+        },
+        options={"thermal": "lumped", "lithium plating": "partially reversible"},
+    )
+    source_y = np.arange(181, dtype=np.float64)
+    source_y[132] = 1.01
+    source_solution = _ToySolution(source_model, source_y)
+    monkeypatch.setattr(pybamm, "Solution", _ToySolution)
+
+    mapped, audit = _remap_solution_to_discretised_y0_with_thermal_state(
+        source_solution,
+        target,
+        electrolyte_multiplier=1.0,
+        initial_temperature_k=298.15,
+    )
+    assert mapped[132] == pytest.approx(1.01)
+    assert audit["thermal_state"]["mapping"] == "named_native_temperature_field"
+    assert audit["thermal_state"]["temperature_k_min"] == pytest.approx(298.15 * 1.01)
+
+
+def test_malformed_lumped_layout_fails_closed_instead_of_guessing_temperature_index():
+    _source, malformed = _toy_isothermal_and_lumped_models(malformed_temperature=True)
+    with pytest.raises(ValueError, match="differential state"):
+        _negative_jtot_state_mapping(malformed, thermal_enabled=True)
+
+
+def test_lumped_component_atol_is_applied_to_named_jtot_only():
+    _source, model = _toy_isothermal_and_lumped_models()
+    result = _install_negative_jtot_atol(
+        model,
+        solver=SimpleNamespace(atol=1e-12),
+        candidate=1e-10,
+        allow_cv=False,
+        thermal_enabled=True,
+    )
+    values = model.atol
+    assert np.all(values[[153, 154, 155, 156, 157]] == 1e-10)
+    assert values[132] == 1e-12
+    assert result["negative_jtot_atol_thermal_enabled"] is True
+    assert result["thermal_state"]["state_indices"] == [132]
+
+
+def test_thermal_jtot_audit_accepts_named_temperature_and_exact_component_layout():
+    from cccv_simulation.rpt_protocol import _negative_jtot_atol_audit_matches_batch
+
+    entry = {
+        "state_count": 181,
+        "rhs_count": 153,
+        "alg_count": 28,
+        "state_indices": [153, 154, 155, 156, 157],
+        "variable_name": _NEGATIVE_JTOT_VARIABLE,
+        "variable_aliases": [{"class": "Variable", "ranges": [[153, 158]], "scale": 1.0, "reference": 0.0}],
+        "scale": 1.0,
+        "reference": 0.0,
+        "negative_jtot_atol_thermal_enabled": True,
+        "thermal_state": {
+            "variable_name": _LUMPED_TEMPERATURE_VARIABLE,
+            "rhs_count": 153,
+            "state_indices": [132],
+            "scale": 298.15,
+            "reference": 0.0,
+        },
+        "negative_jtot_atol_a_m2": 1e-10,
+        "base_atol": 1e-12,
+        "unchanged_count": 176,
+        "run_key": "rpt100",
+        "model_identity": 1,
+        "initial_source": "solver.atol",
+        "negative_jtot_atol_allow_cv": True,
+        "applied_before_solver_setup": True,
+        "phase": "rpt100_step",
+        "step_index": 0,
+        "model_atol_values_at_state_indices": [1e-10] * 5,
+        "cv_current_state_indices": [],
+        "cv_current_atol_values": [],
+        "cv_current_variable_aliases": [],
+        "cv_current_variable_name": "Current variable [A]",
+    }
+    batch = {"steps": [{"phase": "rpt100_step"}]}
+    assert _negative_jtot_atol_audit_matches_batch([entry], batch, 1e-10)
+    malformed = {**entry, "thermal_state": {**entry["thermal_state"], "state_indices": [153]}}
+    assert not _negative_jtot_atol_audit_matches_batch([malformed], batch, 1e-10)
+
+
+def test_reloaded_native_isothermal_state_maps_to_lumped_and_continues(tmp_path, monkeypatch):
+    import pybamm
+    from cccv_simulation.issue38_track_a import _atomic_solution_pickle, _load_solution_pickle
+
+    source, target = _toy_isothermal_and_lumped_models()
+    original_y = np.arange(180, dtype=np.float64)
+    original_solution = _ToySolution(source, original_y)
+    monkeypatch.setattr(pybamm, "Solution", _ToySolution)
+    checkpoint = _atomic_solution_pickle(tmp_path / "native.pkl", original_solution)
+    reloaded = _load_solution_pickle(checkpoint)
+    mapped, audit = _remap_solution_to_discretised_y0_with_thermal_state(
+        reloaded,
+        target,
+        electrolyte_multiplier=1.0,
+        initial_temperature_k=298.15,
+    )
+    assert np.array_equal(reloaded.last_state.y.reshape(-1), original_y)
+    assert mapped[132] == 1.0
+    assert audit["thermal_state"]["mapping"] == "registered_initial_temperature_from_parameter_values"
+
+
+def test_thermal_and_p1_changes_produce_distinct_issue36_cache_context_keys():
+    from cccv_simulation.step_runtime_cache import StepRuntimeCache
+
+    cache = StepRuntimeCache()
+    solver = SimpleNamespace(rtol=1e-7, atol=1e-12, options={}, root_method=None)
+    p0 = (-18.0, -4.2, -7.0, -10.0, -17.5, -8.5, -24.2)
+    p1 = (*p0[:3], -8.60206, *p0[4:])
+    base_values = {"parameter": 1.0}
+    thermal = lumped_thermal_config()
+    high_h = lumped_thermal_config(heat_transfer_coefficient_w_m2_k=56.0)
+
+    def key(theta, config):
+        return cache.context_key(
+            parameter_values=base_values,
+            log10_7d_parameters=theta,
+            solver=solver,
+            var_pts={"x_n": 5, "x_s": 3, "x_p": 5, "r_n": 10, "r_p": 10},
+            physics_options={"thermal_config": config, "builder": "wetted"},
+        )
+
+    p0_thermal = key(p0, thermal)
+    assert p0_thermal == key(p0, thermal)
+    assert p0_thermal != key(p1, thermal)
+    assert p0_thermal != key(p0, high_h)
+
+
+def test_p1_perturbs_only_registered_axis_and_parent_branch_state_stays_unchanged():
+    specs = [SimpleNamespace(name=f"axis_{i}", upper=0.0) for i in range(7)]
+    specs[3] = SimpleNamespace(name="plating_rate_constant", upper=-8.60206)
+    p0 = (-18.008423, -4.282255, -7.0, -10.0, -17.525828, -8.546775, -24.276558)
+    parent_y = np.asarray([1.0, 2.0, 3.0])
+    solution = SimpleNamespace(last_state=SimpleNamespace(y=parent_y.copy()))
+    boundary = {"solid": {"plated_mol": 1e-6}, "liquid": 0.005}
+    handoff = {"target_solid_lithium": {"plated_mol": 1e-6}}
+    perturbed = p1_plating_perturbation(p0, prior_specs=specs)
+    audit = verify_p1_fork_isolation(
+        parent_solution=solution,
+        parent_native_y_before=parent_y.copy(),
+        parent_boundary_before=boundary,
+        parent_handoff_before=handoff,
+        parent_boundary_after=boundary,
+        parent_handoff_after=handoff,
+    )
+    assert perturbed[3] == -8.60206
+    assert [i for i, (left, right) in enumerate(zip(p0, perturbed)) if left != right] == [3]
+    assert audit["p1_fork_isolated"] is True
+
+
+def test_ai2020_clean_tail_validator_requires_the_full_anchored_20_by_74_record():
+    result = {
+        "material_volume_porosity_candidate": True,
+        "continuation_state_provenance": {
+            "rpt_cycle": 100,
+            "completed_event": "rpt100_two_mode_protocol_complete",
+            "full_rpt_protocol_complete": True,
+            "conditioned_prefix_not_simulated": True,
+            "scope": "conditioned_rpt100_tail",
+            "expected_batch_count": 20,
+            "completed_batch_count": 20,
+            "expected_step_count": 74,
+            "completed_step_count": 74,
+        },
+        "candidate_provenance": {
+            "source_kind": "pure_synthetic_11d_prior_draw",
+            "source_checkpoint": None,
+            "posterior_sha256": None,
+        },
+    }
+    assert validate_ai2020_clean_tail(result)["status"] == "validated"
+    result["continuation_state_provenance"]["completed_step_count"] = 73
+    with pytest.raises(ValueError, match="20-batch/74-step"):
+        validate_ai2020_clean_tail(result)
+
+
+def test_cell8_preopen_guard_rejects_noncell8_path_and_symlink(tmp_path):
+    root = tmp_path / "data"
+    allowed = root / "LG_MJ1/observations/cell_8/rpt_100/observation_qv.npy"
+    allowed.parent.mkdir(parents=True)
+    allowed.write_bytes(b"cell8")
+    assert resolve_cell8_input_path(root, allowed) == allowed.resolve()
+
+    sealed = root / "LG_MJ1/observations/cell_9/rpt_100/observation_qv.npy"
+    sealed.parent.mkdir(parents=True)
+    sealed.write_bytes(b"cell9")
+    symlink = allowed.parent / "from_other_cell.npy"
+    symlink.symlink_to(sealed)
+    with pytest.raises(PermissionError):
+        resolve_cell8_input_path(root, symlink)
+
+
+def test_liquid_ledger_labels_raw_config_delta_and_strict_pore_gate_never_rounds():
+    from cccv_simulation.issue38_track_a import initial_liquid_inventory_ledger
+
+    ledger = initial_liquid_inventory_ledger(
+        actual_pore_volume_m3=4.0e-6,
+        actual_liquid_lithium_mol=1200.0 * 4.0e-6,
+        nominal_reservoir={
+            "jelly_roll_electrolyte_volume_m3": 3.9e-6,
+            "jelly_roll_lithium_mol": 1200.0 * 3.9e-6,
+            "jelly_roll_ec_mol": 4541.0 * 3.9e-6,
+            "external_reservoir_volume_m3": 0.0,
+            "external_reservoir_lithium_mol": 0.0,
+            "external_reservoir_ec_mol": 0.0,
+        },
+    )
+    assert ledger["definition"] == "initial_state_definition_difference"
+    assert ledger["raw_signed_delta_unrounded"]["pore_volume_m3"] == pytest.approx(1e-7)
+    gates = strict_conservation_gates(lithium_residuals_mol=[0.0], pore_residuals_m3=[1e-20])
+    assert gates["pore_exact_zero_passed"] is False
+    assert gates["pore_residuals_rounded_or_truncated"] is False
+
+
+def test_stepwise_lumped_heat_balance_and_directional_plating_integrals():
+    config = lumped_thermal_config()
+    volume = config["cell_volume_m3"]
+    net_heat_density = 84.2 / volume
+    solution = _FakeStepSolution(
+        [0.0, 1.0],
+        {
+            "Volume-averaged cell temperature [K]": [298.15, 300.15],
+            "Volume-averaged total heating [W.m-3]": [2 * net_heat_density] * 2,
+            "Surface total cooling [W.m-3]": [-net_heat_density] * 2,
+            "Cell thermal volume [m3]": [volume] * 2,
+            "Negative electrode surface potential difference [V]": [0.02, 0.02],
+            "Negative electrode SEI film overpotential [V]": [0.03, 0.03],
+            "X-averaged negative electrode primary lithium plating volumetric interfacial current density [A.m-3]": [-1.0, 1.0],
+        },
+    )
+    record = thermal_and_plating_step_diagnostics(solution, thermal_config=config)
+    assert record["heat_balance_residual_j"] == pytest.approx(0.0, abs=1e-8)
+    assert record["negative_sei_included_overpotential_observed"] is True
+    assert record["deposition_flux_integral_mol"] > 0.0
+    assert record["stripping_flux_integral_mol"] > 0.0
+
+
+def test_arrhenius_reference_temperature_is_exactly_unity_and_invalid_state_fails():
+    assert all(
+        arrhenius_factor(298.15, energy) == 1.0
+        for energy in ACTIVATION_ENERGIES_J_MOL.values()
+    )
+    with pytest.raises(ValueError):
+        arrhenius_factor(0.0, 10.0)

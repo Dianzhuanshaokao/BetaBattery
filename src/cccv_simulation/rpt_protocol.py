@@ -291,9 +291,16 @@ def _negative_jtot_atol_audit_matches_batch(audit, batch, candidate_atol):
         state_count = entry.get("state_count")
         rhs_count = entry.get("rhs_count")
         alg_count = entry.get("alg_count")
-        if state_count == 180:
+        thermal_enabled = entry.get("negative_jtot_atol_thermal_enabled", False)
+        if type(thermal_enabled) is not bool:
+            return False
+        if thermal_enabled and state_count == 181:
+            expected_rhs, expected_alg = 153, 28
+        elif thermal_enabled and state_count == 182:
+            expected_rhs, expected_alg = 153, 29
+        elif not thermal_enabled and state_count == 180:
             expected_rhs, expected_alg = 152, 28
-        elif state_count == 181:
+        elif not thermal_enabled and state_count == 181:
             expected_rhs, expected_alg = 152, 29
         else:
             return False
@@ -326,6 +333,20 @@ def _negative_jtot_atol_audit_matches_batch(audit, batch, candidate_atol):
                 or type(entry.get("step_index")) is not int
                 or entry["step_index"] != step_index):
             return False
+        if thermal_enabled:
+            thermal = entry.get("thermal_state")
+            if (
+                not isinstance(thermal, Mapping)
+                or thermal.get("variable_name") != "Volume-averaged cell temperature [K]"
+                or thermal.get("rhs_count") != 153
+                or not isinstance(thermal.get("state_indices"), list)
+                or len(thermal["state_indices"]) != 1
+                or type(thermal["state_indices"][0]) is not int
+                or not 0 <= thermal["state_indices"][0] < rhs_count
+                or thermal.get("scale") != 298.15
+                or thermal.get("reference") != 0.0
+            ):
+                return False
         target_atols = entry.get("model_atol_values_at_state_indices")
         if (not isinstance(target_atols, list) or len(target_atols) != 5
                 or any(value != candidate_atol for value in target_atols)):
@@ -336,11 +357,13 @@ def _negative_jtot_atol_audit_matches_batch(audit, batch, candidate_atol):
                 or not isinstance(entry.get("cv_current_variable_aliases"), list)
                 or len(cv_indices) != len(cv_atols)):
             return False
-        if state_count == 180 and (cv_indices or cv_atols):
+        no_cv_count = 181 if thermal_enabled else 180
+        cv_count = 182 if thermal_enabled else 181
+        if state_count == no_cv_count and (cv_indices or cv_atols):
             return False
-        if state_count == 180 and entry["cv_current_variable_aliases"]:
+        if state_count == no_cv_count and entry["cv_current_variable_aliases"]:
             return False
-        if state_count == 181 and (
+        if state_count == cv_count and (
                 len(cv_indices) != 1
                 or type(cv_indices[0]) is not int
                 or cv_indices[0] < rhs_count or cv_indices[0] >= state_count
@@ -452,6 +475,7 @@ def run_nominal_rpt(
     anchor_at_0p1c_discharge=False, positive_current_candidate: bool = False,
     material_volume_porosity_candidate: bool = False,
     negative_jtot_atol_a_m2: float | None = None,
+    thermal_config: Mapping[str, Any] | None = None,
     incoming_protocol_mode: str = "m_cycle",
     method_contract=None, observed=None,
     on_accepted_batch=None, on_full_charge_state=None, publish_progress=None,
@@ -657,6 +681,8 @@ def run_nominal_rpt(
                     runner_kwargs["positive_current_candidate"] = True
                 if material_volume_porosity_candidate:
                     runner_kwargs["material_volume_porosity_candidate"] = True
+                if thermal_config is not None:
+                    runner_kwargs["thermal_config"] = thermal_config
                 if equation_diagnostic is not None:
                     runner_kwargs["equation_diagnostic"] = equation_diagnostic
                 if negative_jtot_atol_a_m2 is not None:
@@ -886,6 +912,8 @@ def run_nominal_rpt(
         "source": "joule_mj1_rpt.run_nominal_rpt",
         "material_volume_porosity_candidate": material_volume_porosity_candidate,
     }
+    if thermal_config is not None:
+        completion["thermal_config"] = dict(thermal_config)
     if incoming_protocol_mode == "nominal_cccv":
         completion["upstream_protocol_mode"] = "nominal_cccv"
         completion["incoming_protocol_code"] = history_code[
@@ -903,6 +931,8 @@ def run_nominal_rpt(
     result.update(status="completed", full_rpt_protocol_complete=full_rpt_protocol_complete,
                   continuation_state_provenance=completion, continuation_solution=state,
                   final_boundary=boundary, final_handoff=handoff, mechanical_lam_increment_mol=lam)
+    if thermal_config is not None:
+        result["thermal_config"] = dict(thermal_config)
     if anode_overhang_params is not None:
         result["anode_overhang_state"] = current_anode_overhang_state
     publish(result)
