@@ -206,6 +206,68 @@ def _rpt100_anchor_batch() -> dict[str, Any]:
     }
 
 
+def _validate_round0_zero_sealed_provenance(
+    provenance: Mapping[str, Any], observation_manifest: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Verify the archived pure-synthetic run and its complete RPT100 input inventory."""
+    sampling = provenance.get("sampling")
+    if not isinstance(sampling, Mapping):
+        raise ValueError("Round 0 provenance is missing its prior-sampling record")
+    if (
+        sampling.get("uses_real_cells") is not False
+        or sampling.get("candidate_count") != 64
+        or sampling.get("retries") != 0
+        or sampling.get("refills") != 0
+        or provenance.get("sealed_cells_accessed") != []
+        or provenance.get("test48_read") is not False
+    ):
+        raise ValueError("Round 0 provenance does not prove a fixed pure-synthetic 64-draw run")
+    if (
+        observation_manifest.get("all_64_attempts_terminal_before_open") is not True
+        or observation_manifest.get("allowed_cell_ids") != [55, 71, 54]
+        or observation_manifest.get("sealed_cells_accessed") != []
+        or observation_manifest.get("test48_read") is not False
+    ):
+        raise ValueError("Round 0 observation manifest does not prove the registered post-simulation Dev51 scope")
+    observations = observation_manifest.get("observations")
+    if not isinstance(observations, Mapping) or set(observations) != {"55", "71", "54"}:
+        raise ValueError("Round 0 observation inventory must contain only cells 55, 71 and 54")
+    inventory = []
+    for cell_id in (55, 71, 54):
+        item = observations[str(cell_id)]
+        if (
+            not isinstance(item, Mapping)
+            or item.get("cell_id") != cell_id
+            or item.get("rpt_cycle") != 100
+            or item.get("artifact") != f"observations/cell_{cell_id}_rpt100_qv.npy"
+            or not str(item.get("source_realpath", "")).endswith(
+                f"/observations/cell_{cell_id}/rpt_100/observation_qv.npy"
+            )
+        ):
+            raise ValueError(f"Round 0 observation inventory has an unexpected source for cell {cell_id}")
+        inventory.append({
+            "cell_id": cell_id,
+            "rpt_cycle": 100,
+            "source_realpath": str(item["source_realpath"]),
+            "artifact": str(item["artifact"]),
+        })
+    return {
+        "round0_sampling_uses_real_cells": False,
+        "round0_prior_draw_count": 64,
+        "round0_observation_opened_after_all_64_attempts_terminal": True,
+        "round0_observations": inventory,
+        "round0_sealed_cells_accessed": [],
+        "round0_test48_read": False,
+        "round0_sac_read": False,
+        "round0_cell_8_read": False,
+        "proof_basis": [
+            "hash-verified Round 0 provenance records uses_real_cells=false, zero retries/refills, and no sealed cells",
+            "hash-verified Round 0 observation manifest permits only cell 55/71/54 RPT100 after all 64 draws are terminal",
+            "the complete Round 0 input inventory contains no cell-8 or sac source path",
+        ],
+    }
+
+
 def _run_actual_cccv_candidate(
     *, coordinates: np.ndarray, prior_config: Mapping[str, Any], mechanism_config: Mapping[str, Any],
     p0_log10: Sequence[float], solver_config: Mapping[str, Any], domain_config: Mapping[str, Any],
@@ -620,13 +682,12 @@ def run_anchor(*, data_root: Path, round0_root: Path, output_dir: Path) -> dict[
     if len(curves_r0) != 64 or theta_r0.shape != (64, 11):
         raise ValueError("clean Round 0 source must provide exactly 64 pure-synthetic 11D draws and curves")
     provenance_r0 = json.loads((round0_root / "provenance.json").read_text(encoding="utf-8"))
-    if (
-        provenance_r0.get("sealed_cells_accessed") != []
-        or provenance_r0.get("test48_read") is not False
-        or provenance_r0.get("sac_read") is not False
-        or provenance_r0.get("cell_8_read") is not False
-    ):
-        raise ValueError("Round 0 provenance does not prove zero sealed or cell-8 observation reads")
+    round0_observation_manifest = json.loads(
+        (round0_root / "observations/manifest.json").read_text(encoding="utf-8")
+    )
+    zero_sealed_data_proof = _validate_round0_zero_sealed_provenance(
+        provenance_r0, round0_observation_manifest
+    )
 
     observed_qv, observation_path = track_a.load_cell8_rpt100_qv(data_root)
     if observation_path != data_root / "LG_MJ1/observations/cell_8/rpt_100/observation_qv.npy":
@@ -942,10 +1003,7 @@ def run_anchor(*, data_root: Path, round0_root: Path, output_dir: Path) -> dict[
             "sealed_six_cells_read": False,
             "sac_read": False,
             "zero_sealed_data_proof": {
-                "round0_sealed_cells_accessed": provenance_r0.get("sealed_cells_accessed"),
-                "round0_test48_read": provenance_r0.get("test48_read"),
-                "round0_sac_read": provenance_r0.get("sac_read"),
-                "round0_cell_8_read": provenance_r0.get("cell_8_read"),
+                **zero_sealed_data_proof,
                 "current_cell8_rpt_cycles_opened": [100],
             },
             "prior_conditioning": "joint uniform author box conditioned on registered MJ1 geometry and OCV; no clipping",

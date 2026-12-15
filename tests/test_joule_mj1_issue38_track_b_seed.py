@@ -63,6 +63,44 @@ def test_actual_anchor_conservation_helper_uses_strict_lithium_and_exact_pore_ga
     }) is False
 
 
+def test_round0_zero_sealed_proof_uses_the_complete_observation_manifest():
+    provenance = {
+        "sampling": {"uses_real_cells": False, "candidate_count": 64, "retries": 0, "refills": 0},
+        "sealed_cells_accessed": [],
+        "test48_read": False,
+    }
+    observations = {
+        str(cell_id): {
+            "cell_id": cell_id,
+            "rpt_cycle": 100,
+            "artifact": f"observations/cell_{cell_id}_rpt100_qv.npy",
+            "source_realpath": f"/data/LG_MJ1/observations/cell_{cell_id}/rpt_100/observation_qv.npy",
+        }
+        for cell_id in (55, 71, 54)
+    }
+    manifest = {
+        "all_64_attempts_terminal_before_open": True,
+        "allowed_cell_ids": [55, 71, 54],
+        "sealed_cells_accessed": [],
+        "test48_read": False,
+        "observations": observations,
+    }
+
+    proof = cell8_anchor._validate_round0_zero_sealed_provenance(provenance, manifest)
+
+    assert proof["round0_sac_read"] is False
+    assert proof["round0_cell_8_read"] is False
+    assert [item["cell_id"] for item in proof["round0_observations"]] == [55, 71, 54]
+    manifest["observations"]["8"] = {
+        "cell_id": 8,
+        "rpt_cycle": 200,
+        "artifact": "observations/cell_8_rpt200_qv.npy",
+        "source_realpath": "/data/LG_MJ1/observations/cell_8/rpt_200/observation_qv.npy",
+    }
+    with pytest.raises(ValueError, match="only cells 55, 71 and 54"):
+        cell8_anchor._validate_round0_zero_sealed_provenance(provenance, manifest)
+
+
 @pytest.mark.parametrize("cohort", ["test48", "sac", "validation", "unknown"])
 def test_preopen_guard_rejects_non_dev51_cohorts(cohort, tmp_path):
     with pytest.raises(ValueError, match="positive Dev51 allowlist"):
