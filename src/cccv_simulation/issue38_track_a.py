@@ -1597,6 +1597,7 @@ def _screen_one_candidate(
     reference: Mapping[str, Any],
     observed_qv: np.ndarray,
     source_kind: str = PURE_PRIOR_SOURCE_KIND,
+    flux_diagnostic_accumulators: bool = False,
 ) -> dict[str, Any]:
     if source_kind not in {PURE_PRIOR_SOURCE_KIND, CONDITIONED_BRACKET_SOURCE_KIND}:
         raise ValueError("11D candidate source kind is not registered")
@@ -1623,6 +1624,7 @@ def _screen_one_candidate(
         solver_config=solver_config,
         domain_config=domain_config,
         handoff=_placeholder_handoff(reservoir.__dict__),
+        flux_diagnostic_accumulators=flux_diagnostic_accumulators,
     )
     boundary, handoff, mechanical_lam, ledger = _initial_boundary_and_handoff(
         runner, reservoir.__dict__
@@ -3300,6 +3302,7 @@ def _build_thermal_cache_equivalence(
         domain_config=domain_config,
         handoff=handoff,
         thermal_config=thermal_config,
+        flux_diagnostic_accumulators=True,
     )
     cached_key = cached_runner.runtime_context_key()
     cached_initial_audit = evaluate_wetted_initial_state(
@@ -3332,6 +3335,7 @@ def _build_thermal_cache_equivalence(
         domain_config=domain_config,
         handoff=handoff,
         thermal_config=thermal_config,
+        flux_diagnostic_accumulators=True,
     )
     fresh_runner.step_runtime_cache = StepRuntimeCache()
     fresh_key = fresh_runner.runtime_context_key()
@@ -3924,6 +3928,7 @@ def _build_verified_anchor_tail(
         reference=reference,
         observed_qv=observed_qv,
         source_kind=PURE_PRIOR_SOURCE_KIND,
+        flux_diagnostic_accumulators=True,
     )
     candidate_result["candidate_provenance"] = {
         **candidate_result.get("candidate_provenance", {}),
@@ -4806,6 +4811,7 @@ def run_wave1a2(
         solver_config=sim_cfg["solver"],
         domain_config=domain_cfg,
         handoff=parent_handoff,
+        flux_diagnostic_accumulators=True,
     )
     p0_thermal_runner = _make_rpt_runner(
         candidate=p0_candidate,
@@ -4814,6 +4820,7 @@ def run_wave1a2(
         domain_config=domain_cfg,
         handoff=parent_handoff,
         thermal_config=thermal,
+        flux_diagnostic_accumulators=True,
     )
     p1_thermal_runner = _make_rpt_runner(
         candidate=p1_candidate,
@@ -4822,6 +4829,7 @@ def run_wave1a2(
         domain_config=domain_cfg,
         handoff=parent_handoff,
         thermal_config=thermal,
+        flux_diagnostic_accumulators=True,
     )
     high_h_runner = _make_rpt_runner(
         candidate=p0_candidate,
@@ -4830,6 +4838,7 @@ def run_wave1a2(
         domain_config=domain_cfg,
         handoff=parent_handoff,
         thermal_config=thermal_high_h,
+        flux_diagnostic_accumulators=True,
     )
     isothermal_key = p0_iso_runner.runtime_context_key()
     p0_thermal_key = p0_thermal_runner.runtime_context_key()
@@ -5001,6 +5010,7 @@ def run_wave1a2(
         domain_config=domain_cfg,
         reservoir_state=p0_candidate.reservoir_state,
         thermal_config=thermal,
+        flux_diagnostic_accumulators=True,
     )
     p0_boundary, p0_handoff, p0_lam, p0_initial_ledger = _initial_boundary_and_handoff(
         p0_initial_thermal_runner, p0_candidate.reservoir_state.__dict__
@@ -5069,6 +5079,7 @@ def run_wave1a2(
             domain_config=domain_cfg,
             reservoir_state=p0_candidate.reservoir_state,
             thermal_config=thermal,
+            flux_diagnostic_accumulators=True,
         )
         fine_boundary, fine_handoff, fine_lam, _fine_ledger = _initial_boundary_and_handoff(
             fine_runner, p0_candidate.reservoir_state.__dict__
@@ -5574,6 +5585,7 @@ def _wave1b_forward_factory(thermal_config: Mapping[str, Any] | None):
     from cccv_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
 
     def factory(**kwargs):
+        kwargs["flux_diagnostic_accumulators"] = True
         if thermal_config is not None:
             kwargs["thermal_config"] = dict(thermal_config)
         return JouleMj1WettedDomainForward(**kwargs)
@@ -6170,6 +6182,7 @@ def _wave1b_run_rpt(
         material_volume_porosity_candidate=True,
         negative_jtot_atol_a_m2=1e-10,
         thermal_config=thermal_config,
+        flux_diagnostic_accumulators=True,
         incoming_protocol_mode=incoming_mode,
         counterfactual_action_history=(
             list(engine._counterfactual_action_history)

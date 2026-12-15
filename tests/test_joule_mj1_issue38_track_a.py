@@ -625,6 +625,16 @@ def test_wave1b_shape_metrics_keep_unshifted_1c_errors_and_fixed_denominator():
     assert result["no_values_imputed"] is True
 
 
+def test_nominal_rpt_exposes_the_validated_model_ode_flux_accumulator_option():
+    from inspect import signature
+    from cccv_simulation.rpt_protocol import run_nominal_rpt
+
+    parameter = signature(run_nominal_rpt).parameters["flux_diagnostic_accumulators"]
+
+    assert parameter.kind.name == "KEYWORD_ONLY"
+    assert parameter.default is False
+
+
 def test_liquid_ledger_labels_raw_config_delta_and_strict_pore_gate_never_rounds():
     from cccv_simulation.issue38_track_a import initial_liquid_inventory_ledger
 

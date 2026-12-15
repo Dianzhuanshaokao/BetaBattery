@@ -480,6 +480,7 @@ def run_nominal_rpt(
     method_contract=None, observed=None,
     on_accepted_batch=None, on_full_charge_state=None, publish_progress=None,
     mode_c_rates: Sequence[float] | None = None,
+    flux_diagnostic_accumulators: bool = False,
     equation_diagnostic=None,
     m1_reference_capacity_ah: float | None = None,
     m1_reference_source: str | None = None,
@@ -517,6 +518,8 @@ def run_nominal_rpt(
         anode_overhang_state.validate(anode_overhang_params)
     if type(m1_only) is not bool:
         raise ValueError("m1_only must be boolean")
+    if type(flux_diagnostic_accumulators) is not bool:
+        raise TypeError("flux_diagnostic_accumulators must be a bool")
     if m1_reference_capacity_ah is not None:
         if isinstance(m1_reference_capacity_ah, bool) or not isinstance(
             m1_reference_capacity_ah, Real
@@ -676,6 +679,7 @@ def run_nominal_rpt(
                     volume_tolerance_m3=volume_tolerance_m3, max_step_duration=max_step_duration,
                     var_pts=var_pts, progress_callback=solver_progress,
                     step_runtime_cache=step_runtime_cache,
+                    flux_diagnostic_accumulators=flux_diagnostic_accumulators,
                 )
                 if positive_current_candidate:
                     runner_kwargs["positive_current_candidate"] = True
