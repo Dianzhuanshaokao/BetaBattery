@@ -531,6 +531,13 @@ class CoupledSystem:
         for b in range(self.n_branches):
             offset = self.n_rhs + b * self.len_alg_branch
             atol_vector[offset:offset + 5] = neg_jtot_atol
+        branch_current_atol = solver_cfg.get("branch_current_atol_a")
+        if branch_current_atol is not None:
+            branch_current_atol = float(branch_current_atol)
+            if not np.isfinite(branch_current_atol) or branch_current_atol <= 0.0:
+                raise ValueError("branch_current_atol_a must be positive finite")
+            current_offset = self.n_rhs + self.n_branches * self.len_alg_branch
+            atol_vector[current_offset:current_offset + self.n_branches] = branch_current_atol
         ids = np.concatenate((np.ones(self.n_rhs), np.zeros(self.n_alg)))
         setup = {
             "number_of_states": n,

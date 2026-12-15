@@ -33,6 +33,16 @@ class TwinRPTContractError(ValueError):
     """Raised when a continuous twin protocol request violates the contract."""
 
 
+# The coupled two-branch DAE has algebraic branch-current variables whose values
+# are near zero during zero-current RPT rests.  With the nominal single-branch
+# atol=1e-12 the IDA Newton correction test on these coupling currents can fail
+# (flag -4) even when the algebraic residual is ~5e-13; a 1e-10 A absolute
+# tolerance (3e-11 of the 3.5 Ah nominal current) restores exact zero-current
+# rest convergence without changing the physical rest current.  Applied only to
+# Issue #39 continuous twin RPT runs; the default Issue #37 solver is unchanged.
+BRANCH_CURRENT_ATOL_A = 1e-10
+
+
 def _phase_kwargs_for_rpt_step(spec: Mapping[str, Any]) -> dict[str, Any]:
     control = str(spec.get("control"))
     direction = str(spec.get("direction", "rest"))
@@ -285,6 +295,10 @@ def run_issue39_continuous_pairing(
             repo_root=Path(repo_root),
         )
         base_lam = float(comps["candidate"].parameter_values[LAM_PARAMETER])
+        comps = dict(comps)
+        solver_cfg = dict(comps["solver_cfg"])
+        solver_cfg["branch_current_atol_a"] = BRANCH_CURRENT_ATOL_A
+        comps["solver_cfg"] = solver_cfg
 
         def _default_factory(**kwargs: Any) -> Any:
             return OfficialTwinRPTExperiment.create(**kwargs, comps=comps)
@@ -419,6 +433,11 @@ def run_issue39_continuous_pairing(
         "end_cycle": int(end_cycle),
         "stages": stages,
         "pairing_config": config,
+        "solver_numerics": {
+            "branch_current_atol_a": BRANCH_CURRENT_ATOL_A,
+            "physical_rest_current_a": 0.0,
+            "reason": "two-branch coupling current absolute tolerance for zero-current RPT rest convergence",
+        },
         "diagnostics": diagnostics,
         "rpt_batch_summary_csv": str(rpt_csv) if rpt_all_rows else None,
         "arms": [
