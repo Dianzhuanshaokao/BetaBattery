@@ -37,6 +37,7 @@ from cccv_simulation.issue38_track_a import (
     validate_ai2020_clean_tail,
     validate_initial_liquid_integral_against_nominal_pore,
     verify_p1_fork_isolation,
+    _wave1b_assign_lifetime_history,
 )
 from cccv_simulation.wetted_domain_forward import (
     _apply_wetted_lumped_heat_generation_scaling,
@@ -2136,3 +2137,42 @@ def test_track_a_figure_exports_300_dpi_png_and_vector_svg(tmp_path):
         assert image.info["dpi"][0] == pytest.approx(300.0, abs=0.5)
     assert "<svg" in Path(outputs["svg"]).read_text(encoding="utf-8")
     assert Path(outputs["pdf_for_quality_audit"]).read_bytes().startswith(b"%PDF-")
+
+
+def test_wave1b_assigns_dmmhd_history_without_losing_the_rpt100_rpt_schedule():
+    from cccv_simulation.ageing_forward import _m_cycle_start_provenance
+
+    source = {
+        "cell_id": 8,
+        "completed_cycle": 100,
+        "rpt_cycle": 100,
+        "completed_event": "rpt100_two_mode_protocol_complete",
+        "completed_mode_rates": [0.1, 0.5],
+        "full_rpt_protocol_complete": True,
+        "next_m_cycle": 101,
+        "scope": "conditioned_rpt100_tail",
+        "conditioned_prefix_not_simulated": True,
+        "source_matched": False,
+        "completed_step_count": 74,
+        "expected_step_count": 74,
+        "completed_batch_count": 20,
+        "expected_batch_count": 20,
+        "protocol_code": "DMMMM",
+        "reference_id": "cell_8_fresh_first_logged_voltage",
+        "source": "issue38_track_a.clean_cell8_rpt100_rebuild",
+        "state_kind": "pybamm_solution",
+    }
+
+    normalized = _wave1b_assign_lifetime_history(source, history_code="DMMHD")
+    accepted = _m_cycle_start_provenance(
+        normalized,
+        101,
+        cell_id=8,
+        protocol_code="M",
+        history_code="DMMHD",
+    )
+
+    assert source["protocol_code"] == "DMMMM"
+    assert accepted["protocol_code"] == "DMMHD"
+    assert accepted["rpt_state_protocol_code"] == "DMMMM"
+    assert accepted["assigned_history_code"] == "DMMHD"

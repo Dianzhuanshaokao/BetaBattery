@@ -7384,6 +7384,43 @@ def _wave1b_load_parent(*, source_dir: Path):
     return summary, metadata, _load_solution_pickle(state_path), state_path
 
 
+def _wave1b_assign_lifetime_history(
+    source_provenance: Mapping[str, Any],
+    *,
+    history_code: str,
+) -> dict[str, Any]:
+    """Keep the RPT100 schedule code while assigning the Wave 1B life history."""
+    provenance = dict(source_provenance)
+    if provenance.get("protocol_code") != "DMMMM":
+        raise ValueError("Wave 1B RPT100 parent must retain its registered DMMMM RPT schedule")
+    if (
+        provenance.get("completed_event") != "rpt100_two_mode_protocol_complete"
+        or provenance.get("rpt_cycle") != RPT_CYCLE
+        or provenance.get("completed_cycle") != RPT_CYCLE
+        or provenance.get("full_rpt_protocol_complete") is not True
+        or provenance.get("completed_mode_rates") != [0.1, 0.5]
+        or provenance.get("next_m_cycle") != RPT_CYCLE + 1
+        or provenance.get("scope") != "conditioned_rpt100_tail"
+        or provenance.get("conditioned_prefix_not_simulated") is not True
+        or provenance.get("source_matched") is not False
+        or provenance.get("completed_step_count") != 74
+        or provenance.get("expected_step_count") != 74
+        or provenance.get("completed_batch_count") != 20
+        or provenance.get("expected_batch_count") != 20
+    ):
+        raise ValueError("Wave 1B RPT100 parent provenance does not identify the accepted two-mode anchor")
+    reference_id = provenance.get("reference_id")
+    if not isinstance(reference_id, str) or not reference_id.strip():
+        raise ValueError("Wave 1B RPT100 parent provenance requires a registered reference id")
+    if history_code != "DMMHD":
+        raise ValueError("Wave 1B lifetime history must remain the registered cell_8 DMMHD")
+    provenance["rpt_state_protocol_code"] = provenance["protocol_code"]
+    provenance["protocol_code"] = history_code
+    provenance["assigned_history_code"] = history_code
+    provenance["history_assignment_source"] = "issue38_track_a.wave1b_contract"
+    return provenance
+
+
 def _wave1b_prepare_arm(
     *,
     arm: str,
@@ -7418,7 +7455,11 @@ def _wave1b_prepare_arm(
         p0_log10=seven_d,
     )
     boundary, handoff = _restore_boundary(parent_metadata)
-    provenance = dict(parent_metadata["continuation_state_provenance"])
+    source_provenance = dict(parent_metadata["continuation_state_provenance"])
+    provenance = _wave1b_assign_lifetime_history(
+        source_provenance,
+        history_code="DMMHD",
+    )
     thermal_config = lumped_thermal_config() if is_lumped else None
     engine = _wave1b_new_engine(
         candidate=candidate,
@@ -7432,7 +7473,7 @@ def _wave1b_prepare_arm(
         domain_config=domain_config,
         thermal_config=thermal_config,
     )
-    return engine, candidate_coords, seven_d, thermal_config
+    return engine, candidate_coords, seven_d, thermal_config, source_provenance, provenance
 
 
 def _wave1b_build_analysis(
@@ -7675,7 +7716,14 @@ def run_wave1b_arm(
     ).load_li2025_7d_prior(root / "configs/internal/joule_mj1_7d_prior_margins.json")
     observations = load_cell8_wave1b_observations(data_root_path)
     reference = load_cell8_fresh_reference(data_root_path, protocol_code="DMMHD")
-    engine, coordinates, seven_d, thermal_config = _wave1b_prepare_arm(
+    (
+        engine,
+        coordinates,
+        seven_d,
+        thermal_config,
+        source_provenance,
+        provenance,
+    ) = _wave1b_prepare_arm(
         arm=arm,
         parent_metadata=parent_metadata,
         parent_solution=parent_solution,
@@ -7697,6 +7745,10 @@ def run_wave1b_arm(
         "simulation_role": "paired native counterfactual simulation, not an observation or parameter truth",
         "source_rpt100_checkpoint": str(parent_state_path),
         "source_1a2_summary": str(source / "1a2_summary.json"),
+        "source_rpt100_continuation_state_provenance": source_provenance,
+        "assigned_lifetime_history_code": provenance["assigned_history_code"],
+        "rpt_state_protocol_code": provenance["rpt_state_protocol_code"],
+        "history_assignment_source": provenance["history_assignment_source"],
         "sampling_coordinates_11d": list(coordinates),
         "seven_d_log10": list(seven_d),
         "seven_d_branch": "P1 changes only log10(k_Li) to the registered upper bound" if arm.endswith("P1") else "P0 Li2025 prior mode",
