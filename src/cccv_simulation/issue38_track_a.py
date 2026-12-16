@@ -1182,7 +1182,15 @@ def _hard_conservation_gate(
     }
 def _solution_endpoint_value(solution, variable_name: str, endpoint: int) -> float:
     try:
-        values = np.asarray(solution[variable_name].entries, dtype=np.float64).reshape(-1)
+        variable = solution[variable_name]
+        raw_values = getattr(variable, "entries", None)
+        if raw_values is None:
+            # PyBaMM exposes some scalar variables on single-state Solutions
+            # through a lightweight ``SimpleNamespace(data=...)`` wrapper.
+            raw_values = getattr(variable, "data", None)
+        if raw_values is None:
+            raise TypeError("processed variable has neither entries nor data")
+        values = np.asarray(raw_values, dtype=np.float64).reshape(-1)
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         raise ValueError(f"conservation closure is missing native variable {variable_name!r}") from exc
     if not values.size or not np.isfinite(values).all():

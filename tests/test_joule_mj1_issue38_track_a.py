@@ -32,6 +32,7 @@ from cccv_simulation.issue38_track_a import (
     _hard_conservation_gate,
     _collect_p1_cycle_step_records,
     _load_verified_cccv_anchor,
+    _solution_endpoint_value,
     thermal_and_plating_step_diagnostics,
     _integrate_dead_lithium_conversion,
     validate_ai2020_clean_tail,
@@ -1940,6 +1941,17 @@ def test_native_thermal_source_identity_is_detected_by_named_state():
             298.15,
             source_temperature_state_present=False,
         )
+
+
+def test_solution_endpoint_value_reads_scalar_py_bamm_data_wrapper():
+    class DataOnlySolution:
+        def __getitem__(self, name):
+            assert name == "Volume-averaged cell temperature [K]"
+            return SimpleNamespace(data=np.asarray([301.05225482]))
+
+    assert _solution_endpoint_value(
+        DataOnlySolution(), "Volume-averaged cell temperature [K]", -1
+    ) == pytest.approx(301.05225482)
 
 
 def test_half_wet_thermal_integral_scales_generation_once_only():
