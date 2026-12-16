@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -108,7 +109,7 @@ def main(argv=None):
         "cell55_historical_DHMMM_101_458": root / "cell55_rpt100_101_458_merged_analysis/full_report.json",
         "cell54_clean11d_DDHHH_101_500": root / "clean_cell_conditioned_11d_cell54_continuous_u0_101_500/full_report.json",
         "cell55_clean11d_DHMMM_421_500_chunk600": root / "clean_cell_conditioned_11d_cell55_continuous_u0_421_500_chunk600/full_report.json",
-        "cell71_clean11d_DHDHD_243_500_chunk600": root / "clean_cell_conditioned_11d_cell71_continuous_u0_243_500_chunk600/full_report.json",
+        "cell71_clean11d_DHDHD_407_500_chunk600_adaptive": root / "clean_cell_conditioned_11d_cell71_continuous_u0_407_500_chunk600_adaptive/full_report.json",
     }
     report_checks = []
     for label, path in reports.items():
@@ -136,6 +137,7 @@ def main(argv=None):
         71: [
             root / "clean_cell_conditioned_11d_cell71_continuous_u0_101_500",
             root / "clean_cell_conditioned_11d_cell71_continuous_u0_243_500_chunk600",
+            root / "clean_cell_conditioned_11d_cell71_continuous_u0_407_500_chunk600_adaptive",
         ],
     }
     for cell_id, label, protocol in ((54, "cell54_clean11d_DDHHH", "DDHHH"), (55, "cell55_clean11d_DHMMM", "DHMMM"), (71, "cell71_clean11d_DHDHD", "DHDHD")):
@@ -203,9 +205,18 @@ def main(argv=None):
                     / entry["arms"]["u3_uniform_lambda3"]["fixed_k_exposure_mol_s"]
                 )
         driver_checks.append(entry)
+    all_rates_positive = all(
+        math.isfinite(float(rate)) and float(rate) > 0.0
+        for entry in driver_checks
+        for arm in entry["arms"].values()
+        for rate in arm["branch_lam_rates_mol_per_s"]
+    ) if driver_checks else False
     payload = {
         "schema_version": 1,
         "artifact_kind": "issue39_fixed_k_exposure_linearity_and_stage_validation",
+        "all_branch_lam_rates_positive_finite": bool(all_rates_positive),
+        "reference_start_cycle": 100,
+        "pre_start_cycles_not_simulated": 100,
         "definitions": {
             "fixed_k_exposure": "Delta_E = sum_branch(Delta_lam_branch_mol / k_branch_s^-1); units mol.s",
             "interpretation_limit": "per-unit-k stress exposure integrated along the actual branch trajectory, not a hypothetical fixed-k0 counterfactual trajectory; path dependence under changed k is not inverted",

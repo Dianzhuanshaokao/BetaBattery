@@ -205,6 +205,20 @@ def validate_early_observations(
         channel = str(record.get("channel", ""))
         if channel not in channels and record.get("synthetic") is not True:
             raise Clean7DEarlyError(f"unsupported early observation channel: {channel!r}")
+        if (
+            role == "train"
+            and record.get("synthetic") is not True
+            and cell_id
+            not in set(
+                int(v)
+                for v in contract["authorization_audit"].get(
+                    "authorized_clean_7d_early_training_observations", []
+                )
+            )
+        ):
+            raise Clean7DEarlyError(
+                f"no explicit early-window observation authorization for training cell {cell_id}"
+            )
         value = record.get("value")
         values = np.asarray(value, dtype=float).reshape(-1) if np.ndim(value) > 0 else np.asarray([value], dtype=float)
         if values.size == 0 or not np.isfinite(values).all():

@@ -112,6 +112,7 @@ class OfficialTwinRPTExperiment:
                 self.phase_chunk_duration_s = (
                     None if phase_chunk_duration_s is None else float(phase_chunk_duration_s)
                 )
+                self.phase_min_chunk_duration_s = 10.0
                 if self.phase_chunk_duration_s is not None and (
                     not math.isfinite(self.phase_chunk_duration_s)
                     or self.phase_chunk_duration_s <= 0.0
@@ -141,8 +142,10 @@ class OfficialTwinRPTExperiment:
                 event_completed = False
                 final_event_values = None
                 chunk_index = 0
+                current_chunk_duration = float(self.phase_chunk_duration_s)
+                fallback_events: list[dict[str, Any]] = []
                 while remaining > 1e-9:
-                    duration = min(self.phase_chunk_duration_s, remaining)
+                    duration = min(current_chunk_duration, remaining)
                     chunk_kwargs = dict(phase_kwargs)
                     chunk_kwargs.update(
                         {
@@ -152,7 +155,25 @@ class OfficialTwinRPTExperiment:
                             "t_eval": np.array([0.0, duration]),
                         }
                     )
-                    chunk_record = super()._run_generic_phase(**chunk_kwargs)
+                    try:
+                        chunk_record = super()._run_generic_phase(**chunk_kwargs)
+                    except RuntimeError as exc:
+                        if duration <= self.phase_min_chunk_duration_s + 1e-12:
+                            raise RuntimeError(
+                                f"{phase_label} adaptive chunk solve failed at minimum chunk "
+                                f"{duration:g}s: {exc}"
+                            ) from exc
+                        fallback_events.append(
+                            {
+                                "failed_chunk_duration_s": float(duration),
+                                "remaining_s": float(remaining),
+                                "error": str(exc),
+                            }
+                        )
+                        current_chunk_duration = max(
+                            self.phase_min_chunk_duration_s, duration / 2.0
+                        )
+                        continue
                     total_duration += float(chunk_record["duration_s"])
                     final_event_values = chunk_record.get("final_event_values")
                     chunk_index += 1
@@ -184,6 +205,8 @@ class OfficialTwinRPTExperiment:
                     "diagnostics": self.diagnostics(),
                     "chunk_count": len(chunk_records),
                     "chunk_duration_s": self.phase_chunk_duration_s,
+                    "final_chunk_duration_s": float(current_chunk_duration),
+                    "adaptive_fallback_events": fallback_events,
                 }
                 if metadata:
                     combined.update(metadata)
