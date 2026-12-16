@@ -66,7 +66,7 @@ def _generate_candidates(prior_config, mean_coordinates, count, *, sampling_mode
         return True
 
     if sampling_mode == "prior":
-        from identification_11d.sbi_0p1c_prior import sample_prior
+        from identification_11d.startpoint_prior import sample_prior
 
         sampled, report = sample_prior(prior_config, count, seed=prior_seed)
         for row in sampled:

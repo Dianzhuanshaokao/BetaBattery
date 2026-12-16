@@ -32,7 +32,7 @@ from identification_11d.endpoint_dataset import (
     save_endpoint_sbi_dataset,
 )
 from identification_11d.endpoint_runner import run_endpoint_rpt200_0p1c_batch
-from identification_11d.sbi_0p1c_prior import sample_prior
+from identification_11d.startpoint_prior import sample_prior
 from identification_11d.endpoint_sbi import EndpointRPTCondition
 from identification_7d.fixed_parameters import build_endpoint_fixed_parameter_candidate
 from cccv_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
