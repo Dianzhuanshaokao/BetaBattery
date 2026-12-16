@@ -1260,6 +1260,30 @@ def test_tail_checkpoint_payload_accepts_detached_native_checkpoint():
     assert payload["handoff"]["target_pore_volume_m3"] == 4e-6
 
 
+def test_manual_rpt_failure_details_keep_nested_forward_solver_diagnostic():
+    from cccv_simulation.issue38_track_a import _rpt_batch_failure_details
+
+    details = _rpt_batch_failure_details({
+        "status": "cycle_solver_failed",
+        "forward": {
+            "status": "failed",
+            "failure_message": "registered solver failure",
+            "failure_traceback": "solver traceback",
+            "failure_step_diagnostic": {"phase": "RPT100 full_charge"},
+        },
+        "boundary_update": {"accepted": False},
+        "dryout_observables": {"physical_state_valid": True},
+    })
+
+    assert details["failure_message"] == "registered solver failure"
+    assert details["failure_traceback"] == "solver traceback"
+    assert details["forward_status"] == "failed"
+    assert details["forward_failure_step_diagnostic"] == {
+        "phase": "RPT100 full_charge"
+    }
+    assert details["boundary_update"] == {"accepted": False}
+
+
 def test_clean_rpt100_tail_rebuilds_each_batch_runner_for_current_handoff(monkeypatch):
     import cccv_simulation.issue38_track_a as track_a
     import cccv_simulation.wetted_domain_forward as wetted_forward

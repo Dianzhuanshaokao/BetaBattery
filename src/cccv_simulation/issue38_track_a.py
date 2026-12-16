@@ -2393,6 +2393,22 @@ def _candidate_indexed_conservation_rows(
     return sorted(rows, key=lambda row: (row["candidate_index"], row["run_role"]))
 
 
+def _rpt_batch_failure_details(coupled: Mapping[str, Any]) -> dict[str, Any]:
+    forward = coupled.get("forward")
+    if not isinstance(forward, Mapping):
+        forward = {}
+    return {
+        "failure_message": coupled.get("failure_message") or forward.get("failure_message"),
+        "failure_traceback": coupled.get("failure_traceback") or forward.get("failure_traceback"),
+        "forward_status": forward.get("status"),
+        "forward_failure_step_diagnostic": _json_value(
+            forward.get("failure_step_diagnostic")
+        ),
+        "boundary_update": _json_value(coupled.get("boundary_update")),
+        "dryout_observables": _json_value(coupled.get("dryout_observables")),
+    }
+
+
 def _manual_rpt_history(
     *,
     runner,
@@ -2467,11 +2483,11 @@ def _manual_rpt_history(
                 ),
             )
         if coupled.get("status") != "completed":
+            failure_details = _rpt_batch_failure_details(coupled)
             return {
                 "status": "failed",
                 "failed_batch_index": int(batch["batch_index"]),
-                "failure_message": coupled.get("failure_message"),
-                "failure_traceback": coupled.get("failure_traceback"),
+                **failure_details,
                 "completed_batch_count": len(records),
                 "completed_step_count": step_count,
                 "batch_records": records,
@@ -5926,6 +5942,8 @@ def run_wave1a2(
             "accepted_batch_count": p0_full_rpt.get("completed_batch_count"),
             "completed_step_count": p0_full_rpt.get("completed_step_count"),
             "full_rpt_protocol_complete": p0_full_rpt.get("full_rpt_protocol_complete"),
+            "failed_batch_index": p0_full_rpt.get("failed_batch_index"),
+            "forward_status": p0_full_rpt.get("forward_status"),
             "scope": (
                 p0_full_rpt.get("continuation_state_provenance", {}).get("scope")
                 if isinstance(p0_full_rpt.get("continuation_state_provenance"), Mapping)
@@ -5939,6 +5957,11 @@ def run_wave1a2(
             "runtime_sec": rpt_cycle_runtime_s,
             "failure_message": p0_full_rpt.get("failure_message"),
             "failure_traceback": p0_full_rpt.get("failure_traceback"),
+            "forward_failure_step_diagnostic": p0_full_rpt.get(
+                "forward_failure_step_diagnostic"
+            ),
+            "boundary_update": p0_full_rpt.get("boundary_update"),
+            "dryout_observables": p0_full_rpt.get("dryout_observables"),
             "initial_liquid_inventory_ledger": p0_initial_ledger,
             "step_diagnostics": p0_rpt_step_records,
         },
