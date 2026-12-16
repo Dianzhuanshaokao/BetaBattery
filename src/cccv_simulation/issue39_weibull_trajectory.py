@@ -40,20 +40,27 @@ DRIVER_DEFINITION = {
 }
 
 
-def _metadata_files(state_dir: Path) -> list[tuple[int, Path]]:
-    entries = []
-    for path in Path(state_dir).glob("cycle_*.json"):
-        if path.name.endswith(".history.json"):
-            continue
-        match = _CYCLE_FILE.match(path.name)
-        if match:
-            entries.append((int(match.group(1)), path))
+def _metadata_files(state_dir: Path | Sequence[Path]) -> list[tuple[int, Path]]:
+    dirs = [Path(state_dir)] if isinstance(state_dir, (str, Path)) else [Path(item) for item in state_dir]
+    entries: list[tuple[int, Path]] = []
+    seen_cycles: set[int] = set()
+    for directory in dirs:
+        for path in directory.glob("cycle_*.json"):
+            if path.name.endswith(".history.json"):
+                continue
+            match = _CYCLE_FILE.match(path.name)
+            if match:
+                cycle = int(match.group(1))
+                if cycle in seen_cycles:
+                    raise WeibullModelError(f"duplicate cycle {cycle} across state directories")
+                seen_cycles.add(cycle)
+                entries.append((cycle, path))
     entries.sort(key=lambda item: item[0])
     return entries
 
 
 def extract_mechanical_lam_history(
-    state_dir: Path,
+    state_dir: Path | Sequence[Path],
     *,
     cell_id: int,
     initial_lam_mol: float,
@@ -68,7 +75,10 @@ def extract_mechanical_lam_history(
     extraction metadata including raw actual-parameter LAM loss for audit.
     """
 
-    state_dir = Path(state_dir)
+    if isinstance(state_dir, (str, Path)):
+        state_dir_display = str(Path(state_dir))
+    else:
+        state_dir_display = [str(Path(item)) for item in state_dir]
     initial = float(initial_lam_mol)
     if not math.isfinite(initial) or initial < 0.0:
         raise WeibullModelError("initial_lam_mol must be finite and nonnegative")
@@ -76,7 +86,7 @@ def extract_mechanical_lam_history(
         raise WeibullModelError("reference_scale must be positive finite")
     files = _metadata_files(state_dir)
     if not files:
-        raise WeibullModelError(f"no cycle state metadata found in {state_dir}")
+        raise WeibullModelError(f"no cycle state metadata found in {state_dir_display}")
     cycles: list[int] = []
     deltas: list[float] = []
     raw_deltas: list[float] = []
@@ -161,7 +171,7 @@ def extract_mechanical_lam_history(
         reference_scale=float(reference_scale),
     )
     return history, {
-        "state_dir": str(state_dir),
+        "state_dir": state_dir_display,
         "arm": next(iter(arm_names)),
         "n_snapshots": len(cycles),
         "first_cycle": cycles[0],

@@ -578,3 +578,48 @@ def test_rpt_conservation_summary_flags_branch_audit_failure():
         ]
     }
     assert _rpt_conservation_summary([bad])["all_branch_audits_passed"] is False
+
+
+def test_history_load_accepts_legacy_identity_missing_nonactive_tier_flag(tmp_path):
+    from cccv_simulation.issue39_history import build_checkpoint_identity, load_continuous_runner_state, save_continuous_runner_state
+
+    checkpoint = tmp_path / "endpoint_checkpoint.json"
+    checkpoint.write_text("{}", encoding="utf-8")
+    identity = build_checkpoint_identity(
+        checkpoint,
+        cell_id=55,
+        rpt_cycle=100,
+        protocol_history="DHMMM",
+        clean_lineage_verified=False,
+        lineage_tier="historical_mechanism",
+        lineage_label="historical_mechanism_stage_a_cell55_lineage_limited",
+    )
+    # Simulate an old saved history whose identity predates the clean-11D tier flag.
+    saved_identity = dict(identity)
+    saved_identity.pop("clean_cell_conditioned_11d_prior7d_mechanism_only")
+    arm = _FakeArm("t1_twin_r1", [0.8, 0.2], [1.0, 1.0])
+    base = _FakeRunner(arm, base_lam=1.0)
+    runner = _FakeRunner(arm, base_lam=1.0)
+    # FakeRunner must expose the historical tier flag for save validation.
+    saved_identity["historical_mechanism_only"] = True
+    path = tmp_path / "cycle_0101.npz"
+    save_continuous_runner_state(
+        runner,
+        path,
+        checkpoint_identity=saved_identity,
+        history_rows=[{"cycle": 101, "model_time_s": 1.0}],
+        last_cycle=101,
+        next_cycle=102,
+    )
+    # Rewrite metadata identity exactly as an older file lacking the new flag.
+    history_path = path.with_suffix(".history.json")
+    payload = json.loads(history_path.read_text(encoding="utf-8"))
+    payload["checkpoint_identity"].pop("clean_cell_conditioned_11d_prior7d_mechanism_only", None)
+    history_path.write_text(json.dumps(payload), encoding="utf-8")
+    loaded = load_continuous_runner_state(
+        base,
+        path,
+        expected_checkpoint_identity=identity,
+        expected_next_cycle=102,
+    )
+    assert loaded["next_cycle"] == 102

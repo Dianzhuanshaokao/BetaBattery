@@ -245,6 +245,14 @@ def load_continuous_runner_state(
             "saved state lacks clean, historical, synthetic-reference or clean-11D-conditioned lineage attestation"
         )
     for key, expected in expected_checkpoint_identity.items():
+        if (
+            key not in identity
+            and expected is False
+            and key.endswith("_mechanism_only")
+        ):
+            # Backward compatibility for states saved before an additional
+            # non-active mechanism-tier flag was added; absent means False.
+            continue
         if identity.get(key) != expected:
             raise HistoryStateError(
                 f"checkpoint identity mismatch for {key}: {identity.get(key)!r} != {expected!r}"
