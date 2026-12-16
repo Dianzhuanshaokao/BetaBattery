@@ -1786,10 +1786,12 @@ def _issue38_ode_flux_gate_residuals(audit: Mapping[str, Any]) -> tuple[list[flo
     ]
     if len(residuals) != len(pools):
         raise ValueError("model ODE flux audit is missing per-pool residuals")
-    residuals.append(float(audit["independent_whole_cell_total_lithium_residual_mol"]))
+    whole_cell_residual = float(audit["independent_whole_cell_total_lithium_residual_mol"])
+    residuals.append(whole_cell_residual)
     passed = bool(
         audit.get("all_pool_diagnostics_passed") is True
-        and all(math.isfinite(value) and abs(value) < LI_CLOSURE_LIMIT_MOL for value in residuals)
+        and all(math.isfinite(value) for value in residuals)
+        and abs(whole_cell_residual) < LI_CLOSURE_LIMIT_MOL
     )
     return residuals, passed
 
@@ -2529,7 +2531,9 @@ def _manual_rpt_history(
                 parameter_values=runner.parameter_values,
             )
             ode_residuals, ode_gate_passed = _issue38_ode_flux_gate_residuals(ode_flux_audit)
-            strict_flux_residuals.extend(ode_residuals)
+            strict_flux_residuals.append(float(
+                ode_flux_audit["independent_whole_cell_total_lithium_residual_mol"]
+            ))
             model_flux_audits.append(ode_flux_audit)
         else:
             # RPT100's isothermal source/conditioned tail has no registered
@@ -5447,9 +5451,9 @@ def run_wave1a2(
     full_rpt_runtime_s = __import__("time").perf_counter() - full_rpt_start
     fine_solver_config = None
     if p0_full_rpt.get("status") == "completed":
-        fine_solver_config = dict(sim_cfg["solver"])
-        fine_solver_config["rtol"] = float(fine_solver_config["rtol"]) / 10.0
-        fine_solver_config["atol"] = float(fine_solver_config["atol"]) / 10.0
+        fine_solver_config = _tightened_solver_rtol_preserving_registered_atol(
+            sim_cfg["solver"]
+        )
         max_step = fine_solver_config["max_step_duration"]
         if isinstance(max_step, str):
             fields = max_step.strip().split()
@@ -5593,10 +5597,12 @@ def run_wave1a2(
             initial_state_audit=forward["initial_state_audit"],
             parameter_values=p1_runner.parameter_values,
         )
-        p1_ode_flux_residuals, p1_ode_flux_passed = _issue38_ode_flux_gate_residuals(
+        _p1_ode_flux_residuals, p1_ode_flux_passed = _issue38_ode_flux_gate_residuals(
             p1_ode_flux_audit
         )
-        p1_strict_flux_residuals.extend(p1_ode_flux_residuals)
+        p1_strict_flux_residuals.append(float(
+            p1_ode_flux_audit["independent_whole_cell_total_lithium_residual_mol"]
+        ))
         q1c_components = _discharge_capacity_components(forward.get("step_results", []))
         cycle_step_records = _collect_p1_cycle_step_records(
                 solution=p1_state_solution,

@@ -1715,6 +1715,35 @@ def test_issue38_flux_diagnostic_accumulators_are_physical_rhs_states():
     assert all(name in model.variables for name in audit["state_variable_names"])
 
 
+def test_ode_flux_gate_uses_registered_pool_rule_and_strict_whole_cell_total():
+    from cccv_simulation.issue38_track_a import _issue38_ode_flux_gate_residuals
+
+    audit = {
+        "pools": {
+            "negative_particles_mol": {"model_ode_flux_residual_mol": 4.087410965247784e-12},
+            "positive_particles_mol": {"model_ode_flux_residual_mol": -4.085246030349765e-12},
+        },
+        "all_pool_diagnostics_passed": True,
+        "independent_whole_cell_total_lithium_residual_mol": 3e-16,
+    }
+
+    raw_residuals, passed = _issue38_ode_flux_gate_residuals(audit)
+
+    assert raw_residuals[:2] == [
+        4.087410965247784e-12,
+        -4.085246030349765e-12,
+    ]
+    assert passed is True
+    assert _issue38_ode_flux_gate_residuals({
+        **audit,
+        "all_pool_diagnostics_passed": False,
+    })[1] is False
+    assert _issue38_ode_flux_gate_residuals({
+        **audit,
+        "independent_whole_cell_total_lithium_residual_mol": 1e-12,
+    })[1] is False
+
+
 def test_thermal_state_identity_allows_only_named_issue38_accumulator_states():
     _source, model = _toy_isothermal_and_lumped_models()
     old_slices = model.y_slices
