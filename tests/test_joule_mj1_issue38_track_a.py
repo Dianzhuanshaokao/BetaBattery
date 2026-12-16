@@ -2125,6 +2125,99 @@ def test_track_a_figure_manifest_keeps_incomplete_arms_out_of_measured_status():
     assert availability[track_a_figures.FIGURES[1]]["status"] == "partially_measured_or_unmeasured"
     assert availability[track_a_figures.FIGURES[1]]["incomplete_arms"] == ["iso_P0"]
     assert availability[track_a_figures.FIGURES[1]]["tables"]["observed_cycle_capacity_rows"]["row_count"] == 1
+    assert availability[track_a_figures.FIGURES[3]]["tables"]["sham_rows"]["row_count"] == 0
+    assert availability[track_a_figures.FIGURES[3]]["tables"]["sham_rows"]["plot_row_count"] == 0
+
+
+def test_track_a_figure_availability_excludes_placeholder_interaction_rows():
+    placeholder = {"dd_j_mAh": None, "dd_G_H_minus_D_mAh": None}
+    arms = {
+        arm: {
+            "status": "incomplete_or_failed",
+            "interaction_rows": [dict(placeholder)] if arm in {"iso_P0", "iso_P1"} else [],
+        }
+        for arm in track_a_figures.ARM_NAMES
+    }
+
+    availability = track_a_figures._data_availability(arms)[track_a_figures.FIGURES[3]]
+    interaction = availability["tables"]["interaction_rows"]
+
+    assert interaction["row_count"] == 2
+    assert interaction["arms_with_rows"] == ["iso_P0", "iso_P1"]
+    assert interaction["plot_row_count"] == 0
+    assert interaction["arms_with_plot_data"] == []
+    assert availability["arms_with_data"] == []
+
+
+def test_partial_track_a_summary_never_reports_schema_placeholder_flux_as_measured():
+    incomplete = {
+        "status": "incomplete_or_failed",
+        "thermal_time_constant_s": 359.2,
+        "mechanism_analysis": {
+            "directional_integrals_by_action_branch": {
+                "H": {"deposition_mol": 0.0, "stripping_mol": 0.0},
+                "D": {"deposition_mol": 0.0, "stripping_mol": 0.0},
+            },
+            "reversible_plated_lithium_benchmarks": {"0.000634": {}},
+        },
+        "recovery_analysis": {"post_rpt_shape_comparison": {"status": "incomplete"}},
+        "interaction_rows": [],
+        "probe_rows": [],
+        "sham_rows": [],
+        "completed_rpt_cycles": [200, 300, 400],
+    }
+    arms = {arm: incomplete if arm == "lumped_P0" else {} for arm in track_a_figures.ARM_NAMES}
+    summary = track_a_figures._scientific_summary(
+        arms,
+        artifact_paths={"lumped_P0": "arm_lumped_P0.json"},
+        data_dir=Path("."),
+    )
+
+    assert "预置的零值不作为观测" in summary
+    assert "热松弛的间接记忆与直接温度效应均不可估计" in summary
+    assert "沉积/剥离/死锂转化 = 0.0000/0.0000" not in summary
+
+
+def test_partial_track_a_plating_figure_builds_five_separate_diagnostic_panels():
+    figure = track_a_figures._plot_plating_dead_fluxes({}, "required panel data are absent")
+    try:
+        assert len(figure.axes) == 5
+        assert [axis.get_ylabel() for axis in figure.axes] == [
+            "Reversible Li (mol)",
+            "Dead Li (mol)",
+            "Deposition (mol)",
+            "Stripping (mol)",
+            "Plating overpotential (V)",
+        ]
+    finally:
+        track_a_figures.plt.close(figure)
+
+
+def test_partial_track_a_thermal_figure_deduplicates_arm_legend_entries():
+    payload = {
+        "status": "incomplete_or_failed",
+        "time_traces": [
+            {
+                "time_s": [0.0, 1.0],
+                "temperature_k": [298.15, 298.2],
+                "voltage_v": [3.7, 3.8],
+                "current_a": [1.0, 0.0],
+            },
+            {
+                "time_s": [1.0, 2.0],
+                "temperature_k": [298.2, 298.25],
+                "voltage_v": [3.8, 4.0],
+                "current_a": [0.0, 0.0],
+            },
+        ],
+    }
+    figure = track_a_figures._plot_thermal_traces(Path("."), {"iso_P0": payload}, "no traces")
+    try:
+        for axis in figure.axes:
+            labels = [text.get_text() for text in axis.get_legend().get_texts()]
+            assert labels == ["iso_P0"]
+    finally:
+        track_a_figures.plt.close(figure)
 
 
 def test_track_a_figure_source_csv_deduplicates_shared_cell8_observations():

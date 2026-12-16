@@ -22,7 +22,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.transforms import ScaledTranslation
+from matplotlib.lines import Line2D
 
 
 ARM_NAMES = ("iso_P0", "lumped_P0", "iso_P1", "lumped_P1")
@@ -144,6 +144,11 @@ def _incomplete_arm_names(arms: Mapping[str, Mapping[str, Any]]) -> list[str]:
     ]
 
 
+def _status_title(title: str, arms: Mapping[str, Mapping[str, Any]]) -> str:
+    complete = sum(arms.get(arm, {}).get("status") == "completed" for arm in ARM_NAMES)
+    return f"{title}\nDiagnostic only · {complete}/{len(ARM_NAMES)} arms complete"
+
+
 def _mark_unmeasured(ax, reason: str) -> None:
     wrapped = textwrap.fill(reason, width=25)
     ax.text(
@@ -165,7 +170,6 @@ def _annotate_missing_arms(
     available: set[str],
     *,
     extra: str = "",
-    incomplete_arms: Sequence[str] = (),
 ) -> list[str]:
     missing = [arm for arm in ARM_NAMES if arm not in available]
     labels = []
@@ -173,8 +177,6 @@ def _annotate_missing_arms(
         labels.append("Unmeasured: " + ", ".join(missing))
     if extra:
         labels.append(extra)
-    if incomplete_arms:
-        labels.append("Incomplete: " + ", ".join(incomplete_arms))
     if labels:
         label = "; ".join(labels)
         ax.text(
@@ -205,7 +207,8 @@ def _plot_thermal_traces(figures_dir: Path, arms: Mapping[str, Mapping[str, Any]
                 time = np.asarray(trace.get("time_s", []), dtype=np.float64)
                 value = np.asarray(trace.get(field, []), dtype=np.float64)
                 if time.size >= 2 and value.shape == time.shape and np.isfinite(time).all() and np.isfinite(value).all():
-                    ax.plot(time / 3600.0, value, color=COLORS[arm], lw=1.15, label=arm)
+                    label = arm if arm not in available_arms else "_nolegend_"
+                    ax.plot(time / 3600.0, value, color=COLORS[arm], lw=1.15, label=label)
                     plotted = True
                     available_arms.add(arm)
         ax.set_ylabel(ylabel)
@@ -213,12 +216,10 @@ def _plot_thermal_traces(figures_dir: Path, arms: Mapping[str, Mapping[str, Any]
             _mark_unmeasured(ax, reason)
         else:
             ax.legend(frameon=False, ncol=2, fontsize=8)
-            _annotate_missing_arms(
-                ax, available_arms, incomplete_arms=_incomplete_arm_names(arms)
-            )
+            _annotate_missing_arms(ax, available_arms)
         ax.spines[["top", "right"]].set_visible(False)
-    axes[-1].set_xlabel("Elapsed time (h)")
-    fig.suptitle("Thermal, voltage, and current traces")
+    axes[-1].set_xlabel("Elapsed model time (h; gaps are unrecorded)")
+    fig.suptitle(_status_title("Thermal, voltage, and current traces", arms))
     return fig
 
 
@@ -249,14 +250,13 @@ def _plot_cycle_capacity(arms: Mapping[str, Mapping[str, Any]], reason: str):
             observed_plotted = True
     ax.set_xlabel("Cycle")
     ax.set_ylabel("1C discharge capacity (Ah)")
-    ax.set_title("Four-arm 1C capacity and cell_8 observations")
+    fig.suptitle(_status_title("Four-arm 1C capacity and cell_8 observations", arms))
     if plotted:
         ax.legend(frameon=False, fontsize=8, ncol=2)
         _annotate_missing_arms(
             ax,
             available_arms,
             extra="cell_8 observations" if not observed_plotted else "",
-            incomplete_arms=_incomplete_arm_names(arms),
         )
     else:
         _mark_unmeasured(ax, reason)
@@ -265,14 +265,16 @@ def _plot_cycle_capacity(arms: Mapping[str, Mapping[str, Any]], reason: str):
 
 
 def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str):
-    fig, axes = plt.subplots(4, 1, figsize=(7.2, 6.8), sharex=True, constrained_layout=True)
+    fig, axes = plt.subplots(5, 1, figsize=(7.2, 9.6), sharex=True)
+    fig.subplots_adjust(left=0.20, right=0.98, top=0.855, bottom=0.08, hspace=0.18)
     panels = (
-        ("reversible_plated_li_mol", "Reversible plated Li (mol)"),
+        ("reversible_plated_li_mol", "Reversible Li (mol)"),
         ("dead_li_mol", "Dead Li (mol)"),
-        ("deposition_mol", "Cumulative deposition (mol)"),
+        ("deposition_mol", "Deposition (mol)"),
+        ("stripping_mol", "Stripping (mol)"),
     )
-    any_measured = False
-    for ax, (field, ylabel) in zip(axes, panels, strict=True):
+    available_arms_all_panels: set[str] = set()
+    for ax, (field, ylabel) in zip(axes[:4], panels, strict=True):
         plotted = False
         available_arms = set()
         for arm, payload in arms.items():
@@ -281,39 +283,18 @@ def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str
             value = np.asarray([row.get(field) for row in rows], dtype=np.float64)
             valid = np.isfinite(time) & np.isfinite(value)
             if np.count_nonzero(valid) >= 2:
-                label = f"{arm} deposition" if field == "deposition_mol" else arm
+                label = arm if arm not in available_arms else "_nolegend_"
                 ax.plot(time[valid] / 3600.0, value[valid], color=COLORS[arm], lw=1.2, label=label)
                 plotted = True
                 available_arms.add(arm)
         if not plotted:
             _mark_unmeasured(ax, reason)
         else:
-            any_measured = True
-            ax.legend(frameon=False, fontsize=8, ncol=2)
-            _annotate_missing_arms(
-                ax, available_arms, incomplete_arms=_incomplete_arm_names(arms)
-            )
+            _annotate_missing_arms(ax, available_arms)
+            available_arms_all_panels.update(available_arms)
         ax.set_ylabel(ylabel)
         ax.spines[["top", "right"]].set_visible(False)
     axes[-1].set_xlabel("Elapsed time (h)")
-    axes[-1].set_ylabel("Directional Li transfer (mol)")
-    if any_measured:
-        for arm, payload in arms.items():
-            rows = _records(payload, "lithium_flux_rows")
-            time = np.asarray([row.get("time_s") for row in rows], dtype=np.float64)
-            value = np.asarray([row.get("stripping_mol") for row in rows], dtype=np.float64)
-            valid = np.isfinite(time) & np.isfinite(value)
-            if np.count_nonzero(valid) >= 2:
-                axes[-1].plot(
-                    time[valid] / 3600.0,
-                    value[valid],
-                    color=COLORS[arm],
-                    lw=1.0,
-                    ls="--",
-                    label=f"{arm} stripping",
-                )
-        if any(_records(payload, "lithium_flux_rows") for payload in arms.values()):
-            axes[-1].legend(frameon=False, fontsize=7, ncol=2)
     plotted_eta = False
     available_eta_arms = set()
     for arm, payload in arms.items():
@@ -341,12 +322,12 @@ def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str
             center,
             yerr=np.vstack((center - lower, upper - center)),
             color=COLORS[arm],
-            lw=0.9,
-            elinewidth=0.65,
+            lw=0.6,
+            elinewidth=0.35,
             capsize=0,
-            marker=".",
-            ms=2.5,
-            label=arm,
+            marker=None,
+            alpha=0.25,
+            label=arm if arm not in available_eta_arms else "_nolegend_",
         )
         plotted_eta = True
         available_eta_arms.add(arm)
@@ -354,21 +335,37 @@ def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str
     if not plotted_eta:
         _mark_unmeasured(axes[-1], reason)
     else:
-        axes[-1].legend(frameon=False, fontsize=8, ncol=2)
-        _annotate_missing_arms(
-            axes[-1], available_eta_arms, incomplete_arms=_incomplete_arm_names(arms)
-        )
+        _annotate_missing_arms(axes[-1], available_eta_arms)
+        available_arms_all_panels.update(available_eta_arms)
     axes[-1].spines[["top", "right"]].set_visible(False)
-    fig.suptitle("Plating, dead-Li inventory, and directional fluxes")
+    handles = [
+        Line2D([0], [0], color=COLORS[arm], lw=1.6, label=arm)
+        for arm in ARM_NAMES
+        if arm in available_arms_all_panels
+    ]
+    if handles:
+        fig.legend(
+            handles=handles,
+            loc="upper center",
+            bbox_to_anchor=(0.5, 0.92),
+            ncol=min(4, len(handles)),
+            frameon=False,
+            fontsize=8,
+        )
+    fig.suptitle(
+        _status_title("Plating, dead-Li inventory, and directional fluxes", arms),
+        y=0.99,
+        fontsize=11,
+    )
     return fig
 
 
 def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: str):
-    fig, axes = plt.subplots(2, 3, figsize=(7.2, 6.2), constrained_layout=True)
+    fig, axes = plt.subplots(2, 3, figsize=(10.0, 7.6), constrained_layout=True)
     panels = (
         ("cc_cv_rows", "q_cc_ah", "q_cv_ah", "CC/CV split"),
         ("rpt_recovery_rows", "q_0p1c_ah", "q_1c_ah", "RPT 0.1C vs next 1C"),
-        ("rpt_recovery_rows", "j_mAh", "g_mAh", "J vs G"),
+        ("rpt_recovery_rows", "j_mAh", "g_mAh", "RPT J vs G"),
         ("interaction_rows", "dd_j_mAh", "dd_G_H_minus_D_mAh", "H/D interaction"),
         ("probe_rows", "native_temperature_q1c_ah", "ambient_temperature_q1c_ah", "Native vs 298.15 K probes"),
     )
@@ -381,13 +378,22 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
             y = np.asarray([row.get(y_field) for row in rows], dtype=np.float64)
             valid = np.isfinite(x) & np.isfinite(y)
             if np.any(valid):
-                ax.scatter(x[valid], y[valid], s=20, color=COLORS[arm], label=arm)
+                marker_size = 7 if key == "cc_cv_rows" else 20
+                marker_alpha = 0.3 if key == "cc_cv_rows" else 1.0
+                ax.scatter(
+                    x[valid],
+                    y[valid],
+                    s=marker_size,
+                    color=COLORS[arm],
+                    alpha=marker_alpha,
+                    label=arm,
+                )
                 plotted = True
                 available_arms.add(arm)
-        ax.set_title(title)
+        ax.set_title(title, fontsize=9)
         ax.set_ylabel({
             "cc_cv_rows": "CV charge (Ah)",
-            "rpt_recovery_rows": "Capacity change (mAh)" if x_field == "j_mAh" else "Next 1C capacity (Ah)",
+            "rpt_recovery_rows": "RPT G (mAh)" if x_field == "j_mAh" else "Next 1C capacity (Ah)",
             "interaction_rows": "dd_G (mAh)",
         }[key])
         if not plotted:
@@ -396,13 +402,11 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
             ax.set_xlabel({
                 "q_cc_ah": "CC charge (Ah)",
                 "q_0p1c_ah": "RPT 0.1C capacity (Ah)",
-                "j_mAh": "J (mAh)",
+                "j_mAh": "RPT J (mAh)",
                 "dd_j_mAh": "dd_J (mAh)",
             }[x_field])
             ax.legend(frameon=False, fontsize=7, ncol=2)
-            _annotate_missing_arms(
-                ax, available_arms, incomplete_arms=_incomplete_arm_names(arms)
-            )
+            _annotate_missing_arms(ax, available_arms)
         ax.spines[["top", "right"]].set_visible(False)
     ax = axes.flat[4]
     plotted = False
@@ -433,7 +437,7 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
             )
             plotted = True
             available_arms.add(arm)
-    ax.set_title("Matched-time RPT vs Sham probe")
+    ax.set_title("Matched-time RPT vs Sham probe", fontsize=9)
     ax.set_xticks([0.0, 1.0], ["RPT", "Sham"])
     ax.set_xlabel("H: solid circles; D: dashed squares")
     ax.set_ylabel("Isolated 1C probe capacity (Ah)")
@@ -441,9 +445,7 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
         _mark_unmeasured(ax, reason)
     else:
         ax.legend(frameon=False, fontsize=7, ncol=2)
-        _annotate_missing_arms(
-            ax, available_arms, incomplete_arms=_incomplete_arm_names(arms)
-        )
+        _annotate_missing_arms(ax, available_arms)
     ax.spines[["top", "right"]].set_visible(False)
     ax = axes.flat[5]
     plotted = False
@@ -457,18 +459,16 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
             ax.scatter(x[valid], y[valid], s=20, color=COLORS[arm], label=arm)
             plotted = True
             available_arms.add(arm)
-    ax.set_title(panels[4][3])
+    ax.set_title(panels[4][3], fontsize=9)
     ax.set_xlabel("Native-temperature capacity (Ah)")
     ax.set_ylabel("298.15 K capacity (Ah)")
     if not plotted:
         _mark_unmeasured(ax, reason)
     else:
         ax.legend(frameon=False, fontsize=7, ncol=2)
-        _annotate_missing_arms(
-            ax, available_arms, incomplete_arms=_incomplete_arm_names(arms)
-        )
+        _annotate_missing_arms(ax, available_arms)
     ax.spines[["top", "right"]].set_visible(False)
-    fig.suptitle("CC/CV decomposition, RPT recovery, and H/D interaction")
+    fig.suptitle(_status_title("CC/CV decomposition, RPT recovery, and H/D interaction", arms))
     return fig
 
 
@@ -518,17 +518,67 @@ def _flatten_source_rows(arms: Mapping[str, Mapping[str, Any]]) -> list[dict[str
     return output
 
 
+def _row_has_plot_data(key: str, row: Mapping[str, Any]) -> bool:
+    if key == "time_traces":
+        time = row.get("time_s", [])
+        return isinstance(time, list) and len(time) >= 2 and any(
+            isinstance(row.get(field), list)
+            and len(row[field]) == len(time)
+            and all(_finite_number(value) for value in row[field])
+            for field in ("temperature_k", "voltage_v", "current_a")
+        )
+    if key == "rpt_recovery_rows":
+        return any(_finite_number(row.get(field)) for field in ("q_0p1c_ah", "q_1c_ah", "j_mAh", "g_mAh"))
+    if key == "probe_rows":
+        return (
+            _finite_number(row.get("q_1c_ah"))
+            or all(_finite_number(row.get(field)) for field in (
+                "native_temperature_q1c_ah",
+                "ambient_temperature_q1c_ah",
+            ))
+        )
+    if key == "sham_rows":
+        return (
+            all(_finite_number(row.get(field)) for field in ("delta_t_s", "delta_theta_n"))
+            or (row.get("match_gate") or {}).get("passed") is True
+        )
+    required_fields = {
+        "cycle_capacity_rows": ("cycle", "q_1c_ah"),
+        "observed_cycle_capacity_rows": ("cycle", "q_1c_ah"),
+        "observed_rpt_capacity_rows": ("rpt_cycle", "q_0p1c_ah"),
+        "observed_rpt_qv_rows": ("rpt_cycle", "point_index", "q_ah", "voltage_v"),
+        "lithium_flux_rows": (
+            "time_s",
+            "reversible_plated_li_mol",
+            "dead_li_mol",
+            "deposition_mol",
+            "stripping_mol",
+        ),
+        "step_flux_rows": (
+            "time_start_s",
+            "time_end_s",
+            "plating_overpotential_min_v",
+            "plating_overpotential_max_v",
+        ),
+        "cc_cv_rows": ("q_cc_ah", "q_cv_ah"),
+        "interaction_rows": ("dd_j_mAh", "dd_G_H_minus_D_mAh"),
+        "error_rows": ("capacity_error_mah",),
+    }.get(key)
+    return required_fields is not None and all(_finite_number(row.get(field)) for field in required_fields)
+
+
 def _data_availability(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
     contracts = {
         FIGURES[0]: ("time_traces",),
         FIGURES[1]: ("cycle_capacity_rows", "observed_cycle_capacity_rows"),
-        FIGURES[2]: ("lithium_flux_rows",),
+        FIGURES[2]: ("lithium_flux_rows", "step_flux_rows"),
         FIGURES[3]: (
             "cc_cv_rows",
             "rpt_recovery_rows",
             "interaction_rows",
             "error_rows",
             "probe_rows",
+            "sham_rows",
         ),
     }
     output = {}
@@ -543,6 +593,19 @@ def _data_availability(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
                 "arms_with_rows": [
                     arm for arm, payload in arms.items() if _records(payload, key)
                 ],
+                "plot_row_count": (
+                    sum(_row_has_plot_data(key, row) for row in _shared_observation_rows(arms, key))
+                    if key in SHARED_OBSERVATION_KEYS
+                    else sum(
+                        _row_has_plot_data(key, row)
+                        for payload in arms.values()
+                        for row in _records(payload, key)
+                    )
+                ),
+                "arms_with_plot_data": [
+                    arm for arm, payload in arms.items()
+                    if any(_row_has_plot_data(key, row) for row in _records(payload, key))
+                ],
                 "data_scope": (
                     "shared_cell8_observation"
                     if key in SHARED_OBSERVATION_KEYS
@@ -554,7 +617,7 @@ def _data_availability(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
         present_arms = sorted({
             arm
             for table in by_table.values()
-            for arm in table["arms_with_rows"]
+            for arm in table["arms_with_plot_data"]
         })
         output[figure] = {
             "status": (
@@ -569,6 +632,142 @@ def _data_availability(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
             "tables": by_table,
         }
     return output
+
+
+def _fmt_scientific(value: Any) -> str:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "NA"
+    return f"{number:.3e}" if np.isfinite(number) else "NA"
+
+
+def _partial_diagnostic_lines(arms: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    lines = [
+        "## 已完成的局部轨迹、RPT 与守恒记录",
+        "",
+        "| Arm | 已记录 1C 圈 | RPT 批次完成数 | 守恒行 | 最大总锂残差 (mol) | 原始孔体积残差 |",
+        "|---|---:|---|---:|---:|---|",
+    ]
+    for arm in ARM_NAMES:
+        payload = arms.get(arm, {})
+        cycles = [
+            int(row["cycle"])
+            for row in _records(payload, "cycle_capacity_rows")
+            if _finite_number(row.get("cycle"))
+        ]
+        cycle_range = f"{min(cycles)}–{max(cycles)} ({len(cycles)})" if cycles else "none"
+        rpt_groups: dict[int, list[dict[str, Any]]] = {}
+        for row in _records(payload, "rpt_batch_rows"):
+            if _finite_number(row.get("rpt_cycle")):
+                rpt_groups.setdefault(int(row["rpt_cycle"]), []).append(row)
+        rpt_coverage = "; ".join(
+            f"{cycle}: {sum(row.get('status') == 'completed' for row in rows)}/38"
+            for cycle, rows in sorted(rpt_groups.items())
+        ) or "none"
+        conservation = _records(payload, "conservation_rows")
+        lithium = [
+            abs(float(row["whole_cell_lithium_residual_mol"]))
+            for row in conservation
+            if _finite_number(row.get("whole_cell_lithium_residual_mol"))
+        ]
+        pore = [
+            float(row["raw_pore_volume_residual_m3"])
+            for row in conservation
+            if _finite_number(row.get("raw_pore_volume_residual_m3"))
+        ]
+        pore_status = (
+            "exactly 0 in all rows"
+            if len(pore) == len(conservation) and pore and all(value == 0.0 for value in pore)
+            else f"max abs {_fmt_scientific(max((abs(value) for value in pore), default=None))}"
+        )
+        lines.append(
+            "| {arm} | {cycles} | {rpt} | {passed}/{total} | {li} | {pore} |".format(
+                arm=arm,
+                cycles=cycle_range,
+                rpt=rpt_coverage,
+                passed=sum(row.get("passed") is True for row in conservation),
+                total=len(conservation),
+                li=_fmt_scientific(max(lithium, default=None)),
+                pore=pore_status,
+            )
+        )
+    lines.extend([
+        "",
+        "逐 RPT 的已落盘容量与 `J/G` 行如下。这里的 `J/G` 是 RPT 恢复行字段，不是目标 H→D 的 `J/G/dd_J`。",
+        "",
+        "| Arm | RPT | q0.1C (Ah) | next 1C (Ah) | RPT J (mAh) | RPT G (mAh) | Q–V 部分覆盖误差 (mAh) |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ])
+    for arm in ARM_NAMES:
+        for row in _records(arms.get(arm, {}), "rpt_recovery_rows"):
+            qv_error = row.get("qv_error", {})
+            lines.append(
+                "| {arm} | {rpt} | {q01} | {q1} | {j} | {g} | {qv} |".format(
+                    arm=arm,
+                    rpt=row.get("rpt_cycle", "NA"),
+                    q01=_fmt(row.get("q_0p1c_ah")),
+                    q1=_fmt(row.get("q_1c_ah")),
+                    j=_fmt(row.get("j_mAh")),
+                    g=_fmt(row.get("g_mAh")),
+                    qv=_fmt(qv_error.get("capacity_error_mah")),
+                )
+            )
+    lines.extend([
+        "",
+        "以上 RPT Q–V 行的 `full_measured_capacity_covered` 均为 `false`，容量误差只作已覆盖区间诊断，不等同于 Stage A M1/M3 完整容量验收。H-RPT400 已记录 0.1C 容量/Q–V；对应隔离 1C 探针没有结果。",
+    ])
+    lines.extend([
+        "",
+        "### 固定分母与不可估计项",
+        "",
+        "- 四臂固定分母为 4，完整臂为 0。模拟 401–500 圈容量覆盖为每臂 0/100；因此原始模拟 Q1–Q10、E10、10–50 与 50–100 圈斜率/曲率及未平移 1C RMSE/MAE 均不可估计。cell_8 观测仍按来源记录在原始 CSV。",
+        "- 已登记的 cell_8 H→D 观测 `J_obs=55.072 mAh` 只作参照。两个集总热臂各有 20 圈 H381–400 记录，但没有配对的 D381–400、D401–D410、匹配 sham 或隔离温度探针；目标 `J/G/dd_J`、RPT-vs-Sham、直接温度效应及“析锂库存回流 vs 极化/截止效应”均不可估计。",
+        "- 两个集总热臂的注册热松弛时间常数 `C/(hA)=359.706 s`。H-RPT400 后没有 D401 轨迹或同态温度探针，无法把约 6 分钟热松弛与 4–7 圈恢复差联系起来。",
+    ])
+    audit_totals = []
+    for arm in ARM_NAMES:
+        audits = [
+            row["model_internal_flux_audit"]
+            for row in _records(arms.get(arm, {}), "conservation_rows")
+            if isinstance(row.get("model_internal_flux_audit"), dict)
+        ]
+        if not audits:
+            continue
+        passed = sum(audit.get("all_pool_diagnostics_passed") is True for audit in audits)
+        max_residual = max(
+            (
+                abs(float(pool["model_ode_flux_residual_mol"]))
+                for audit in audits
+                for pool in audit.get("pools", {}).values()
+                if _finite_number(pool.get("model_ode_flux_residual_mol"))
+            ),
+            default=None,
+        )
+        audit_totals.append(
+            f"{arm} {passed}/{len(audits)} pool-audit rows passed; max absolute model-ODE pool residual {_fmt_scientific(max_residual)} mol"
+        )
+    if audit_totals:
+        lines.extend([
+            "- 分层模型内 ODE 通量审计：" + "; ".join(audit_totals) + ". 等温臂未提供该模型内审计记录。集总臂的通过判据按各池交换量分层使用相对或近零池绝对阈值；最大单池残差单独列示。",
+        ])
+    heat_summary = []
+    for arm in ARM_NAMES:
+        heat_rows = [
+            row["heat_balance"]
+            for row in _records(arms.get(arm, {}), "step_flux_rows")
+            if isinstance(row.get("heat_balance"), dict)
+            and isinstance(row["heat_balance"].get("heat_balance_passed"), bool)
+        ]
+        if heat_rows:
+            passed = sum(row["heat_balance_passed"] is True for row in heat_rows)
+            heat_summary.append(f"{arm} {passed}/{len(heat_rows)}")
+    if heat_summary:
+        lines.extend([
+            "- 集总热能量子审计（诊断）：" + "; ".join(heat_summary) + " 条通过；其余已记录行未通过该子检查。",
+        ])
+    lines.append("")
+    return lines
 
 
 def _wave1a_unmeasured_reason(root: Path) -> str:
@@ -609,20 +808,20 @@ def _save_figure(fig, figures_dir: Path, name: str) -> dict[str, str]:
 
 
 def _label_panels(fig) -> None:
-    """Add bold panel letters at a fixed physical offset above each axes."""
+    """Place bold panel letters just inside the upper-left axes corner."""
     for index, ax in enumerate(fig.axes):
         label = chr(ord("a") + index)
-        transform = ax.transAxes + ScaledTranslation(0.0, 4.0 / 72.0, fig.dpi_scale_trans)
         ax.text(
-            0.0,
-            1.0,
+            0.015,
+            0.985,
             label,
-            transform=transform,
+            transform=ax.transAxes,
             ha="left",
-            va="bottom",
+            va="top",
             fontweight="bold",
             fontsize=9,
-            clip_on=False,
+            clip_on=True,
+            bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.8, "pad": 0.5},
         )
 
 
@@ -667,7 +866,7 @@ def _scientific_summary(
     lines = [
         "# Issue #38 Track A Wave 1B：实测与原生反事实对照摘要",
         "",
-        "本摘要只使用落盘的 cell_8 观测与已完成的 Wave 1B 仿真。未完成的分支保留为缺测，未补值。质量标志 `parameter_truth_available`、`verdict_emitted`、`release_ready` 与 `exact_waveform_match` 均保持 `false`。",
+        "本摘要只使用落盘的 cell_8 观测与 Wave 1B 已实际完成的记录。终止失败的 arm 仍按固定分母保留；未完成分支保留为缺测，不补值。除明确标注为完整的对照外，图表与指标均为诊断性部分结果。质量标志 `parameter_truth_available`、`verdict_emitted`、`release_ready` 与 `exact_waveform_match` 均保持 `false`。",
         "",
         "## 四臂结果",
         "",
@@ -694,7 +893,7 @@ def _scientific_summary(
                 cycles=",".join(str(value) for value in cycles) or "none",
             )
         )
-    lines.extend(["", "## 观察到的边界与机理量", ""])
+    lines.extend(["", *_partial_diagnostic_lines(arms), "## 观察到的边界与机理量", ""])
     for arm in ARM_NAMES:
         payload = arms.get(arm, {})
         recovery = payload.get("recovery_analysis", {})
@@ -721,9 +920,17 @@ def _scientific_summary(
         else:
             lines.append("- 401–500 圈轨迹或对应实测容量不完整；未生成形状指标。")
         lines.append(
-            "- RPT/sham 0.1C 探针与同态温度探针在 arm JSON 的 `probe_rows`/`sham_rows` 中保留；未将 sham 作为可生产续接 RPT 状态。"
+            (
+                f"- 已记录隔离探针 {len(payload.get('probe_rows', []))} 行、sham 配平 {len(shams)} 行；这些记录仅用于诊断，不作为可生产续接 RPT 状态。"
+                if payload.get("probe_rows") or shams
+                else "- 隔离 RPT/sham 温度探针未完成；RPT/Sham 差异与直接温度效应不可估计。"
+            )
         )
-        if benchmarks:
+        if payload.get("status") != "completed":
+            lines.append(
+                "- H/D 分支未完整运行；析锂沉积、剥离、死锂转化与可逆库存回流均不可估计。schema 中预置的零值不作为观测。"
+            )
+        elif benchmarks:
             for action in ("H", "D"):
                 flux = mechanism.get(action, {})
                 lines.append(
@@ -749,6 +956,10 @@ def _scientific_summary(
             ]
             lines.append(
                 f"- 热松弛时间常数 τ={_fmt(thermal.get('tau_s'))} s；D401 后时间比例：{ratios}。同态本温/298.15 K 探针容量差范围：{_fmt(min(direct) if direct else None)} 至 {_fmt(max(direct) if direct else None)} mAh。"
+            )
+        elif payload.get("thermal_time_constant_s") is not None:
+            lines.append(
+                f"- 注册热模型 τ=C/(hA)={_fmt(payload.get('thermal_time_constant_s'))} s；尚无 D401 后轨迹或同态温度探针，热松弛的间接记忆与直接温度效应均不可估计。"
             )
         lines.append("")
     lines.extend([
@@ -784,7 +995,7 @@ def generate_figures(
     reason = _wave1a_unmeasured_reason(root) if not measured else "required panel data are absent"
     plt.rcParams.update({
         "font.family": "sans-serif",
-        "font.sans-serif": ["Arial", "Helvetica"],
+        "font.sans-serif": ["DejaVu Sans"],
         "font.size": 9,
         "axes.labelsize": 9,
         "axes.titlesize": 10,
