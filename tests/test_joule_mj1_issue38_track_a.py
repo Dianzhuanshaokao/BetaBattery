@@ -630,6 +630,62 @@ def test_wave1b_cli_exposes_one_arm_and_shared_source_checkpoint(tmp_path):
     assert args.resume is True
 
 
+def test_wave1b_arm_passes_registered_solver_subconfig_to_engine(monkeypatch, tmp_path):
+    import identification_7d.prior as prior_module
+    import cccv_simulation.issue38_track_a as track_a
+
+    data_root = tmp_path / "data"
+    data_root.mkdir()
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    solver_config = {
+        "rtol": 1e-7,
+        "atol": 1e-12,
+        "registered_algebraic_root_tol": 1e-10,
+        "registered_algebraic_root_step_tol": 1e-12,
+        "max_step_duration": 60.0,
+        "var_pts": {"x_n": 5},
+        "negative_jtot_atol_a_m2": 1e-10,
+    }
+    captured = {}
+    monkeypatch.setattr(
+        track_a,
+        "_wave1b_load_parent",
+        lambda **kwargs: ({}, {}, object(), source_dir / "native.pkl"),
+    )
+    monkeypatch.setattr(
+        track_a,
+        "_load_runtime_configs",
+        lambda _root: ({"solver": solver_config}, {}, {}, {}),
+    )
+    monkeypatch.setattr(prior_module, "load_li2025_7d_prior", lambda _path: [])
+    monkeypatch.setattr(
+        track_a,
+        "load_cell8_wave1b_observations",
+        lambda _root: {"provenance": {"cell8_rpt200_to_500_observations_read": True}},
+    )
+    monkeypatch.setattr(
+        track_a,
+        "load_cell8_fresh_reference",
+        lambda *args, **kwargs: {"protocol_code": "DMMHD"},
+    )
+
+    def capture_prepare(**kwargs):
+        captured.update(kwargs)
+        raise RuntimeError("captured Wave1B engine preparation")
+
+    monkeypatch.setattr(track_a, "_wave1b_prepare_arm", capture_prepare)
+    with pytest.raises(RuntimeError, match="captured Wave1B engine preparation"):
+        track_a.run_wave1b_arm(
+            data_root=data_root,
+            source_dir=source_dir,
+            output_dir=tmp_path / "output",
+            arm="iso_P0",
+        )
+
+    assert captured["solver_config"] is solver_config
+
+
 def test_wave1b_shape_metrics_keep_unshifted_1c_errors_and_fixed_denominator():
     observed = {cycle: 3.2 - (cycle - 401) * 0.0005 for cycle in range(401, 501)}
     simulated_rows = [

@@ -7668,7 +7668,8 @@ def run_wave1b_arm(
         source_dir=source
     )
     root = Path(__file__).resolve().parents[2]
-    solver_config, base_config, domain_config, prior_config = _load_runtime_configs(root)
+    simulation_config, base_config, domain_config, prior_config = _load_runtime_configs(root)
+    solver_config = simulation_config["solver"]
     prior_specs = __import__(
         "identification_7d.prior", fromlist=["load_li2025_7d_prior"]
     ).load_li2025_7d_prior(root / "configs/internal/joule_mj1_7d_prior_margins.json")
