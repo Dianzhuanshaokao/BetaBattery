@@ -1668,6 +1668,47 @@ def test_thermal_option_transition_tracks_lumped_capacity_flag():
     )
 
 
+def test_native_thermal_source_identity_is_detected_by_named_state():
+    from cccv_simulation.wetted_domain_forward import (
+        _LUMPED_TEMPERATURE_VARIABLE,
+        _check_initial_lumped_temperature_parameter,
+        _solution_has_lumped_temperature_state,
+    )
+
+    class Variable:
+        def __init__(self, name):
+            self.name = name
+
+    isothermal = SimpleNamespace(
+        y_slices={Variable("other state"): [slice(0, 1)]}
+    )
+    lumped = SimpleNamespace(
+        y_slices={Variable(_LUMPED_TEMPERATURE_VARIABLE): [slice(0, 1)]}
+    )
+
+    assert _solution_has_lumped_temperature_state(None) is False
+    assert _solution_has_lumped_temperature_state(
+        SimpleNamespace(all_models=[isothermal])
+    ) is False
+    assert _solution_has_lumped_temperature_state(SimpleNamespace(all_models=[lumped])) is True
+    assert _check_initial_lumped_temperature_parameter(
+        310.0,
+        298.15,
+        source_temperature_state_present=True,
+    ) is None
+    assert _check_initial_lumped_temperature_parameter(
+        298.15,
+        298.15,
+        source_temperature_state_present=False,
+    ) is True
+    with pytest.raises(ValueError, match="named lumped temperature state"):
+        _check_initial_lumped_temperature_parameter(
+            310.0,
+            298.15,
+            source_temperature_state_present=False,
+        )
+
+
 def test_half_wet_thermal_integral_scales_generation_once_only():
     config = lumped_thermal_config()
     volume = config["cell_volume_m3"]

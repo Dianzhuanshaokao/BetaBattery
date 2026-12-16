@@ -467,6 +467,37 @@ def _thermal_state_identity(model, *, expected_rhs: int | None = None) -> dict[s
     }
 
 
+def _solution_has_lumped_temperature_state(solution) -> bool:
+    """Return whether a native source already carries the named thermal state."""
+    if solution is None or not getattr(solution, "all_models", None):
+        return False
+    source_model = solution.all_models[-1]
+    y_slices = getattr(source_model, "y_slices", None)
+    return isinstance(y_slices, Mapping) and any(
+        getattr(variable, "name", None) == _LUMPED_TEMPERATURE_VARIABLE
+        for variable in y_slices
+    )
+
+
+def _check_initial_lumped_temperature_parameter(
+    physical_initial_temperature_k: float | None,
+    expected_temperature_k: float,
+    *,
+    source_temperature_state_present: bool,
+) -> bool | None:
+    """Check the parameter IC only when no native thermal state is handed off."""
+    if source_temperature_state_present:
+        return None
+    if physical_initial_temperature_k is None or not math.isclose(
+        physical_initial_temperature_k,
+        expected_temperature_k,
+        rel_tol=0.0,
+        abs_tol=1e-10,
+    ):
+        raise ValueError("named lumped temperature state differs from Initial temperature [K]")
+    return True
+
+
 def _remap_solution_to_discretised_y0_with_thermal_state(
     source_solution: Any,
     target_model: Any,
@@ -1619,6 +1650,9 @@ def evaluate_wetted_initial_state(
     if type(allow_thermal_state_handoff) is not bool:
         raise TypeError("allow_thermal_state_handoff must be a bool")
     thermal_handoff_audit = None
+    source_temperature_state_present = _solution_has_lumped_temperature_state(
+        source_solution
+    )
 
     for key, expected in (
         ("Negative electrode thickness [m]", L_N),
@@ -1662,27 +1696,31 @@ def evaluate_wetted_initial_state(
             allow_cv=False,
             thermal_enabled=True,
         )
-        temperature_index = mapping["thermal_state"]["state_indices"][0]
-        initial_vector = np.asarray(
-            built.concatenated_initial_conditions.evaluate(inputs=inputs),
-            dtype=np.float64,
-        ).reshape(-1)
         expected_temperature = float(parameter_values["Initial temperature [K]"])
-        temperature_scale = float(mapping["thermal_state"]["scale"])
-        temperature_reference = float(mapping["thermal_state"]["reference"])
-        physical_initial_temperature = (
-            temperature_reference + temperature_scale * float(initial_vector[temperature_index])
+        physical_initial_temperature = None
+        if not source_temperature_state_present:
+            temperature_index = mapping["thermal_state"]["state_indices"][0]
+            initial_vector = np.asarray(
+                built.concatenated_initial_conditions.evaluate(inputs=inputs),
+                dtype=np.float64,
+            ).reshape(-1)
+            temperature_scale = float(mapping["thermal_state"]["scale"])
+            temperature_reference = float(mapping["thermal_state"]["reference"])
+            physical_initial_temperature = (
+                temperature_reference + temperature_scale * float(initial_vector[temperature_index])
+            )
+        parameter_initial_temperature_check_passed = (
+            _check_initial_lumped_temperature_parameter(
+                physical_initial_temperature,
+                expected_temperature,
+                source_temperature_state_present=source_temperature_state_present,
+            )
         )
-        if not math.isclose(
-            physical_initial_temperature,
-            expected_temperature,
-            rel_tol=0.0,
-            abs_tol=1e-10,
-        ):
-            raise ValueError("named lumped temperature state differs from Initial temperature [K]")
         thermal_layout_audit = {
             "thermal_state": mapping["thermal_state"],
             "initial_temperature_k": expected_temperature,
+            "native_source_temperature_state_present": source_temperature_state_present,
+            "parameter_initial_temperature_check_passed": parameter_initial_temperature_check_passed,
         }
     if source_solution is None:
         state_vector = np.asarray(
