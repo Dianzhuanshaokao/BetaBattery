@@ -425,7 +425,8 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
                 [0.0, 1.0],
                 [pair["RPT"], pair["Sham"]],
                 color=COLORS[arm],
-                marker="o",
+                linestyle="-" if branch == "H" else "--",
+                marker="o" if branch == "H" else "s",
                 ms=4,
                 lw=0.8,
                 label=arm if branch == "H" else "_nolegend_",
@@ -434,6 +435,7 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
             available_arms.add(arm)
     ax.set_title("Matched-time RPT vs Sham probe")
     ax.set_xticks([0.0, 1.0], ["RPT", "Sham"])
+    ax.set_xlabel("H: solid circles; D: dashed squares")
     ax.set_ylabel("Isolated 1C probe capacity (Ah)")
     if not plotted:
         _mark_unmeasured(ax, reason)
