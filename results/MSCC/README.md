@@ -1,5 +1,5 @@
 # 历史仿真结果索引
-> 归档说明（2026-12-16）：joule_mj1_mscc_capacity_acceptance 与 joule_mj1_phase2_mscc_chains 已压缩归档至 /home/zxsun/archive/betabattery-pre-gov-20261216/，文中相关链接需解压后查看。
+> 清理说明（2026-12-16）：joule_mj1_mscc_capacity_acceptance、joule_mj1_phase2_mscc_chains 等旧结果目录已按用户要求清理，不再保留。
 
 本目录保留历史运行原路径。当前分支的运行方式、验收标准和开发状态见 [CCCV 结果索引](../CCCV/README.md)。
 

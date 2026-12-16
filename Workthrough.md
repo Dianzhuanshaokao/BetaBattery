@@ -20,5 +20,5 @@
 
 - 分支从 35 个清理到 4 个（`feat/digital-twin`、`feat/issue-38`、`feat/heterogeneous-model`、`master`），工作树从 21 个清理到 3 个检出（主树 + #38 + #39）。
 - 已停用 V2.5/V2.4.2 工作流：`workflows/` 代码从仓库移除，`~/.t3/workflows/` 下已部署文件移到 `~/.t3/workflows-disabled/`。
-- 旧 results 目录归档到 `/home/zxsun/archive/betabattery-pre-gov-20261216/`，旧 slurm 日志归档。
+- 旧 results 目录与旧 slurm 日志已清理（归档目录已按用户要求删除）。
 - 备份：GitHub tag `pre-governance-20261216`；git bundle `/home/zxsun/backups/pre-gov-20261216/BetaBattery-allrefs-20261216.bundle`。
