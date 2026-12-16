@@ -2,8 +2,9 @@
 
 ## Issue #38 Round 2（`feat/issue-38`）
 
-- 原 T3 Leader 线程续接至订阅 Sol。账本 `f2302cf90fea83ef9c6a3de9bb2db4c2` 当前在 `leader-slurm/2`。A-6 原任务负责收齐 v7 作业 `62545–62548` 的终态与产物。
-- 复核重点是逐批保留独立原始湿孔差、重分账后差值与全电池锂守恒。Wave 1A-2 v15 的 RPT100 尾段包含一次湿干重分账，四臂验收待孔体积口径裁定。
+- 原 T3 Leader 线程已续接至订阅 Sol。账本 `f2302cf90fea83ef9c6a3de9bb2db4c2` 最新确认停在 `leader-slurm/2`。A-6 原任务继续归档 v7 作业 `62545–62548`。`iso_P0` 和 `iso_P1` 已失败，集总热两臂待终态。冻结合同登记 Track A 上限 12 个作业，历史补充授权与实际提交数待账本对齐。
+- 研究者裁定保留独立原始孔体积差严格为零。`8c20fa7` 保留原孔体积账本并拦截重分账母态，321 项回归通过，4 项真实检查点用例按合同排除。Wave 1A-2 v15 母态和 v7 四臂作为诊断证据。统一表示先做[方案审查](results/CCCV/issue38_round2/pore_state_representation_review.md)，验证另行安排。
+- A-6 收齐终态后汇总原始和重分账后残差、独立总锂与完整作业收据，再按同一集成提交交付 DeepSeek 只读复核并向 Issue #38 回贴阶段报告。
 
 ## 当前主线（`feat/digital-twin`）
 
