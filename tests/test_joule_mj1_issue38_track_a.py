@@ -335,6 +335,36 @@ def test_thermal_jtot_audit_accepts_named_temperature_and_exact_component_layout
     }
     batch = {"steps": [{"phase": "rpt100_step"}]}
     assert _negative_jtot_atol_audit_matches_batch([entry], batch, 1e-10)
+    flux_diagnostic_entry = {
+        **entry,
+        "state_count": 199,
+        "rhs_count": 171,
+        "alg_count": 28,
+        "state_indices": [171, 172, 173, 174, 175],
+        "unchanged_count": 194,
+        "issue38_flux_diagnostic_state_count": 18,
+        "thermal_state": {
+            **entry["thermal_state"],
+            "rhs_count": 171,
+            "state_indices": [152],
+            "issue38_flux_diagnostic_state_count": 18,
+        },
+    }
+    assert _negative_jtot_atol_audit_matches_batch(
+        [flux_diagnostic_entry], batch, 1e-10
+    )
+    cv_flux_diagnostic_entry = {
+        **flux_diagnostic_entry,
+        "state_count": 200,
+        "alg_count": 29,
+        "unchanged_count": 195,
+        "cv_current_state_indices": [199],
+        "cv_current_atol_values": [1e-12],
+        "cv_current_variable_aliases": [{"class": "Variable", "ranges": [[199, 200]]}],
+    }
+    assert _negative_jtot_atol_audit_matches_batch(
+        [cv_flux_diagnostic_entry], batch, 1e-10
+    )
     malformed = {**entry, "thermal_state": {**entry["thermal_state"], "state_indices": [153]}}
     assert not _negative_jtot_atol_audit_matches_batch([malformed], batch, 1e-10)
 

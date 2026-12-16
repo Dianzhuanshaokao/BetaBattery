@@ -292,16 +292,23 @@ def _negative_jtot_atol_audit_matches_batch(audit, batch, candidate_atol):
         rhs_count = entry.get("rhs_count")
         alg_count = entry.get("alg_count")
         thermal_enabled = entry.get("negative_jtot_atol_thermal_enabled", False)
+        diagnostic_state_count = entry.get("issue38_flux_diagnostic_state_count", 0)
         if type(thermal_enabled) is not bool:
             return False
-        if thermal_enabled and state_count == 181:
-            expected_rhs, expected_alg = 153, 28
-        elif thermal_enabled and state_count == 182:
-            expected_rhs, expected_alg = 153, 29
-        elif not thermal_enabled and state_count == 180:
-            expected_rhs, expected_alg = 152, 28
-        elif not thermal_enabled and state_count == 181:
-            expected_rhs, expected_alg = 152, 29
+        if (
+            isinstance(diagnostic_state_count, bool)
+            or not isinstance(diagnostic_state_count, int)
+            or diagnostic_state_count not in (0, 18)
+            or (not thermal_enabled and diagnostic_state_count != 0)
+        ):
+            return False
+        expected_rhs = (153 if thermal_enabled else 152) + diagnostic_state_count
+        no_cv_count = expected_rhs + 28
+        cv_count = expected_rhs + 29
+        if state_count == no_cv_count:
+            expected_alg = 28
+        elif state_count == cv_count:
+            expected_alg = 29
         else:
             return False
         indices = entry.get("state_indices")
@@ -338,7 +345,9 @@ def _negative_jtot_atol_audit_matches_batch(audit, batch, candidate_atol):
             if (
                 not isinstance(thermal, Mapping)
                 or thermal.get("variable_name") != "Volume-averaged cell temperature [K]"
-                or thermal.get("rhs_count") != 153
+                or thermal.get("rhs_count") != expected_rhs
+                or thermal.get("issue38_flux_diagnostic_state_count", 0)
+                != diagnostic_state_count
                 or not isinstance(thermal.get("state_indices"), list)
                 or len(thermal["state_indices"]) != 1
                 or type(thermal["state_indices"][0]) is not int
@@ -357,8 +366,6 @@ def _negative_jtot_atol_audit_matches_batch(audit, batch, candidate_atol):
                 or not isinstance(entry.get("cv_current_variable_aliases"), list)
                 or len(cv_indices) != len(cv_atols)):
             return False
-        no_cv_count = 181 if thermal_enabled else 180
-        cv_count = 182 if thermal_enabled else 181
         if state_count == no_cv_count and (cv_indices or cv_atols):
             return False
         if state_count == no_cv_count and entry["cv_current_variable_aliases"]:
