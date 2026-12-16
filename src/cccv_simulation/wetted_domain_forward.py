@@ -862,6 +862,69 @@ def _initialise_wetted_domain_from_state_with_thermal(
     }
 
 
+def _initialise_wetted_domain_from_state_native_vector(
+    model,
+    source_solution,
+    *,
+    fraction_before: float,
+    fraction_after: float,
+    liquid_lithium_before_mol: float,
+    liquid_lithium_after_mol: float,
+) -> dict[str, Any]:
+    """Record the handoff while leaving native-state remapping to StepRuntimeCache."""
+    import pybamm
+
+    from cccv_simulation.wetting import WETTING_INPUT
+
+    if not isinstance(source_solution, pybamm.Solution) or not source_solution.all_models:
+        raise TypeError("native-vector handoff requires a native PyBaMM source Solution")
+    source_model = source_solution.all_models[-1]
+    if dict(source_model.options) != dict(model.options):
+        raise ValueError("native-vector handoff requires identical source and target model mechanisms")
+    if WETTING_INPUT in dict(source_solution.all_inputs[-1]):
+        raise ValueError("the earlier porosity/utilisation wetting model is not an accessible-domain state")
+    if ACCESSIBLE_DOMAIN_INPUT not in model.variables or not hasattr(
+        model.param, "physical_electrode_area"
+    ):
+        raise ValueError("target model does not implement the accessible-domain area contract")
+    before = float(fraction_before)
+    after = float(fraction_after)
+    if not (0.0 < after <= before <= 1.0):
+        raise ValueError("native-vector handoff accessible fractions are invalid")
+    source_inputs = dict(source_solution.all_inputs[-1])
+    if ACCESSIBLE_DOMAIN_INPUT in source_inputs:
+        source_fraction = float(source_inputs[ACCESSIBLE_DOMAIN_INPUT])
+        if not math.isclose(source_fraction, before, rel_tol=0.0, abs_tol=1e-12):
+            raise ValueError("source accessible-domain fraction differs from the declared handoff")
+    elif before != 1.0:
+        raise ValueError("an original full-domain source must have fraction_before=1")
+    old_li = float(liquid_lithium_before_mol)
+    new_li = float(liquid_lithium_after_mol)
+    if not all(math.isfinite(value) and value > 0 for value in (old_li, new_li)):
+        raise ValueError("native-vector handoff requires finite positive liquid lithium amounts")
+    electrolyte = [
+        variable for variable in model.initial_conditions
+        if getattr(variable, "name", None) == "Porosity times concentration [mol.m-3]"
+    ]
+    if len(electrolyte) != 1:
+        raise ValueError("native-vector target requires exactly one whole-cell electrolyte amount state")
+    multiplier = (new_li / old_li) * (before / after)
+    return {
+        "fraction_before": before,
+        "fraction_after": after,
+        "required_inputs": {ACCESSIBLE_DOMAIN_INPUT: after},
+        "liquid_lithium_before_mol": old_li,
+        "liquid_lithium_after_mol": new_li,
+        "electrolyte_concentration_multiplier": multiplier,
+        "local_solid_states_modified": False,
+        "source_state_vectors_modified": False,
+        "model_initial_conditions_modified": False,
+        "mixing_hypothesis": "uniform_multiplier_preserves_electrolyte_profile_shape",
+        "native_state_mapping": "StepRuntimeCache.remap_solution_to_discretised_y0",
+        "solver_executed": False,
+    }
+
+
 def _constant_scalar_value(value: Any, *, label: str) -> float:
     try:
         raw = value.evaluate() if callable(getattr(value, "evaluate", None)) else value
@@ -1898,6 +1961,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         thermal_config=None,
         output_period_s=None,
         flux_diagnostic_accumulators=False,
+        native_state_vector_initialization=False,
         step_runtime_cache=None,
         step_stderr_context=None,
         step_stderr_callback=None,
@@ -1909,6 +1973,10 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         if type(material_volume_porosity_candidate) is not bool:
             raise TypeError("material_volume_porosity_candidate must be a bool")
         thermal_config = _validated_lumped_thermal_config(thermal_config)
+        if type(native_state_vector_initialization) is not bool:
+            raise TypeError("native_state_vector_initialization must be a bool")
+        if native_state_vector_initialization and thermal_config is not None:
+            raise ValueError("native state-vector initialization is restricted to the registered isothermal path")
         if type(flux_diagnostic_accumulators) is not bool:
             raise TypeError("flux_diagnostic_accumulators must be a bool")
         if flux_diagnostic_accumulators and thermal_config is None:
@@ -2002,6 +2070,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             self.positive_current_candidate = bool(positive_current_candidate)
             self.material_volume_porosity_candidate = material_volume_porosity_candidate
             self.thermal_config = thermal_config
+            self.native_state_vector_initialization = native_state_vector_initialization
             self.output_period_s = output_period_s
             self.flux_diagnostic_accumulators_enabled = flux_diagnostic_accumulators
             self.flux_diagnostic_accumulator_audit = None
@@ -2168,6 +2237,9 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         options["issue38_output_period_s"] = getattr(self, "output_period_s", None)
         options["issue38_flux_diagnostic_accumulators"] = bool(
             getattr(self, "flux_diagnostic_accumulators_enabled", False)
+        )
+        options["issue38_native_state_vector_initialization"] = bool(
+            getattr(self, "native_state_vector_initialization", False)
         )
         return options
 
@@ -2452,11 +2524,16 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 raise ValueError(
                     "source and forward material_volume_porosity_candidate identities must match"
                 )
-            initializer = (
-                _initialise_wetted_domain_from_state_with_thermal
-                if thermal_config is not None
-                else initialise_wetted_domain_from_state
-            )
+            if thermal_config is not None:
+                initializer = _initialise_wetted_domain_from_state_with_thermal
+            elif getattr(self, "native_state_vector_initialization", False):
+                if getattr(self, "step_runtime_cache", None) is None:
+                    raise RuntimeError(
+                        "native state-vector initialization requires the StepRuntimeCache mapper"
+                    )
+                initializer = _initialise_wetted_domain_from_state_native_vector
+            else:
+                initializer = initialise_wetted_domain_from_state
             mapping = initializer(
                 self.model,
                 source,

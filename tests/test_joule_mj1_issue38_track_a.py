@@ -51,6 +51,7 @@ from cccv_simulation.wetted_domain_forward import (
     _install_negative_jtot_atol,
     _negative_jtot_state_mapping,
     _remap_solution_to_discretised_y0_with_thermal_state,
+    _initialise_wetted_domain_from_state_native_vector,
     _temperature_state_rhs_to_k_s,
     _thermal_transition_options_match,
     _validated_lumped_thermal_config,
@@ -2176,3 +2177,36 @@ def test_wave1b_assigns_dmmhd_history_without_losing_the_rpt100_rpt_schedule():
     assert accepted["protocol_code"] == "DMMHD"
     assert accepted["rpt_state_protocol_code"] == "DMMMM"
     assert accepted["assigned_history_code"] == "DMMHD"
+
+
+def test_isothermal_native_state_initializer_leaves_runtime_vector_mapping_authoritative(monkeypatch):
+    import pybamm
+    from cccv_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+
+    class NativeSolution:
+        def __init__(self):
+            self.all_models = [SimpleNamespace(options={"thermal": "isothermal"})]
+            self.all_inputs = [{ACCESSIBLE_DOMAIN_INPUT: 0.9}]
+
+    monkeypatch.setattr(pybamm, "Solution", NativeSolution)
+    electrolyte = _Variable("Porosity times concentration [mol.m-3]")
+    initial_conditions = {electrolyte: 1200.0}
+    model = SimpleNamespace(
+        options={"thermal": "isothermal"},
+        variables={ACCESSIBLE_DOMAIN_INPUT: object()},
+        param=SimpleNamespace(physical_electrode_area=1.0),
+        initial_conditions=initial_conditions,
+    )
+
+    audit = _initialise_wetted_domain_from_state_native_vector(
+        model,
+        NativeSolution(),
+        fraction_before=0.9,
+        fraction_after=0.8,
+        liquid_lithium_before_mol=0.004,
+        liquid_lithium_after_mol=0.005,
+    )
+
+    assert audit["electrolyte_concentration_multiplier"] == pytest.approx(1.40625)
+    assert audit["native_state_mapping"] == "StepRuntimeCache.remap_solution_to_discretised_y0"
+    assert initial_conditions[electrolyte] == 1200.0

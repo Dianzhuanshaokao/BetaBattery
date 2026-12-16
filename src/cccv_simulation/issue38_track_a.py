@@ -6065,6 +6065,7 @@ def _wave1b_forward_factory(thermal_config: Mapping[str, Any] | None):
 
     def factory(**kwargs):
         kwargs["flux_diagnostic_accumulators"] = thermal_config is not None
+        kwargs["native_state_vector_initialization"] = thermal_config is None
         if thermal_config is not None:
             kwargs["thermal_config"] = dict(thermal_config)
         return JouleMj1WettedDomainForward(**kwargs)
@@ -6268,7 +6269,11 @@ def _wave1b_step_records(
         if plated.ndim == 1:
             plated = plated.reshape(-1, times.size)
         model = step.all_models[-1]
-        mesh = model.mesh["negative electrode"]
+        mesh_container = getattr(model, "mesh", None)
+        try:
+            mesh = mesh_container["negative electrode"] if mesh_container is not None else None
+        except (KeyError, TypeError):
+            mesh = None
         weights = _normalized_axial_weights(
             sei.shape[0], sei_variable, plated_variable, mesh,
             submesh_name="negative electrode", model=model,
