@@ -84,20 +84,38 @@ def main(argv: list[str] | None = None) -> int:
             mask = (stage_cycles >= start) & (stage_cycles <= end)
             before_mask = stage_cycles < start
             before_val = float(stage_damage[before_mask][-1]) if np.any(before_mask) else 0.0
+            available_cycles = stage_cycles[mask]
             end_val = float(stage_damage[mask][-1]) if np.any(mask) else None
+            n_available = int(available_cycles.size)
             stage_summary.append(
                 {
                     "stage_index": stage_index,
                     "cycles": [start, end],
+                    "available_cycle_range": (
+                        [int(available_cycles[0]), int(available_cycles[-1])]
+                        if n_available else None
+                    ),
+                    "n_available_cycles": n_available,
                     "protocol_code": protocol[stage_index] if stage_index < len(protocol) else None,
                     "exposure_start_mol_s": before_val,
                     "exposure_end_mol_s": end_val,
                     "stage_increment_mol_s": None if end_val is None else float(end_val - before_val),
-                    "mean_increment_per_cycle_mol_s": (
-                        None if end_val is None else float((end_val - before_val) / 100.0)
+                    "mean_increment_per_active_cycle_mol_s": (
+                        None
+                        if end_val is None or n_available == 0
+                        else float((end_val - before_val) / n_available)
                     ),
                     "note": "stage start delta includes the preceding RPT boundary damage except stage2" if stage_index > 1 else "cycles1-100 not simulated; stage2 is first recorded window",
                 }
+            )
+        last_cycle = int(cycles[-1])
+        record_complete = (run_dir / "run_summary.json").is_file()
+        exposure_at = {}
+        for c in (101, 200, 300, 400, 500):
+            exposure_at[str(c)] = (
+                float(history.cumulative_damage(upto_cycle=c)[1][-1])
+                if c <= last_cycle
+                else None
             )
         cases.append(
             {
@@ -108,18 +126,21 @@ def main(argv: list[str] | None = None) -> int:
                 "checkpoint_path": str(checkpoint_path),
                 "run_dir": str(run_dir),
                 "start_cycle": int(checkpoint["rpt_cycle"]),
-                "end_cycle": int(cycles[-1]),
+                "end_cycle": last_cycle,
+                "trajectory_status": "completed" if record_complete else "failed_partial",
+                "trajectory_status_note": (
+                    "run_summary.json present: completed scheduled cycles"
+                    if record_complete
+                    else "run_summary.json absent: solver failed mid-trajectory; driver history truncated at last valid cycle, failure retained without blind retry"
+                ),
                 "history_completeness": {
                     "pre_start_cycles_not_simulated": int(checkpoint["rpt_cycle"]),
                     "conditional_on_rpt100_checkpoint_state": True,
-                    "recorded_cycles": [int(cycles[1]), int(cycles[-1])],
+                    "recorded_cycles": [int(cycles[1]), last_cycle],
                 },
                 "extraction": meta,
                 "quantile_cycles": damage_quantile_cycles(history),
-                "exposure_at_cycles": {
-                    str(c): float(history.cumulative_damage(upto_cycle=c)[1][-1])
-                    for c in (101, 200, 300, 400, 500)
-                },
+                "exposure_at_cycles": exposure_at,
                 "total_exposure_mol_s": float(damage[-1]),
                 "stages": stage_summary,
             }
@@ -162,7 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         ax.plot(xs, ys, lw=2.0, color=color)
         for rpt_cycle in (200, 300, 400):
             ax.axvline(rpt_cycle, color="#9c9c9c", ls="--", lw=0.8)
-        ax.set_title(f"cell {case['cell_id']} | {case['protocol_history']} | clean 11D + fixed 7D prior", fontsize=8)
+        status_tag = "complete" if case["trajectory_status"] == "completed" else f"partial to cycle {case['end_cycle']}"
+        ax.set_title(f"cell {case['cell_id']} | {case['protocol_history']} | clean 11D + fixed 7D prior | {status_tag}", fontsize=8)
         ax.set_xlabel("Cycle")
         ax.set_ylabel("Fixed-k mechanical exposure (mol.s)")
         ax.grid(True, color="#e6e6e6", lw=0.6)

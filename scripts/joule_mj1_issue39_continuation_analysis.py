@@ -307,6 +307,59 @@ def main(argv: list[str] | None = None) -> int:
     fig.tight_layout()
     fig.savefig(output_dir / "cell55_101_458_pairing_effects.png", dpi=170, bbox_inches="tight", facecolor="white")
     plt.close(fig)
+    # causal diagnostics figure for twin arms (local LAM, normalized active load, share, plating, wetting)
+    fig, axes = plt.subplots(3, 2, figsize=(10.2, 9.2), sharex=True)
+    twin_arms = ("t3_twin_lambda3", "t2_twin_r4", "t1_twin_r1")
+    arm_weights = {a["name"]: list(a["weights"]) for a in merged_arms}
+    base_active = {}
+    for arm in twin_arms:
+        r101 = arm_row(arm, 101)
+        if r101 is not None:
+            base_active[arm] = [r101.get("b0_active_material_mean"), r101.get("b1_active_material_mean")]
+    panels = [
+        (axes[0, 0], "max_abs_share_minus_weight", "max |share - weight|", "branch current share deviation", None),
+        (axes[0, 1], None, "relative unit active load (branch B)", "local normalized active-material load", "load"),
+        (axes[1, 0], "b1_lam_areal_increment_mol_per_weight", "branch B LAM per weight (mol)", "local mechanical LAM", None),
+        (axes[1, 1], "b1_plating_overpotential_min_v", "min plating overpotential (V)", "plating overpotential", None),
+        (axes[2, 0], "b1_wetting_fraction_share_minus_weight", "branch B wetting share - weight", "wetting boundary", None),
+        (axes[2, 1], "b1_active_material_change", "branch B active material change", "active material loss", None),
+    ]
+    for ax, key, ylabel, subtitle, special in panels:
+        for arm in twin_arms:
+            subset = [row for row in rows if row.get("arm") == arm]
+            if special == "load":
+                xs, ys = [], []
+                w = arm_weights[arm][1]
+                base = base_active.get(arm, [None, None])[1]
+                if base is None:
+                    continue
+                for row in subset:
+                    share = row.get("b1_current_share")
+                    active = row.get("b1_active_material_mean")
+                    if share is None or active is None:
+                        continue
+                    xs.append(float(row["cycle"]))
+                    ys.append(float((float(share) / w) / (float(active) / float(base))))
+            else:
+                xs = [float(r["cycle"]) for r in subset if r.get(key) is not None]
+                ys = [float(r[key]) for r in subset if r.get(key) is not None]
+            if xs:
+                ax.plot(xs, ys, lw=1.7, color=PALETTE.get(arm, "#257de0"), label=arm)
+        for rpt_cycle in (200, 300, 400):
+            ax.axvline(rpt_cycle, color="#9c9c9c", ls="--", lw=0.8)
+        ax.axvline(427.5, color="#ec4647", ls=":", lw=1.0)
+        ax.set_title(subtitle, fontsize=9)
+        ax.set_ylabel(ylabel, fontsize=8)
+        ax.grid(True, color="#e6e6e6", lw=0.6)
+    axes[2, 0].set_xlabel("Cycle")
+    axes[2, 1].set_xlabel("Cycle")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    if handles:
+        fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False, fontsize=7)
+    fig.suptitle("Cell55 DHMMM 101-458 twin causal diagnostics (historical mechanism only)", fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    fig.savefig(output_dir / "cell55_101_458_mechanism_diagnostics.png", dpi=170, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
     print(json.dumps({"status": "completed", "output_dir": str(output_dir), "cycles": [cycles[0], cycles[-1]], "arms": list(capacities)}))
     return 0
 

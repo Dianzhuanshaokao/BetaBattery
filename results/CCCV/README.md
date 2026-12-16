@@ -122,3 +122,9 @@ Phase 3 的三个终点超差都发生在 M1、M2 已通过的区间。c60 的 R
   - 静置零电流数值修复：仅 #39 连续 twin RPT 设 `branch_current_atol_a=1e-10 A`（物理静置电流 0 A）；Cell81 rest600 一致性全通过（job 62456）。
   - Weibull 机械 LAM 驱动离线审计：全臂非负/窗口内无 gap，T3/U3 总驱动比 1.0000080/1.0000102/1.0000658；cycles1–100 缺口条件化；无正式 Dc 标定/预测。
 - 工件与图索引：`results/CCCV/issue39_heterogeneity/continuous_pairing_analysis_t3u3_101_339/issue39_continuous_pairing_report.md`、`continuous_pairing_combined_summary.json`、`continuous_pairing_timeseries.csv`、各臂 PNG；Weibull JSON `results/CCCV/issue39_heterogeneity/weibull_mechanism_cell*_101_339.json`；一致性报告 `reference_baseline_cell81_consistency_101_103_rest_atol/consistency_report.json`。图已同步 GitHub #39 评论（gist commit `3d9bcc73c4b4b64cc89b895c2a3b6e6f743455ee`）。
+
+## Issue #39 续接与 Weibull 固定 k 驱动更新（2026-12-16）
+
+- Cell55 历史机制层 cycles101–458 连续续接（jobs 62517–62521，预检62497）：平均系数效应 +0.108223 mAh；空间增量 L(T3)-L(U3)=+3.017e-4 mAh（0.279%）；RPT400 0.1C 空间−1.94e-4/平均−0.0991 mAh；post-knee 428–458 斜率−0.205 vs pre-knee−0.371 mAh/cyc（无膝点/加速）；弱负反馈，不扩展 λ=10/30/100。报告与图：`results/CCCV/issue39_heterogeneity/cell55_rpt100_101_458_merged_analysis/issue39_cell55_101_458_continuation_report.md`。
+- Weibull 驱动修正：旧 raw branch_lam 求和非固定共同 k 暴露；已改为 Delta_E=sum(Delta_lam_b/k_b)（mol·s），保留 raw 字段；`weibull_fixed_k_driver_audit.md`、`weibull_mechanism_fixed_k_cell*_101_339.json`、`continuous_pairing_analysis_t3u3_101_339/weibull_offline_dc_sensitivity.{json,csv,png}`。
+- Clean Dev51 11D 初态：仅 #38 Round1 clean 11D theta 可用，无 clean 7D/holdout；新建 `clean_dev51_cell_conditioned_11d_prior7d_mechanism` tier 与3份 RPT100 baseline（62501–62503），连续轨迹 62504 Cell54完整101–500、62505/62506部分到420/242后 CC2失败；驱动筛查 `clean11d_weibull_driver_screen.{json,csv,png}`、`clean_cell_conditioned_input_audit.md`；不做正式共享Dc/整芯留出分类/DFN耦合。

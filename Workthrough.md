@@ -1,15 +1,13 @@
 # 当前任务
 
-## Issue #39 两项 P0（连续 RPT 配对与 Weibull 机械驱动离线审计已完成；正式 clean 跨芯验证待合规输入）
+## Issue #39 两项 P0（P0-A Cell55 101–458 续接评估与 P0-B Weibull 驱动修正/clean 初态建设已完成，本轮负结果收口）
 
-- 分支/工作树：`feat/heterogeneous-model`，worktree `/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`；未推送、未合流、未关单；未改 #38 分组/阈值/封存规则或正式 11D/7D/MSCC 基线；未读 test48/预注册六芯。
-- 已完成（2026-12-16）：
-  - 独立构建 Cell54/81 协议匹配合成参考检查点（固定注册 11D box 中点 + 7D 三角中心；`synthetic_reference_mechanism`，非实芯标定；jobs 62426/62427）；Cell81 cycles101–103 含 rest600s 的一致性/重载/守恒全 gate 通过（job 62456，`branch_current_atol_a=1e-10 A` 修复零电流静置失败，物理静置电流仍 0 A）。
-  - 三跑连续历史+RPT200/300 配对全完成（5 臂×239 圈，f=0.2，λ=3；U0/T1/T2(r=4)/T3(λ=3)/U3(1.4k0)）：job `62454` Cell55 历史 RPT100（DHMMM，00:02:07）COMPLETED；job `62452` Cell54 合成参考（DDHHH，03:05:26）COMPLETED；job `62453` Cell81 合成参考（DHHHH，03:04:31）COMPLETED。全部 RPT 38/38 batches 完成，branch audits 全通过，Li 残差 ≤1.60e-13 mol，EC ≤3.47e-18 mol，pore 0。
-  - 结果：平均系数效应 L(U3)-L(U0) = +0.012924 / +0.012947 / +0.076181 mAh（C54/C81/C55）；空间增量 L(T3)-L(U3) = −2.55e-6 / +3.01e-6 / +1.445e-4 mAh（空间/平均 −2.0e-4 / +2.3e-4 / +1.9e-3）；T2−U0 = +4.03e-6 / −1.24e-6 / +1.20e-4 mAh；T1−U0 max abs ≤1.54e-5 mAh。全窗无容量膝点/加速；高 LAM 支路 B 份额略降（share dev 末值 3.35e-5/3.36e-5/5.49e-4），湿边界几乎随面积权重，析锂过电位始终正且上升；弱负反馈/自限，未触发 λ/f 扩展、U3_recal 或 R1。
-  - Weibull：机械 LAM 驱动审计 3 跑全部臂非负、窗口内无 gap，pre-start cycles1–100 缺口单列条件化；T3/U3 总驱动比 = 1.0000080/1.0000102/1.0000658，T1/U0≈1；仅机制层筛选，不做正式共享 Dc/拐点预测，不耦合 DFN。工件 `results/CCCV/issue39_heterogeneity/weibull_mechanism_cell{54_reference,81_reference,55_rpt100}_101_339.json`。
-- 工件/图：`/home/zxsun/BetaBattery/results/CCCV/issue39_heterogeneity/continuous_pairing_analysis_t3u3_101_339/`（`issue39_continuous_pairing_report.md`、`continuous_pairing_combined_summary.json`、`continuous_pairing_timeseries.csv`、9 PNG + Weibull 图）；图已传至 GitHub gist commit `3d9bcc73c4b4b64cc89b895c2a3b6e6f743455ee` 并内嵌 #39 评论。
-- 待办/阻塞：正式 Weibull 共享 Dc 标定与整芯留出预测需等待合规 clean Dev51 机制轨迹与授权（当前无 clean 机制轨迹；#38 不是当前阻塞，后续仅按要求交叉复核）；不启动 P1 R1 或析锂矩封闭；无运行作业，未自动重投；旧失败部分归档 `results/CCCV/issue39_heterogeneity/failed_runs/`。
+- 分支/工作树：`feat/heterogeneous-model`，worktree `/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`；本地提交 `086ba2c`、`1ad18e1`（及前一阶段 `28cd197` 等）；未推送/合流/关单；未改 #38 规则、未读 test48/预注册六芯、未改正式 11D/7D/MSCC。
+- P0-A Cell55 续接（历史机制层，DHMMM，非正式 clean）：预检 `62497` COMPLETED（从cycle200重载后5臂 RPT200+cycle201 与原始连续结果 state/metadata/容量/RPT账本 **diff=0.0**，RPT审计全过，T3加载入T1被拒）；5 臂独立续接 jobs `62517–62521` COMPLETED（cycles340–458 含 RPT400，38/38 batches，Li≤1.2e-13 mol/EC≤3.5e-18/pore0）。合并101–458：平均系数效应 +0.108223 mAh，空间增量 +3.017e-4 mAh（0.279%），T2−U0 +2.629e-4，T1−U0 max1.541e-5；RPT400 0.1C空间−1.94e-4/平均−0.0991 mAh；post-knee 428–458斜率−0.205 vs pre-knee−0.371 mAh/cyc（减速无膝点）；高LAM支路B相对单位活性负荷0.99677（弱负反馈/自限）。**条件P1：不扩展 λ=10/30/100，双支路负结果收口**；R1/析锂矩封闭暂缓。
+- P0-B Weibull 驱动审查：旧 raw branch_lam 求和含实际 k_b 损伤尺度，非固定共同 k0 暴露；已改为按分支实际 k_b 逐段换算 `Delta_E=sum(Delta_lam_b/k_b)`（mol·s，固定参考尺度1.0，不重复面积/湿润权重，保留 raw 字段；PyBaMM stress-driven LAM 对 beta_LAM/k 线性依据已记录）。修正后三跑 T3/U3、T2/U0、T1/U0 固定 k 比值均近1（±7e-5内）；旧 raw JSON 归档 `failed_runs/superseded_raw_lam_driver/`。离线 φmax 0.05/0.10/0.20 × m 2/3/5 × 固定Dc 10^1–10^5 mol·s 敏感性完成（仅机制响应，无膝点拟合/每芯归一化）。
+- P0-B clean Dev51 初态/驱动建设：核查 #38 Round1 仅 clean 11D theta（allowlist 55/71/54，test48/sac/cell8 false，无 clean manifest/holdout）；新增显式 tier `clean_dev51_cell_conditioned_11d_prior7d_mechanism`（formal_calibration_allowed=false），独立构建 3份 RPT100 检查点（jobs `62501–62503` COMPLETED，gate pass）；连续 U0 轨迹 `62504` Cell54 COMPLETED 101–500，`62505` Cell55 至 cycle420 后 CC2失败、`62506` Cell71 至 cycle242 后 CC2失败（失败/部分状态保留，不盲重试）。固定 k 驱动：Cell54/55/71 总暴露44977.27/34630.01(部分)/16369.46(部分) mol·s，非负无gap，cycles1–100条件化缺口；混合模型未复现实测膝点、2/3未完整到500圈，故仅作 clean初态/驱动建设与机制审计，**不做正式共享Dc拟合、整芯留出分类或DFN耦合**。
+- 工件：`results/CCCV/issue39_heterogeneity/cell55_rpt100_101_458_merged_analysis/`（报告/图/诊断）、`cell55_rpt100_continuation_340_458/`、`cell55_rpt100_continuation_preflight_200_201/`、`cell55_62454_cycle339_state_audit.json`、`weibull_fixed_k_driver_audit.md`、`clean_cell_conditioned_input_audit.md`、`weibull_mechanism_fixed_k_*`、`clean11d_weibull_driver_screen.*`、`continuous_pairing_analysis_t3u3_101_339/weibull_offline_dc_sensitivity.*`；图待/已同步 GitHub #39 评论；无运行作业。
+- 阻塞/限制：正式 Weibull 7D clean 标定/整芯留出需完整 clean 7D cell-conditioned 参数/检查点、经批准训练与留出轨迹、以及完整数值稳定轨迹；#38 当前不阻塞 #39，后续仅交叉复核；不启动 R1/8D/SBI/析锂矩封闭。
 
 ## Issue #37 非线性退化机理（阶段三已完成，科学收束并关闭 #37；待合流授权）
 
