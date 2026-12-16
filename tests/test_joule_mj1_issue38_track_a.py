@@ -2076,6 +2076,22 @@ def test_track_a_figure_loader_uses_the_explicit_wave_version_without_mixing(tmp
     assert artifact_paths == {arm: str(new_path)}
 
 
+def test_track_a_figure_manifest_keeps_incomplete_arms_out_of_measured_status():
+    arms = {
+        arm: {
+            "status": "incomplete_or_failed" if arm == "iso_P0" else "completed",
+            "cycle_capacity_rows": [{"cycle": 101, "q_1c_ah": 3.4}],
+            "observed_cycle_capacity_rows": [{"cycle": 200, "q_1c_ah": 3.3}],
+        }
+        for arm in track_a_figures.ARM_NAMES
+    }
+
+    availability = track_a_figures._data_availability(arms)
+
+    assert availability[track_a_figures.FIGURES[1]]["status"] == "partially_measured_or_unmeasured"
+    assert availability[track_a_figures.FIGURES[1]]["incomplete_arms"] == ["iso_P0"]
+
+
 def test_track_a_figure_exports_300_dpi_png_and_vector_svg(tmp_path):
     import matplotlib.pyplot as plt
     from PIL import Image

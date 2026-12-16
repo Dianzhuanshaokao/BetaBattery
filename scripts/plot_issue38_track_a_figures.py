@@ -111,6 +111,13 @@ def _records(payload: Mapping[str, Any], key: str) -> list[dict[str, Any]]:
     return [row for row in value if isinstance(row, dict)]
 
 
+def _incomplete_arm_names(arms: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    return [
+        arm for arm in ARM_NAMES
+        if arm in arms and arms[arm].get("status") != "completed"
+    ]
+
+
 def _mark_unmeasured(ax, reason: str) -> None:
     wrapped = textwrap.fill(reason, width=25)
     ax.text(
@@ -127,12 +134,23 @@ def _mark_unmeasured(ax, reason: str) -> None:
     ax.grid(False)
 
 
-def _annotate_missing_arms(ax, available: set[str], *, extra: str = "") -> list[str]:
+def _annotate_missing_arms(
+    ax,
+    available: set[str],
+    *,
+    extra: str = "",
+    incomplete_arms: Sequence[str] = (),
+) -> list[str]:
     missing = [arm for arm in ARM_NAMES if arm not in available]
-    if missing or extra:
-        label = "Unmeasured: " + (", ".join(missing) if missing else "")
-        if extra:
-            label += ("; " if missing else "") + extra
+    labels = []
+    if missing:
+        labels.append("Unmeasured: " + ", ".join(missing))
+    if extra:
+        labels.append(extra)
+    if incomplete_arms:
+        labels.append("Incomplete: " + ", ".join(incomplete_arms))
+    if labels:
+        label = "; ".join(labels)
         ax.text(
             0.99,
             0.98,
@@ -169,7 +187,9 @@ def _plot_thermal_traces(figures_dir: Path, arms: Mapping[str, Mapping[str, Any]
             _mark_unmeasured(ax, reason)
         else:
             ax.legend(frameon=False, ncol=2, fontsize=8)
-            _annotate_missing_arms(ax, available_arms)
+            _annotate_missing_arms(
+                ax, available_arms, incomplete_arms=_incomplete_arm_names(arms)
+            )
         ax.spines[["top", "right"]].set_visible(False)
     axes[-1].set_xlabel("Elapsed time (h)")
     fig.suptitle("Thermal, voltage, and current traces")
@@ -210,6 +230,7 @@ def _plot_cycle_capacity(arms: Mapping[str, Mapping[str, Any]], reason: str):
             ax,
             available_arms,
             extra="cell_8 observations" if not observed_plotted else "",
+            incomplete_arms=_incomplete_arm_names(arms),
         )
     else:
         _mark_unmeasured(ax, reason)
@@ -243,7 +264,9 @@ def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str
         else:
             any_measured = True
             ax.legend(frameon=False, fontsize=8, ncol=2)
-            _annotate_missing_arms(ax, available_arms)
+            _annotate_missing_arms(
+                ax, available_arms, incomplete_arms=_incomplete_arm_names(arms)
+            )
         ax.set_ylabel(ylabel)
         ax.spines[["top", "right"]].set_visible(False)
     axes[-1].set_xlabel("Elapsed time (h)")
@@ -306,7 +329,9 @@ def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str
         _mark_unmeasured(axes[-1], reason)
     else:
         axes[-1].legend(frameon=False, fontsize=8, ncol=2)
-        _annotate_missing_arms(axes[-1], available_eta_arms)
+        _annotate_missing_arms(
+            axes[-1], available_eta_arms, incomplete_arms=_incomplete_arm_names(arms)
+        )
     axes[-1].spines[["top", "right"]].set_visible(False)
     fig.suptitle("Plating, dead-Li inventory, and directional fluxes")
     return fig
@@ -349,10 +374,13 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
                 "dd_j_mAh": "dd_J (mAh)",
             }[x_field])
             ax.legend(frameon=False, fontsize=7, ncol=2)
-            _annotate_missing_arms(ax, available_arms)
+            _annotate_missing_arms(
+                ax, available_arms, incomplete_arms=_incomplete_arm_names(arms)
+            )
         ax.spines[["top", "right"]].set_visible(False)
     ax = axes.flat[4]
     plotted = False
+    available_arms = set()
     for arm, payload in arms.items():
         probes = [
             row for row in _records(payload, "probe_rows")
@@ -377,6 +405,7 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
                 label=arm if branch == "H" else "_nolegend_",
             )
             plotted = True
+            available_arms.add(arm)
     ax.set_title("Matched-time RPT vs Sham probe")
     ax.set_xticks([0.0, 1.0], ["RPT", "Sham"])
     ax.set_ylabel("Isolated 1C probe capacity (Ah)")
@@ -384,6 +413,9 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
         _mark_unmeasured(ax, reason)
     else:
         ax.legend(frameon=False, fontsize=7, ncol=2)
+        _annotate_missing_arms(
+            ax, available_arms, incomplete_arms=_incomplete_arm_names(arms)
+        )
     ax.spines[["top", "right"]].set_visible(False)
     ax = axes.flat[5]
     plotted = False
@@ -404,7 +436,9 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
         _mark_unmeasured(ax, reason)
     else:
         ax.legend(frameon=False, fontsize=7, ncol=2)
-        _annotate_missing_arms(ax, available_arms)
+        _annotate_missing_arms(
+            ax, available_arms, incomplete_arms=_incomplete_arm_names(arms)
+        )
     ax.spines[["top", "right"]].set_visible(False)
     fig.suptitle("CC/CV decomposition, RPT recovery, and H/D interaction")
     return fig
@@ -486,9 +520,15 @@ def _data_availability(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
             for arm in table["arms_with_rows"]
         })
         output[figure] = {
-            "status": "measured" if len(present_arms) == len(ARM_NAMES) else "partially_measured_or_unmeasured",
+            "status": (
+                "measured"
+                if len(present_arms) == len(ARM_NAMES)
+                and not _incomplete_arm_names(arms)
+                else "partially_measured_or_unmeasured"
+            ),
             "arms_with_data": present_arms,
             "missing_arms": [arm for arm in ARM_NAMES if arm not in present_arms],
+            "incomplete_arms": _incomplete_arm_names(arms),
             "tables": by_table,
         }
     return output
@@ -754,6 +794,9 @@ def generate_figures(
         "figure_data_rows": len(table),
         "wave1b_data_available": measured,
         "data_availability": _data_availability(arms),
+        "completion_by_arm": {
+            arm: payload.get("status", "missing") for arm, payload in arms.items()
+        },
         "figures": generated,
         "provenance_by_arm": {
             arm: payload.get("provenance", {}) for arm, payload in arms.items()
