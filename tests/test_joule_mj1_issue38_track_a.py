@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from scripts import plot_issue38_track_a_figures as track_a_figures
 from cccv_simulation.issue38_track_a import (
     ACTIVATION_ENERGIES_J_MOL,
     arrhenius_factor,
@@ -2022,3 +2023,69 @@ def test_thermal_energy_convergence_compares_cc_cv_and_rest_under_quarter_thresh
     assert result["coarse_fine_differences_below_quarter_threshold"] is True
     assert result["fine_solution_closes_each_step"] is True
     assert result["thermal_energy_convergence_passed"] is True
+
+
+def test_track_a_figure_loader_reads_arm_json_from_isolated_wave1b_directories(tmp_path):
+    arm = "iso_P0"
+    path = tmp_path / "wave1b_v2" / arm / "data" / f"arm_{arm}.json"
+    path.parent.mkdir(parents=True)
+    payload = {
+        "arm": arm,
+        "status": "incomplete_or_failed",
+        "cycle_capacity_rows": [],
+        "provenance": {"cell8_rpt200_to_500_observations_read": True},
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    arms, artifact_paths = track_a_figures._load_arm_data(tmp_path)
+
+    assert arms == {arm: payload}
+    assert artifact_paths == {arm: str(path)}
+
+
+def test_track_a_figure_loader_rejects_ambiguous_flat_and_isolated_arm_json(tmp_path):
+    arm = "iso_P0"
+    payload = {"arm": arm, "status": "incomplete_or_failed"}
+    flat_path = tmp_path / "data" / f"arm_{arm}.json"
+    isolated_path = tmp_path / "wave1b_v2" / arm / "data" / f"arm_{arm}.json"
+    flat_path.parent.mkdir(parents=True)
+    isolated_path.parent.mkdir(parents=True)
+    flat_path.write_text(json.dumps(payload), encoding="utf-8")
+    isolated_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="ambiguous Wave 1B data sources"):
+        track_a_figures._load_arm_data(tmp_path)
+
+
+def test_track_a_figure_loader_uses_the_explicit_wave_version_without_mixing(tmp_path):
+    arm = "iso_P0"
+    old_path = tmp_path / "wave1b_v2" / arm / "data" / f"arm_{arm}.json"
+    new_path = tmp_path / "wave1b_v3" / arm / "data" / f"arm_{arm}.json"
+    old_path.parent.mkdir(parents=True)
+    new_path.parent.mkdir(parents=True)
+    old_path.write_text(json.dumps({"arm": arm, "status": "old"}), encoding="utf-8")
+    new_payload = {"arm": arm, "status": "new"}
+    new_path.write_text(json.dumps(new_payload), encoding="utf-8")
+
+    arms, artifact_paths = track_a_figures._load_arm_data(
+        tmp_path,
+        wave1b_dir=tmp_path / "wave1b_v3",
+    )
+
+    assert arms == {arm: new_payload}
+    assert artifact_paths == {arm: str(new_path)}
+
+
+def test_track_a_figure_exports_300_dpi_png_and_vector_svg(tmp_path):
+    import matplotlib.pyplot as plt
+    from PIL import Image
+
+    figure, axis = plt.subplots(figsize=(2.0, 1.5))
+    axis.plot([0.0, 1.0], [1.0, 0.0])
+
+    outputs = track_a_figures._save_figure(figure, tmp_path, "figure")
+
+    with Image.open(outputs["png"]) as image:
+        assert image.info["dpi"][0] == pytest.approx(300.0, abs=0.5)
+    assert "<svg" in Path(outputs["svg"]).read_text(encoding="utf-8")
+    assert Path(outputs["pdf_for_quality_audit"]).read_bytes().startswith(b"%PDF-")

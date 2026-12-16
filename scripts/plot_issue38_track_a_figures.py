@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Plot Issue #38 Track A figures from measured Wave 1B arm artifacts.
 
-The script reads only JSON files under ``<track-a-dir>/data``. Missing arm data
-is shown as an explicit unmeasured panel; this script never synthesizes a curve.
+The script reads only Wave 1B arm JSON files under ``<track-a-dir>/data`` or
+``<track-a-dir>/wave1b_v2/<arm>/data``. Missing arm data is shown as explicitly
+unmeasured; this script never synthesizes a scientific curve.
 """
 
 from __future__ import annotations
@@ -10,7 +11,9 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 from pathlib import Path
+import sys
 import textwrap
 from typing import Any, Mapping, Sequence
 
@@ -19,6 +22,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.transforms import ScaledTranslation
 
 
 ARM_NAMES = ("iso_P0", "lumped_P0", "iso_P1", "lumped_P1")
@@ -47,9 +51,19 @@ def _fmt(value: Any) -> str:
     return f"{number:.4f}" if np.isfinite(number) else "NA"
 
 
+def _finite_number(value: Any) -> bool:
+    try:
+        return bool(np.isfinite(float(value)))
+    except (TypeError, ValueError):
+        return False
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--track-a-dir", type=Path, required=True)
+    parser.add_argument("--wave1b-dir", type=Path)
+    parser.add_argument("--data-dir", type=Path)
+    parser.add_argument("--figures-dir", type=Path)
     return parser
 
 
@@ -62,15 +76,32 @@ def _read_json(path: Path) -> dict[str, Any] | None:
     return value
 
 
-def _load_arm_data(data_dir: Path) -> dict[str, dict[str, Any]]:
-    result = {}
+def _load_arm_data(
+    track_a_dir: Path,
+    *,
+    wave1b_dir: Path | None = None,
+) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    root = Path(track_a_dir)
+    wave1b_root = root / "wave1b_v2" if wave1b_dir is None else Path(wave1b_dir)
+    result: dict[str, dict[str, Any]] = {}
+    artifact_paths: dict[str, str] = {}
     for arm in ARM_NAMES:
-        payload = _read_json(data_dir / f"arm_{arm}.json")
+        candidates = (
+            (root / "data" / f"arm_{arm}.json", wave1b_root / arm / "data" / f"arm_{arm}.json")
+            if wave1b_dir is None
+            else (wave1b_root / arm / "data" / f"arm_{arm}.json",)
+        )
+        present = [path for path in candidates if path.is_file() and path.stat().st_size > 0]
+        if len(present) > 1:
+            raise ValueError(f"ambiguous Wave 1B data sources for {arm}: {present}")
+        path = present[0] if present else candidates[0]
+        payload = _read_json(path)
         if payload is not None:
             if payload.get("arm") != arm:
-                raise ValueError(f"arm identity mismatch in {data_dir / f'arm_{arm}.json'}")
+                raise ValueError(f"arm identity mismatch in {path}")
             result[arm] = payload
-    return result
+            artifact_paths[arm] = str(path)
+    return result, artifact_paths
 
 
 def _records(payload: Mapping[str, Any], key: str) -> list[dict[str, Any]]:
@@ -187,7 +218,7 @@ def _plot_cycle_capacity(arms: Mapping[str, Mapping[str, Any]], reason: str):
 
 
 def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str):
-    fig, axes = plt.subplots(3, 1, figsize=(7.2, 7.0), sharex=True, constrained_layout=True)
+    fig, axes = plt.subplots(4, 1, figsize=(7.2, 8.4), sharex=True, constrained_layout=True)
     panels = (
         ("reversible_plated_li_mol", "Reversible plated Li (mol)"),
         ("dead_li_mol", "Dead Li (mol)"),
@@ -234,6 +265,49 @@ def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str
                 )
         if any(_records(payload, "lithium_flux_rows") for payload in arms.values()):
             axes[-1].legend(frameon=False, fontsize=7, ncol=2)
+    plotted_eta = False
+    available_eta_arms = set()
+    for arm, payload in arms.items():
+        rows = _records(payload, "step_flux_rows")
+        valid_rows = [
+            row for row in rows
+            if all(_finite_number(row.get(field)) for field in (
+                "time_start_s",
+                "time_end_s",
+                "plating_overpotential_min_v",
+                "plating_overpotential_max_v",
+            ))
+        ]
+        if not valid_rows:
+            continue
+        times = np.asarray(
+            [(float(row["time_start_s"]) + float(row["time_end_s"])) / 7200.0 for row in valid_rows],
+            dtype=np.float64,
+        )
+        lower = np.asarray([row["plating_overpotential_min_v"] for row in valid_rows], dtype=np.float64)
+        upper = np.asarray([row["plating_overpotential_max_v"] for row in valid_rows], dtype=np.float64)
+        center = (lower + upper) / 2.0
+        axes[-1].errorbar(
+            times,
+            center,
+            yerr=np.vstack((center - lower, upper - center)),
+            color=COLORS[arm],
+            lw=0.9,
+            elinewidth=0.65,
+            capsize=0,
+            marker=".",
+            ms=2.5,
+            label=arm,
+        )
+        plotted_eta = True
+        available_eta_arms.add(arm)
+    axes[-1].set_ylabel("Plating overpotential (V)")
+    if not plotted_eta:
+        _mark_unmeasured(axes[-1], reason)
+    else:
+        axes[-1].legend(frameon=False, fontsize=8, ncol=2)
+        _annotate_missing_arms(axes[-1], available_eta_arms)
+    axes[-1].spines[["top", "right"]].set_visible(False)
     fig.suptitle("Plating, dead-Li inventory, and directional fluxes")
     return fig
 
@@ -241,14 +315,13 @@ def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str
 def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: str):
     fig, axes = plt.subplots(2, 3, figsize=(10.0, 6.2), constrained_layout=True)
     panels = (
-        ("cc_cv_rows", "q_cc_ah", "q_cv_ah", "CC/CV discharge capacity (Ah)"),
-        ("rpt_recovery_rows", "q_0p1c_ah", "q_1c_ah", "RPT 0.1C and next 1C (Ah)"),
-        ("rpt_recovery_rows", "j_mAh", "g_mAh", "J and G (mAh)"),
-        ("interaction_rows", "dd_j_mAh", "dd_g_mAh", "H/D interaction (mAh)"),
-        ("error_rows", "capacity_error_mah", "qv_rmse_v", "Capacity error and Q-V RMSE"),
-        ("probe_rows", "native_temperature_q1c_ah", "ambient_temperature_q1c_ah", "Native and 298.15 K probe capacity (Ah)"),
+        ("cc_cv_rows", "q_cc_ah", "q_cv_ah", "CC/CV split"),
+        ("rpt_recovery_rows", "q_0p1c_ah", "q_1c_ah", "RPT 0.1C vs next 1C"),
+        ("rpt_recovery_rows", "j_mAh", "g_mAh", "J vs G"),
+        ("interaction_rows", "dd_j_mAh", "dd_G_H_minus_D_mAh", "H/D interaction"),
+        ("probe_rows", "native_temperature_q1c_ah", "ambient_temperature_q1c_ah", "Native vs 298.15 K probes"),
     )
-    for ax, (key, x_field, y_field, ylabel) in zip(axes.flat, panels, strict=True):
+    for ax, (key, x_field, y_field, title) in zip(axes.flat[:4], panels[:4], strict=True):
         plotted = False
         available_arms = set()
         for arm, payload in arms.items():
@@ -260,14 +333,79 @@ def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: s
                 ax.scatter(x[valid], y[valid], s=20, color=COLORS[arm], label=arm)
                 plotted = True
                 available_arms.add(arm)
-        ax.set_ylabel(ylabel)
+        ax.set_title(title)
+        ax.set_ylabel({
+            "cc_cv_rows": "CV charge (Ah)",
+            "rpt_recovery_rows": "Capacity change (mAh)" if x_field == "j_mAh" else "Next 1C capacity (Ah)",
+            "interaction_rows": "dd_G (mAh)",
+        }[key])
         if not plotted:
             _mark_unmeasured(ax, reason)
         else:
-            ax.set_xlabel(x_field.replace("_", " "))
+            ax.set_xlabel({
+                "q_cc_ah": "CC charge (Ah)",
+                "q_0p1c_ah": "RPT 0.1C capacity (Ah)",
+                "j_mAh": "J (mAh)",
+                "dd_j_mAh": "dd_J (mAh)",
+            }[x_field])
             ax.legend(frameon=False, fontsize=7, ncol=2)
             _annotate_missing_arms(ax, available_arms)
         ax.spines[["top", "right"]].set_visible(False)
+    ax = axes.flat[4]
+    plotted = False
+    for arm, payload in arms.items():
+        probes = [
+            row for row in _records(payload, "probe_rows")
+            if row.get("rpt_or_sham") in {"RPT", "Sham"}
+            and str(row.get("branch", "")).split("_")[0] in {"H", "D"}
+            and _finite_number(row.get("q_1c_ah"))
+        ]
+        for branch in ("H", "D"):
+            pair = {
+                row["rpt_or_sham"]: float(row["q_1c_ah"])
+                for row in probes if str(row.get("branch", "")).split("_")[0] == branch
+            }
+            if set(pair) != {"RPT", "Sham"}:
+                continue
+            ax.plot(
+                [0.0, 1.0],
+                [pair["RPT"], pair["Sham"]],
+                color=COLORS[arm],
+                marker="o",
+                ms=4,
+                lw=0.8,
+                label=arm if branch == "H" else "_nolegend_",
+            )
+            plotted = True
+    ax.set_title("Matched-time RPT vs Sham probe")
+    ax.set_xticks([0.0, 1.0], ["RPT", "Sham"])
+    ax.set_ylabel("Isolated 1C probe capacity (Ah)")
+    if not plotted:
+        _mark_unmeasured(ax, reason)
+    else:
+        ax.legend(frameon=False, fontsize=7, ncol=2)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax = axes.flat[5]
+    plotted = False
+    available_arms = set()
+    for arm, payload in arms.items():
+        rows = _records(payload, "probe_rows")
+        x = np.asarray([row.get("native_temperature_q1c_ah") for row in rows], dtype=np.float64)
+        y = np.asarray([row.get("ambient_temperature_q1c_ah") for row in rows], dtype=np.float64)
+        valid = np.isfinite(x) & np.isfinite(y)
+        if np.any(valid):
+            ax.scatter(x[valid], y[valid], s=20, color=COLORS[arm], label=arm)
+            plotted = True
+            available_arms.add(arm)
+    ax.set_title(panels[4][3])
+    ax.set_xlabel("Native-temperature capacity (Ah)")
+    ax.set_ylabel("298.15 K capacity (Ah)")
+    if not plotted:
+        _mark_unmeasured(ax, reason)
+    else:
+        ax.legend(frameon=False, fontsize=7, ncol=2)
+        _annotate_missing_arms(ax, available_arms)
+    ax.spines[["top", "right"]].set_visible(False)
     fig.suptitle("CC/CV decomposition, RPT recovery, and H/D interaction")
     return fig
 
@@ -383,15 +521,72 @@ def _wave1a_unmeasured_reason(root: Path) -> str:
 def _save_figure(fig, figures_dir: Path, name: str) -> dict[str, str]:
     png = figures_dir / f"{name}.png"
     svg = figures_dir / f"{name}.svg"
-    if png.exists() or svg.exists():
+    pdf = figures_dir / f"{name}.pdf"
+    if png.exists() or svg.exists() or pdf.exists():
         raise FileExistsError(f"refusing to overwrite figure artifacts for {name}")
     fig.savefig(png, dpi=300, bbox_inches="tight", facecolor="white")
     fig.savefig(svg, bbox_inches="tight", facecolor="white")
+    fig.savefig(pdf, bbox_inches="tight", facecolor="white")
     plt.close(fig)
-    return {"png": str(png), "svg": str(svg)}
+    return {"png": str(png), "svg": str(svg), "pdf_for_quality_audit": str(pdf)}
 
 
-def _scientific_summary(arms: Mapping[str, Mapping[str, Any]]) -> str:
+def _label_panels(fig) -> None:
+    """Add bold panel letters at a fixed physical offset above each axes."""
+    for index, ax in enumerate(fig.axes):
+        label = chr(ord("a") + index)
+        transform = ax.transAxes + ScaledTranslation(0.0, 4.0 / 72.0, fig.dpi_scale_trans)
+        ax.text(
+            0.0,
+            1.0,
+            label,
+            transform=transform,
+            ha="left",
+            va="bottom",
+            fontweight="bold",
+            fontsize=9,
+            clip_on=False,
+        )
+
+
+def _audit_panel_alignment(figures_dir: Path, name: str, fig) -> dict[str, str]:
+    if len(fig.axes) < 2:
+        return {"alignment_status": "not_applicable"}
+    scripts_dir = os.environ.get("NATURE_FIGURE_SKILL_SCRIPTS")
+    if not scripts_dir:
+        return {
+            "alignment_status": "not_run",
+            "alignment_reason": "NATURE_FIGURE_SKILL_SCRIPTS is not configured",
+        }
+    scripts_path = str(Path(scripts_dir).expanduser().resolve(strict=True))
+    if scripts_path not in sys.path:
+        sys.path.insert(0, scripts_path)
+    from audit_panel_alignment import require_matplotlib_panel_alignment
+
+    json_path = figures_dir / f"{name}.alignment.json"
+    overlay_path = figures_dir / f"{name}.alignment.svg"
+    report = require_matplotlib_panel_alignment(
+        fig,
+        json_out=json_path,
+        overlay_svg=overlay_path,
+        tolerance_pt=1.5,
+        gutter_tolerance_pt=1.5,
+        require_panel_labels=True,
+        strict=True,
+    )
+    return {
+        "alignment_status": str(report.get("verdict", "passed")),
+        "alignment_json": str(json_path),
+        "alignment_overlay_svg": str(overlay_path),
+    }
+
+
+def _scientific_summary(
+    arms: Mapping[str, Mapping[str, Any]],
+    *,
+    artifact_paths: Mapping[str, str],
+    data_dir: Path,
+) -> str:
     lines = [
         "# Issue #38 Track A Wave 1B：实测与原生反事实对照摘要",
         "",
@@ -442,7 +637,9 @@ def _scientific_summary(arms: Mapping[str, Mapping[str, Any]]) -> str:
                 )
             )
             lines.append(
-                "- 401–500 圈 raw Q1–Q10、冻结 E10、斜率与曲率均在 [原始 arm JSON](arm_{arm}.json) 和 source CSV 中保留。".format(arm=arm)
+                "- 401–500 圈 raw Q1–Q10、冻结 E10、斜率与曲率均在 [原始 arm JSON]({json_path}) 和 source CSV 中保留。".format(
+                    json_path=os.path.relpath(artifact_paths[arm], start=data_dir)
+                )
             )
         else:
             lines.append("- 401–500 圈轨迹或对应实测容量不完整；未生成形状指标。")
@@ -486,13 +683,26 @@ def _scientific_summary(arms: Mapping[str, Mapping[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def generate_figures(track_a_dir: Path) -> dict[str, Any]:
+def generate_figures(
+    track_a_dir: Path,
+    *,
+    wave1b_dir: Path | None = None,
+    data_dir: Path | None = None,
+    figures_dir: Path | None = None,
+) -> dict[str, Any]:
     root = Path(track_a_dir).expanduser().resolve()
-    data_dir = root / "data"
-    figures_dir = root / "figures"
+    wave1b_root = (
+        (root / "wave1b_v2") if wave1b_dir is None
+        else Path(wave1b_dir).expanduser().resolve()
+    )
+    data_dir = (root / "data") if data_dir is None else Path(data_dir).expanduser().resolve()
+    figures_dir = (root / "figures") if figures_dir is None else Path(figures_dir).expanduser().resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
     figures_dir.mkdir(parents=True, exist_ok=True)
-    arms = _load_arm_data(data_dir)
+    arms, arm_artifacts = _load_arm_data(
+        root,
+        wave1b_dir=None if wave1b_dir is None else wave1b_root,
+    )
     measured = bool(_flatten_source_rows(arms))
     reason = _wave1a_unmeasured_reason(root) if not measured else "required panel data are absent"
     plt.rcParams.update({
@@ -514,7 +724,12 @@ def generate_figures(track_a_dir: Path) -> dict[str, Any]:
         FIGURES[2]: _plot_plating_dead_fluxes(arms, reason),
         FIGURES[3]: _plot_recovery_interactions(arms, reason),
     }
-    generated = {name: _save_figure(fig, figures_dir, name) for name, fig in figures.items()}
+    generated = {}
+    for name, fig in figures.items():
+        if len(fig.axes) > 1:
+            _label_panels(fig)
+        alignment = _audit_panel_alignment(figures_dir, name, fig)
+        generated[name] = {**_save_figure(fig, figures_dir, name), **alignment}
     table = _flatten_source_rows(arms)
     csv_path = data_dir / "issue38_track_a_figure_source.csv"
     json_path = data_dir / "issue38_track_a_figure_manifest.json"
@@ -529,11 +744,17 @@ def generate_figures(track_a_dir: Path) -> dict[str, Any]:
     manifest = {
         "schema_version": 1,
         "track_a_dir": str(root),
-        "arm_artifacts": [str(data_dir / f"arm_{arm}.json") for arm in arms],
+        "wave1b_dir": str(wave1b_root),
+        "data_dir": str(data_dir),
+        "figures_dir": str(figures_dir),
+        "arm_artifacts": [arm_artifacts[arm] for arm in arms],
         "figure_data_rows": len(table),
         "wave1b_data_available": measured,
         "data_availability": _data_availability(arms),
         "figures": generated,
+        "provenance_by_arm": {
+            arm: payload.get("provenance", {}) for arm, payload in arms.items()
+        },
         "source_csv": str(csv_path),
         "scientific_summary": str(summary_path),
         "unmeasured_panel_policy": "explicitly label panel; no placeholder or fabricated curves",
@@ -543,7 +764,7 @@ def generate_figures(track_a_dir: Path) -> dict[str, Any]:
         "exact_waveform_match": False,
     }
     with summary_path.open("x", encoding="utf-8") as stream:
-        stream.write(_scientific_summary(arms))
+        stream.write(_scientific_summary(arms, artifact_paths=arm_artifacts, data_dir=data_dir))
     with json_path.open("x", encoding="utf-8") as stream:
         json.dump(manifest, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
@@ -552,7 +773,12 @@ def generate_figures(track_a_dir: Path) -> dict[str, Any]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    manifest = generate_figures(args.track_a_dir)
+    manifest = generate_figures(
+        args.track_a_dir,
+        wave1b_dir=args.wave1b_dir,
+        data_dir=args.data_dir,
+        figures_dir=args.figures_dir,
+    )
     print(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")))
     return 0
 
