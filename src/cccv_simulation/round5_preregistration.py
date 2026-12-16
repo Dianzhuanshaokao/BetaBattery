@@ -19,7 +19,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
-from scripts.joule_mj1_rpt_boundary_study import _curve_error_metrics, _shape
+from cccv_simulation.rpt_shape_metrics import curve_error_metrics
 
 
 PREREGISTRATION_SHA256 = "e333299627692e38f9f92af6af4e617e6c1f8c554f09ca18f4750d1e50bfbb0c"
@@ -557,7 +557,7 @@ def score_interval(
             action=source_validation["action"],
             preceding_action=source_validation["preceding_action"],
         )
-        curve = _curve_error_metrics(observed, simulated)
+        curve = curve_error_metrics(observed, simulated)
         observed_shape = curve["observed_shape"]
         simulated_shape = curve["simulated_shape"]
         shape_error = curve["simulated_minus_observed_shape"]

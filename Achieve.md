@@ -11,7 +11,7 @@
 - Track B 反事实分叉与多区间前推：原生 CCCV 引擎 200/200 圈完成，两次模拟 RPT 各 38 批、144 步；父状态隔离（`track_b_physical_smoke/summary.md`、`track_b_full_rollout/summary.md`）。
 - Track C 动作条件化退化预测：170 个 RPT200–400 区间、57 芯外层五折按芯留出；Ridge+ExtraTrees 候选 MAE 在 K=0/20/50 为 7.78/4.80/3.69 mAh（`track_c_degradation/summary.md`）。
 - Track D 早期寿命：retention 观测止于 500 圈，80% SOH 达标/右删失率 0.1C 口径 1/57、98.2%，1C 口径 7/57、87.7%；不足以监督 80% EOL RUL。
-- 第二轮至第五轮：控制环境与多区间递推、真实观测绑定、RPT400/sham 对照、Dev51 边界签名等，详见 `results/CCCV/issue33_digital_twin/` 与 [CCCV 结果索引](results/CCCV/README.md#issue-33-数字孪生阶段证据)。关键结论：现有冻结 25°C 等温 11D+7D 模型没有复现 H/D 差异，也没有经验证的 11D 精度修复。
+- 第二轮至第五轮：控制环境与多区间递推、真实观测绑定、RPT400/sham 对照、Dev51 边界签名等，详见 `results/CCCV/issue33_digital_twin/` 与 [CCCV 结果索引](results/CCCV/README.md)。关键结论：现有冻结 25°C 等温 11D+7D 模型没有复现 H/D 差异，也没有经验证的 11D 精度修复。
 
 ## Issue #36 单核优化与多进程基准
 

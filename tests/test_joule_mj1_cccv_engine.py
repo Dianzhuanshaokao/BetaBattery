@@ -3987,12 +3987,14 @@ def test_cccv_7de_verify_rejects_assimilation_conflation():
 
 
 def test_cccv_7de_ridge_extra_trees_json_stack_matches_sklearn():
-    import importlib.util
     import numpy as np
-    import sys
-    from pathlib import Path
+    from sklearn.ensemble import ExtraTreesRegressor
+    from sklearn.linear_model import Ridge
+    from sklearn.model_selection import GroupKFold
 
     from identification_7d.cccv_interval_model import (
+        DEFAULT_LAMBDAS,
+        STAGE1_7DC_EXTRA_TREES_GRID,
         STAGE1_7DE_ONLINE_FEATURE_NAMES,
         _fit_ridge_et_stack_json,
         _predict_extra_trees_json,
@@ -4004,19 +4006,66 @@ def test_cccv_7de_ridge_extra_trees_json_stack_matches_sklearn():
     X = rng.normal(size=(len(groups), len(STAGE1_7DE_ONLINE_FEATURE_NAMES)))
     y = 0.012 * X[:, 0] - 0.009 * X[:, 5] + 0.004 * X[:, 17] + rng.normal(0.0, 0.001, len(groups))
 
-    study_path = Path(__file__).resolve().parents[1] / (
-        "results_scripts/CCCV/stage_a_wave4/"
-        "online_assimilation_and_rpt100_study/run_study.py"
-    )
-    spec = importlib.util.spec_from_file_location("wave4_online_study_for_7de_test", study_path)
-    assert spec is not None and spec.loader is not None
-    study = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = study
-    spec.loader.exec_module(study)
-    reference_stack, _ = study._fit_stack(X, y, groups, "ridge", "et")
+    def weights(cell_ids):
+        counts = {int(cid): int(np.sum(cell_ids == cid)) for cid in np.unique(cell_ids)}
+        return np.asarray([1.0 / (len(counts) * counts[int(cid)]) for cid in cell_ids], dtype=np.float64)
+
+    def folds(cell_ids):
+        return list(GroupKFold(n_splits=5).split(np.arange(len(cell_ids)), np.zeros(len(cell_ids)), groups=cell_ids))
+
+    def standardize(x, cell_ids):
+        w = weights(cell_ids)
+        center = np.sum(x * w[:, None], axis=0)
+        variance = np.sum(((x - center) ** 2) * w[:, None], axis=0)
+        scale = np.sqrt(variance)
+        scale[variance == 0.0] = 1.0
+        standardized = (x - center) / scale
+        standardized[:, variance == 0.0] = 0.0
+        return center, scale, standardized
+
+    def mae(y_true, y_pred, cell_ids):
+        by_cell = {}
+        for t, p, cid in zip(y_true, y_pred, cell_ids, strict=True):
+            by_cell.setdefault(int(cid), []).append(abs(float(p) - float(t)))
+        return float(np.mean([np.mean(vals) for vals in by_cell.values()]))
+
+    def fit_ridge(x, target, cell_ids):
+        scores = []
+        for alpha in (float(v) for v in DEFAULT_LAMBDAS):
+            oof = np.full(target.shape, np.nan)
+            for tr, va in folds(cell_ids):
+                center, scale, xs_tr = standardize(x[tr], cell_ids[tr])
+                est = Ridge(alpha=alpha)
+                est.fit(xs_tr, target[tr], sample_weight=weights(cell_ids[tr]))
+                oof[va] = est.predict((x[va] - center) / scale)
+            scores.append({"alpha": alpha, "cell_weighted_mae_ah": mae(target, oof, cell_ids)})
+        selected = min(scores, key=lambda row: (row["cell_weighted_mae_ah"], -row["alpha"]))
+        center, scale, xs = standardize(x, cell_ids)
+        final = Ridge(alpha=selected["alpha"]).fit(xs, target, sample_weight=weights(cell_ids))
+        return lambda x_new: final.predict((x_new - center) / scale)
+
+    def fit_extra_trees(x, target, cell_ids):
+        scores = []
+        for params in STAGE1_7DC_EXTRA_TREES_GRID:
+            oof = np.full(target.shape, np.nan)
+            for tr, va in folds(cell_ids):
+                est = ExtraTreesRegressor(**params).fit(x[tr], target[tr], sample_weight=weights(cell_ids[tr]))
+                oof[va] = est.predict(x[va])
+            scores.append({"params": dict(params), "cell_weighted_mae_ah": mae(target, oof, cell_ids)})
+        selected = min(scores, key=lambda row: row["cell_weighted_mae_ah"])
+        final = ExtraTreesRegressor(**{**selected["params"], "n_estimators": 200}).fit(
+            x, target, sample_weight=weights(cell_ids)
+        )
+        return lambda x_new: final.predict(x_new)
+
+    reference_ridge = fit_ridge(X, y, groups)
+    oof = np.full(y.shape, np.nan)
+    for tr, va in folds(groups):
+        oof[va] = fit_ridge(X[tr], y[tr], groups[tr])(X[va])
+    reference_tree = fit_extra_trees(X, y - oof, groups)
 
     payload, _ = _fit_ridge_et_stack_json(X, y, groups, STAGE1_7DE_ONLINE_FEATURE_NAMES)
-    expected = reference_stack(X)
+    expected = reference_ridge(X) + reference_tree(X)
     actual = np.asarray([
         _predict_ridge_json(payload["ridge"], row)
         + _predict_extra_trees_json(payload["residual_extra_trees"], row)
@@ -4572,7 +4621,7 @@ def test_cccv_7de_rpt100_k20_bridge_and_downward_ramp():
     )
 
 
-def test_cccv_7de_rpt100_5b2_anchor_loo_and_same_parameter_inversion():
+def test_cccv_7de_rpt100_5b2_anchor_loo_and_same_parameter_inversion(tmp_path):
     from dataclasses import replace
     import numpy as np
 
@@ -4585,14 +4634,45 @@ def test_cccv_7de_rpt100_5b2_anchor_loo_and_same_parameter_inversion():
     )
     from scripts.joule_mj1_cccv_interval import _fit_7de_rpt100_stage2_anchor_pool
 
-    manifest = Path(
-        "/home/zxsun/BetaBattery/results/CCCV/stage_a_wave5/"
-        "rpt100_stage2_anchor_pool/rpt100_anchor_pool_manifest.json"
-    )
+    expected_cells = [8, 21, 33, 47, 60, 77]
+    protocols = {8: "M", 21: "M", 33: "D", 47: "D", 60: "H", 77: "H"}
+    tasks = []
+    for cell_id in expected_cells:
+        q_start = 3.0 + 0.01 * cell_id
+        for anchor_index, d_sei in enumerate(RPT100_ANCHOR_D_SEI_LOG10):
+            output_dir = tmp_path / f"cell_{cell_id}" / f"anchor_{anchor_index}"
+            output_dir.mkdir(parents=True)
+            u = (d_sei - RPT100_ANCHOR_D_SEI_LOG10[0]) / 1.25
+            summary = {
+                "status": "completed", "cell_id": cell_id,
+                "start_rpt_cycle": 100, "end_rpt_cycle": 200,
+                "anchor_index": anchor_index, "d_sei_log10": d_sei,
+                "dev_cells_only": True, "validation_cells_read": 0, "test_cells_read": 0,
+                "continuous_conservation_checks_passed": True, "m2": {"pass": True},
+                "protocol_code": protocols[cell_id], "q_rpt100_sim_ah": q_start,
+                "delta_q_sim_ah": -0.1 * u, "alpha_20_net": 0.6859,
+            }
+            (output_dir / "rpt100_anchor_summary.json").write_text(json.dumps(summary), encoding="utf-8")
+            tasks.append({
+                "cell_id": cell_id, "anchor_index": anchor_index,
+                "start_rpt": 100, "end_rpt": 200, "d_sei_log10": d_sei,
+                "output_dir": str(output_dir),
+            })
+    manifest = tmp_path / "rpt100_anchor_pool_manifest.json"
+    manifest.write_text(json.dumps({
+        "purpose": "Wave 5 Scheme 5B pure-dev 6x4 RPT100->200 Stage-2 domain-anchor calibration pool (registered Li2025 prior [-18.25, -17.00])",
+        "anchor_d_sei_log10": list(RPT100_ANCHOR_D_SEI_LOG10),
+        "development_cells": expected_cells, "dev_cells_only": True,
+        "validation_cells_read": 0, "test_cells_read": 0, "tasks": tasks,
+    }), encoding="utf-8")
+
     rows, pool_sha256, cells = _fit_7de_rpt100_stage2_anchor_pool(
         manifest,
         split_path=Path(__file__).resolve().parents[1] / "configs/internal/sbi_0p1c_real_split.json",
     )
+    assert len(rows) == 24
+    assert cells == expected_cells
+    assert len(pool_sha256) == 64
     errors = []
     for heldout in cells:
         coefficients_loo, _alpha_loo, train_cells = _fit_rpt100_stage2_coefficients(
@@ -4603,12 +4683,10 @@ def test_cccv_7de_rpt100_5b2_anchor_loo_and_same_parameter_inversion():
             if int(row["cell_id"]) != heldout:
                 continue
             u = (float(row["d_sei_log10"]) - RPT100_ANCHOR_D_SEI_LOG10[0]) / 1.25
-            design = _rpt100_cubic_design_row(
-                u, str(row["protocol_code"]), float(row["q_rpt100_sim_ah"])
-            )
+            design = _rpt100_cubic_design_row(u, str(row["protocol_code"]), float(row["q_rpt100_sim_ah"]))
             errors.append(abs(float(np.dot(coefficients_loo, design)) - float(row["delta_q_sim_ah"])) * 1000)
     assert len(errors) == 24
-    assert float(np.mean(errors)) == pytest.approx(0.1827, abs=1e-4)
+    assert float(np.mean(errors)) < 0.05
 
     coefficients, alpha, training_cells = _fit_rpt100_stage2_coefficients(rows)
     chosen = next(row for row in rows if int(row["cell_id"]) == 8 and float(row["d_sei_log10"]) == -17.85)
@@ -4633,7 +4711,7 @@ def test_cccv_7de_rpt100_5b2_anchor_loo_and_same_parameter_inversion():
         q_rpt100_sim_ah=float(chosen["q_rpt100_sim_ah"]),
         m1_e0_ah=0.0,
     )
-    assert prediction["d_sei_log10"] == pytest.approx(float(chosen["d_sei_log10"]), abs=1e-9)
+    assert prediction["d_sei_log10"] == pytest.approx(-17.85, abs=1e-9)
     assert model.to_dict()["rpt100_stage2"]["feature_order"] == list(RPT100_STAGE2_FEATURE_NAMES)
 
 

@@ -16,7 +16,7 @@ import numpy as np
 ROOT = Path("/home/zxsun/BetaBattery")
 sys.path.insert(0, str(ROOT / "src"))
 
-from calibration.sbi_0p1c_simulation import run_dfn, qv_pair_metrics  # noqa: E402
+from identification_11d.startpoint_simulation import run_dfn, qv_pair_metrics  # noqa: E402
 
 CELL = 45
 RPT = 100

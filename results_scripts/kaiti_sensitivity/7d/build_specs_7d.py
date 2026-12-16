@@ -11,8 +11,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path("/home/zxsun/BetaBattery")
-BASE = ROOT / ("results/7D/interval_campaign/formal_seed7_8_per_interval_corrected/"
-               "candidates/cell_1/rpt_100_200/candidate_0000/candidate.json")
+# 原始 candidate_0000 已随 7D 旧结果目录清理，这里改用已生成的 0.00 档 spec（与 base 相同）
+BASE = ROOT / "results/kaiti_sensitivity/7d/specs/spec_07.json"
 MARGINS = ROOT / "configs/internal/joule_mj1_7d_prior_margins.json"
 OUT = ROOT / "results/kaiti_sensitivity/7d"
 CELL, START, END = 1, 100, 200

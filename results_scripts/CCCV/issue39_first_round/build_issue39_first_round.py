@@ -401,7 +401,13 @@ def main() -> None:
             "retention_csv": {"path": str(DATA_ROOT / "raw/retention/Retention.csv"), "sha256": sha256(DATA_ROOT / "raw/retention/Retention.csv")},
             "retention_rpt_csv": {"path": str(DATA_ROOT / "raw/retention/Retention_RPT.csv"), "sha256": sha256(DATA_ROOT / "raw/retention/Retention_RPT.csv")},
             "cell55_checkpoint_sample": {"path": str(STAGE_A_55 / "rpt_200/continuation_tail/endpoint_checkpoint.json"), "sha256": sha256(STAGE_A_55 / "rpt_200/continuation_tail/endpoint_checkpoint.json")},
-            "cell81_checkpoint_sample": {"path": str(LEGACY_81 / "rpt_200/continuation_tail/endpoint_checkpoint.json"), "sha256": sha256(LEGACY_81 / "rpt_200/continuation_tail/endpoint_checkpoint.json")},
+            "cell81_checkpoint_sample": (
+                {"path": str(LEGACY_81 / "rpt_200/continuation_tail/endpoint_checkpoint.json"),
+                 "sha256": sha256(LEGACY_81 / "rpt_200/continuation_tail/endpoint_checkpoint.json")}
+                if (LEGACY_81 / "rpt_200/continuation_tail/endpoint_checkpoint.json").is_file()
+                else {"path": str(LEGACY_81 / "rpt_200/continuation_tail/endpoint_checkpoint.json"),
+                      "sha256": None, "note": "legacy path removed in 2026-12-17 results cleanup"}
+            ),
         },
         "data_scope": {"dev51_only": True, "test48_read": False, "sealed_six_read": False},
         "new_simulations": 0,

@@ -1,44 +1,67 @@
-# 结果入口（先看这里）
+# 结果目录说明（先看这里）
 
-本页按**科学问题与活跃状态**给出当前结论、代表图/报告、可追溯证据与边界。新运行一律写入既有 `results/CCCV/`、`results/MSCC/` 等用途目录；不再新增 "wave/stage/round" 顶层目录，历史运行标签只作为内部目录名保留。
+本目录只放仿真结果、代表性图片、报告和 README，不放代码；脚本统一放在仓库根目录的 `results_scripts/`（保持与本目录对应的相对路径）。
+2026-12-17 按"主线相关"清理过一轮：阶段 A 旧 wave（wave3/4/5/7、7dc）、MSCC 旧池/旧扫描、7D pilot 等已删除，需要时可用 git 历史（标签 `pre-governance-20261216` 及之后的提交）恢复。
 
-本页是结果导航，不是批准或发布声明。除特别注明外，冻结物理证据保持 `parameter_truth_available=false, verdict_emitted=false, release_ready=false, exact_waveform_match=false`。
+## 一、顶层目录分别是什么
 
-## 当前活跃问题
+| 目录 | 一句话作用 | 论文里对应 |
+| --- | --- | --- |
+| `11D/` | 11 维等效电化学参数（0.1C 起点 Q–V 的 SBI 辨识）：训练数据集、训练产物、401 条曲线闭环辨识 | 图 1（11D 重放） |
+| `7D/` | 7 维退化参数（相邻 RPT 区间 100 圈）的仿真数据、区间后验与模型候选 | 图 2（7D 区间闭环） |
+| `MSCC/` | 多阶段恒流（MSCC）1000 圈充电仿真引擎运行结果及配套的端点 SBI 池 | 图 3（MSCC 引擎） |
+| `CCCV/` | 按 GitHub issue 编号归档的专题结果：数字孪生（#33）、加速仿真（#36）、非线性衰减（#37）、非均质老化（#39） | — |
+| `kaiti_sensitivity/` | 开题报告图 5 的单参数扰动敏感度（11D 与 7D 两组 OAT 前向） | 图 5（参数敏感度） |
+| `parameter_shap/` | 开题报告图 5/图 7 的 SHAP 参数贡献分析数据 | 图 5、图 7 |
 
-### #39 推进非均质老化机制（`feat/heterogeneous-model`，工作树 `feat-issue-37-nonlinear-7503a4cc2ea1f5ca`）
+其他可能见到的目录：`CCCV/issue33_digital_twin/`（数字孪生各轮证据与报告）、`CCCV/issue36_perf/`（加速仿真基准报告）、`CCCV/issue37_nonlinear_degradation/`（#37 双支路小试，已关闭）、`CCCV/issue39_heterogeneity/` 与 `issue39_first_round/`、`issue39_development/`（#39 非均质老化机制）。
 
-- **当前结论**：已建立 clean Dev51 三芯（54/55/71）cell-conditioned 11D + 固定注册 7D 先验参考的连续机制轨迹（cycles101–500，含真实 RPT200/300/400），并对固定 k 机械暴露、空间/平均 LAM 配对与 Weibull 机制做离线筛查。结果**仅机制与工具证据**：三芯均未复现实测 late knee（Cell54 约 308 圈、Cell55 约 427.5 圈），各 100 圈阶段衰减整体减速；Σ 配对在 f=0.2/λ=3 下空间增量 T3−U3 近零（Cell54/81 在数值一致性尺度内，Cell55 约 0.2% 平均效应）且呈弱负反馈/自限，按预定停止条件不扩展 λ/f，不启动 DFN 耦合或正式 R1。
-- **状态**：`OPEN / 进行中`；正式 clean 7D 标定/整芯留出预测尚缺 clean 7D cell-conditioned 参数与经批准的 clean holdout，当前**未执行**，不得把 11D 辨识、prior-7D 轨迹或合成测试说成正式验证。
-- **代表报告**：[最新机制与 clean 7D 工具报告](CCCV/issue39_heterogeneity/clean7d_early_conditioning_report.md)、[clean 初态/早期输入审计](CCCV/issue39_heterogeneity/clean_cell_conditioned_input_audit.md)、[固定 k 驱动审查与换算](CCCV/issue39_heterogeneity/weibull_fixed_k_driver_audit.md)、[连续配对报告](CCCV/issue39_heterogeneity/continuous_pairing_analysis_t3u3_101_339/issue39_continuous_pairing_report.md)、[Cell55 历史连续续接 101–458](CCCV/issue39_heterogeneity/cell55_rpt100_101_458_merged_analysis/issue39_cell55_101_458_continuation_report.md)、[首轮证据与最小试验设计](CCCV/issue39_first_round/issue39_first_round_report.md)。
-- **代表图**：[clean11d 固定 k 驱动筛查](CCCV/issue39_heterogeneity/clean11d_weibull_driver_screen.png)、[clean11d 共享 Dc/φ 敏感性](CCCV/issue39_heterogeneity/clean11d_weibull_dc_sensitivity.png)、[固定 k 累计驱动](CCCV/issue39_heterogeneity/continuous_pairing_analysis_t3u3_101_339/weibull_mechanism_fixed_k_driver_cumulative.png)、[Cell54 配对效应](CCCV/issue39_heterogeneity/continuous_pairing_analysis_t3u3_101_339/cell54_reference_DDHHH_pairing_effects.png)、[Cell55 101–458 容量](CCCV/issue39_heterogeneity/cell55_rpt100_101_458_merged_analysis/cell55_101_458_capacities.png)、[首轮 Dev51 容量表型筛查](CCCV/issue39_first_round/issue39_cell54_55_81_measured_screening.png)。
-- **可追溯证据与限制**：
-  - 输入/授权：[clean 输入审计](CCCV/issue39_heterogeneity/clean_cell_conditioned_input_audit.md)、[clean 7D 审批请求](CCCV/issue39_heterogeneity/clean7d_early_approval_request.md)、[输入就绪核查](CCCV/issue39_development/clean_input_readiness.json)。只使用 Dev51，未读 `test48`/预登记六芯；三芯均属 #38 训练电芯，不当作独立 holdout。
-  - 运行原始工件：`issue39_heterogeneity/continuous_pairing_analysis_t3u3_101_339/`、`issue39_heterogeneity/cell55_rpt100_101_458_merged_analysis/`、`issue39_heterogeneity/clean_cell_conditioned_11d_*`、失败保留见 [failed_runs/](CCCV/issue39_heterogeneity/failed_runs/)（62505/62506 及 62544 数值求解失败保留，chunk/adaptive 续接后完整覆盖 101–500）。
-  - 测试/调试材料只在 `issue39_heterogeneity/failed_runs/` 与各原始运行目录；未迁移、未删改。
-  - Issue：#39 https://github.com/Dianzhuanshaokao/BetaBattery/issues/39 。
-- **历史证据（仅作 #39 线索，不是当前正式验证）**：#37 双支路小试（`feat/issue-37-nonlinear-degradation` 已合入 #39 起点）结果显示 Cell55 各阶段最小容量跳水/配对效应均接近零，未出现膝点；详见 [Issue #37 结果索引](CCCV/issue37_nonlinear_degradation/README.md)、[Stage 3 晚期摘要](CCCV/issue37_nonlinear_degradation/late_rpt400_stage3_summary/stage3_summary.md)、[代表图](CCCV/issue37_nonlinear_degradation/final_capacity_comparison.png)、[实测诊断代表图](CCCV/issue37_nonlinear_degradation/measured_diagnosis/dev51_representative_degradation.png)。
+## 二、各目录内部怎么读
 
-### #38 非等温/可逆容量机制与规则清理（`feat/issue-38`，工作树 `feat-issue-38-1cd9999ff4dbca83`；本机结果未合入主树）
+### `11D/`（11 维参数辨识）
 
-- **当前结论**：Issue 仍 `OPEN`；本轮工作聚焦非等温/可逆容量物理扩展、clean Dev51 11D+7D 重建与条件评估。Round 0/1/2 已交付本机隔离的纯合成 11D 候选（仅诊断级同曲线回放，尚无干净 RPT100 检查点/clean manifest）、11D 运行基准与图 5 修订。**尚无已合入主树的正式验收结论；本页不引用未合入的本机报告/图作正式证据。**
-- **状态**：`OPEN / 进行中`；正式结论、clean 起点与 7D cell-conditioned 标定未完成，不得把合成候选或初步图件称作正式验证。
-- **可访问入口**：Issue https://github.com/Dianzhuanshaokao/BetaBattery/issues/38 ；T3 Leader 线程 `t3-thread://v2/cea9093d-8592-4b09-b64f-87eec55a2bab/mcp:launch:dd41a578be3bb7d52233c9cb7ff8fde45fed8fbd90b365e276b4766daec47368`；#38 活跃工作由该 Issue 与 T3 Leader/Worker 线程跟踪（本机隔离结果在工作树 `feat-issue-38-1cd9999ff4dbca83` 的 `results/CCCV/issue38_round*/`，未合入主树）。
+| 子目录 | 作用 |
+| --- | --- |
+| `simulations/registered_recipe/simulation/` | 50,000 条登记先验候选的 DFN 正向仿真（`dataset/` 是冻结后的训练集；`shards/` 是逐片原始输出，体积最大） |
+| `training/` | 200 epoch 训练产物（`estimator.pt`、`estimator_spec.json`、`training_report.json`） |
+| `closed_loop/` | 401 条 0.1C 曲线闭环辨识（`metrics.csv`、`simulated_qv.npz`、`posterior_summary.npz`）——图 1 数据来源 |
+| `real_identification/` | 单条实测曲线（cell 1 / RPT100）的 11D 反演叠加图 `overlay.png` |
+| `inputs/`、`splits/`、`source_semantics/`、`posterior_evaluation/`、`closed_loop_reproduction/` | 输入审计、57/12/12 电芯切分、RPT 语义审计、后验评估、闭环复现记录 |
 
-## 已完成 / 冻结交付（可引用）
+### `7D/`（7 维退化参数，相邻 RPT 区间）
 
-- **Stage A CCCV 引擎（Issue #31，已关单、成果冻结）**：Wave 9 一次性预登记独立 test48 终验 44/44 可运行完成；M3/联合 `<5 mAh` 固定分母 **34/48**、`<10 mAh` **41/48**、可运行 MAE **2.9898 mAh**；`test48` 已消耗并冻结，不再用于选模。入口见 [CCCV 结果索引](CCCV/README.md#stage-a-cccvissue-31) 与 [Achieve](../Achieve.md#stage-a-cccvissue-31成果冻结保留)。
-- **Issue #33 数字孪生（Path 1 科学边界，已冻结，保持 `release_ready=false`）**：观测/信念/动作合同、原生反事实分叉/续接、动作条件化预测与早期 RUL 开发集结果、第五轮实测精度边界（含 RPT/sham 对照、H/D 四臂停止规则与 clean Dev51 来源审计）见 [Issue #33 第五轮](CCCV/README.md#issue-33-第五轮实测精度) 及 [Stage A/阶段证据](CCCV/README.md)。不是独立外部验证或全精度通过。
-- **Issue #36 单核优化与吞吐（已合入冻结）**：单核热态单圈 `5.304→1.977 s`（2.68×）、完整 RPT400 `111.61→68.42 s`（1.63×）、16 物理核 `1,541.6 轨/小时`（26.3× 相对未优化单核且位级一致），运行时缓存强制启用。入口见 [Issue #36 基准索引](CCCV/README.md#issue-36-单核优化与多进程吞吐基准)。
+| 子目录 | 作用 |
+| --- | --- |
+| `interval_campaign/formal_seed7_8_per_interval_corrected/` | 81 芯 × 4 区间（每区间 8 个候选）的 7D 区间仿真数据集；`interval_index.json` 是总索引，`dataset.npz` 是冻结训练集，`candidates/` 是逐候选原始前向记录（约 43G，主要是原始轨迹，训练只用 dataset.npz） |
+| `interval_posterior/formal_seed7_corrected/` | 上述数据集上的 7D 区间后验闭环结果：`summary.details.json`（图 2 数据来源）、`selection/`（选出的代表候选 spec，端点 SBI 配置会读取）、`candidates/`（原始前向记录，约 5.4G） |
+| `degradation_priors/` | 7D 退化参数先验与来源审计（Li2025 参数桥接、单电芯机理检查等） |
+| `parameter_identifiability/` | 7D 参数可辨识性诊断图与数据（`joule_mj1_7d_identifiability.*`、`inverse_recovery_*.csv`） |
+| `source_audit/` | 放电数据来源审计 |
 
-## 分层约定
+### `MSCC/`（1000 圈 MSCC 引擎与端点 SBI）
 
-- **正式交付/结论索引**：本页、`results/README.md`、`results/CCCV/README.md`、各领域 `README.md`（[11D](11D/README.md)、[7D](7D/degradation_priors/README.md)、[MSCC](MSCC/README.md)）以及各完整报告的 `*.md`；只链接已复核的结论、图与边界。
-- **运行工件**：`results/CCCV/issue39_*` 等原始运行目录、`results/MSCC/`、`results/11D/`、`results/7D/` 下的 `full_report.json`、`run_summary.json`、CSV/图/检查点；依赖既定数据血缘，不因目录名为 `wave/stage/round` 而迁移或删除。
-- **测试/调试/失败档案**：明确放在 `failed_runs/`、`scratch/`、`diagnostics/`、`*_diag.json` 等（如 [issue39_heterogeneity/failed_runs](CCCV/issue39_heterogeneity/failed_runs/)）；保留原始日志、失败与部分状态作为审计证据，不混入正式结果摘要。
-- **运行标签规范**：新输出按科学问题/用途命名到既有领域目录（如 `results/CCCV/<issueN>_<purpose>/` 或既有运行目录），不再新建顶层 "wave/stage/round" 目录；`Wave/Stage/Round` 仅作为内部运行文件名或历史目录名，不作一级导航。
-- **维护审计**：本次开工/收尾只读清单见 [results_hygiene_audit_20261216.json](workflows_cleanup_v25/results_hygiene_audit_20261216.json)（本机忽略目录）。
+| 子目录 | 作用 |
+| --- | --- |
+| `47013/` | cell 1 / RPT200 连续 1000 圈 MSCC 运行结果（`inputs.json`、`preparation.json`、逐圈行为 JSON、`summary.json`）——图 3 数据来源 |
+| `joule_mj1_cccv_stage_a_uniform_native/` | 阶段 A 共用 11D/7D 组合运行：`p1_02/` 与 `p1_02_stage2/`（P1 六芯 M1/M2/M3 汇总）、`stage_a_m1/conditional_11d_r1r2/`（现行唯一 11D 模型的 M1 证据与训练池）、`stage_a_cccv_18cells/`（18 芯 100 圈 CCCV 运行，供 #37/#39 与端点 SBI 使用） |
+| `endpoint_shared_prior_1000_spatial_product/` | 端点 SBI 的 12 芯 × 1000 候选先验池（每芯一个独立数据集） |
+| `endpoint_shared_native/` | 端点 SBI 使用的 12 芯 RPT200 满充原生状态 bundle |
 
-## 归档与历史
+### `CCCV/`（专题结果）
 
-既有阶段结果和原生检查点继续从原路径读取；部分名义 CCCV 历史运行存放在旧实验目录，使用时按产物协议来源核对。迁移前归档清单与恢复命令保存在 `3c300b6:results/README.md`。CCCV 运行与回归入口见 [CCCV 结果索引](CCCV/README.md#运行与归档)，模型工件归属见 [模型路径](../model/README.md)。
+| 子目录 | 作用 |
+| --- | --- |
+| `issue33_digital_twin/` | #33 数字孪生：`track_b_*` 反事实分叉与 200 圈前推、`track_c_degradation` 动作条件化退化预测、`track_d_early_rul` 早期寿命、`round2/`–`round5/` 各轮整改与实测精度对照、`offline_audit/` 离线审计 |
+| `issue36_perf/` | #36 加速仿真基准：`round1_baseline/`、`round2_ablation/`、`round3_scaling/`、`round3_scaling_job62370_smt_diagnostic/`、`ledger/`（运行脚本） |
+| `issue37_nonlinear_degradation/` | #37 非线性衰减双支路小试（已关闭，作为 #39 历史证据） |
+| `issue39_heterogeneity/`、`issue39_first_round/`、`issue39_development/` | #39 非均质老化机制的机制报告、代表图、配对分析、原始失败记录 |
+
+## 三、结果与论文图的对应
+
+开题报告图 1–图 5 的取数位置见 `图/数据/README.md`：11D → `results/11D/closed_loop/`；7D → `results/7D/interval_posterior/formal_seed7_corrected/summary.details.json`；MSCC → `results/MSCC/47013/`；敏感度 → `results/kaiti_sensitivity/`；SHAP → `results/parameter_shap/`。
+
+## 四、约定
+
+- 新结果按用途命名并写入对应顶层目录，不再新增 `wave/stage` 顶层目录。
+- 本目录不放 `.py/.sh/.sbatch` 等代码文件，脚本放 `results_scripts/`。
+- 正式结论索引在 [CCCV 结果索引](CCCV/README.md)、[MSCC 结果索引](MSCC/README.md)、[7D 说明](7D/README.md)、[11D 说明](11D/README.md)。

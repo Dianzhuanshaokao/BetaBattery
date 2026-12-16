@@ -1855,7 +1855,8 @@ def _install_contrast1_projection_fixture(monkeypatch, tmp_path, *, failure_at=N
         load_observation_qv=lambda *_args, **_kwargs: np.zeros((2, 2)),
     )
     fake_rpt_forward = SimpleNamespace(
-        evaluate_wetted_initial_state=lambda *args, **kwargs: evaluate(*args, **kwargs)
+        evaluate_wetted_initial_state=lambda *args, **kwargs: evaluate(*args, **kwargs),
+        wetted_audit_runtime_kwargs=lambda *_args, **_kwargs: {"runtime_cache": None, "runtime_context_key": "fixture"},
     )
     monkeypatch.setitem(sys.modules, "cccv_simulation.endpoint_initial_state", fake_endpoint_initial_state)
     monkeypatch.setitem(sys.modules, "cccv_simulation.endpoint_state", fake_endpoint_state)
