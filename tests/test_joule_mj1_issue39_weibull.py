@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -329,3 +330,30 @@ def test_fixed_k_exposure_converts_variable_branch_lam_rates(tmp_path):
     assert meta["raw_actual_lam_loss_sum_mol"] == pytest.approx(1.4e-10)
     assert meta["fixed_reference_exposure_sum_mol_s"] == pytest.approx(expected)
     assert meta["weights_not_reapplied_to_area"] is True
+
+
+def test_clean7d_early_synthetic_recovery_and_guards():
+    from cccv_simulation.issue39_clean7d_early import (
+        Clean7DEarlyError,
+        build_frozen_early_contract,
+        synthetic_recovery_suite,
+        validate_early_observations,
+    )
+
+    contract = build_frozen_early_contract(project_root=Path(__file__).resolve().parents[1])
+    assert contract["frozen_groups"]["train_pilot"] == [55, 71, 54]
+    assert contract["authorization_audit"]["formal_7d_calibration_allowed"] is False
+    suite = synthetic_recovery_suite(contract)
+    assert suite["all_passed"] is True
+    assert suite["identifiable_case"]["identify_rank"] == 2
+    assert suite["rank_deficient_case"]["identify_rank"] == 1
+    assert suite["guards"]["future_cycle_rejected"] is True
+    assert suite["guards"]["unauthorized_holdout_rejected"] is True
+    assert suite["guards"]["sealed_cell_rejected"] is True
+    # Direct future-cycle rejection.
+    with pytest.raises(Clean7DEarlyError, match="future cycle"):
+        validate_early_observations(
+            [{"cell_id": 55, "role": "train", "cycle": 201, "channel": "early_1c_capacity_cycle", "value": 3.1}],
+            contract,
+            training_cells=[55, 71, 54],
+        )

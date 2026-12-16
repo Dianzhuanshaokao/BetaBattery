@@ -31,7 +31,7 @@ from cccv_simulation.issue39_weibull_trajectory import (  # noqa: E402
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", action="append", required=True, help="CELL_ID::PROTOCOL::RUN_DIR::CHECKPOINT_JSON")
+    parser.add_argument("--case", action="append", required=True, help="CELL_ID::PROTOCOL::CHECKPOINT_JSON::RUN_DIR[::RUN_DIR2...]")
     parser.add_argument("--output-json", type=Path, required=True)
     parser.add_argument("--output-csv", type=Path, required=True)
     parser.add_argument("--plot", type=Path, required=True)
@@ -46,18 +46,23 @@ def main(argv: list[str] | None = None) -> int:
     rows = []
     for index, item in enumerate(args.case):
         parts = item.split("::")
-        if len(parts) != 4:
+        if len(parts) < 4:
             print(json.dumps({"status": "rejected", "error": f"bad --case: {item}"}))
             return 2
         cell_id = int(parts[0])
         protocol = parts[1]
-        run_dir = Path(parts[2]).expanduser().resolve()
-        checkpoint_path = Path(parts[3]).expanduser().resolve()
+        checkpoint_path = Path(parts[2]).expanduser().resolve()
+        run_dirs = [Path(p).expanduser().resolve() for p in parts[3:]]
         checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
         initial = float(checkpoint["mechanical_lam_increment_mol"])
-        state_dir = run_dir / "states" / "u0_uniform_k0"
+        state_dirs = []
+        for run_dir in run_dirs:
+            candidate = run_dir / "states" / "u0_uniform_k0"
+            if not candidate.is_dir():
+                candidate = run_dir
+            state_dirs.append(candidate)
         history, meta = extract_mechanical_lam_history(
-            state_dir,
+            state_dirs,
             cell_id=cell_id,
             initial_lam_mol=initial,
             start_cycle=int(checkpoint["rpt_cycle"]),
@@ -109,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
                 }
             )
         last_cycle = int(cycles[-1])
-        record_complete = (run_dir / "run_summary.json").is_file()
+        record_complete = bool(last_cycle >= 500)
         exposure_at = {}
         for c in (101, 200, 300, 400, 500):
             exposure_at[str(c)] = (
@@ -124,14 +129,14 @@ def main(argv: list[str] | None = None) -> int:
                 "lineage_tier": "clean_dev51_cell_conditioned_11d_prior7d_mechanism",
                 "lineage_label": checkpoint.get("provenance", {}).get("lineage_label"),
                 "checkpoint_path": str(checkpoint_path),
-                "run_dir": str(run_dir),
+                "run_dirs": [str(p) for p in run_dirs],
                 "start_cycle": int(checkpoint["rpt_cycle"]),
                 "end_cycle": last_cycle,
                 "trajectory_status": "completed" if record_complete else "failed_partial",
                 "trajectory_status_note": (
-                    "run_summary.json present: completed scheduled cycles"
+                    "last recorded cycle >= 500: completed scheduled cycles (may combine original + chunked continuation)"
                     if record_complete
-                    else "run_summary.json absent: solver failed mid-trajectory; driver history truncated at last valid cycle, failure retained without blind retry"
+                    else "solver failed mid-trajectory; driver history truncated at last valid cycle, failure retained without blind retry"
                 ),
                 "history_completeness": {
                     "pre_start_cycles_not_simulated": int(checkpoint["rpt_cycle"]),

@@ -77,4 +77,7 @@ args=(
 if [[ -n "${BETABATTERY_ISSUE39_CLEAN_MANIFEST:-}" ]]; then
   args+=(--clean-manifest "${BETABATTERY_ISSUE39_CLEAN_MANIFEST}")
 fi
+if [[ -n "${BETABATTERY_ISSUE39_PHASE_CHUNK_S:-}" ]]; then
+  args+=(--phase-chunk-duration-s "${BETABATTERY_ISSUE39_PHASE_CHUNK_S}")
+fi
 exec "${simulation_python}" scripts/joule_mj1_issue39_twin_rpt_continue.py "${args[@]}"

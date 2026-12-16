@@ -34,6 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--t2-ratio", type=float, default=4.0)
     parser.add_argument("--u3-recal-lam-ratio", type=float, default=None)
     parser.add_argument("--lineage-tier", default="historical_mechanism")
+    parser.add_argument("--phase-chunk-duration-s", type=float, default=None)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--results-root", type=Path, default=ROOT / "results")
     parser.add_argument("--data-root", type=Path, default=Path("/home/zxsun/BetaBattery/data"))
@@ -55,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
             u3_recal_lam_ratio=args.u3_recal_lam_ratio,
             clean_manifest_path=args.clean_manifest,
             lineage_tier=args.lineage_tier,
+            phase_chunk_duration_s=args.phase_chunk_duration_s,
         )
     except (
         CleanCheckpointRejected,

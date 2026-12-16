@@ -104,8 +104,91 @@ class OfficialTwinRPTExperiment:
         from cccv_simulation.rpt_protocol import nominal_rpt_batch_plan, cycle_step_list
 
         base_class = OfficialTwinExperiment
+        phase_chunk_duration_s = kwargs.pop("phase_chunk_duration_s", None)
 
         class _TwinRPT(base_class):
+            def __init__(self, *args: Any, **inner_kwargs: Any) -> None:
+                super().__init__(*args, **inner_kwargs)
+                self.phase_chunk_duration_s = (
+                    None if phase_chunk_duration_s is None else float(phase_chunk_duration_s)
+                )
+                if self.phase_chunk_duration_s is not None and (
+                    not math.isfinite(self.phase_chunk_duration_s)
+                    or self.phase_chunk_duration_s <= 0.0
+                ):
+                    raise TwinRPTContractError("phase_chunk_duration_s must be positive finite")
+
+            def _run_generic_phase(self, **phase_kwargs: Any) -> dict[str, Any]:
+                # Only event-driven phases are split; fixed-duration rest/pulse
+                # phases retain their original single-solve behavior.
+                if (
+                    self.phase_chunk_duration_s is None
+                    or not bool(phase_kwargs.get("event_expected", False))
+                    or float(phase_kwargs.get("max_duration_s", 0.0)) <= self.phase_chunk_duration_s
+                ):
+                    return super()._run_generic_phase(**phase_kwargs)
+                phase_label = str(phase_kwargs["phase_label"])
+                mode = str(phase_kwargs["mode"])
+                direction = str(phase_kwargs["direction"])
+                p_values = phase_kwargs["p_values"]
+                max_duration_s = float(phase_kwargs["max_duration_s"])
+                metadata = phase_kwargs.get("metadata")
+                start_index = len(self.phase_records)
+                q_start = float(self.X[-1])
+                wall_started = time.perf_counter()
+                total_duration = 0.0
+                remaining = max_duration_s
+                event_completed = False
+                final_event_values = None
+                chunk_index = 0
+                while remaining > 1e-9:
+                    duration = min(self.phase_chunk_duration_s, remaining)
+                    chunk_kwargs = dict(phase_kwargs)
+                    chunk_kwargs.update(
+                        {
+                            "phase_label": f"{phase_label}_chunk{chunk_index}",
+                            "max_duration_s": duration,
+                            "event_expected": False,
+                            "t_eval": np.array([0.0, duration]),
+                        }
+                    )
+                    chunk_record = super()._run_generic_phase(**chunk_kwargs)
+                    total_duration += float(chunk_record["duration_s"])
+                    final_event_values = chunk_record.get("final_event_values")
+                    chunk_index += 1
+                    if chunk_record.get("event_completed"):
+                        event_completed = True
+                        break
+                    remaining -= float(chunk_record["duration_s"])
+                    if chunk_record["duration_s"] <= 0.0:
+                        break
+                chunk_records = self.phase_records[start_index:]
+                del self.phase_records[start_index:]
+                if not event_completed:
+                    raise RuntimeError(f"{phase_label} did not complete its registered event")
+                wall = time.perf_counter() - wall_started
+                combined = {
+                    "phase": phase_label,
+                    "mode": mode,
+                    "direction": direction,
+                    "p_values": [float(v) for v in p_values],
+                    "status": "completed",
+                    "termination": "event",
+                    "event_completed": True,
+                    "duration_s": float(total_duration),
+                    "wall_time_s": float(wall),
+                    "outer_wall_time_s": float(wall),
+                    "dq_mah": float((float(self.X[-1]) - q_start) * 1000.0),
+                    "final_event_values": final_event_values,
+                    "fractions": list(self.current_fractions),
+                    "diagnostics": self.diagnostics(),
+                    "chunk_count": len(chunk_records),
+                    "chunk_duration_s": self.phase_chunk_duration_s,
+                }
+                if metadata:
+                    combined.update(metadata)
+                self.phase_records.append(combined)
+                return combined
             def run_rpt(self, rpt_cycle: int, reference: Mapping[str, Any], protocol_history: str) -> dict[str, Any]:
                 plan = nominal_rpt_batch_plan(int(rpt_cycle), reference, anchor_at_0p1c_discharge=False)
                 if sorted(plan.get("selected_mode_rates", [])) != [0.1, 0.5]:
@@ -567,6 +650,7 @@ def run_issue39_continuation_single_arm(
     clean_manifest_path: Path | None = None,
     lineage_tier: str = "historical_mechanism",
     save_state_every_cycle: bool = True,
+    phase_chunk_duration_s: float | None = None,
 ) -> dict[str, Any]:
     """Continue one twin pairing arm from a saved continuous-history state.
 
@@ -654,6 +738,7 @@ def run_issue39_continuation_single_arm(
         comps=comps,
         data_root=Path(data_root),
         repo_root=Path(repo_root),
+        phase_chunk_duration_s=phase_chunk_duration_s,
     )
     loaded = load_continuous_runner_state(
         runner,
@@ -783,6 +868,7 @@ def run_issue39_continuation_single_arm(
             "new_cycle_rows": len(cycles_records),
             "history_rows_total": len(history_rows),
             "stages": stages,
+            "phase_chunk_duration_s": phase_chunk_duration_s,
         },
         "rpt_conservation": rpt_conservation,
         "diagnostics": diagnostics,
