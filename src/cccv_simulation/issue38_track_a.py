@@ -5391,9 +5391,9 @@ def run_wave1a2(
     if not isinstance(thermal_handoff_record, Mapping):
         raise ValueError("isothermal-to-lumped initial state mapping was not recorded")
 
-    # Full 144-step P0 thermal RPT100 starts from the clean registered parameter
-    # anchor. The first named pulse batch is explicitly marked as the initial
-    # parameter-state batch; no unknown preparation prefix is fabricated.
+    # The P0 and fine thermal RPT100 runs use the registered 0.1C discharge
+    # anchor, then the 0.5C mode. This keeps the start state and the first
+    # voltage-limited event consistent with the published RPT100 anchor rule.
     p0_initial_thermal_runner = _initial_placeholder_runner(
         candidate=p0_candidate,
         p0_log10=p0_log10,
@@ -5409,16 +5409,18 @@ def run_wave1a2(
     from cccv_simulation.rpt_protocol import nominal_rpt_batch_plan
 
     full_rpt100_plan = nominal_rpt_batch_plan(
-        RPT_CYCLE, reference, anchor_at_0p1c_discharge=False
+        RPT_CYCLE, reference, anchor_at_0p1c_discharge=True
     )
     p0_rpt_step_records: list[dict[str, Any]] = []
 
     def collect_p0_rpt_steps(batch, solution):
+        from cccv_simulation.wetted_domain_forward import _fraction_from_solution
+
         step_records = _collect_p1_step_records(
                 solution=solution,
                 cycle_number=RPT_CYCLE,
                 thermal_config=thermal,
-                accessible_fraction=1.0,
+                accessible_fraction=_fraction_from_solution(solution),
                 parameter_values=p0_initial_thermal_runner.parameter_values,
                 batch_index=batch["batch_index"],
         )
@@ -5479,11 +5481,13 @@ def run_wave1a2(
         fine_rpt_step_records: list[dict[str, Any]] = []
 
         def collect_fine_rpt_steps(batch, solution):
+            from cccv_simulation.wetted_domain_forward import _fraction_from_solution
+
             step_records = _collect_p1_step_records(
                     solution=solution,
                     cycle_number=RPT_CYCLE,
                     thermal_config=thermal,
-                    accessible_fraction=1.0,
+                    accessible_fraction=_fraction_from_solution(solution),
                     parameter_values=fine_runner.parameter_values,
                     batch_index=batch["batch_index"],
             )
@@ -5742,8 +5746,8 @@ def run_wave1a2(
     full_rpt_complete = bool(
         p0_full_rpt.get("status") == "completed"
         and p0_full_rpt.get("full_rpt_protocol_complete") is True
-        and p0_full_rpt.get("completed_step_count") == 144
-        and p0_full_rpt.get("completed_batch_count") == 38
+        and p0_full_rpt.get("completed_step_count") == full_rpt100_plan["step_count"]
+        and p0_full_rpt.get("completed_batch_count") == full_rpt100_plan["batch_count"]
     )
     heat_balance_observed = bool(all_step_diagnostics) and all(
         math.isfinite(value) for value in heat_residuals
@@ -5936,8 +5940,12 @@ def run_wave1a2(
                 "direct_return_separated_from_cutoff_and_polarization_capacity": True,
             },
         },
-        "full_144_step_lumped_rpt": {
+        "anchor_discharge_p0_lumped_rpt": {
             "rpt_cycle": 100,
+            "anchor_at_0p1c_discharge": True,
+            "expected_batch_count": int(full_rpt100_plan["batch_count"]),
+            "expected_step_count": int(full_rpt100_plan["step_count"]),
+            "protocol_scope": "registered_0p1c_full_discharge_anchor_then_0p5c_mode",
             "status": p0_full_rpt.get("status"),
             "accepted_batch_count": p0_full_rpt.get("completed_batch_count"),
             "completed_step_count": p0_full_rpt.get("completed_step_count"),

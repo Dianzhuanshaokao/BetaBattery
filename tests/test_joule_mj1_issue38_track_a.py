@@ -1284,6 +1284,42 @@ def test_manual_rpt_failure_details_keep_nested_forward_solver_diagnostic():
     assert details["boundary_update"] == {"accepted": False}
 
 
+def test_registered_rpt100_discharge_anchor_plan_is_twenty_batches_seventy_four_steps():
+    from cccv_simulation.rpt_protocol import nominal_rpt_batch_plan
+
+    targets = np.arange(40.0, 80.1, 2.5)
+    reference = {
+        "cell_id": 8,
+        "protocol_code": "DMMMM",
+        "reference_id": "cell_8_registered_test_proxy",
+        "source": {"kind": "external_explicit_proxy"},
+        "source_matched": False,
+        "controller_stop_event_verified": False,
+        "nominal_soc_targets_pct": targets,
+        "charge_c_rates": np.asarray([0.1, 0.5]),
+        "reference_voltage_v": np.stack([
+            np.linspace(3.6, 4.0, targets.size),
+            np.linspace(3.65, 4.05, targets.size),
+        ]),
+    }
+
+    plan = nominal_rpt_batch_plan(
+        100,
+        reference,
+        anchor_at_0p1c_discharge=True,
+    )
+
+    assert plan["batch_count"] == 20
+    assert plan["step_count"] == 74
+    assert plan["batches"][0]["kind"] == "full_discharge"
+    assert plan["batches"][0]["mode_c_rate"] == 0.1
+    assert len(plan["batches"][0]["steps"]) == 2
+    assert not any(
+        batch["mode_c_rate"] == 0.1 and batch["kind"] == "pulse_point"
+        for batch in plan["batches"]
+    )
+
+
 def test_clean_rpt100_tail_rebuilds_each_batch_runner_for_current_handoff(monkeypatch):
     import cccv_simulation.issue38_track_a as track_a
     import cccv_simulation.wetted_domain_forward as wetted_forward
