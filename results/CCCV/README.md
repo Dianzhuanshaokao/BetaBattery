@@ -1,4 +1,5 @@
 # CCCV 与数字孪生结果索引
+> 归档说明（2026-12-16）：stage_a_wave2/6/8/9、stage_a_diagnostics 已压缩归档至 /home/zxsun/archive/betabattery-pre-gov-20261216/，文中相关链接需解压后查看。
 
 > 当前科学问题入口、结论/状态/边界与分层约定先从 [results 入口](../README.md) 进入；本页保留完整历史阶段索引与运行条目。
 
