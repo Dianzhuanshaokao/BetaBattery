@@ -237,6 +237,10 @@ def test_the_reconstruction_template_keeps_sbis_own_sample_axis(config):
     assert not physical_domain_mask(degenerate, config).any()
 
 
+@pytest.mark.skipif(
+    not (ROOT / "model" / "11D" / "SBI_0.1C" / "estimator.pt").is_file(),
+    reason="legacy SBI_0.1C snapshot model is no longer in model/11D (only the current conditional 11D model is kept)",
+)
 def test_load_default_snapshot_model_dir_without_local_spec(config, monkeypatch, tmp_path):
     """Frozen model/11D/SBI_0.1C loads both with results/ and in portable checkouts."""
     model_dir = ROOT / "model" / "11D" / "SBI_0.1C"
