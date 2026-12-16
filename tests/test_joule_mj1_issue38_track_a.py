@@ -2090,6 +2090,37 @@ def test_track_a_figure_manifest_keeps_incomplete_arms_out_of_measured_status():
 
     assert availability[track_a_figures.FIGURES[1]]["status"] == "partially_measured_or_unmeasured"
     assert availability[track_a_figures.FIGURES[1]]["incomplete_arms"] == ["iso_P0"]
+    assert availability[track_a_figures.FIGURES[1]]["tables"]["observed_cycle_capacity_rows"]["row_count"] == 1
+
+
+def test_track_a_figure_source_csv_deduplicates_shared_cell8_observations():
+    observed = {"cycle": 200, "q_1c_ah": 3.4, "cell_id": 8, "source": "Retention.csv"}
+    arms = {
+        arm: {
+            "status": "completed",
+            "observed_cycle_capacity_rows": [dict(observed)],
+        }
+        for arm in track_a_figures.ARM_NAMES
+    }
+
+    rows = track_a_figures._flatten_source_rows(arms)
+
+    shared_rows = [row for row in rows if row["source_table"] == "observed_cycle_capacity_rows"]
+    assert shared_rows == [{"arm": "shared_cell8_observation", "source_table": "observed_cycle_capacity_rows", **observed}]
+
+
+def test_track_a_figure_loader_rejects_inconsistent_shared_observations():
+    arms = {
+        arm: {
+            "observed_cycle_capacity_rows": [
+                {"cycle": 200, "q_1c_ah": 3.4 if arm == "iso_P0" else 3.5, "cell_id": 8}
+            ]
+        }
+        for arm in track_a_figures.ARM_NAMES
+    }
+
+    with pytest.raises(ValueError, match="shared cell_8 observation differs across arm JSON"):
+        track_a_figures._shared_observation_rows(arms, "observed_cycle_capacity_rows")
 
 
 def test_track_a_figure_exports_300_dpi_png_and_vector_svg(tmp_path):

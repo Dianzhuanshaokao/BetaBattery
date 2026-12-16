@@ -39,6 +39,11 @@ FIGURES = (
     "fig3_plating_dead_li_fluxes",
     "fig4_cc_cv_recovery_hd_interaction",
 )
+SHARED_OBSERVATION_KEYS = {
+    "observed_cycle_capacity_rows": ("cycle", "cell_id"),
+    "observed_rpt_capacity_rows": ("rpt_cycle", "cell_id"),
+    "observed_rpt_qv_rows": ("rpt_cycle", "point_index", "cell_id"),
+}
 
 
 def _fmt(value: Any) -> str:
@@ -109,6 +114,27 @@ def _records(payload: Mapping[str, Any], key: str) -> list[dict[str, Any]]:
     if not isinstance(value, list):
         return []
     return [row for row in value if isinstance(row, dict)]
+
+
+def _shared_observation_rows(
+    arms: Mapping[str, Mapping[str, Any]],
+    key: str,
+) -> list[dict[str, Any]]:
+    identifiers = SHARED_OBSERVATION_KEYS.get(key)
+    if identifiers is None:
+        raise ValueError(f"{key!r} is not a shared observation table")
+    unique: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for arm in ARM_NAMES:
+        payload = arms.get(arm)
+        if payload is None:
+            continue
+        for row in _records(payload, key):
+            identity = tuple(row.get(field) for field in identifiers)
+            previous = unique.get(identity)
+            if previous is not None and previous != row:
+                raise ValueError(f"shared cell_8 observation differs across arm JSON for {key} {identity}")
+            unique[identity] = row
+    return [unique[key] for key in sorted(unique)]
 
 
 def _incomplete_arm_names(arms: Mapping[str, Mapping[str, Any]]) -> list[str]:
@@ -212,7 +238,7 @@ def _plot_cycle_capacity(arms: Mapping[str, Mapping[str, Any]], reason: str):
                 ax.plot(cycles[valid], capacity[valid], color=COLORS[arm], lw=1.3, label=arm)
                 plotted = True
                 available_arms.add(arm)
-        observed_rows.extend(_records(payload, "observed_cycle_capacity_rows"))
+    observed_rows = _shared_observation_rows(arms, "observed_cycle_capacity_rows")
     if observed_rows:
         cycles = np.asarray([row.get("cycle") for row in observed_rows], dtype=np.float64)
         capacity = np.asarray([row.get("q_1c_ah") for row in observed_rows], dtype=np.float64)
@@ -450,9 +476,6 @@ def _flatten_source_rows(arms: Mapping[str, Mapping[str, Any]]) -> list[dict[str
         for key in (
             "cycle_capacity_rows",
             "branch_cycle_capacity_rows",
-            "observed_cycle_capacity_rows",
-            "observed_rpt_capacity_rows",
-            "observed_rpt_qv_rows",
             "simulated_rpt_qv_rows",
             "lithium_flux_rows",
             "step_flux_rows",
@@ -487,6 +510,9 @@ def _flatten_source_rows(arms: Mapping[str, Mapping[str, Any]]) -> list[dict[str
                     "current_a": current[index],
                     "temperature_k": temperature[index],
                 })
+    for key in SHARED_OBSERVATION_KEYS:
+        for row in _shared_observation_rows(arms, key):
+            output.append({"arm": "shared_cell8_observation", "source_table": key, **row})
     return output
 
 
@@ -507,10 +533,19 @@ def _data_availability(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
     for figure, keys in contracts.items():
         by_table = {
             key: {
-                "row_count": sum(len(_records(payload, key)) for payload in arms.values()),
+                "row_count": (
+                    len(_shared_observation_rows(arms, key))
+                    if key in SHARED_OBSERVATION_KEYS
+                    else sum(len(_records(payload, key)) for payload in arms.values())
+                ),
                 "arms_with_rows": [
                     arm for arm, payload in arms.items() if _records(payload, key)
                 ],
+                "data_scope": (
+                    "shared_cell8_observation"
+                    if key in SHARED_OBSERVATION_KEYS
+                    else "arm_specific_simulation"
+                ),
             }
             for key in keys
         }
