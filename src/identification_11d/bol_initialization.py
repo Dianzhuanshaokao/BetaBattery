@@ -206,6 +206,48 @@ class CasadiSafeMj1BolRunner:
             solver=solver,
             var_pts=self.var_pts,
         )
+        from cccv_simulation.step_runtime_cache import StepRuntimeCache, install_step_runtime_cache
+
+        if getattr(self, "_step_runtime_cache", None) is None:
+            self._step_runtime_cache = StepRuntimeCache()
+        settings_key = {
+            "builder": "bol_dfn",
+            "model_options": {"SEI": "constant", "SEI film resistance": "distributed"},
+        }
+        context_key = StepRuntimeCache.context_key(
+            parameter_values=values,
+            log10_7d_parameters=(),
+            solver=solver,
+            var_pts=self.var_pts,
+            physics_options=settings_key,
+        )
+        step_spec = (
+            {
+                "phase": "bol_cv",
+                "control": "CV",
+                "direction": "charge",
+                "voltage_v": float(leg.voltage_v),
+                "until_current_c_rate": float(leg.current_cutoff_a) / CAPA_NOM,
+                "termination_kind": "event",
+            }
+            if isinstance(leg, ConstantVoltageLeg)
+            else {
+                "phase": "bol_cc",
+                "control": "CC",
+                "direction": leg.direction,
+                "c_rate": abs(float(leg.current_a)) / CAPA_NOM,
+                "until_voltage_v": float(leg.voltage_limit_v),
+                "termination_kind": "event",
+            }
+        )
+        install_step_runtime_cache(
+            simulation,
+            cache=self._step_runtime_cache,
+            context_key=context_key,
+            specs=[step_spec],
+            steps=list(simulation.experiment.steps),
+            max_step_duration="48 hours",
+        )
         solve_kwargs = {"calc_esoh": False}
         if starting_state is not None:
             solve_kwargs["starting_solution"] = starting_state

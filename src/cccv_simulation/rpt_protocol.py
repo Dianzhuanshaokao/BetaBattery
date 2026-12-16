@@ -30,6 +30,7 @@ from cccv_simulation.wetted_domain import SolidLithiumInventory, build_joule_mj1
 from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
 from cccv_simulation.wetted_domain_forward import (
     JouleMj1WettedDomainForward, WettedDomainHandoff, evaluate_wetted_initial_state,
+    wetted_audit_runtime_kwargs,
 )
 
 
@@ -167,7 +168,7 @@ def _initial_handoff(*, full_parameter_values, log10_7d_parameters, solver_facto
                      max_step_duration, var_pts, boundary, amount_tolerance_mol,
                      volume_tolerance_m3, positive_current_candidate: bool = False,
                      material_volume_porosity_candidate: bool = False,
-                     equation_diagnostic=None):
+                     equation_diagnostic=None, step_runtime_cache=None):
     """Read model initial inventories without solving an ODE or inventing a state."""
     if boundary.accessible_fraction != 1:
         raise ValueError("registered RPT100 effective anchor requires fraction one")
@@ -176,6 +177,7 @@ def _initial_handoff(*, full_parameter_values, log10_7d_parameters, solver_facto
     probe = JouleMj1SevenDForward(
         full_parameter_values=full_parameter_values, log10_7d_parameters=log10_7d_parameters,
         solver=solver_factory(), max_step_duration=max_step_duration, var_pts=var_pts,
+        step_runtime_cache=step_runtime_cache,
     )
     if equation_diagnostic is not None:
         from cccv_simulation.equation_diagnostic import (
@@ -205,6 +207,9 @@ def _initial_handoff(*, full_parameter_values, log10_7d_parameters, solver_facto
     probe._wire_explicit_dead_lithium_state()
     initial = evaluate_wetted_initial_state(
         probe.model, probe.parameter_values, probe.solver, probe.var_pts, fraction=1,
+        **wetted_audit_runtime_kwargs(
+            probe, model=probe.model, solver=probe.solver, var_pts=probe.var_pts
+        ),
     )
     li = initial["electrolyte_lithium_mol"]
     pore = initial["accessible_pore_volume_m3"]
@@ -615,6 +620,7 @@ def run_nominal_rpt(
                 initial_handoff_kwargs["material_volume_porosity_candidate"] = True
             if equation_diagnostic is not None:
                 initial_handoff_kwargs["equation_diagnostic"] = equation_diagnostic
+            initial_handoff_kwargs["step_runtime_cache"] = step_runtime_cache
             handoff = _initial_handoff(**initial_handoff_kwargs)
         for batch in plan["batches"]:
             result["solver_progress"] = None

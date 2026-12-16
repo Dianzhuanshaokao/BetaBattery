@@ -724,7 +724,7 @@ def run_contrast1(
     )
     from cccv_simulation.endpoint_target import DEFAULT_PRIOR_CONFIG, load_observation_qv
     from cccv_simulation.spatial_average import corrected_spatial_averages
-    from cccv_simulation.wetted_domain_forward import evaluate_wetted_initial_state
+    from cccv_simulation.wetted_domain_forward import evaluate_wetted_initial_state, wetted_audit_runtime_kwargs
     from data_processing.mj1_raw_qv import load_config as load_prior_config
     from identification_11d.endpoint_sbi import (
         EndpointRPTCondition,
@@ -824,6 +824,12 @@ def run_contrast1(
                 target_forward_init.solver,
                 target_forward_init.var_pts,
                 fraction=float(pre_ckpt.boundary.accessible_fraction),
+                **wetted_audit_runtime_kwargs(
+                    target_forward_init,
+                    model=target_forward_init.model,
+                    solver=target_forward_init.solver,
+                    var_pts=target_forward_init.var_pts,
+                ),
             )
             try:
                 (

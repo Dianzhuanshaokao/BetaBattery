@@ -426,6 +426,61 @@ def trace_diagnostics(trace, config):
     }
 
 
+def _startpoint_step_specs(config, pilot):
+    spec = protocol_spec(config, pilot)
+    return [
+        {
+            "phase": "discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "c_rate": float(spec["current_a"]) / 3.5,
+            "until_voltage_v": float(spec["voltage_v"]),
+            "termination_kind": "event",
+        },
+        {
+            "phase": "discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "voltage_v": float(spec["voltage_v"]),
+            "until_current_c_rate": float(spec["cv_cutoff_a"]) / 3.5,
+            "termination_kind": "event",
+        },
+    ]
+
+
+def _install_startpoint_runtime_cache(simulation, model, parameters, config, pilot, solver):
+    from cccv_simulation.step_runtime_cache import StepRuntimeCache, install_step_runtime_cache
+
+    settings = pilot["solver"]
+    cache = StepRuntimeCache()
+    context_key = StepRuntimeCache.context_key(
+        parameter_values=pybamm_parameter_values(parameters),
+        log10_7d_parameters=(),
+        solver=solver,
+        var_pts=settings["var_pts"],
+        physics_options={
+            "builder": "startpoint_dfn",
+            "model_options": {"SEI": "constant", "SEI film resistance": "distributed"},
+        },
+    )
+    steps = list(simulation.experiment.steps)
+    specs = _startpoint_step_specs(config, pilot)
+    install_step_runtime_cache(
+        simulation,
+        cache=cache,
+        context_key=context_key,
+        specs=specs,
+        steps=steps,
+        max_step_duration="48 hours",
+    )
+
+
+def pybamm_parameter_values(parameters):
+    import pybamm
+
+    return pybamm.ParameterValues(parameters)
+
+
 def run_dfn(coordinates, config, pilot):
     import pybamm
 
@@ -437,6 +492,7 @@ def run_dfn(coordinates, config, pilot):
                                 return_solution_if_failed_early=settings["return_solution_if_failed_early"])
     simulation = pybamm.Simulation(model, parameter_values=pybamm.ParameterValues(parameters),
                                    experiment=experiment, solver=solver, var_pts=settings["var_pts"])
+    _install_startpoint_runtime_cache(simulation, model, parameters, config, pilot, solver)
     try:
         solution = simulation.solve(calc_esoh=False)
     except pybamm.SolverError as error:

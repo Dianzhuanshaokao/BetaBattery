@@ -303,7 +303,8 @@ def _call_initial_state_audit(monkeypatch, *, material_values=None, native_value
         "material": material_values or _initial_audit_fixture_values(0.2),
     }
 
-    def evaluator(model, supplied_parameters, supplied_solver, supplied_var_pts, *, fraction):
+    def evaluator(model, supplied_parameters, supplied_solver, supplied_var_pts, *, fraction, **runtime_kwargs):
+        assert isinstance(runtime_kwargs.get("runtime_cache"), object) and runtime_kwargs.get("runtime_context_key")
         evaluations.append((model, supplied_parameters, supplied_solver, supplied_var_pts, fraction))
         assert model.dead_lithium_wired is True
         return chosen["material" if model.variant else "native"]

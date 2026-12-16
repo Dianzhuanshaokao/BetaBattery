@@ -284,7 +284,12 @@ def test_evaluate_wetted_initial_state_uses_exact_spatial_product(monkeypatch):
         ),
     )
 
-    audit = evaluate_wetted_initial_state(model, param, solver, var_pts, fraction=fraction)
+    from cccv_simulation.step_runtime_cache import StepRuntimeCache
+    _cache = StepRuntimeCache()
+    audit = evaluate_wetted_initial_state(
+        model, param, solver, var_pts, fraction=fraction,
+        runtime_cache=_cache, runtime_context_key="test-spatial-product",
+    )
     assert audit["solid_lithium_mol"]["negative_particles_mol"] == pytest.approx(float(neg[0]), rel=0, abs=1e-13)
     assert audit["solid_lithium_mol"]["positive_particles_mol"] == pytest.approx(float(pos[0]), rel=0, abs=1e-13)
 
@@ -323,7 +328,12 @@ def test_nonuniform_subcell_weights_used_across_all_three_extractors(monkeypatch
             **kw,
         ),
     )
-    audit = evaluate_wetted_initial_state(model, param, solver, var_pts, fraction=fraction)
+    from cccv_simulation.step_runtime_cache import StepRuntimeCache
+    _cache = StepRuntimeCache()
+    audit = evaluate_wetted_initial_state(
+        model, param, solver, var_pts, fraction=fraction,
+        runtime_cache=_cache, runtime_context_key="test-spatial-product",
+    )
     assert audit["solid_lithium_mol"]["negative_particles_mol"] == pytest.approx(float(neg[0]), rel=0, abs=1e-13)
     assert audit["solid_lithium_mol"]["positive_particles_mol"] == pytest.approx(float(pos[0]), rel=0, abs=1e-13)
 
