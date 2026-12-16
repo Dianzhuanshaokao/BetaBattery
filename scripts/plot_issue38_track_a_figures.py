@@ -218,7 +218,7 @@ def _plot_cycle_capacity(arms: Mapping[str, Mapping[str, Any]], reason: str):
 
 
 def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str):
-    fig, axes = plt.subplots(4, 1, figsize=(7.2, 8.4), sharex=True, constrained_layout=True)
+    fig, axes = plt.subplots(4, 1, figsize=(7.2, 6.8), sharex=True, constrained_layout=True)
     panels = (
         ("reversible_plated_li_mol", "Reversible plated Li (mol)"),
         ("dead_li_mol", "Dead Li (mol)"),
@@ -313,7 +313,7 @@ def _plot_plating_dead_fluxes(arms: Mapping[str, Mapping[str, Any]], reason: str
 
 
 def _plot_recovery_interactions(arms: Mapping[str, Mapping[str, Any]], reason: str):
-    fig, axes = plt.subplots(2, 3, figsize=(10.0, 6.2), constrained_layout=True)
+    fig, axes = plt.subplots(2, 3, figsize=(7.2, 6.2), constrained_layout=True)
     panels = (
         ("cc_cv_rows", "q_cc_ah", "q_cv_ah", "CC/CV split"),
         ("rpt_recovery_rows", "q_0p1c_ah", "q_1c_ah", "RPT 0.1C vs next 1C"),
