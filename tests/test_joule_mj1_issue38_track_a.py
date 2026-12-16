@@ -38,6 +38,7 @@ from cccv_simulation.issue38_track_a import (
     validate_initial_liquid_integral_against_nominal_pore,
     verify_p1_fork_isolation,
     _wave1b_assign_lifetime_history,
+    _accepted_boundary_transition_parts,
 )
 from cccv_simulation.wetted_domain_forward import (
     _apply_wetted_lumped_heat_generation_scaling,
@@ -2210,3 +2211,25 @@ def test_isothermal_native_state_initializer_leaves_runtime_vector_mapping_autho
     assert audit["electrolyte_concentration_multiplier"] == pytest.approx(1.40625)
     assert audit["native_state_mapping"] == "StepRuntimeCache.remap_solution_to_discretised_y0"
     assert initial_conditions[electrolyte] == 1200.0
+
+
+def test_flux_closure_accepts_serialized_rpt_boundary_transition():
+    transition = {
+        "accepted": True,
+        "solid_transfer": {"wetted": {"negative_particles_mol": 1.0}},
+        "state": {
+            "dry_solid_increment": {"negative_particles_mol": 2.0},
+            "local": {
+                "jelly_roll_lithium_mol": 0.3,
+                "reservoir_lithium_mol": 0.4,
+            },
+        },
+    }
+
+    wet, dry, local = _accepted_boundary_transition_parts(transition)
+
+    assert wet == {"negative_particles_mol": 1.0}
+    assert dry == {"negative_particles_mol": 2.0}
+    assert local == {"jelly_roll_lithium_mol": 0.3, "reservoir_lithium_mol": 0.4}
+    with pytest.raises(ValueError, match="accepted wet/dry/reservoir handoff"):
+        _accepted_boundary_transition_parts({**transition, "accepted": False})

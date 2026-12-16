@@ -1410,6 +1410,39 @@ def expected_lithium_pool_deltas_from_fluxes(
     }
 
 
+def _accepted_boundary_transition_parts(
+    transition: Any,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """Read the same accepted handoff from either native dataclasses or RPT JSON records."""
+    from dataclasses import asdict as dataclass_asdict
+
+    if isinstance(transition, Mapping):
+        if transition.get("accepted") is not True:
+            raise ValueError("flux closure requires the accepted wet/dry/reservoir handoff")
+        transfer = transition.get("solid_transfer")
+        state = transition.get("state")
+        if not isinstance(transfer, Mapping) or not isinstance(state, Mapping):
+            raise ValueError("accepted boundary transition record is incomplete")
+        transfer_wet = transfer.get("wetted")
+        transfer_dry = state.get("dry_solid_increment")
+        end_local = state.get("local")
+        if not all(isinstance(value, Mapping) for value in (transfer_wet, transfer_dry, end_local)):
+            raise ValueError("accepted boundary transition record lacks lithium-pool mappings")
+        return dict(transfer_wet), dict(transfer_dry), dict(end_local)
+
+    if not getattr(transition, "accepted", False):
+        raise ValueError("flux closure requires the accepted wet/dry/reservoir handoff")
+    transfer = getattr(transition, "solid_transfer", None)
+    state = getattr(transition, "state", None)
+    if transfer is None or state is None:
+        raise ValueError("accepted boundary transition is incomplete")
+    return (
+        dataclass_asdict(transfer.wetted),
+        dataclass_asdict(state.dry_solid_increment),
+        dataclass_asdict(state.local),
+    )
+
+
 def flux_consistent_lithium_closure(
     coupled: Mapping[str, Any],
     *,
@@ -1516,12 +1549,9 @@ def flux_consistent_lithium_closure(
         for name in expected_delta
     }
     transition = coupled.get("boundary_update")
-    if transition is None or not getattr(transition, "accepted", False):
+    if transition is None:
         raise ValueError("flux closure requires the accepted wet/dry/reservoir handoff")
-    transfer = transition.solid_transfer
-    end_boundary = transition.state
-    transfer_wet = dataclass_asdict(transfer.wetted)
-    transfer_dry = dataclass_asdict(end_boundary.dry_solid_increment)
+    transfer_wet, transfer_dry, end_local = _accepted_boundary_transition_parts(transition)
     incoming_dry = dataclass_asdict(incoming_boundary.dry_solid_increment)
     handoff_residuals = {
         f"solid_{name}_wet_dry_transfer_mol": (
@@ -1531,16 +1561,16 @@ def flux_consistent_lithium_closure(
         for name in transfer_wet
     }
     handoff_residuals["liquid_reservoir_transfer_mol"] = (
-        float(end_boundary.local.jelly_roll_lithium_mol)
-        + float(end_boundary.local.reservoir_lithium_mol)
+        float(end_local["jelly_roll_lithium_mol"])
+        + float(end_local["reservoir_lithium_mol"])
         - end_liquid
         - float(incoming_boundary.local.reservoir_lithium_mol)
     )
     whole_cell_residual = (
         sum(float(value) for value in transfer_wet.values())
         + sum(float(value) for value in transfer_dry.values())
-        + float(end_boundary.local.jelly_roll_lithium_mol)
-        + float(end_boundary.local.reservoir_lithium_mol)
+        + float(end_local["jelly_roll_lithium_mol"])
+        + float(end_local["reservoir_lithium_mol"])
         + float(coupled["mechanical_lam_increment_mol"])
         - sum(start_solid.values())
         - sum(incoming_dry.values())
