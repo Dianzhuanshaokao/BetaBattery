@@ -3638,6 +3638,19 @@ def _initial_map_residuals(audit: Mapping[str, Any], handoff) -> dict[str, Any]:
     }
 
 
+def _electrolyte_multiplier_for_handoff(handoff) -> float:
+    """Map source electrolyte concentration onto the target domain inventory."""
+    multiplier = (
+        float(handoff.target_liquid_lithium_mol)
+        / float(handoff.source_liquid_lithium_mol)
+        * float(handoff.source_fraction)
+        / float(handoff.target_fraction)
+    )
+    if not math.isfinite(multiplier) or multiplier <= 0.0:
+        raise ValueError("wetted-domain handoff produced an invalid electrolyte multiplier")
+    return multiplier
+
+
 def _build_thermal_cache_equivalence(
     *,
     candidate,
@@ -5124,6 +5137,9 @@ def run_wave1a2(
         if recorded_anchor != str(expected_anchor_path):
             raise ValueError("existing RPT100 checkpoint was built from a different anchor JSON")
     parent_boundary, parent_handoff = restored
+    thermal_electrolyte_multiplier = _electrolyte_multiplier_for_handoff(
+        parent_handoff
+    )
     root = Path(__file__).resolve().parents[2]
     sim_cfg, base_cfg, domain_cfg, prior_cfg = _load_runtime_configs(root)
     observed_qv, obs_path = load_cell8_rpt100_qv(data_root_path)
@@ -5221,7 +5237,7 @@ def run_wave1a2(
         runtime_cache=p0_thermal_runner.step_runtime_cache,
         runtime_context_key=p0_thermal_key,
         source_solution=parent_solution,
-        electrolyte_multiplier=1.0,
+        electrolyte_multiplier=thermal_electrolyte_multiplier,
         allow_thermal_state_handoff=True,
     )
     wet_fraction_heat_audit = evaluate_wetted_initial_state(
@@ -5246,7 +5262,7 @@ def run_wave1a2(
     cache_initial_y, cache_map_record = _remap_solution_to_discretised_y0_with_thermal_state(
         parent_solution,
         p0_cache_entry["model"],
-        electrolyte_multiplier=1.0,
+        electrolyte_multiplier=thermal_electrolyte_multiplier,
         inputs={"Joule MJ1 accessible electrode domain fraction": parent_handoff.target_fraction},
         initial_temperature_k=REFERENCE_TEMPERATURE_K,
     )
@@ -5269,7 +5285,7 @@ def run_wave1a2(
         runtime_cache=fresh_runner.step_runtime_cache,
         runtime_context_key=fresh_key,
         source_solution=parent_solution,
-        electrolyte_multiplier=1.0,
+        electrolyte_multiplier=thermal_electrolyte_multiplier,
         allow_thermal_state_handoff=True,
     )
     fresh_entry = fresh_runner.step_runtime_cache.lookup_audit(fresh_key)
@@ -5278,7 +5294,7 @@ def run_wave1a2(
     fresh_initial_y, fresh_map_record = _remap_solution_to_discretised_y0_with_thermal_state(
         parent_solution,
         fresh_entry["model"],
-        electrolyte_multiplier=1.0,
+        electrolyte_multiplier=thermal_electrolyte_multiplier,
         inputs={"Joule MJ1 accessible electrode domain fraction": parent_handoff.target_fraction},
         initial_temperature_k=REFERENCE_TEMPERATURE_K,
     )
@@ -5294,7 +5310,7 @@ def run_wave1a2(
         runtime_cache=p1_thermal_runner.step_runtime_cache,
         runtime_context_key=p1_thermal_key,
         source_solution=parent_solution,
-        electrolyte_multiplier=1.0,
+        electrolyte_multiplier=thermal_electrolyte_multiplier,
         allow_thermal_state_handoff=True,
     )
     p1_cached_entry = p1_thermal_runner.step_runtime_cache.lookup_audit(p1_thermal_key)
@@ -5303,7 +5319,7 @@ def run_wave1a2(
     p1_cached_y, p1_cached_map = _remap_solution_to_discretised_y0_with_thermal_state(
         parent_solution,
         p1_cached_entry["model"],
-        electrolyte_multiplier=1.0,
+        electrolyte_multiplier=thermal_electrolyte_multiplier,
         inputs={"Joule MJ1 accessible electrode domain fraction": parent_handoff.target_fraction},
         initial_temperature_k=REFERENCE_TEMPERATURE_K,
     )
@@ -5326,7 +5342,7 @@ def run_wave1a2(
         runtime_cache=fresh_p1_runner.step_runtime_cache,
         runtime_context_key=fresh_p1_key,
         source_solution=parent_solution,
-        electrolyte_multiplier=1.0,
+        electrolyte_multiplier=thermal_electrolyte_multiplier,
         allow_thermal_state_handoff=True,
     )
     fresh_p1_entry = fresh_p1_runner.step_runtime_cache.lookup_audit(fresh_p1_key)
@@ -5335,7 +5351,7 @@ def run_wave1a2(
     fresh_p1_y, fresh_p1_map = _remap_solution_to_discretised_y0_with_thermal_state(
         parent_solution,
         fresh_p1_entry["model"],
-        electrolyte_multiplier=1.0,
+        electrolyte_multiplier=thermal_electrolyte_multiplier,
         inputs={"Joule MJ1 accessible electrode domain fraction": parent_handoff.target_fraction},
         initial_temperature_k=REFERENCE_TEMPERATURE_K,
     )
@@ -5845,6 +5861,7 @@ def run_wave1a2(
         "thermal_parameters": p1_thermal_runner.thermal_parameter_audit,
         "thermal_state_handoff": {
             "audit": thermal_handoff_audit.get("thermal_state_handoff"),
+            "electrolyte_concentration_multiplier": thermal_electrolyte_multiplier,
             "target_layout": thermal_handoff_audit.get("thermal_state_layout"),
             "initial_mapping_residuals": initial_map_residuals,
             "processed_temperature_rhs": thermal_handoff_audit.get(

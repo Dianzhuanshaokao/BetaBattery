@@ -1035,6 +1035,32 @@ def test_handoff_after_fraction_change_retains_native_source_fraction():
     assert provenance == {"completed_cycle": 100}
 
 
+def test_thermal_handoff_electrolyte_multiplier_preserves_target_liquid_inventory():
+    from cccv_simulation.issue38_track_a import _electrolyte_multiplier_for_handoff
+
+    source_fraction = 0.9990939856151567
+    target_fraction = 0.9978880233646439
+    source_liquid_mol = 0.004993010437715131
+    target_liquid_mol = 0.004994568000000008
+    handoff = SimpleNamespace(
+        source_fraction=source_fraction,
+        target_fraction=target_fraction,
+        source_liquid_lithium_mol=source_liquid_mol,
+        target_liquid_lithium_mol=target_liquid_mol,
+    )
+
+    multiplier = _electrolyte_multiplier_for_handoff(handoff)
+    reconstructed_target = (
+        source_liquid_mol
+        * multiplier
+        * target_fraction
+        / source_fraction
+    )
+
+    assert multiplier > 1.0
+    assert reconstructed_target == pytest.approx(target_liquid_mol, rel=0.0, abs=1e-18)
+
+
 def test_handoff_fraction_rounding_preserves_exact_raw_pore_equality():
     import math
     from configs.cell_specs.lg_mj1_spec import AREA, L_N, L_P, L_S
