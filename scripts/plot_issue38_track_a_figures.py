@@ -198,7 +198,7 @@ def _plot_cycle_capacity(arms: Mapping[str, Mapping[str, Any]], reason: str):
         capacity = np.asarray([row.get("q_1c_ah") for row in observed_rows], dtype=np.float64)
         valid = np.isfinite(cycles) & np.isfinite(capacity)
         if np.any(valid):
-            ax.scatter(cycles[valid], capacity[valid], color=COLORS["observed"], s=16, marker="x", label="cell_8 observed")
+            ax.scatter(cycles[valid], capacity[valid], color=COLORS["observed"], s=16, marker="x", label="Cell 8 observed")
             plotted = True
             observed_plotted = True
     ax.set_xlabel("Cycle")
@@ -706,12 +706,15 @@ def generate_figures(
     measured = bool(_flatten_source_rows(arms))
     reason = _wave1a_unmeasured_reason(root) if not measured else "required panel data are absent"
     plt.rcParams.update({
-        "font.family": "DejaVu Sans",
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Arial", "Helvetica"],
         "font.size": 9,
         "axes.labelsize": 9,
         "axes.titlesize": 10,
         "legend.fontsize": 8,
         "svg.fonttype": "none",
+        "pdf.fonttype": 42,
+        "ps.fonttype": 42,
         "axes.linewidth": 0.7,
         "xtick.major.width": 0.7,
         "ytick.major.width": 0.7,
