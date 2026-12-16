@@ -1,5 +1,10 @@
 # 当前任务
 
+## Issue #38 Round 2（`feat/issue-38`）
+
+- 原 T3 Leader 线程续接至订阅 Sol。账本 `f2302cf90fea83ef9c6a3de9bb2db4c2` 当前在 `leader-slurm/2`。A-6 原任务负责收齐 v7 作业 `62545–62548` 的终态与产物。
+- 复核重点是逐批保留独立原始湿孔差、重分账后差值与全电池锂守恒。Wave 1A-2 v15 的 RPT100 尾段包含一次湿干重分账，四臂验收待孔体积口径裁定。
+
 ## 当前主线（`feat/digital-twin`）
 
 - 已完成并合入：Stage A CCCV 引擎（[Issue #31](https://github.com/Dianzhuanshaokao/BetaBattery/issues/31)，成果冻结保留）、数字孪生 Path 1 科学边界（Issue #33，保持 `release_ready=false`，并非全精度通过）与数值等价的单核优化及多进程吞吐基准（[Issue #36](https://github.com/Dianzhuanshaokao/BetaBattery/issues/36)，单核热态单圈 `5.304→1.977 s` / **2.68×**、完整 RPT400 `111.61→68.42 s` / **1.63×**、16 物理核 `1,541.6 轨/小时` / **26.3×** 相对未优化单核且位级一致；运行时缓存强制启用，旧速度基线回退已移除）。六芯 `9/13/69/80/77/21` 评分及未执行的配对 overhang smoke 已退役；本阶段没有再次使用 `test48`。科学证据与数据边界见 [CCCV 结果索引](results/CCCV/README.md#issue-33-第五轮实测精度) 与 [Issue #36 基准索引](results/CCCV/README.md#issue-36-单核优化与多进程吞吐基准)。

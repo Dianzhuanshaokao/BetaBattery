@@ -690,6 +690,23 @@ def test_wave1b_arm_passes_registered_solver_subconfig_to_engine(monkeypatch, tm
     assert captured["solver_config"] is solver_config
 
 
+def test_wave1b_rejects_parent_with_replaced_wet_pore_target(tmp_path):
+    from cccv_simulation.issue38_track_a import _wave1b_load_parent
+
+    (tmp_path / "1a2_summary.json").write_text('{"all_wave1a_gates_passed": true}')
+    (tmp_path / "cell8_rpt100_checkpoint.json").write_text("{}")
+    (tmp_path / "cell8_rpt100_isothermal_anchor.pkl").write_bytes(b"unused")
+    mapping = {
+        "external_target_pore_volume_m3": 4.150491267951453e-6,
+        "model_representable_pore_volume_m3": 4.150491267951452e-6,
+    }
+    tail = {"batch_records": [{"accessible_fraction_exact_pore_mapping": mapping}]}
+    (tmp_path / "1a1_summary.json").write_text(json.dumps({"clean_tail": tail}))
+
+    with pytest.raises(ValueError, match="replaced wet-pore target"):
+        _wave1b_load_parent(source_dir=tmp_path)
+
+
 def test_wave1b_shape_metrics_keep_unshifted_1c_errors_and_fixed_denominator():
     observed = {cycle: 3.2 - (cycle - 401) * 0.0005 for cycle in range(401, 501)}
     simulated_rows = [
@@ -1222,7 +1239,7 @@ def test_handoff_fraction_rounding_preserves_exact_raw_pore_equality():
     assert result["accessible_fraction_exact_pore_mapping"]["tolerance_changed"] is False
 
 
-def test_handoff_fraction_rounding_repartitions_one_ulp_of_dry_pore_when_needed():
+def test_handoff_preserves_original_residual_when_native_fraction_skips_target():
     import math
     from configs.cell_specs.lg_mj1_spec import AREA, L_N, L_P, L_S
     from cccv_simulation.dryout_bridge import DryoutBoundary
@@ -1244,7 +1261,8 @@ def test_handoff_fraction_rounding_repartitions_one_ulp_of_dry_pore_when_needed(
     represented_pore = source_fraction * AREA * pore_by_fraction
     target_pore = math.nextafter(represented_pore, 0.0)
     dry_pore = 8.788787736720078e-9
-    physical_total_pore = dry_pore + target_pore
+    adjacent_fraction = math.nextafter(source_fraction, 0.0)
+    assert adjacent_fraction * AREA * pore_by_fraction < target_pore < represented_pore
     solid = SolidLithiumInventory(1, 2, 3, 4, 5, 6)
     boundary = AccessibleDomainBoundary(
         accessible_fraction=source_fraction,
@@ -1272,9 +1290,15 @@ def test_handoff_fraction_rounding_repartitions_one_ulp_of_dry_pore_when_needed(
     result = {
         "boundary_update": transition,
         "mechanical_lam_increment_mol": 0.0,
+        "whole_cell_lithium_balance_residual_mol": 0.0,
         "forward": {
             "continuation_solution": SimpleNamespace(last_state="native-state"),
             "continuation_state_provenance": {"completed_cycle": 100},
+            "initial_state_audit": {
+                "accessible_pore_volume_m3": represented_pore,
+                "electrolyte_lithium_mol": 0.09,
+                "solid_lithium_mol": asdict(solid),
+            },
         },
         "dryout_observables": {
             "endpoint_values": {
@@ -1286,16 +1310,11 @@ def test_handoff_fraction_rounding_repartitions_one_ulp_of_dry_pore_when_needed(
     }
 
     next_boundary, handoff, _lam, _state, _provenance = _handoff_after_coupled_result(result)
-    adjustment = result["accessible_fraction_exact_pore_mapping"]
 
-    assert adjustment["method"] == "one_ulp_wet_dry_pore_repartition_for_exact_native_volume"
-    assert adjustment["tolerance_changed"] is False
-    assert next_boundary.local.pore_volume_m3 == handoff.target_pore_volume_m3
-    assert (
-        next_boundary.dry_pore_volume_m3 + next_boundary.local.pore_volume_m3
-        == physical_total_pore
-    )
-    assert handoff.target_fraction * AREA * pore_by_fraction == handoff.target_pore_volume_m3
+    assert "accessible_fraction_exact_pore_mapping" not in result
+    assert next_boundary == boundary
+    assert handoff.target_pore_volume_m3 == target_pore
+    assert _batch_initial_conservation(result, handoff)["raw_pore_volume_residual_m3"] == math.ulp(target_pore)
 
 
 def test_tail_checkpoint_payload_accepts_detached_native_checkpoint():

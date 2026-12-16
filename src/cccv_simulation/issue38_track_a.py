@@ -1079,87 +1079,8 @@ def _handoff_after_coupled_result(result: Mapping[str, Any]):
                             "method": "nearest_float_fraction_with_exact_registered_pore_equality",
                             "tolerance_changed": False,
                         }
-            else:
-                valid_fractions = [
-                    fraction
-                    for fraction in fraction_candidates
-                    if math.isfinite(fraction) and 0.0 < fraction <= source_fraction
-                ]
-                if valid_fractions:
-                    closest_fraction = min(
-                        valid_fractions,
-                        key=lambda fraction: (
-                            abs(model_pore_volume(fraction) - target_pore_volume_m3),
-                            abs(fraction - current_fraction),
-                        ),
-                    )
-                    representable_pore_volume_m3 = model_pore_volume(closest_fraction)
-                    pore_roundoff = representable_pore_volume_m3 - target_pore_volume_m3
-                    if abs(pore_roundoff) <= math.ulp(target_pore_volume_m3):
-                        original_dry_pore_volume_m3 = float(boundary.dry_pore_volume_m3)
-                        original_physical_pore_volume_m3 = (
-                            original_dry_pore_volume_m3 + target_pore_volume_m3
-                        )
-                        dry_candidate = (
-                            original_physical_pore_volume_m3
-                            - representable_pore_volume_m3
-                        )
-                        dry_candidates = {dry_candidate}
-                        lower = upper = dry_candidate
-                        for _ in range(9):
-                            lower = math.nextafter(lower, 0.0)
-                            upper = math.nextafter(upper, math.inf)
-                            dry_candidates.update((lower, upper))
-                        exact_dry_volumes = [
-                            value
-                            for value in dry_candidates
-                            if (
-                                math.isfinite(value)
-                                and value >= 0.0
-                                and value + representable_pore_volume_m3
-                                == original_physical_pore_volume_m3
-                            )
-                        ]
-                        if exact_dry_volumes:
-                            corrected_dry_pore_volume_m3 = min(
-                                exact_dry_volumes,
-                                key=lambda value: abs(value - dry_candidate),
-                            )
-                            corrected_local = replace(
-                                boundary.local,
-                                pore_volume_m3=representable_pore_volume_m3,
-                                jelly_roll_liquid_volume_m3=representable_pore_volume_m3,
-                            )
-                            boundary = replace(
-                                boundary,
-                                accessible_fraction=closest_fraction,
-                                dry_pore_volume_m3=corrected_dry_pore_volume_m3,
-                                local=corrected_local,
-                            )
-                            handoff = replace(
-                                handoff,
-                                target_fraction=closest_fraction,
-                                target_pore_volume_m3=representable_pore_volume_m3,
-                            )
-                            if isinstance(result, dict):
-                                result["accessible_fraction_exact_pore_mapping"] = {
-                                    "applied": True,
-                                    "original_fraction": current_fraction,
-                                    "mapped_fraction": closest_fraction,
-                                    "fraction_delta": closest_fraction - current_fraction,
-                                    "external_target_pore_volume_m3": target_pore_volume_m3,
-                                    "model_representable_pore_volume_m3": representable_pore_volume_m3,
-                                    "wet_pore_volume_delta_m3": pore_roundoff,
-                                    "original_dry_pore_volume_m3": original_dry_pore_volume_m3,
-                                    "mapped_dry_pore_volume_m3": corrected_dry_pore_volume_m3,
-                                    "physical_total_pore_volume_before_m3": original_physical_pore_volume_m3,
-                                    "physical_total_pore_volume_after_m3": (
-                                        corrected_dry_pore_volume_m3
-                                        + representable_pore_volume_m3
-                                    ),
-                                    "method": "one_ulp_wet_dry_pore_repartition_for_exact_native_volume",
-                                    "tolerance_changed": False,
-                                }
+            # Keep the accepted ledgers when the native fraction cannot represent
+            # the target. The initial-state audit must see the original residual.
     forward = result["forward"]
     return (
         boundary,
@@ -7399,13 +7320,24 @@ def _wave1b_observed_shape_metrics(
 
 def _wave1b_load_parent(*, source_dir: Path):
     summary_path = source_dir / "1a2_summary.json"
+    tail_path = source_dir / "1a1_summary.json"
     metadata_path = source_dir / "cell8_rpt100_checkpoint.json"
     state_path = source_dir / "cell8_rpt100_isothermal_anchor.pkl"
-    if not all(path.is_file() and path.stat().st_size > 0 for path in (summary_path, metadata_path, state_path)):
+    if not all(
+        path.is_file() and path.stat().st_size > 0
+        for path in (summary_path, tail_path, metadata_path, state_path)
+    ):
         raise FileNotFoundError("Wave 1B requires the complete Wave 1A-2 output and RPT100 parent checkpoint")
     summary = load_json_object(summary_path)
     if summary.get("all_wave1a_gates_passed") is not True:
         raise RuntimeError("Wave 1A-2 gates did not pass; Wave 1B remains blocked")
+    tail = load_json_object(tail_path)["clean_tail"]["batch_records"]
+    for row in tail:
+        mapping = row.get("accessible_fraction_exact_pore_mapping") or {}
+        if "external_target_pore_volume_m3" in mapping and (
+            mapping["external_target_pore_volume_m3"] != mapping.get("model_representable_pore_volume_m3")
+        ):
+            raise ValueError("Wave 1B RPT100 parent used a replaced wet-pore target")
     metadata = load_json_object(metadata_path)
     if (
         metadata.get("contract_digest") != CONTRACT_DIGEST
