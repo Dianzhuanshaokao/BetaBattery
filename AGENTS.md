@@ -50,7 +50,7 @@
 ## 6. 文件、工作树与文档
 
 - 唯一入口、lower_snake_case、Joule 用 joule_mj1 前缀；禁止时间戳 run 目录及 new/final/tmp 副本，时间只记 metadata；官方 raw/既有稳定路径保留。src 放实现、scripts 薄 CLI、tests 正式测试；探针隔离 template，active 不引用。docs仅文献，.superpowers为本机忽略区，对外合同不得只放这里。
-- 新 CCCV 结果写入 `results/CCCV/`，既有证据保留原路径，默认忽略；权重唯一放 model/11D 或 model/7D；每个活跃工作树按用途最多保留一套 11D 和一套 7D 模型，归属见 [model/README.md](model/README.md)。大数组/raw/日志/环境/scratch 不入 Git，禁整目录 force-add。
+- 新 CCCV 结果写入 `results/CCCV/`，既有证据保留原路径，默认忽略；权重唯一放 model/11D 或 model/7D；每个活跃工作树按用途最多保留一套 11D 和一套 7D 模型，归属见 [model/README.md](model/README.md)。大数组/raw/日志/环境/scratch 不入 Git，禁整目录 force-add。结果按科学问题/用途命名，不再新增顶层 wave/stage/round 目录；正式结论索引入 [results/README.md](results/README.md)，原始工件与测试/调试/失败档案（如 `failed_runs/`、`scratch/`）分层保留，运行标签只作内部命名。
 - **每阶段收尾及切换任务时整理清理 Achieve.md、Workthrough.md，禁止冗余叙述和流水账。** Workthrough 只留当前目标、待办/决策/阻塞；Achieve 只留有效成果、入口、验证范围/限制。合并重复结论，删除过时计划与逐轮过程；作业、事故、逐曲线细节用 results 索引链接，不复制，不另建历史副本。
 - 工作树继承仓库根 AGENTS/TEAM/README 与嵌套局部 AGENTS；任务约束写 Issue/七字段简报/Workthrough，不为每个临时工作树另建专属 AGENTS/README（长期独立子工程除外）。清理工作树/分支前核查 clean、未归档 results/model/slurm_logs、祖先/patch 等价与授权；先归档必要产物，清理后同步文档引用；保留未合并分支与指定保护工作树。
 - AGENTS 放稳定要求，README 放概览/用法，workflow 可执行策略放 workflows/README；不复制全局规范、数值表和历史，不另造平行合同。

@@ -1,5 +1,13 @@
 # CCCV 与数字孪生结果索引
 
+> 当前科学问题入口、结论/状态/边界与分层约定先从 [results 入口](../README.md) 进入；本页保留完整历史阶段索引与运行条目。
+
+## 当前活跃问题（2026-12-16）
+
+- **#39 非均质老化机制（`feat/heterogeneous-model`）**：clean Dev51 cell-conditioned 11D + 固定 prior 7D 机制轨迹（54/55/71，cycles101–500）、固定 k 机械暴露与连续配对/Weibull 离线筛查已完成；三芯未复现 late knee，空间配对效应近零/自限，未启动正式 clean 7D 标定、整芯留出预测或 DFN 耦合。见 [最新机制与工具报告](issue39_heterogeneity/clean7d_early_conditioning_report.md)、[输入审计](issue39_heterogeneity/clean_cell_conditioned_input_audit.md)、[固定 k 驱动审查](issue39_heterogeneity/weibull_fixed_k_driver_audit.md)、[连续配对报告](issue39_heterogeneity/continuous_pairing_analysis_t3u3_101_339/issue39_continuous_pairing_report.md)、[首轮设计](issue39_first_round/issue39_first_round_report.md)；原始失败保留于 [failed_runs/](issue39_heterogeneity/failed_runs/)。Issue：#39。
+- **#38 非等温/可逆容量与 clean Dev51 重建（`feat/issue-38`）**：仍 `OPEN / 进行中`；本机隔离结果尚未合入主树（Round 0/1/2 合成候选、11D 基准、图 5 修订与孔体积表示审查提案），无可引用正式验收结论。入口：Issue #38 与 T3 Leader/Worker 线程；本机报告位于该分支工作树 `results/CCCV/issue38_round*/`。
+- **#37 历史双支路小试（并入 #39 作为历史证据）**：Cell55 各阶段容量跳水/配对效应近零，未出现膝点；见 [Issue #37 结果索引](issue37_nonlinear_degradation/README.md)。
+
 ## Issue #36 单核优化与多进程吞吐基准
 
 在 PyBaMM 26.4.3 + CasADi + IDAKLU 方程、网格与分量容差完全不变的前提下完成单核剖析、单变量复用消融与 16 物理核多进程独立轨迹扩展评测（运行时缓存已强制启用并移除旧速度基线开关；历史消融基线结果保留于归档报告。评测严格仅用非留出纯开发集电芯 `cell_8/33/47/60`，零读取 `test48` / 留出六芯 / `sac`）：
@@ -105,6 +113,6 @@ Phase 3 的三个终点超差都发生在 M1、M2 已通过的区间。c60 的 R
 
 ## 运行与归档
 
-- 新 CCCV 与 Issue #33 数字孪生结果写入本目录（Issue #33 归档位于 `results/CCCV/issue33_digital_twin/`）。默认起点检查点路径为 `CCCV/cell_<id>/rpt_<cycle>/endpoint_full_charge/endpoint_checkpoint.json`。存于旧目录的 CCCV 原生检查点用 `--checkpoint-path` 显式指定。
+- 新 CCCV 与 Issue #33 数字孪生结果写入本目录（Issue #33 归档位于 `results/CCCV/issue33_digital_twin/`）。新输出按科学问题/用途命名（如 `<issueN>_<purpose>/` 或既有运行目录），不再新增顶层 "wave/stage/round" 目录；Wave/Stage/Round 仅保留为内部运行文件名或历史目录名。正式报告索引与原始工件、`failed_runs/`、`scratch/` 调试档案分层，原始日志/失败/部分状态不删除。默认起点检查点路径为 `CCCV/cell_<id>/rpt_<cycle>/endpoint_full_charge/endpoint_checkpoint.json`。存于旧目录的 CCCV 原生检查点用 `--checkpoint-path` 显式指定。
 - 区间入口 `--seven-d-mode cccv_model` 默认使用条件 11D、容量代理与 **CCCV 7D-C**（注册先验）；实验性 `7D-E` v6/v7、11D 权重及 Wave 9 归档路径、SHA-256 与复现命令见 [模型与归档索引](../../model/README.md)。
 - 全量总账仍为 405 个端点、324 个区间，保留缺测、排除和失败。独立 `test` 48 区间已按 Dispatcher 授权于 Wave 9 完成一次性预登记终验（`34/48` M3 `<5 mAh`、`41/48 <10 mAh`、`cell_74` 4 条保留于固定分母）并冻结为已消耗测试集（不再用于新模型选模）；`release_ready=false, parameter_truth_available=false, verdict_emitted=false, exact_waveform_match=false`。留出终点仅用于评分。
