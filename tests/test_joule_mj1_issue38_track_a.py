@@ -1315,6 +1315,7 @@ def test_manual_rpt_failure_details_keep_nested_forward_solver_diagnostic():
 
 
 def test_registered_rpt100_discharge_anchor_plan_is_twenty_batches_seventy_four_steps():
+    from cccv_simulation.issue38_track_a import _protocol_phase_for_control
     from cccv_simulation.rpt_protocol import nominal_rpt_batch_plan
 
     targets = np.arange(40.0, 80.1, 2.5)
@@ -1344,6 +1345,14 @@ def test_registered_rpt100_discharge_anchor_plan_is_twenty_batches_seventy_four_
     assert plan["batches"][0]["kind"] == "full_discharge"
     assert plan["batches"][0]["mode_c_rate"] == 0.1
     assert len(plan["batches"][0]["steps"]) == 2
+    assert [
+        _protocol_phase_for_control(step["control"])
+        for step in plan["batches"][0]["steps"]
+    ] == ["cc", "cv"]
+    assert [
+        _protocol_phase_for_control(step["control"])
+        for step in plan["batches"][1]["steps"]
+    ] == ["cc", "rest", "cc", "rest"]
     assert not any(
         batch["mode_c_rate"] == 0.1 and batch["kind"] == "pulse_point"
         for batch in plan["batches"]

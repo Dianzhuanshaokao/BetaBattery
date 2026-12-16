@@ -3842,6 +3842,14 @@ def _collect_p1_step_records(
     ]
 
 
+def _protocol_phase_for_control(control: Any) -> str:
+    phases = {"CC": "cc", "CV": "cv", "REST": "rest"}
+    try:
+        return phases[str(control).upper()]
+    except KeyError as exc:
+        raise ValueError(f"unregistered thermal-convergence step control: {control!r}") from exc
+
+
 def _collect_p1_cycle_step_records(
     *,
     solution,
@@ -3909,7 +3917,10 @@ def compare_thermal_energy_convergence(
         for pair in pairs
     )
     return {
-        "method": "full_RPT_stepwise_fine_run_with_half_max_step_duration_and_10x_tighter_rtol_atol",
+        "method": (
+            "registered_RPT100_0p1c_discharge_anchor_then_0p5c_mode; "
+            "stepwise_fine_run_with_half_max_step_duration_and_10x_tighter_rtol"
+        ),
         "coarse_step_count": len(coarse),
         "fine_step_count": len(fine),
         "phase_counts": phase_counts,
@@ -5428,7 +5439,10 @@ def run_wave1a2(
                 parameter_values=p0_initial_thermal_runner.parameter_values,
                 batch_index=batch["batch_index"],
         )
-        for record in step_records:
+        for record, step_spec in zip(step_records, batch["steps"], strict=True):
+            record["protocol_phase"] = _protocol_phase_for_control(
+                step_spec.get("control")
+            )
             record["candidate_index"] = candidate_index
         p0_rpt_step_records.extend(step_records)
 
@@ -5495,7 +5509,10 @@ def run_wave1a2(
                     parameter_values=fine_runner.parameter_values,
                     batch_index=batch["batch_index"],
             )
-            for record in step_records:
+            for record, step_spec in zip(step_records, batch["steps"], strict=True):
+                record["protocol_phase"] = _protocol_phase_for_control(
+                    step_spec.get("control")
+                )
                 record["candidate_index"] = candidate_index
             fine_rpt_step_records.extend(step_records)
 
@@ -5689,6 +5706,9 @@ def run_wave1a2(
     p0_batch_records = p0_full_rpt.get("batch_records", [])
     if not isinstance(p0_batch_records, list):
         p0_batch_records = []
+    fine_rpt_batch_records = fine_rpt.get("batch_records", [])
+    if not isinstance(fine_rpt_batch_records, list):
+        fine_rpt_batch_records = []
     combined_li = [
         *p1_lithium_residuals,
         *[
@@ -5698,12 +5718,19 @@ def run_wave1a2(
         ],
         *p1_strict_flux_residuals,
         *p0_full_rpt.get("strict_flux_residuals_mol", []),
+        *fine_rpt.get("strict_flux_residuals_mol", []),
     ]
     combined_pore = [
         *p1_pore_residuals,
         *[
             float(record["initial_conservation"]["raw_pore_volume_residual_m3"])
             for record in p0_batch_records
+            if isinstance(record.get("initial_conservation"), Mapping)
+            and record["initial_conservation"].get("raw_pore_volume_residual_m3") is not None
+        ],
+        *[
+            float(record["initial_conservation"]["raw_pore_volume_residual_m3"])
+            for record in fine_rpt_batch_records
             if isinstance(record.get("initial_conservation"), Mapping)
             and record["initial_conservation"].get("raw_pore_volume_residual_m3") is not None
         ],
@@ -5983,6 +6010,23 @@ def run_wave1a2(
             "fine_solver_config": fine_solver_config,
             "status": fine_rpt.get("status"),
             "completed_step_count": fine_rpt.get("completed_step_count"),
+            "completed_batch_count": fine_rpt.get("completed_batch_count"),
+            "model_internal_flux_diagnostics_passed": fine_rpt.get(
+                "model_internal_flux_diagnostics_passed"
+            ),
+            "model_internal_flux_audit_count": fine_rpt.get(
+                "model_internal_flux_audit_count"
+            ),
+            "model_internal_flux_batch_records": [
+                {
+                    "batch_index": record.get("batch_index"),
+                    "model_internal_flux_gate_passed": record.get(
+                        "model_internal_flux_gate_passed"
+                    ),
+                    "model_internal_flux_audit": record.get("model_internal_flux_audit"),
+                }
+                for record in fine_rpt_batch_records
+            ],
             "thermal_energy_convergence": thermal_energy_convergence,
             "step_diagnostics": fine_rpt_step_records,
         },
@@ -5992,6 +6036,7 @@ def run_wave1a2(
             str(candidate_index): [
                 *p1_strict_flux_residuals,
                 *p0_full_rpt.get("strict_flux_residuals_mol", []),
+                *fine_rpt.get("strict_flux_residuals_mol", []),
             ]
         },
         "raw_pore_volume_residuals_by_candidate_index": {
@@ -6000,6 +6045,7 @@ def run_wave1a2(
         "strict_flux_residuals_mol": [
             *p1_strict_flux_residuals,
             *p0_full_rpt.get("strict_flux_residuals_mol", []),
+            *fine_rpt.get("strict_flux_residuals_mol", []),
         ],
         "metrics": metrics,
         "quality_flags": dict(QUALITY_FLAGS),
