@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def portable_checkout(tmp_path):
     root = tmp_path / "checkout"
-    paths = ["scripts/sbi_0p1c.py",
-             "slurm/sbi_0p1c_simulation.sbatch", "slurm/sbi_0p1c_training.sbatch",
+    paths = ["scripts/startpoint.py",
+             "slurm/startpoint_simulation.sbatch", "slurm/startpoint_training.sbatch",
              "configs/cell_specs/lg_mj1_spec.py",
              "configs/internal/sbi_0p1c.json", "configs/sbi_0p1c_prior.json",
              "configs/internal/sbi_0p1c_real_split.json",
@@ -30,8 +30,8 @@ def portable_checkout(tmp_path):
              "src/data_processing/__init__.py", "src/data_processing/mj1_raw_qv.py",
              "src/data_processing/split.py", "src/data_processing/qv_features.py"]
     paths += [f"src/identification_11d/{name}.py" for name in
-              ("bol_initialization", "sbi_0p1c_prior", "sbi_0p1c_region_exploration",
-               "sbi_0p1c_simulation", "sbi_0p1c_posterior", "sbi_0p1c_training", "sbi_0p1c_posterior_eval")]
+              ("bol_initialization", "startpoint_prior", "startpoint_region_exploration",
+               "startpoint_simulation", "startpoint_posterior", "startpoint_training", "startpoint_posterior_eval")]
     for relative in paths:
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -46,7 +46,7 @@ def cli(root, *arguments):
     env = dict(os.environ, PYTHONPATH=f"{root / 'src'}:{root}",
                BETABATTERY_DATA_DIR=str(root / "data"),
                BETABATTERY_RESULTS_DIR=str(root / "results"))
-    return subprocess.run([sys.executable, str(root / "scripts/sbi_0p1c.py"), *map(str, arguments)],
+    return subprocess.run([sys.executable, str(root / "scripts/startpoint.py"), *map(str, arguments)],
                           cwd=root, env=env, text=True, capture_output=True)
 
 
@@ -142,7 +142,7 @@ def test_prior_cli_budget_failure_leaves_no_half_published_run(portable_checkout
 
 
 def test_pilot_cli_has_no_mandatory_author_source_or_vito_weight_dependency(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("pilot_cli", ROOT / "scripts/sbi_0p1c.py")
+    spec = importlib.util.spec_from_file_location("pilot_cli", ROOT / "scripts/startpoint.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     config = json.loads((ROOT / "configs/internal/sbi_0p1c.json").read_text())
@@ -265,7 +265,7 @@ def test_training_cli_exposes_only_recorded_short_runs_for_verification(portable
 @pytest.mark.parametrize("job,partition", [("", "GPUcompute"), ("synthetic", "CPUcompute")])
 def test_training_worker_cli_requires_real_gpu_slurm_context(tmp_path, job, partition):
     env = dict(os.environ, PYTHONPATH=f"{ROOT / 'src'}:{ROOT}", SLURM_JOB_ID=job, SLURM_JOB_PARTITION=partition)
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/sbi_0p1c.py"), "train",
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/startpoint.py"), "train",
                             "--output-dir", str(tmp_path / "absent")],
                             env=env, text=True, capture_output=True)
     assert result.returncode != 0 and "requires Slurm on GPUcompute" in result.stderr
@@ -274,14 +274,14 @@ def test_training_worker_cli_requires_real_gpu_slurm_context(tmp_path, job, part
 @pytest.mark.parametrize("job,partition", [("", "CPUcompute"), ("synthetic", "GPUcompute")])
 def test_simulation_worker_cli_requires_real_cpu_slurm_context(tmp_path, job, partition):
     env = dict(os.environ, PYTHONPATH=f"{ROOT / 'src'}:{ROOT}", SLURM_JOB_ID=job, SLURM_JOB_PARTITION=partition)
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/sbi_0p1c.py"), "run-shard",
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/startpoint.py"), "run-shard",
                              "--run-root", str(tmp_path / "absent"), "--shard-id", "0"],
                             env=env, text=True, capture_output=True)
     assert result.returncode != 0 and "requires Slurm on CPUcompute" in result.stderr
 
 
 def test_simulation_worker_passes_explicit_shard_and_runtime_to_engine(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("simulation_worker_cli", ROOT / "scripts/sbi_0p1c.py")
+    spec = importlib.util.spec_from_file_location("simulation_worker_cli", ROOT / "scripts/startpoint.py")
     module = importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     monkeypatch.setenv("SLURM_JOB_ID", "synthetic")
     monkeypatch.setenv("SLURM_JOB_PARTITION", "CPUcompute")

@@ -56,7 +56,7 @@
 - 区间 RPT Fresh 参考电压从 `data/LG_MJ1/raw/relaxation data/F/RAW CSV/F_<cell>.csv` 首行读取并记录来源行/列。
 - Stage B–F 尚未验收的配置入口 `degradation_config.json`、`rl_lifecycle_config.json` 保留于顶层 `configs/`。
 
-旧模块可通过 [project_paths.py](../src/project_paths.py) 中的 `resolve_config_path` 解析历史配置名。新代码和标准 CLI 应直接引用实际存在的标准路径（统一 11D 入口已并入 `scripts/sbi_0p1c.py`）。
+旧模块可通过 [project_paths.py](../src/project_paths.py) 中的 `resolve_config_path` 解析历史配置名。新代码和标准 CLI 应直接引用实际存在的标准路径（统一 11D 入口已并入 `scripts/startpoint.py`）。
 
 ## 4. `configs/template/` 清理与恢复
 

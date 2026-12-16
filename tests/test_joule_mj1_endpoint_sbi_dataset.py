@@ -173,7 +173,7 @@ def test_cli_local_candidate_generation_returns_candidates_and_no_prior_report(
 
 def test_cli_prior_candidate_generation_preserves_sampler_report(monkeypatch):
     from identification_11d import endpoint_dataset as dataset_factory
-    from identification_11d import sbi_0p1c_prior
+    from identification_11d import startpoint_prior
 
     report = {"seed": 17, "accepted": 2}
     sampled = np.full((2, 11), 0.5)
@@ -186,7 +186,7 @@ def test_cli_prior_candidate_generation_preserves_sampler_report(monkeypatch):
     def make_candidate(candidate_id, coordinates, *, prior_config):
         return SimpleNamespace(candidate_id=candidate_id)
 
-    monkeypatch.setattr(sbi_0p1c_prior, "sample_prior", sample_prior)
+    monkeypatch.setattr(startpoint_prior, "sample_prior", sample_prior)
     monkeypatch.setattr(dataset_factory, "build_endpoint_sbi_candidate", make_candidate)
     prior_config = {"prior": {"parameters": [{"low": 0.0, "high": 1.0}] * 11}}
 

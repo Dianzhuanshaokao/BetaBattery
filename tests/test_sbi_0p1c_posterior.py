@@ -6,9 +6,9 @@ import pytest
 import torch
 
 from data_processing.mj1_raw_qv import load_config
-from identification_11d.sbi_0p1c_posterior import (CONDITION_CHUNK, Sbi0p1cPosterior, build_estimator, build_network_builder,
+from identification_11d.startpoint_posterior import (CONDITION_CHUNK, Sbi0p1cPosterior, build_estimator, build_network_builder,
                                             build_prior, physical_domain_mask, sampling_bounds)
-from identification_11d.sbi_0p1c_prior import domain_diagnostics, sample_prior
+from identification_11d.startpoint_prior import domain_diagnostics, sample_prior
 
 ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "configs/sbi_0p1c_prior.json"

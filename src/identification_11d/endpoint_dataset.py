@@ -29,7 +29,7 @@ forward solves become rows while every attempt is retained by candidate ID.
 
 The formats are not interchangeable because the endpoint dataset also carries
 a per-row native-condition feature vector and a single fixed native context
-that conditions the whole dataset. ``sbi_0p1c_training.load_frozen_dataset``
+that conditions the whole dataset. ``startpoint_training.load_frozen_dataset``
 deliberately rejects this manifest status, so an endpoint dataset cannot be
 mistaken for the independent-prior SBI_0.1C dataset. The endpoint dataset uses
 caller-supplied explicit candidates rather than re-sampling the prior, and its
@@ -794,7 +794,7 @@ def sample_p_phys_ocv_mixture(
     global prior support for ``atomic_proposal`` + combined loss); higher components
     oversample upper-OCV regions inside ``D_valid`` without clipping or solver bias.
     """
-    from identification_11d.sbi_0p1c_prior import PHYSICAL_PRIOR, domain_diagnostics, validate_prior
+    from identification_11d.startpoint_prior import PHYSICAL_PRIOR, domain_diagnostics, validate_prior
 
     if not isinstance(prior_config, Mapping) or prior_config.get("prior", {}).get("kind") != PHYSICAL_PRIOR:
         raise ValueError("sample_p_phys_ocv_mixture requires the versioned physical prior")
@@ -938,7 +938,7 @@ def sample_p_phys_stoich_mixture(
     max_proposals_per_tier: int | None = None,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
     """Sample an analytical (OCV, Q_n, Q_p) importance mixture strictly inside p_phys."""
-    from identification_11d.sbi_0p1c_prior import PHYSICAL_PRIOR, domain_diagnostics, validate_prior
+    from identification_11d.startpoint_prior import PHYSICAL_PRIOR, domain_diagnostics, validate_prior
 
     if not isinstance(prior_config, Mapping) or prior_config.get("prior", {}).get("kind") != PHYSICAL_PRIOR:
         raise ValueError("sample_p_phys_stoich_mixture requires the versioned physical prior")
@@ -1925,7 +1925,7 @@ def build_endpoint_sbi_dataset(
         },
         "separate_format_reason": (
             "This dataset conditions every row on one fixed native endpoint context and "
-            "carries per-row native-condition features. sbi_0p1c_training represents the "
+            "carries per-row native-condition features. startpoint_training represents the "
             "independent-prior SBI_0.1C dataset, whose manifest status this module does not "
             "reuse; theta/x/dtype/split/candidate-ID conventions are shared, but the "
             "conditioning and candidate source are not interchangeable."

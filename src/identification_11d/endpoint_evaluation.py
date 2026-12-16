@@ -15,8 +15,8 @@ import numpy as np
 
 from identification_11d.endpoint_sbi import decode_endpoint_11d_candidate
 from identification_11d.endpoint_train import EndpointSbiPosterior
-from identification_11d.sbi_0p1c_posterior import physical_domain_mask
-from identification_11d.sbi_0p1c_prior import domain_diagnostics, sample_prior, validate_prior
+from identification_11d.startpoint_posterior import physical_domain_mask
+from identification_11d.startpoint_prior import domain_diagnostics, sample_prior, validate_prior
 
 
 def _uniform_box_draws(bounds: np.ndarray, count: int, seed: int) -> np.ndarray:

@@ -4,7 +4,7 @@ import numpy as np
 import pybamm
 import pytest
 
-from identification_11d.sbi_0p1c_region_exploration import backbone_profiles, rank_backbones, explore_regions
+from identification_11d.startpoint_region_exploration import backbone_profiles, rank_backbones, explore_regions
 from data_processing.mj1_raw_qv import load_config
 from configs.cell_specs import lg_mj1_spec as spec
 

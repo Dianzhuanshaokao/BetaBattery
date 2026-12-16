@@ -1082,7 +1082,7 @@ def build_endpoint_fixed_parameter_candidate(
 
 def _validate_11d_physical_draw(values: Sequence[float]) -> None:
     from data_processing.mj1_raw_qv import load_config
-    from identification_11d.sbi_0p1c_prior import domain_diagnostics
+    from identification_11d.startpoint_prior import domain_diagnostics
 
     config = load_config(DEFAULT_11D_CONFIG_PATH)
     params = config["prior"]["parameters"]

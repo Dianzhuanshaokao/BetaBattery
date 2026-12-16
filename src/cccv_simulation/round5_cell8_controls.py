@@ -192,7 +192,7 @@ def _require_outputs_absent(paths: Sequence[Path], *, label: str) -> None:
 
 
 def _load_smoke_helper(results_root: Path):
-    helper_path = results_root / "CCCV/issue33_digital_twin/track_b_physical_smoke/run_physical_smoke.py"
+    helper_path = (Path(__file__).resolve().parents[2] / "results_scripts/CCCV/issue33_digital_twin/track_b_physical_smoke/run_physical_smoke.py").resolve()
     if not helper_path.is_file():
         raise FileNotFoundError(f"cell_8 candidate builder is missing: {helper_path}")
     spec = importlib.util.spec_from_file_location("_issue33_cell8_physical_smoke_r5", helper_path)

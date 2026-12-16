@@ -4004,8 +4004,8 @@ def test_cccv_7de_ridge_extra_trees_json_stack_matches_sklearn():
     X = rng.normal(size=(len(groups), len(STAGE1_7DE_ONLINE_FEATURE_NAMES)))
     y = 0.012 * X[:, 0] - 0.009 * X[:, 5] + 0.004 * X[:, 17] + rng.normal(0.0, 0.001, len(groups))
 
-    study_path = Path(
-        "/home/zxsun/BetaBattery/results/CCCV/stage_a_wave4/"
+    study_path = Path(__file__).resolve().parents[1] / (
+        "results_scripts/CCCV/stage_a_wave4/"
         "online_assimilation_and_rpt100_study/run_study.py"
     )
     spec = importlib.util.spec_from_file_location("wave4_online_study_for_7de_test", study_path)

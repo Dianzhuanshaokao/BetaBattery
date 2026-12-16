@@ -13,8 +13,8 @@ def _isolate_model_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("BETABATTERY_MODEL_DIR", str(tmp_path / "model"))
 
 from data_processing.mj1_raw_qv import load_config
-from identification_11d.sbi_0p1c_prior import sample_prior
-from identification_11d.sbi_0p1c_training import (_all_rows_loader, resolve_dataset_root, train_flow, train_posterior,
+from identification_11d.startpoint_prior import sample_prior
+from identification_11d.startpoint_training import (_all_rows_loader, resolve_dataset_root, train_flow, train_posterior,
                                            validate_training_config)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -150,7 +150,7 @@ def test_validator_accepts_the_registered_contract_without_training(tmp_path, da
 def test_train_flow_builds_a_fresh_estimator_without_touching_the_dataset_on_disk(tmp_path, dataset):
     import torch
 
-    from identification_11d.sbi_0p1c_posterior import build_prior
+    from identification_11d.startpoint_posterior import build_prior
 
     config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     training = json.loads(tiny_training_config(tmp_path, dataset).read_text())
@@ -286,11 +286,11 @@ def test_the_training_worker_summarises_a_real_run_without_crashing(tmp_path, da
     """Job 37747 trained for two epochs on c3 and then died here, printing a report field
     off the manifest. Nothing exercised the worker's summary path before that."""
     import torch
-    import identification_11d.sbi_0p1c_training as train_mod
+    import identification_11d.startpoint_training as train_mod
 
     manifest, _ = train(tmp_path, dataset, epochs=2)
     spec = importlib.util.spec_from_file_location("training_worker_cli",
-                                                 ROOT / "scripts/sbi_0p1c.py")
+                                                 ROOT / "scripts/startpoint.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setenv("SLURM_JOB_ID", "synthetic")
@@ -320,7 +320,7 @@ def test_training_never_rewrites_the_source_dataset_directory(tmp_path, dataset)
 def test_the_published_config_copies_are_flushed_before_the_staging_directory_is_renamed(tmp_path, monkeypatch):
     """Closing a file is not the same as writing it: a power cut before the rename must not
     leave an empty base_config.json sitting next to a fully trained estimator."""
-    from identification_11d.sbi_0p1c_training import _copy_with_fsync
+    from identification_11d.startpoint_training import _copy_with_fsync
 
     source = tmp_path / "source.json"
     source.write_text('{"a": 1}\n')
@@ -357,7 +357,7 @@ def test_the_report_records_which_device_trained_the_flow(tmp_path, dataset):
 def test_device_identity_captures_the_gpu_when_one_is_visible(monkeypatch):
     import torch
 
-    import identification_11d.sbi_0p1c_training as training_module
+    import identification_11d.startpoint_training as training_module
 
     class Properties:
         total_memory = 12 * 1024 ** 3

@@ -666,7 +666,7 @@ def _analysis_summary(report: Mapping[str, Any]) -> str:
 
 
 def _helper_module(results_root: Path):
-    helper_path = results_root / "CCCV/issue33_digital_twin/track_b_physical_smoke/run_physical_smoke.py"
+    helper_path = ROOT / "results_scripts/CCCV/issue33_digital_twin/track_b_physical_smoke/run_physical_smoke.py"
     if not helper_path.is_file():
         raise FileNotFoundError(f"cell_8 candidate builder is missing: {helper_path}")
     spec = importlib.util.spec_from_file_location("_issue33_cell8_physical_smoke", helper_path)

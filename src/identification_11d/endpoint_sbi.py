@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 import numpy as np
 
-from identification_11d.sbi_0p1c_prior import decode_parameters
+from identification_11d.startpoint_prior import decode_parameters
 
 if TYPE_CHECKING:
     from cccv_simulation.endpoint_state import (
