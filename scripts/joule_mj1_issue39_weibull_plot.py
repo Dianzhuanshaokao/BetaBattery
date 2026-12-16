@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
             ax.plot(cycles, damage, lw=lw, ls=ls, color=PALETTE[arm], label=label)
         ax.set_title(f"{payload['lineage_tier']} | cell {payload['cell_id']} | {payload['protocol_history']}", fontsize=9)
         ax.set_xlabel("Cycle")
-        ax.set_ylabel("Cumulative mechanical LAM driver D (mol)")
+        ax.set_ylabel("Fixed-k mechanical exposure D (mol.s)")
         ax.grid(True, color="#e6e6e6", lw=0.6)
         ax.legend(fontsize=7, frameon=False)
         comp = payload.get("arm_comparisons", {}).get("t3_vs_u3", {})

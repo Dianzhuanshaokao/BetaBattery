@@ -516,3 +516,65 @@ def test_clean_gated_runner_writes_history_and_diagnostics(tmp_path: Path) -> No
     assert (output / "diagnostics" / "issue39_twin_diagnostics.csv").is_file()
     assert (output / "run_summary.json").is_file()
     assert any((output / "states").rglob("*.history.json"))
+
+
+def test_continuation_stages_preserve_real_protocol_order():
+    from cccv_simulation.issue39_twin_rpt import continuation_stages
+
+    # Resuming from a state saved at cycle339 (after RPT300): cycles340-400, RPT400, cycles401-458.
+    stages = continuation_stages("DHMMM", last_cycle=339, end_cycle=458)
+    assert stages == [
+        {"type": "cycles", "protocol_code": "M", "start_cycle": 340, "end_cycle": 400},
+        {"type": "rpt", "rpt_cycle": 400},
+        {"type": "cycles", "protocol_code": "M", "start_cycle": 401, "end_cycle": 458},
+    ]
+    # Resuming immediately after cycle200 but before RPT200 keeps RPT200 before cycle201.
+    stages200 = continuation_stages("DHMMM", last_cycle=200, end_cycle=201)
+    assert stages200 == [
+        {"type": "rpt", "rpt_cycle": 200},
+        {"type": "cycles", "protocol_code": "M", "start_cycle": 201, "end_cycle": 201},
+    ]
+    # Resuming after cycle300 keeps RPT300 before cycles301-303.
+    stages300 = continuation_stages("DHMMM", last_cycle=300, end_cycle=303)
+    assert stages300 == [
+        {"type": "rpt", "rpt_cycle": 300},
+        {"type": "cycles", "protocol_code": "M", "start_cycle": 301, "end_cycle": 303},
+    ]
+    with pytest.raises(Exception):
+        continuation_stages("DHMMM", last_cycle=339, end_cycle=339)
+
+
+def test_rpt_conservation_summary_flags_branch_audit_failure():
+    from cccv_simulation.issue39_twin_rpt import _rpt_conservation_summary
+
+    good = {
+        "batches": [
+            {
+                "boundary_update": {
+                    "whole_cell_lithium_residual_sum_mol": 2e-14,
+                    "branches": [
+                        {
+                            "audit": {"passed": True},
+                            "external_diagnostics": {
+                                "reaction_ec_balance_residual_mol": 1e-18,
+                                "physical_pore_volume_conservation_residual_m3": 0.0,
+                            },
+                        }
+                    ],
+                }
+            }
+        ]
+    }
+    summary = _rpt_conservation_summary([good])
+    assert summary["all_branch_audits_passed"] is True
+    assert summary["batches_checked"] == 1
+    bad = {
+        "batches": [
+            {
+                "boundary_update": {
+                    "branches": [{"audit": {"passed": False}, "external_diagnostics": {}}]
+                }
+            }
+        ]
+    }
+    assert _rpt_conservation_summary([bad])["all_branch_audits_passed"] is False

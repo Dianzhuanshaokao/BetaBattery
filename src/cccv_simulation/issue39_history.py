@@ -86,7 +86,12 @@ def build_checkpoint_identity(
     checkpoint_path = Path(checkpoint_path).resolve()
     if not checkpoint_path.is_file():
         raise HistoryStateError(f"checkpoint JSON not found: {checkpoint_path}")
-    if lineage_tier not in ("clean_dev51", "historical_mechanism", "synthetic_reference_mechanism"):
+    if lineage_tier not in (
+        "clean_dev51",
+        "historical_mechanism",
+        "synthetic_reference_mechanism",
+        "clean_dev51_cell_conditioned_11d_prior7d_mechanism",
+    ):
         raise HistoryStateError(f"unsupported lineage_tier: {lineage_tier}")
     if lineage_tier == "clean_dev51" and clean_lineage_verified is not True:
         raise HistoryStateError("continuous history requires a verified clean Dev51 checkpoint")
@@ -102,6 +107,9 @@ def build_checkpoint_identity(
         "lineage_tier": lineage_tier,
         "historical_mechanism_only": lineage_tier == "historical_mechanism",
         "synthetic_reference_mechanism_only": lineage_tier == "synthetic_reference_mechanism",
+        "clean_cell_conditioned_11d_prior7d_mechanism_only": (
+            lineage_tier == "clean_dev51_cell_conditioned_11d_prior7d_mechanism"
+        ),
         "formal_calibration_allowed": lineage_tier == "clean_dev51",
         "lineage_label": lineage_label
         or (
@@ -187,8 +195,11 @@ def save_continuous_runner_state(
         checkpoint_identity.get("clean_lineage_verified") is not True
         and checkpoint_identity.get("historical_mechanism_only") is not True
         and checkpoint_identity.get("synthetic_reference_mechanism_only") is not True
+        and checkpoint_identity.get("clean_cell_conditioned_11d_prior7d_mechanism_only") is not True
     ):
-        raise HistoryStateError("checkpoint identity lacks clean, historical or synthetic-reference lineage attestation")
+        raise HistoryStateError(
+            "checkpoint identity lacks clean, historical, synthetic-reference or clean-11D-conditioned lineage attestation"
+        )
     arm = _arm_identity(runner)
     saved = runner.save_state(path)
     payload = {
@@ -228,8 +239,11 @@ def load_continuous_runner_state(
         identity.get("clean_lineage_verified") is not True
         and identity.get("historical_mechanism_only") is not True
         and identity.get("synthetic_reference_mechanism_only") is not True
+        and identity.get("clean_cell_conditioned_11d_prior7d_mechanism_only") is not True
     ):
-        raise HistoryStateError("saved state lacks clean, historical or synthetic-reference lineage attestation")
+        raise HistoryStateError(
+            "saved state lacks clean, historical, synthetic-reference or clean-11D-conditioned lineage attestation"
+        )
     for key, expected in expected_checkpoint_identity.items():
         if identity.get(key) != expected:
             raise HistoryStateError(

@@ -39,7 +39,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--save-final-only", action="store_true")
     parser.add_argument(
         "--lineage-tier",
-        choices=("clean_dev51", "historical_mechanism", "synthetic_reference_mechanism"),
+        choices=("clean_dev51", "historical_mechanism", "synthetic_reference_mechanism", "clean_dev51_cell_conditioned_11d_prior7d_mechanism"),
         default="clean_dev51",
     )
     return parser

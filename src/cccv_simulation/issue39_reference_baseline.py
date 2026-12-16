@@ -71,6 +71,9 @@ def build_fixed_reference_candidate(
     protocol_history: str,
     coords: Sequence[float] | None = None,
     seven_d_log10_values: Sequence[float] = FIXED_7D_LOG10_CENTERS,
+    eleven_d_source: str = "issue39_synthetic_reference_prior_midpoint",
+    seven_d_role: str = "explicit_prior_draw",
+    parameter_source_label: str = "registered_prior_midpoints_and_centers_frozen",
 ) -> dict[str, Any]:
     prior_path = Path(repo_root) / "configs/sbi_0p1c_prior.json"
     prior_cfg = load_prior_config(prior_path)
@@ -95,14 +98,14 @@ def build_fixed_reference_candidate(
         cell_id=int(cell_id),
         rpt_cycle=100,
         protocol_history=str(protocol_history),
-        summary_meta={"eleven_d_source": "issue39_synthetic_reference_prior_midpoint"},
+        summary_meta={"eleven_d_source": str(eleven_d_source)},
     )
     function_overrides = {
         "Negative electrode volume change": PyBaMMFunctionHypothesis(
             function=graphite_volume_change_Ai2020,
             source_reference="PyBaMM OKane2022 Ai2020",
             status="source_transfer_hypothesis",
-            rationale="fixed registered transfer hypothesis for synthetic reference baseline",
+            rationale=f"fixed registered transfer hypothesis for {parameter_source_label}",
         )
     }
     base_candidate = build_joule_mj1_7d_fixed_parameter_candidate(
@@ -110,7 +113,7 @@ def build_fixed_reference_candidate(
         mechanistic_state=mech_state,
         reservoir_state=res_state,
         seven_d_log10_values=tuple(float(v) for v in seven_d_log10_values),
-        seven_d_role="explicit_prior_draw",
+        seven_d_role=str(seven_d_role),
         plating_state_scale_mol_m3=base_cfg["plating_state_scale_mol_m3"],
         function_overrides=function_overrides,
     )
@@ -121,7 +124,7 @@ def build_fixed_reference_candidate(
         sampling_parameter_names=decoded.parameter_names,
         physical_parameters_by_name=decoded.physical_parameters_by_name,
         seven_d_log10_values=tuple(float(v) for v in seven_d_log10_values),
-        seven_d_role="explicit_prior_draw",
+        seven_d_role=str(seven_d_role),
         sei_reference_thickness_m=sei_thickness,
     )
     seed = domain_cfg["accessible_domain_seed"]
@@ -172,6 +175,14 @@ def build_fresh_rpt100_baseline(
     repo_root: Path,
     coords: Sequence[float] | None = None,
     seven_d_log10_values: Sequence[float] = FIXED_7D_LOG10_CENTERS,
+    lineage_label: str = LINEAGE_LABEL,
+    synthetic_reference: bool = True,
+    not_cell_calibrated: bool = True,
+    formal_clean_dev51: bool = False,
+    parameter_source_label: str = "registered prior midpoints/centers (synthetic reference, not fitted)",
+    extra_provenance: Mapping[str, Any] | None = None,
+    eleven_d_source: str = "issue39_synthetic_reference_prior_midpoint",
+    seven_d_role: str = "explicit_prior_draw",
 ) -> dict[str, Any]:
     from cccv_simulation.rpt_protocol import load_nominal_rpt_method_contract, run_nominal_rpt
 
@@ -184,6 +195,9 @@ def build_fresh_rpt100_baseline(
         protocol_history=str(protocol_history),
         coords=coords,
         seven_d_log10_values=seven_d_log10_values,
+        eleven_d_source=eleven_d_source,
+        seven_d_role=seven_d_role,
+        parameter_source_label=parameter_source_label,
     )
     try:
         reference = load_rpt_reference_voltages(int(cell_id), str(protocol_history), data_root=data_root)
@@ -206,10 +220,10 @@ def build_fresh_rpt100_baseline(
             "state_kind": "parameter_values_initial_conditions",
             "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
             "complete_7d_initial_conditions": True,
-            "source": "issue39_reference_baseline.fresh_synthetic_reference_features",
-            "synthetic_reference": True,
-            "not_cell_calibrated": True,
-            "formal_clean_dev51": False,
+            "source": "issue39_reference_baseline.fresh_reference_features",
+            "synthetic_reference": bool(synthetic_reference),
+            "not_cell_calibrated": bool(not_cell_calibrated),
+            "formal_clean_dev51": bool(formal_clean_dev51),
             "sampling_coordinates_11d": [float(v) for v in bundle["coords"]],
             "seven_d_log10_values": [float(v) for v in bundle["seven_d_log10_values"]],
         },
@@ -245,13 +259,13 @@ def build_fresh_rpt100_baseline(
         "completed_step_count": result.get("completed_step_count"),
         "completed_model_time_s": result.get("completed_model_time_s"),
         "wall_time_s": float(elapsed),
-        "lineage_label": LINEAGE_LABEL,
-        "synthetic_reference": True,
-        "not_cell_calibrated": True,
-        "formal_clean_dev51": False,
+        "lineage_label": str(lineage_label),
+        "synthetic_reference": bool(synthetic_reference),
+        "not_cell_calibrated": bool(not_cell_calibrated),
+        "formal_clean_dev51": bool(formal_clean_dev51),
         "fixed_11d_coords": [float(v) for v in bundle["coords"]],
         "fixed_7d_log10": [float(v) for v in bundle["seven_d_log10_values"]],
-        "parameter_source": "registered prior midpoints/centers (synthetic reference, not fitted)",
+        "parameter_source": str(parameter_source_label),
         "reference_voltage_source": reference_source,
         "reference_id": reference.get("reference_id"),
         "parent_clean_lineage": "none (fresh synthetic parameter anchor, no pool/posterior/legacy trapping)",
@@ -269,17 +283,19 @@ def build_fresh_rpt100_baseline(
         {
             "sampling_coordinates_11d": [float(v) for v in bundle["coords"]],
             "seven_d_log10_values": [float(v) for v in bundle["seven_d_log10_values"]],
-            "lineage_label": LINEAGE_LABEL,
-            "synthetic_reference": True,
-            "not_cell_calibrated": True,
-            "formal_clean_dev51": False,
-            "parameter_source": "registered_prior_midpoints_and_centers_frozen",
+            "lineage_label": str(lineage_label),
+            "synthetic_reference": bool(synthetic_reference),
+            "not_cell_calibrated": bool(not_cell_calibrated),
+            "formal_clean_dev51": bool(formal_clean_dev51),
+            "parameter_source": str(parameter_source_label),
             "reference_voltage_source": reference_source,
             "heldout_cells_excluded_verified": False,
             "test48_read": False,
             "sealed_cells_accessed": [],
         }
     )
+    if extra_provenance:
+        provenance.update(dict(extra_provenance))
     checkpoint_dir = output_dir / "continuation_tail"
     checkpoint_path = save_endpoint_checkpoint(
         checkpoint_dir,

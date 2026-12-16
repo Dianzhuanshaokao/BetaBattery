@@ -54,7 +54,7 @@ def _parser() -> argparse.ArgumentParser:
     gate.add_argument("--cell-id", type=int, default=None)
     gate.add_argument("--rpt-cycle", type=int, default=None)
     gate.add_argument("--protocol-history", default=None)
-    gate.add_argument("--lineage-tier", choices=("clean_dev51", "historical_mechanism", "synthetic_reference_mechanism"), default="clean_dev51")
+    gate.add_argument("--lineage-tier", choices=("clean_dev51", "historical_mechanism", "synthetic_reference_mechanism", "clean_dev51_cell_conditioned_11d_prior7d_mechanism"), default="clean_dev51")
 
     diag = sub.add_parser("write-diagnostics", help="extract CSV/JSON diagnostics from a twin ablation report")
     diag.add_argument("--report", type=Path, required=True)

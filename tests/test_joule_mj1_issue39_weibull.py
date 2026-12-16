@@ -252,7 +252,12 @@ def test_mechanical_lam_driver_extraction_and_quantiles(tmp_path):
             json.dumps(
                 {
                     "branch_lam_mol": [0.8 * total, 0.2 * total],
-                    "arm": {"name": "u0_uniform_k0"},
+                    "arm": {
+                        "name": "u0_uniform_k0",
+                        "weights": [0.8, 0.2],
+                        "lam_values_mol_per_s": [2.0e-9, 2.0e-9],
+                    },
+                    "current_fractions": [0.8, 0.2],
                     "model_time_s": 1.0,
                 }
             ),
@@ -267,10 +272,12 @@ def test_mechanical_lam_driver_extraction_and_quantiles(tmp_path):
     )
     assert meta["arm"] == "u0_uniform_k0"
     assert meta["n_snapshots"] == 3
-    assert history.delta_damage == pytest.approx((1.0e-10, 2.0e-10, 1.0e-10))
+    assert meta["raw_actual_lam_loss_sum_mol"] == pytest.approx(4.0e-10)
+    assert meta["fixed_reference_exposure_sum_mol_s"] == pytest.approx(0.2)
+    assert history.delta_damage == pytest.approx((0.05, 0.10, 0.05))
     cycles, damage = history.cumulative_damage()
     assert cycles.tolist() == [100.0, 101.0, 102.0, 103.0]
-    assert damage.tolist() == pytest.approx([0.0, 1.0e-10, 3.0e-10, 4.0e-10])
+    assert damage.tolist() == pytest.approx([0.0, 0.05, 0.15, 0.20])
     quantiles = damage_quantile_cycles(history)
     assert quantiles["0.25"] == 101.0
     assert quantiles["0.5"] == 102.0
@@ -281,15 +288,44 @@ def test_mechanical_lam_driver_rejects_decreasing_increment(tmp_path):
     from cccv_simulation.issue39_weibull import WeibullModelError
     from cccv_simulation.issue39_weibull_trajectory import extract_mechanical_lam_history
 
+    arm = {"name": "u0_uniform_k0", "weights": [1.0], "lam_values_mol_per_s": [1.0e-8]}
     (tmp_path / "cycle_0101.json").write_text(
-        json.dumps({"branch_lam_mol": [1.0e-9], "arm": {"name": "u0_uniform_k0"}}),
+        json.dumps({"branch_lam_mol": [1.0e-9], "arm": arm, "current_fractions": [1.0]}),
         encoding="utf-8",
     )
     (tmp_path / "cycle_0102.json").write_text(
-        json.dumps({"branch_lam_mol": [0.9e-9], "arm": {"name": "u0_uniform_k0"}}),
+        json.dumps({"branch_lam_mol": [0.9e-9], "arm": arm, "current_fractions": [1.0]}),
         encoding="utf-8",
     )
     with pytest.raises(WeibullModelError):
         extract_mechanical_lam_history(
             tmp_path, cell_id=54, initial_lam_mol=0.5e-9, start_cycle=100
         )
+
+
+def test_fixed_k_exposure_converts_variable_branch_lam_rates(tmp_path):
+    from cccv_simulation.issue39_weibull_trajectory import extract_mechanical_lam_history
+
+    # Twin branches with k_B/k_A=3; raw branch losses are k-weighted damage.
+    arm = {
+        "name": "t3_twin_lambda3",
+        "weights": [0.8, 0.2],
+        "lam_values_mol_per_s": [1.0e-9, 3.0e-9],
+    }
+    initial = 0.0
+    (tmp_path / "cycle_0101.json").write_text(
+        json.dumps({
+            "branch_lam_mol": [8.0e-11, 6.0e-11],
+            "arm": arm,
+            "current_fractions": [0.8, 0.2],
+        }),
+        encoding="utf-8",
+    )
+    history, meta = extract_mechanical_lam_history(
+        tmp_path, cell_id=55, initial_lam_mol=initial, start_cycle=100
+    )
+    expected = 8.0e-11 / 1.0e-9 + 6.0e-11 / 3.0e-9
+    assert history.delta_damage == pytest.approx((expected,))
+    assert meta["raw_actual_lam_loss_sum_mol"] == pytest.approx(1.4e-10)
+    assert meta["fixed_reference_exposure_sum_mol_s"] == pytest.approx(expected)
+    assert meta["weights_not_reapplied_to_area"] is True

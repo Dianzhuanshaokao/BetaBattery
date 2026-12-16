@@ -7,6 +7,7 @@ two-branch solver, boundary wetting/dryout update and EC/Li ledgers.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -19,6 +20,7 @@ from cccv_simulation.issue37_twin import unpack_branch_states
 from cccv_simulation.issue39_clean_gate import validate_clean_dev51_checkpoint
 from cccv_simulation.issue39_history import (
     build_checkpoint_identity,
+    load_continuous_runner_state,
     save_continuous_runner_state,
 )
 from cccv_simulation.issue39_runner import _compact_history_row, _write_json_atomic_new
@@ -450,6 +452,352 @@ def run_issue39_continuous_pairing(
                 "wall_time_s": a["wall_time_s"],
             }
             for a in arm_records
+        ],
+    }
+    _write_json_atomic_new(output_dir / "run_summary.json", summary)
+    (output_dir / "full_report.json").write_text(
+        json.dumps(_jsonable(report_payload), ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    return summary
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def continuation_stages(
+    protocol_history: str,
+    *,
+    last_cycle: int,
+    end_cycle: int,
+) -> list[dict[str, Any]]:
+    """Return remaining real protocol stages after a saved state at ``last_cycle``.
+
+    The saved state is interpreted as the state immediately after ``last_cycle``
+    completed but before any RPT whose boundary is that same cycle (as stored by
+    the continuous runner).  Thus an RPT at ``rpt_cycle >= last_cycle`` remains
+    pending, while cycle stages start at ``last_cycle + 1``.  This reproduces
+    the original stage order, e.g. last_cycle=200 -> RPT200 then cycle201;
+    last_cycle=339 -> cycles340-400, RPT400, cycles401-458.
+    """
+
+    last_cycle = int(last_cycle)
+    end_cycle = int(end_cycle)
+    if end_cycle <= last_cycle:
+        raise TwinRPTContractError("end_cycle must be greater than last_cycle")
+    if last_cycle < 100 or last_cycle > 500:
+        raise TwinRPTContractError("last_cycle must lie in 100..500")
+    full = default_stage_schedule(protocol_history, start_index=1, end_cycle=end_cycle)
+    stages: list[dict[str, Any]] = []
+    next_cycle = last_cycle + 1
+    for stage in full:
+        if stage["type"] == "cycles":
+            start = max(int(stage["start_cycle"]), next_cycle)
+            end = min(int(stage["end_cycle"]), end_cycle)
+            if start <= end:
+                stages.append(
+                    {
+                        "type": "cycles",
+                        "protocol_code": stage["protocol_code"],
+                        "start_cycle": int(start),
+                        "end_cycle": int(end),
+                    }
+                )
+        else:
+            rpt_cycle = int(stage["rpt_cycle"])
+            if last_cycle <= rpt_cycle <= end_cycle:
+                stages.append({"type": "rpt", "rpt_cycle": int(rpt_cycle)})
+    if not any(stage["type"] == "cycles" for stage in stages):
+        raise TwinRPTContractError("continuation schedule has no cycle stages")
+    return stages
+
+
+def _rpt_conservation_summary(rpt_records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    max_li = 0.0
+    max_ec = 0.0
+    max_pore = 0.0
+    all_audits = True
+    batches = 0
+    for rpt in rpt_records:
+        for batch in rpt.get("batches", []) or []:
+            batches += 1
+            update = batch.get("boundary_update") or {}
+            branches = update.get("branches") or []
+            if "whole_cell_lithium_residual_sum_mol" in update:
+                max_li = max(max_li, abs(float(update["whole_cell_lithium_residual_sum_mol"])))
+            for branch in branches:
+                diagnostics = branch.get("external_diagnostics") or {}
+                max_ec = max(max_ec, abs(float(diagnostics.get("reaction_ec_balance_residual_mol", 0.0))))
+                max_pore = max(
+                    max_pore,
+                    abs(float(diagnostics.get("physical_pore_volume_conservation_residual_m3", 0.0))),
+                )
+                if not bool((branch.get("audit") or {}).get("passed", False)):
+                    all_audits = False
+                if "whole_cell_lithium_balance_residual_mol" in branch:
+                    max_li = max(max_li, abs(float(branch["whole_cell_lithium_balance_residual_mol"])))
+    return {
+        "batches_checked": int(batches),
+        "max_whole_cell_lithium_residual_mol": float(max_li),
+        "max_reaction_ec_balance_residual_mol": float(max_ec),
+        "max_physical_pore_conservation_residual_m3": float(max_pore),
+        "all_branch_audits_passed": bool(all_audits),
+    }
+
+
+def run_issue39_continuation_single_arm(
+    *,
+    checkpoint_path: Path,
+    results_root: Path,
+    data_root: Path,
+    repo_root: Path,
+    output_dir: Path,
+    protocol_history: str,
+    arm_label: str,
+    resume_state_path: Path,
+    end_cycle: int,
+    f: float = 0.2,
+    lambdas: Sequence[float] = (1.0, 3.0),
+    t2_ratio: float = 4.0,
+    u3_recal_lam_ratio: float | None = None,
+    clean_manifest_path: Path | None = None,
+    lineage_tier: str = "historical_mechanism",
+    save_state_every_cycle: bool = True,
+) -> dict[str, Any]:
+    """Continue one twin pairing arm from a saved continuous-history state.
+
+    The original run directory and its snapshots are never written.  Identity,
+    arm parameters, cycle continuity, model time, cumulative discharge and
+    current fractions are validated before continuing; new snapshots, reports
+    and diagnostics are written to a fresh output directory.
+    """
+
+    from data_processing.mj1_raw_qv import load_rpt_reference_voltages, build_custom_rpt_reference_proxy
+    from cccv_simulation.endpoint_state import load_endpoint_checkpoint
+    from cccv_simulation.issue37_experiments import _jsonable, build_shared_components
+    from cccv_simulation.issue37_twin import LAM_PARAMETER
+
+    output_dir = Path(output_dir)
+    resume_state_path = Path(resume_state_path)
+    if output_dir.exists():
+        raise FileExistsError(f"refusing to overwrite output directory: {output_dir}")
+    if not resume_state_path.is_file() or not resume_state_path.with_suffix(".history.json").is_file():
+        raise TwinRPTContractError(f"resume state or history file missing: {resume_state_path}")
+    gate = validate_clean_dev51_checkpoint(
+        checkpoint_path,
+        clean_manifest_path=Path(clean_manifest_path) if clean_manifest_path is not None else None,
+        results_root=results_root,
+        project_root=repo_root,
+        lineage_tier=lineage_tier,
+        expected_protocol_history=protocol_history,
+    )
+    checkpoint_path = Path(gate["checkpoint_path"])
+    identity = build_checkpoint_identity(
+        checkpoint_path,
+        cell_id=gate["cell_id"],
+        rpt_cycle=gate["rpt_cycle"],
+        protocol_history=gate["protocol_history"],
+        clean_lineage_verified=gate["clean_lineage_verified"],
+        clean_manifest_path=Path(clean_manifest_path) if clean_manifest_path is not None else None,
+        lineage_tier=gate.get("lineage_tier", lineage_tier),
+        lineage_label=gate.get("lineage_label"),
+    )
+    checkpoint = load_endpoint_checkpoint(checkpoint_path)
+    comps = build_shared_components(
+        checkpoint,
+        protocol_history=protocol_history,
+        data_root=Path(data_root),
+        repo_root=Path(repo_root),
+    )
+    base_lam = float(comps["candidate"].parameter_values[LAM_PARAMETER])
+    comps = dict(comps)
+    solver_cfg = dict(comps["solver_cfg"])
+    solver_cfg["branch_current_atol_a"] = BRANCH_CURRENT_ATOL_A
+    comps["solver_cfg"] = solver_cfg
+    config = build_pairing_config(
+        base_lam,
+        f=f,
+        lambdas=lambdas,
+        t2_ratio=t2_ratio,
+        u3_recal_lam_ratio=u3_recal_lam_ratio,
+    )
+    arms = pairing_arm_specs(config)
+    matches = [arm for arm in arms if str(arm.name) == str(arm_label)]
+    if len(matches) != 1:
+        raise TwinRPTContractError(f"requested arm not found uniquely: {arm_label!r}")
+    arm = matches[0]
+    arm_name = str(arm.name)
+    try:
+        reference = load_rpt_reference_voltages(
+            int(gate["cell_id"]), protocol_history, data_root=Path(data_root)
+        )
+    except FileNotFoundError:
+        reference = build_custom_rpt_reference_proxy(
+            cell_id=int(gate["cell_id"]), protocol_code=protocol_history, data_root=Path(data_root)
+        )
+    # Read saved cycle before creating output so a bad/mismatched state fails cleanly.
+    saved_payload = json.loads(resume_state_path.with_suffix(".history.json").read_text(encoding="utf-8"))
+    last_cycle = int(saved_payload["last_cycle"])
+    if int(saved_payload["next_cycle"]) != last_cycle + 1:
+        raise TwinRPTContractError("saved state next_cycle is not last_cycle+1")
+    stages = continuation_stages(protocol_history, last_cycle=last_cycle, end_cycle=int(end_cycle))
+    output_dir.mkdir(parents=True)
+    state_dir = output_dir / "states" / arm_name
+    runner = OfficialTwinRPTExperiment.create(
+        checkpoint=checkpoint,
+        protocol_history=protocol_history,
+        arm=arm,
+        comps=comps,
+        data_root=Path(data_root),
+        repo_root=Path(repo_root),
+    )
+    loaded = load_continuous_runner_state(
+        runner,
+        resume_state_path,
+        expected_checkpoint_identity=identity,
+        expected_next_cycle=last_cycle + 1,
+    )
+    prior_rows = list(loaded["history_payload"].get("history_rows", []))
+    if not prior_rows or int(prior_rows[-1]["cycle"]) != last_cycle:
+        raise TwinRPTContractError("prior history rows do not align with saved last_cycle")
+    history_rows = [dict(row) for row in prior_rows]
+    initial_diagnostics = runner.diagnostics()
+    cycles_records: list[dict[str, Any]] = []
+    rpt_records: list[dict[str, Any]] = []
+    rpt_all_rows: list[dict[str, Any]] = []
+    arm_started = time.perf_counter()
+    last_completed_cycle = last_cycle
+    for stage in stages:
+        if stage["type"] == "cycles":
+            for cycle in range(int(stage["start_cycle"]), int(stage["end_cycle"]) + 1):
+                if cycle != last_completed_cycle + 1:
+                    raise TwinRPTContractError(
+                        f"cycle continuity violation: expected {last_completed_cycle + 1}, got {cycle}"
+                    )
+                record = runner.run_cycle(cycle, str(stage["protocol_code"]))
+                cycle_record = {
+                    "cycle_number": int(cycle),
+                    "discharge_capacity_mah": float(record["discharge_capacity_mah"]),
+                    "charge_capacity_mah": float(record.get("charge_capacity_mah", float("nan"))),
+                    "wall_time_s": float(record.get("wall_time_s", 0.0)),
+                    "boundary_update": record.get("boundary_update"),
+                    "end_diagnostics": record.get("end_diagnostics"),
+                }
+                cycles_records.append(cycle_record)
+                history_rows.append(_compact_history_row(record, runner))
+                last_completed_cycle = cycle
+                if save_state_every_cycle:
+                    snapshot = state_dir / f"cycle_{cycle:04d}.npz"
+                    save_continuous_runner_state(
+                        runner,
+                        snapshot,
+                        checkpoint_identity=identity,
+                        history_rows=history_rows,
+                        last_cycle=cycle,
+                        next_cycle=cycle + 1,
+                    )
+        else:
+            rpt_cycle = int(stage["rpt_cycle"])
+            rpt_record = runner.run_rpt(rpt_cycle, reference, protocol_history)
+            rpt_records.append(rpt_record)
+            for batch in rpt_record["batches"]:
+                rpt_all_rows.append(
+                    {
+                        "arm": arm_name,
+                        "rpt_cycle": rpt_cycle,
+                        "batch_index": batch["batch_index"],
+                        "kind": batch["kind"],
+                        "mode_c_rate": batch["mode_c_rate"],
+                        "batch_discharge_mah": batch["batch_discharge_mah"],
+                        "batch_charge_mah": batch["batch_charge_mah"],
+                        "batch_duration_s": batch["batch_duration_s"],
+                        "max_abs_share_minus_weight": (
+                            max(
+                                [
+                                    abs(float(b["current_share"]) - float(w))
+                                    for b, w in zip(
+                                        batch["end_diagnostics"]["branches"],
+                                        arm.weights,
+                                    )
+                                    if b.get("current_share") is not None
+                                ],
+                                default=None,
+                            )
+                        ),
+                    }
+                )
+    arm_record = {
+        "name": arm_name,
+        "weights": list(getattr(arm, "weights")),
+        "lam_values": list(getattr(arm, "lam_values")),
+        "initial_diagnostics": initial_diagnostics,
+        "cycles": cycles_records,
+        "rpt_records": rpt_records,
+        "wall_time_s": float(time.perf_counter() - arm_started),
+    }
+    import csv
+
+    rpt_csv = output_dir / "rpt_batch_summary.csv"
+    if rpt_all_rows:
+        with rpt_csv.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(rpt_all_rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(rpt_all_rows)
+    report_payload = {"arms": [arm_record]}
+    diagnostics = write_diagnostic_bundle(report_payload, output_dir / "diagnostics", config=None)
+    rpt_conservation = _rpt_conservation_summary(rpt_records)
+    if not rpt_conservation["all_branch_audits_passed"]:
+        raise RuntimeError(f"RPT branch audit failed during continuation: {rpt_conservation}")
+    if not all(
+        bool(item.get("all_branch_audits_passed"))
+        for item in (diagnostics.get("conservation") or {}).values()
+    ):
+        raise RuntimeError(f"cycle branch audit failed during continuation: {diagnostics.get('conservation')}")
+    summary = {
+        "schema_version": 1,
+        "experiment": "issue39_continuation_single_arm",
+        "checkpoint_attestation": gate,
+        "lineage_tier": gate.get("lineage_tier", lineage_tier),
+        "lineage_label": gate.get("lineage_label"),
+        "formal_calibration_allowed": gate.get("formal_calibration_allowed", False),
+        "protocol_history": protocol_history,
+        "pairing_config": config,
+        "solver_numerics": {
+            "branch_current_atol_a": BRANCH_CURRENT_ATOL_A,
+            "physical_rest_current_a": 0.0,
+            "reason": "two-branch coupling current absolute tolerance for zero-current RPT rest convergence",
+        },
+        "continuation": {
+            "arm": arm_name,
+            "resume_state_path": str(resume_state_path),
+            "resume_state_npz_sha256": _sha256_file(resume_state_path),
+            "resume_state_history_sha256": _sha256_file(resume_state_path.with_suffix(".history.json")),
+            "resume_last_cycle": int(last_cycle),
+            "next_cycle": int(last_cycle + 1),
+            "end_cycle": int(end_cycle),
+            "prior_history_rows": len(prior_rows),
+            "new_cycle_rows": len(cycles_records),
+            "history_rows_total": len(history_rows),
+            "stages": stages,
+        },
+        "rpt_conservation": rpt_conservation,
+        "diagnostics": diagnostics,
+        "rpt_batch_summary_csv": str(rpt_csv) if rpt_all_rows else None,
+        "arms": [
+            {
+                "name": arm_name,
+                "weights": list(getattr(arm, "weights")),
+                "lam_values": list(getattr(arm, "lam_values")),
+                "cycle_count": len(cycles_records),
+                "first_cycle": int(cycles_records[0]["cycle_number"]) if cycles_records else None,
+                "last_cycle": int(cycles_records[-1]["cycle_number"]) if cycles_records else None,
+                "rpt_cycles": [int(r["rpt_cycle"]) for r in rpt_records],
+                "wall_time_s": arm_record["wall_time_s"],
+            }
         ],
     }
     _write_json_atomic_new(output_dir / "run_summary.json", summary)

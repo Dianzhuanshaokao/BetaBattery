@@ -25,6 +25,7 @@ from cccv_simulation.issue39_weibull import (  # noqa: E402
     audit_damage_histories,
 )
 from cccv_simulation.issue39_weibull_trajectory import (  # noqa: E402
+    DRIVER_DEFINITION,
     damage_quantile_cycles,
     extract_mechanical_lam_history,
 )
@@ -145,7 +146,13 @@ def main(argv: list[str] | None = None) -> int:
             if not summary.get("formal_calibration_allowed", False)
             else "clean_lineage_driver_extraction_only_no_fit_performed"
         ),
-        "driver_units": "mol mechanical_lam_increment_mol summed over branches; fixed reference_scale",
+        "driver_units": DRIVER_DEFINITION["units"],
+        "driver_definition": dict(DRIVER_DEFINITION),
+        "raw_vs_fixed_reference_note": (
+            "driver_audit per arm reports both raw actual-parameter mechanical LAM loss (mol, k-weighted) "
+            "and the fixed-reference exposure computed by dividing each branch increment by its actual k_b "
+            "(mol.s); only the fixed-reference exposure is used for DamageHistory/Weibull comparisons"
+        ),
         "reference_scale": float(args.reference_scale),
         "start_cycle": start_cycle,
         "end_cycle": int(summary.get("end_cycle", arm_reports[0]["extraction"]["last_cycle"])),

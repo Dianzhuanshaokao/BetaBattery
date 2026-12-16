@@ -208,3 +208,71 @@ def test_historical_mechanism_tier_allows_only_approved_cell55_root_and_keeps_tr
             project_root=project_root,
             lineage_tier="historical_mechanism",
         )
+
+
+def test_cell_conditioned_11d_prior7d_tier_requires_explicit_hybrid_flags_and_path(tmp_path: Path) -> None:
+    results = tmp_path / "results"
+    project_root = Path(__file__).resolve().parents[1]
+    checkpoint = _write_checkpoint(
+        results / "CCCV/issue39_heterogeneity/clean_cell_conditioned_11d_cell54_rpt100/continuation_tail",
+        cell_id=54,
+        rpt_cycle=100,
+        protocol="DDHHH",
+    )
+    payload = json.loads(checkpoint.read_text(encoding="utf-8"))
+    payload["provenance"].update(
+        {
+            "lineage_label": "issue39_clean_dev51_cell_conditioned_11d_prior7d_mechanism_only",
+            "cell_conditioned_11d": True,
+            "seven_d_cell_conditioned": False,
+            "seven_d_prior_reference": True,
+            "formal_clean_7d_calibration": False,
+            "synthetic_reference": False,
+        }
+    )
+    checkpoint.write_text(json.dumps(payload), encoding="utf-8")
+    attestation = validate_clean_dev51_checkpoint(
+        checkpoint,
+        clean_manifest_path=None,
+        results_root=results,
+        project_root=project_root,
+        expected_protocol_history="DDHHH",
+        lineage_tier="clean_dev51_cell_conditioned_11d_prior7d_mechanism",
+    )
+    assert attestation["passed"] is True
+    assert attestation["clean_cell_conditioned_11d_prior7d_mechanism_only"] is True
+    assert attestation["formal_calibration_allowed"] is False
+    # Must not accidentally claim full cell-conditioned 7D calibration.
+    payload["provenance"]["seven_d_cell_conditioned"] = True
+    checkpoint.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(CleanCheckpointRejected, match="seven_d_cell_conditioned"):
+        validate_clean_dev51_checkpoint(
+            checkpoint,
+            clean_manifest_path=None,
+            results_root=results,
+            project_root=project_root,
+            lineage_tier="clean_dev51_cell_conditioned_11d_prior7d_mechanism",
+        )
+    # Wrong root is rejected for this tier.
+    wrong_root = results / "CCCV/issue39_heterogeneity/reference_baseline_cell54_rpt100"
+    wrong = _write_checkpoint(wrong_root, cell_id=54, rpt_cycle=100, protocol="DDHHH")
+    payload = json.loads(wrong.read_text(encoding="utf-8"))
+    payload["provenance"].update(
+        {
+            "lineage_label": "issue39_clean_dev51_cell_conditioned_11d_prior7d_mechanism_only",
+            "cell_conditioned_11d": True,
+            "seven_d_cell_conditioned": False,
+            "seven_d_prior_reference": True,
+            "formal_clean_7d_calibration": False,
+            "synthetic_reference": False,
+        }
+    )
+    wrong.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(CleanCheckpointRejected, match="clean_dev51_cell_conditioned"):
+        validate_clean_dev51_checkpoint(
+            wrong,
+            clean_manifest_path=None,
+            results_root=results,
+            project_root=project_root,
+            lineage_tier="clean_dev51_cell_conditioned_11d_prior7d_mechanism",
+        )

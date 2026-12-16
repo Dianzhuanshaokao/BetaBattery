@@ -32,7 +32,12 @@ _LEGACY_RELATIVE_ROOTS = (
 _HISTORICAL_MECHANISM_RELATIVE_ROOT = (
     "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/cell_55"
 )
-_VALID_LINEAGE_TIERS = ("clean_dev51", "historical_mechanism", "synthetic_reference_mechanism")
+_VALID_LINEAGE_TIERS = (
+    "clean_dev51",
+    "historical_mechanism",
+    "synthetic_reference_mechanism",
+    "clean_dev51_cell_conditioned_11d_prior7d_mechanism",
+)
 _CELL_PATH_PATTERN = re.compile(r"(?<![A-Za-z0-9])cell[_-](\d+)(?!\d)", re.IGNORECASE)
 _CSV_CELL_PATTERN = re.compile(r"_(\d+)\.csv(?:$|[?#])", re.IGNORECASE)
 
@@ -114,6 +119,18 @@ def _guard_path(
                 raise CleanCheckpointRejected(
                     "synthetic_reference_mechanism tier is only authorized under "
                     "CCCV/issue39_heterogeneity/reference_baseline_cell*"
+                )
+        elif lineage_tier == "clean_dev51_cell_conditioned_11d_prior7d_mechanism":
+            try:
+                relative = resolved.relative_to(root).as_posix()
+            except ValueError as exc:
+                raise CleanCheckpointRejected(
+                    "cell-conditioned 11D/prior-7D baseline must live under results_root"
+                ) from exc
+            if not relative.startswith("CCCV/issue39_heterogeneity/clean_cell_conditioned_11d_cell"):
+                raise CleanCheckpointRejected(
+                    "clean_dev51_cell_conditioned_11d_prior7d_mechanism tier is only authorized under "
+                    "CCCV/issue39_heterogeneity/clean_cell_conditioned_11d_cell*"
                 )
         elif not allow_legacy:
             for relative in _LEGACY_RELATIVE_ROOTS:
@@ -281,6 +298,33 @@ def validate_clean_dev51_checkpoint(
             raise CleanCheckpointRejected("synthetic_reference_mechanism must not claim formal clean Dev51 lineage")
         if "issue39_synthetic_reference" not in str(provenance.get("lineage_label", "")):
             raise CleanCheckpointRejected("synthetic_reference_mechanism lacks issue39_synthetic_reference lineage label")
+    if lineage_tier == "clean_dev51_cell_conditioned_11d_prior7d_mechanism":
+        if provenance.get("cell_conditioned_11d") is not True:
+            raise CleanCheckpointRejected(
+                "clean_dev51_cell_conditioned_11d_prior7d_mechanism requires cell_conditioned_11d=true"
+            )
+        if provenance.get("seven_d_cell_conditioned") is not False:
+            raise CleanCheckpointRejected(
+                "clean_dev51_cell_conditioned_11d_prior7d_mechanism requires seven_d_cell_conditioned=false"
+            )
+        if provenance.get("seven_d_prior_reference") is not True:
+            raise CleanCheckpointRejected(
+                "clean_dev51_cell_conditioned_11d_prior7d_mechanism requires seven_d_prior_reference=true"
+            )
+        if provenance.get("formal_clean_7d_calibration") is not False:
+            raise CleanCheckpointRejected(
+                "clean_dev51_cell_conditioned_11d_prior7d_mechanism must not claim formal clean 7D calibration"
+            )
+        if provenance.get("synthetic_reference") is not False:
+            raise CleanCheckpointRejected(
+                "clean_dev51_cell_conditioned_11d_prior7d_mechanism must not claim synthetic_reference=true"
+            )
+        if "issue39_clean_dev51_cell_conditioned_11d_prior7d" not in str(
+            provenance.get("lineage_label", "")
+        ):
+            raise CleanCheckpointRejected(
+                "clean_dev51_cell_conditioned_11d_prior7d_mechanism lacks lineage label"
+            )
     if clean_manifest_path is not None:
         manifest_path = _guard_path(
             clean_manifest_path,
@@ -320,9 +364,14 @@ def validate_clean_dev51_checkpoint(
             raise CleanCheckpointRejected("clean manifest does not cryptographically bind this checkpoint JSON")
     historical = lineage_tier == "historical_mechanism"
     synthetic = lineage_tier == "synthetic_reference_mechanism"
+    cell_conditioned_11d_prior7d = (
+        lineage_tier == "clean_dev51_cell_conditioned_11d_prior7d_mechanism"
+    )
     if historical:
         lineage_label = "historical_mechanism_stage_a_cell55_lineage_limited"
     elif synthetic:
+        lineage_label = str(provenance.get("lineage_label"))
+    elif cell_conditioned_11d_prior7d:
         lineage_label = str(provenance.get("lineage_label"))
     else:
         lineage_label = "clean_dev51_verified"
@@ -332,6 +381,7 @@ def validate_clean_dev51_checkpoint(
         "lineage_label": lineage_label,
         "historical_mechanism_only": historical,
         "synthetic_reference_mechanism_only": synthetic,
+        "clean_cell_conditioned_11d_prior7d_mechanism_only": cell_conditioned_11d_prior7d,
         "formal_calibration_allowed": lineage_tier == "clean_dev51",
         "checkpoint_path": str(checkpoint_path),
         "checkpoint_json_sha256": checkpoint_sha,
@@ -340,6 +390,6 @@ def validate_clean_dev51_checkpoint(
         "rpt_cycle": int(rpt_cycle),
         "protocol_history": str(protocol),
         "dev51_cells_verified": True,
-        "clean_lineage_verified": not (historical or synthetic),
+        "clean_lineage_verified": lineage_tier == "clean_dev51",
         "manifest_verified": manifest is not None,
     }
