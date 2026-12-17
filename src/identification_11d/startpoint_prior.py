@@ -184,7 +184,7 @@ def prepare_prior(config_path, count, seed, output_root, max_proposals=None):
 
     config = load_config(config_path)
     output_root = validate_output_root(output_root)
-    target = output_root / "prior"
+    target = output_root / "11d-prior"
     if target.exists():
         raise FileExistsError(f"refusing to overwrite {target}")
     coordinates, sampling = sample_prior(config, count, seed=seed, max_proposals=max_proposals)

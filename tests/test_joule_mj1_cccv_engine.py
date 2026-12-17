@@ -37,7 +37,7 @@ def test_cccv_checkpoint_resolver_uses_cccv_tree_and_allows_explicit_archive(tmp
     from cccv_simulation.cccv_checkpoint import resolve_cccv_checkpoint_path
 
     results = tmp_path / "results"
-    mscc_checkpoint = results / "MSCC/cell_8/rpt_400/endpoint_checkpoint.json"
+    mscc_checkpoint = results / "mscc-47013-run/cell_8/rpt_400/endpoint_checkpoint.json"
     mscc_checkpoint.parent.mkdir(parents=True)
     mscc_checkpoint.write_text("{}", encoding="utf-8")
     assert resolve_cccv_checkpoint_path(

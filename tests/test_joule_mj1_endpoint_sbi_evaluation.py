@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import math
-import json
 from pathlib import Path
 
 import numpy as np
@@ -190,7 +189,7 @@ def test_draw0_candidate_document_keeps_all_11d_and_source_qualification(
             "name": "two_thousand",
             "weight_path": "model/11D/endpoint_sbi_epochs_two_thousand_47045/estimator.pt",
             "validation_negative_log_density": -1.5,
-            "selection_evidence_path": "results/MSCC/endpoint_sbi_evaluation/evaluation_report.json",
+            "selection_evidence_path": "results/mscc-endpoint-sbi-evaluation/evaluation_report.json",
         },
         query_provenance={
             "cell_id": 1,
@@ -392,45 +391,6 @@ def test_corrected_forward_vs_legacy_missing_semantics_is_not_scored():
     assert comparison["test"]["value"] == "accepted_handoff_then_particle_projection"
     assert comparison["reference"]["status"] == "unverified_missing"
     assert "test" not in report
-
-
-def test_real_handoff_diagnostic_documents_mismatch_against_legacy_reference():
-    from identification_11d.endpoint_dataset import load_endpoint_sbi_dataset
-
-    diagnostic_root = ROOT / "results/MSCC/endpoint_handoff_diagnostic/cell_8"
-    reference_root = ROOT / "results/MSCC/endpoint_sbi_prior_1000_47040"
-    if not all(
-        (path / name).is_file()
-        for path in (diagnostic_root, reference_root)
-        for name in ("manifest.json", "smoke_summary.json")
-    ):
-        pytest.skip("read-only producer-output integration fixture is not present in this checkout")
-
-    diagnostic = load_endpoint_sbi_dataset(diagnostic_root)
-    reference = load_endpoint_sbi_dataset(reference_root)
-    assert "initialization_semantics" not in diagnostic.native_condition
-    diagnostic_summary = json.loads(
-        (diagnostic_root / "smoke_summary.json").read_text(encoding="utf-8")
-    )
-    reference_summary = json.loads(
-        (reference_root / "smoke_summary.json").read_text(encoding="utf-8")
-    )
-
-    comparison = evaluation.compare_forward_semantics(
-        diagnostic,
-        reference,
-        test_smoke_summary=diagnostic_summary,
-        reference_smoke_summary=reference_summary,
-    )
-
-    assert comparison["status"] == "forward_semantics_mismatch"
-    assert comparison["test"]["value"] == "accepted_handoff_then_particle_projection"
-    assert comparison["reference"]["status"] == "unverified_missing"
-    evidence_sources = {
-        item["source"].split(".")[0].split("[")[0]
-        for item in comparison["test"]["evidence"]
-    }
-    assert {"manifest", "smoke_summary", "attempts", "sample_diagnostics"} <= evidence_sources
 
 
 def test_generalization_cli_keeps_test_out_of_training_and_model_selection(

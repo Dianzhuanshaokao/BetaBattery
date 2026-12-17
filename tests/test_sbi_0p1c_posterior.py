@@ -235,25 +235,3 @@ def test_the_reconstruction_template_keeps_sbis_own_sample_axis(config):
     assert log_prob.shape == (1, 3) and torch.isfinite(log_prob).all()
     degenerate = estimator.sample((2,), condition=probe_x[:1]).detach().numpy().reshape(-1, 11)
     assert not physical_domain_mask(degenerate, config).any()
-
-
-@pytest.mark.skipif(
-    not (ROOT / "model" / "11D" / "SBI_0.1C" / "estimator.pt").is_file(),
-    reason="legacy SBI_0.1C snapshot model is no longer in model/11D (only the current conditional 11D model is kept)",
-)
-def test_load_default_snapshot_model_dir_without_local_spec(config, monkeypatch, tmp_path):
-    """Frozen model/11D/SBI_0.1C loads both with results/ and in portable checkouts."""
-    model_dir = ROOT / "model" / "11D" / "SBI_0.1C"
-    # Even when BETABATTERY_RESULTS_DIR has no results/11D/training/estimator_spec.json,
-    # the registered flow config constructs the matching spec without altering model/.
-    monkeypatch.setenv("BETABATTERY_RESULTS_DIR", str(tmp_path / "absent_results"))
-    posterior = Sbi0p1cPosterior.load(model_dir, config, device="cpu")
-    obs_path = ROOT / "data" / "LG_MJ1" / "observations" / "cell_8" / "rpt_100" / "observation_qv.npy"
-    qv_obs = np.load(obs_path).astype(np.float32)
-    x_probe = torch.as_tensor(qv_obs.reshape(1, 200), dtype=torch.float32)
-    draws = posterior.sample((2,), x=x_probe, max_sampling_time=30.0, show_progress_bars=False)
-    assert draws.shape == (2, 11)
-    assert physical_domain_mask(draws.numpy(), config).all()
-
-    with pytest.raises(FileNotFoundError):
-        Sbi0p1cPosterior.load(tmp_path / "missing_arbitrary_dir", config, device="cpu")

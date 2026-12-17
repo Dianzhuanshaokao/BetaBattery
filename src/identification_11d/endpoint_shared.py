@@ -48,7 +48,7 @@ DEFAULT_MULTI_RPT_MODEL_DIR = (PROJECT_ROOT / "model/11D/endpoint_sbi_multi_rpt_
 DEFAULT_DEEPENED_MODEL_DIR = (PROJECT_ROOT / "model/11D/endpoint_sbi_deepened").resolve()
 DEFAULT_SNAPSHOT_11D_MODEL_DIR = (PROJECT_ROOT / "model/11D/SBI_0.1C").resolve()
 FROZEN_SHARED_MODEL_DIR = DEFAULT_MULTI_RPT_MODEL_DIR
-FROZEN_SHARED_RESULTS_DIR = (PROJECT_ROOT / "results/MSCC").resolve()
+FROZEN_SHARED_RESULTS_DIR = (PROJECT_ROOT / "results" / "mscc-endpoint-shared-prior-1000").resolve()
 
 
 class SharedEndpointInputError(ValueError):

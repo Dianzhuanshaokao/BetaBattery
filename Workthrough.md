@@ -14,7 +14,7 @@
 
 ## Issue #39（非均质老化机制）
 
-当前进度见该工作树的 `Workthrough.md`：已完成三芯（54/55/71）clean 11D + prior 7D 连续轨迹（cycles 101–500），固定 k 驱动与共享阈值离线筛查完成；三芯均未复现实测 late knee；正式 clean 7D 标定与整芯留出预测尚未启动，等待用户审批 `results/CCCV/issue39_heterogeneity/clean7d_early_approval_request.md`。
+当前进度见该工作树的 `Workthrough.md`：已完成三芯（54/55/71）clean 11D + prior 7D 连续轨迹（cycles 101–500），固定 k 驱动与共享阈值离线筛查完成；三芯均未复现实测 late knee；正式 clean 7D 标定与整芯留出预测尚未启动，等待用户审批 `results/issue-39-heterogeneity/clean7d_early_approval_request.md`。
 
 ## 已完成的仓库治理（2026-12-16）
 

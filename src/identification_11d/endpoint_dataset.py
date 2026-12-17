@@ -2126,7 +2126,7 @@ def _hidden_inputs(config: Mapping[str, Any], *, data_dir: Path, results_dir: Pa
         PROJECT_ROOT,
         cell,
         start,
-        summary_path=results_dir / "11D/closed_loop/posterior_summary.npz",
+        summary_path=results_dir / "11d-closed-loop/posterior_summary.npz",
         records_path=lg_root / "observations/records.csv",
     )
     history = str(pilot.get("protocol_history") or Path(draw.source_member).parts[0])

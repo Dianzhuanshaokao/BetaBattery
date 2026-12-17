@@ -46,8 +46,8 @@ export PYTHONPATH=src:.
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
 
 training_config="${SBI_0P1C_TRAINING_CONFIG:-configs/sbi_0p1c_posterior.json}"
-output_dir="${SBI_0P1C_EVAL_OUTPUT:-results/11D}"
-run_root="${SBI_0P1C_RUN_ROOT:-results/11D/training}"
+output_dir="${SBI_0P1C_EVAL_OUTPUT:-results}"
+run_root="${SBI_0P1C_RUN_ROOT:-results/11d-training}"
 
 # One registered source-drift acceptance, and only this one. Between job 38056
 # publishing and this evaluation, src/identification_11d/startpoint_posterior.py gained two

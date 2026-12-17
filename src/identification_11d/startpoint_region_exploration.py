@@ -71,7 +71,7 @@ def explore_regions(config_path, observation_root, output_root, *, count=20000, 
     """Publish a finite-pool diagnostic ranking, never change or train a prior."""
     config = load_config(config_path)
     observation_root, output_root = Path(observation_root), validate_output_root(output_root)
-    target = output_root / "regions"
+    target = output_root / "11d-regions"
     if target.exists():
         raise FileExistsError(f"refusing to overwrite {target}")
     manifest_path, records_path = observation_root / "manifest.json", observation_root / "records.csv"

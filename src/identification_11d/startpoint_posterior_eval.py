@@ -28,7 +28,7 @@ from identification_11d.startpoint_posterior import Sbi0p1cPosterior, physical_d
 
 
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT_NAME = "posterior_evaluation"
+OUTPUT_NAME = "11d-posterior-evaluation"
 DIMENSION_NAMES = ("log10_D_s_n", "log10_D_s_p", "log10_k_n", "log10_k_p", "D_e", "sigma_e",
                    "log10_R_f", "eps_s_n", "eps_s_p", "theta_n_init", "theta_p_init")
 ARTIFACTS = ("estimator_spec.json",)

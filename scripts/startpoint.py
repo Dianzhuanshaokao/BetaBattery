@@ -107,11 +107,11 @@ def main():
     )
     parser.add_argument("--model-dir", type=Path, default=root / "model/11D/SBI_0.1C")
     parser.add_argument("--accept-source-drift", action="append", metavar="NAME=RATIONALE")
-    parser.add_argument("--output-dir", type=Path, default=results_parent / "11D")
+    parser.add_argument("--output-dir", type=Path, default=results_parent)
     parser.add_argument(
         "--source-audit-root",
         type=Path,
-        default=results_parent / "7D/source_audit/discharge_source_audit",
+        default=results_parent / "7d-source-audit",
     )
     parser.add_argument("--extracted-root", type=Path)
     parser.add_argument("--observation-root", type=Path, default=None)
@@ -309,7 +309,7 @@ def main():
     if args.action == "register":
         report = register_inputs(args.data_root, args.source_audit_root, args.extracted_root, args.output_dir)
     else:
-        report = prepare_observations(args.config, args.output_dir / "inputs", args.extracted_root, args.data_root)
+        report = prepare_observations(args.config, args.output_dir / "11d-inputs", args.extracted_root, args.data_root)
     print(json.dumps(report, indent=2))
 
 

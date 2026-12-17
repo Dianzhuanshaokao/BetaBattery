@@ -76,8 +76,8 @@ from identification_11d.startpoint_prior import PHYSICAL_PRIOR, validate_prior
 
 ROOT = Path(__file__).resolve().parents[2]
 TRAINING_SCOPE = "sbi_0p1c_snpe_nsf_training"
-OUTPUT_NAME = "training"
-PROGRESS_NAME = "training.progress"
+OUTPUT_NAME = "11d-training"
+PROGRESS_NAME = "11d-training.progress"
 EPOCH_LOG_NAME = "epochs.jsonl"
 CHECKPOINT_NAME = "checkpoint.pt"
 RESUME_SUPPORTED = False

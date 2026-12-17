@@ -127,7 +127,7 @@ def prepare_simulations(config_path, budget_path, output_root):
     """Freeze mathematics and provenance only; never solve the DFN here."""
     config_path, budget_path = Path(config_path), Path(budget_path)
     output = validate_output_root(output_root)
-    target = output / "simulation"
+    target = output / "11d-simulations"
     if target.exists():
         raise FileExistsError(f"refusing to overwrite {target}")
     budget = json.loads(budget_path.read_text())
@@ -140,8 +140,9 @@ def prepare_simulations(config_path, budget_path, output_root):
         if lab is None or not output.resolve().is_relative_to(lab):
             raise
         results = Path(os.getenv("BETABATTERY_RESULTS_DIR", ROOT / "results"))
-        output = results / "11D/simulations" / output.name
-        target = output / "simulation"
+        run_name = output.name
+        output = results / "11d-simulations"
+        target = output / run_name
         warnings.warn(f"lab storage unavailable ({error}); fallback to {output}", RuntimeWarning)
         if target.exists():
             raise FileExistsError(f"refusing to overwrite {target}")

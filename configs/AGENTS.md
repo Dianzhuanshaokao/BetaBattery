@@ -34,7 +34,7 @@
 
 [joule_mj1_endpoint_sbi_shared.json](joule_mj1_endpoint_sbi_shared.json)与[joule_mj1_endpoint_sbi_multi_rpt.json](joule_mj1_endpoint_sbi_multi_rpt.json)是共享/多 RPT 终点条件模型的专用合同，引用既有11D prior、NSF/training recipe和固定MJ1物理定义，不复制权威参数值。它们定义同相位完整原生微分物理状态/固定7D/参考/边界条件、训练cell等权缩放、整cell合成分组与固定尝试/更新次数。
 
-2000指optimizer updates而不是2000次遍历所有train rows；共享trainer须精确计数，保留原Adam/loss/batch/clip，条件变换仅fit训练cell。配置存在不代表训练/泛化完成；实际产物与验证见[成果](../Achieve.md)及 [CCCV 结果索引](../results/CCCV/README.md)。
+2000指optimizer updates而不是2000次遍历所有train rows；共享trainer须精确计数，保留原Adam/loss/batch/clip，条件变换仅fit训练cell。配置存在不代表训练/泛化完成；实际产物与验证见[成果](../Achieve.md)及 [CCCV 结果索引](../results/issue-index.md)。
 
 ### Joule老化与RPT语义
 

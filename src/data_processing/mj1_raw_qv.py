@@ -526,7 +526,7 @@ def register_inputs(data_root, audit_root, extracted_root, output_root):
     """Retain all source records and facts; do not infer phases, time or parameters."""
     data_root, audit_root = Path(data_root), Path(audit_root)
     extracted_root, output_root = Path(extracted_root), validate_output_root(output_root)
-    target = output_root / "inputs"
+    target = output_root / "11d-inputs"
     if target.exists():
         raise FileExistsError(f"refusing to overwrite {target}")
     verification_path = data_root / "manifests/joule_discharge_verification.json"

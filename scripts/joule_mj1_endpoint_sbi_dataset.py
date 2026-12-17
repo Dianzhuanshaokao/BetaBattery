@@ -489,7 +489,7 @@ def main() -> int:
         "--interval-index",
         type=Path,
         default=PROJECT_ROOT
-        / "results/7D/interval_campaign/formal_seed7_8_per_interval_corrected/interval_index.json",
+        / "results/7d-interval-campaign/interval_index.json",
     )
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--data-root", type=Path, required=True)

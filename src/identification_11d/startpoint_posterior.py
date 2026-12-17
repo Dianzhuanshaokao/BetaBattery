@@ -395,7 +395,7 @@ class Sbi0p1cPosterior:
     def _default_snapshot_spec(cls, config):
         from project_paths import PROJECT_ROOT, results_root
 
-        results_spec = results_root() / "11D" / "training" / ESTIMATOR_SPEC
+        results_spec = results_root() / "11d-training" / ESTIMATOR_SPEC
         if results_spec.is_file():
             return json.loads(results_spec.read_text())
         train_cfg_path = PROJECT_ROOT / "configs" / "sbi_0p1c_posterior.json"

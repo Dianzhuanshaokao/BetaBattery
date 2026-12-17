@@ -34,7 +34,7 @@ export PYTHONPATH=src:.
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 
 python=/home/zxsun/miniconda3/envs/pp/bin/python
-run_root=results/11D/training
+run_root=results/11d-training
 workers="${SLURM_CPUS_PER_TASK:-1}"
 
 # The same single registered source-drift acceptance the 2026-10-13 evaluation and job 38078 used,
@@ -55,7 +55,7 @@ echo "Workers:  ${workers}"
     --config configs/sbi_0p1c_closed_loop.json \
     --split-config configs/internal/sbi_0p1c_real_split.json \
     --run-root "${run_root}" \
-    --output-dir results/11D \
+    --output-dir results \
     --workers "${workers}" \
     --accept-source-drift "${source_drift}"
 

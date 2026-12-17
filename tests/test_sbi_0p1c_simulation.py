@@ -21,7 +21,7 @@ def frozen(tmp_path):
     path = tmp_path / "budget.json"
     path.write_text(json.dumps(budget))
     prepare_simulations(BASE, path, tmp_path / "run")
-    return tmp_path / "run/simulation"
+    return tmp_path / "run/11d-simulations"
 
 
 def success(theta, config, budget):
@@ -55,7 +55,7 @@ def test_prepare_rejects_wrong_budget_and_cannot_reuse_diagnostic_scope(tmp_path
     path.write_text(json.dumps(budget))
     with pytest.raises(ValueError):
         prepare_simulations(BASE, path, tmp_path / "run")
-    assert not (tmp_path / "run/simulation").exists()
+    assert not (tmp_path / "run/11d-simulations").exists()
 
 
 def test_completed_and_failed_attempts_are_not_replayed_and_full_trace_is_retained(frozen):
@@ -199,7 +199,7 @@ def test_prepare_refuses_existing_run_and_storage_failure(tmp_path, monkeypatch)
     monkeypatch.setattr(module.shutil, "disk_usage", lambda p: type("Disk", (), {"free": 0})())
     with pytest.raises(OSError, match="free space"):
         prepare_simulations(BASE, path, tmp_path / "new")
-    assert not (tmp_path / "new/simulation").exists()
+    assert not (tmp_path / "new/11d-simulations").exists()
 
 
 def test_lab_probe_failure_falls_back_before_any_forward(tmp_path, monkeypatch):
@@ -217,7 +217,7 @@ def test_lab_probe_failure_falls_back_before_any_forward(tmp_path, monkeypatch):
     with pytest.warns(RuntimeWarning, match="fallback"):
         report = prepare_simulations(BASE, path, Path("/data/lab/simulation/BetaBattery/run_fixture"))
     assert report["storage"]["lab_fallback_used"] is True
-    assert Path(report["run_root"]) == tmp_path / "results/11D/simulations/run_fixture/simulation"
+    assert Path(report["run_root"]) == tmp_path / "results/11d-simulations/run_fixture"
     assert not (Path(report["run_root"]) / "shards").exists()
 
 

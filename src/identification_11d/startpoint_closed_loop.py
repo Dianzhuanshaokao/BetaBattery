@@ -50,7 +50,7 @@ SPREAD_DIMENSION = 10
 CHECKPOINTS = (100, 200, 300, 400, 500)
 PIECES = ("development", "validation", "test")
 OBSERVATION_NAME = "observation_qv.npy"
-OUTPUT_NAME = "closed_loop"
+OUTPUT_NAME = "11d-closed-loop"
 DIMENSION_NAMES = ("log10_D_s_n", "log10_D_s_p", "log10_k_n", "log10_k_p", "D_e", "sigma_e",
                    "log10_R_f", "eps_s_n", "eps_s_p", "theta_n_init", "theta_p_init")
 SUMMARY_METRICS = ("voltage_rmse_v", "mean_voltage_delta_v", "capacity_delta_ah",

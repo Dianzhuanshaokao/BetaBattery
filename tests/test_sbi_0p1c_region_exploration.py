@@ -139,9 +139,9 @@ def test_exploration_publishes_reproducible_pool_and_actual_representatives(regi
     assert report["backbone_is_complete_cccv"] is False
     assert report["prior_changed"] is False
     assert [r["cell_id"] for r in report["representatives"]] == [1, 2, 3]
-    pool = np.load(output / "regions/pool_coordinates_11.npy")
+    pool = np.load(output / "11d-regions/pool_coordinates_11.npy")
     assert pool.shape == (32, 11)
-    candidates = pd.read_csv(output / "regions/ranked_candidates.csv")
+    candidates = pd.read_csv(output / "11d-regions/ranked_candidates.csv")
     assert set(candidates.target) == {"minimum", "median", "maximum"}
     for row in candidates.itertuples():
         assert row.voltage_rmse_v >= 0
@@ -149,7 +149,7 @@ def test_exploration_publishes_reproducible_pool_and_actual_representatives(regi
     with pytest.raises(FileExistsError, match="overwrite"):
         explore_regions(ROOT / "configs/sbi_0p1c_prior.json", registered_curves,
                         output, count=32, seed=1, max_proposals=4096)
-    assert np.array_equal(pool, np.load(output / "regions/pool_coordinates_11.npy"))
+    assert np.array_equal(pool, np.load(output / "11d-regions/pool_coordinates_11.npy"))
 
 
 def test_exploration_rejects_changed_source_array_without_half_output(registered_curves, tmp_path):
@@ -158,5 +158,5 @@ def test_exploration_rejects_changed_source_array_without_half_output(registered
     with pytest.raises(ValueError, match="observation.*changed"):
         explore_regions(ROOT / "configs/sbi_0p1c_prior.json", registered_curves,
                         output, count=32, seed=1, max_proposals=4096)
-    assert not (output / "regions").exists()
+    assert not (output / "11d-regions").exists()
     assert not list(output.glob(".*staging*"))

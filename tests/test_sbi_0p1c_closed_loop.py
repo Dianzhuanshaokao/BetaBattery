@@ -425,7 +425,7 @@ def test_publication_writes_every_artifact_and_refuses_to_overwrite(tmp_path):
     report = run_closed_loop(CONFIG, split, root, tmp_path / "run", output,
                              posterior=posterior, runner=fake_forward, workers=1)
     target = Path(report["output_directory"])
-    assert target == output / "closed_loop"
+    assert target == output / "11d-closed-loop"
     for name in ("metrics.csv", "summary.json", "report.md", "failures.csv", "posterior_summary.npz",
                  "simulated_qv.npz", "rms_by_checkpoint.png", "capacity_delta.png",
                  "rms_by_piece.png", "representative_overlays.png", "manifest.json"):
@@ -475,7 +475,7 @@ def test_source_validation_failure_does_not_publish_closed_loop(tmp_path):
         run_closed_loop(CONFIG, split, root, tmp_path / "run", output,
                         posterior=posterior, runner=fake_forward, workers=1,
                         before_publish=reject_publication)
-    assert not (output / "closed_loop").exists()
+    assert not (output / "11d-closed-loop").exists()
 
 
 def test_publication_counts_the_failures_it_could_not_solve(tmp_path):

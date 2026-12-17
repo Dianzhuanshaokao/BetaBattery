@@ -247,7 +247,7 @@ def test_publication_writes_the_overlay_and_refuses_to_overwrite(tmp_path):
         CONFIG, split_config(tmp_path), root, tmp_path / "run", output,
         sampler=lambda observation: draws, runner=fake_forward)
     target = Path(report["output_directory"])
-    assert target == output / "real_identification"
+    assert target == output / "11d-real-identification"
     for name in ("identification_report.json", "posterior_draws.npy", "overlay.png", "forwards.npz",
                  "manifest.json"):
         assert (target / name).is_file(), name
@@ -273,7 +273,7 @@ def test_source_validation_failure_does_not_publish_identification(tmp_path):
             CONFIG, split_config(tmp_path), root, tmp_path / "run", output,
             sampler=lambda observation: in_domain_draws(), runner=fake_forward,
             before_publish=reject_publication)
-    assert not (output / "real_identification").exists()
+    assert not (output / "11d-real-identification").exists()
 
 
 def test_registered_seed_reproduces_posterior_draws(tmp_path, monkeypatch):

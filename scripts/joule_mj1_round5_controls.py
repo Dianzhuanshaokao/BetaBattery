@@ -59,7 +59,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        help="exclusive output directory under RESULTS_ROOT/CCCV/issue33_digital_twin/round5",
+        help="exclusive output directory under RESULTS_ROOT/issue-33-digital-twin/round5",
     )
     return parser
 
@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     data_root = args.data_root.expanduser().resolve()
     results_root = args.results_root.expanduser().resolve()
-    round5_root = results_root / "CCCV/issue33_digital_twin/round5"
+    round5_root = results_root / "issue-33-digital-twin/round5"
     try:
         if args.render_report:
             report_path = (

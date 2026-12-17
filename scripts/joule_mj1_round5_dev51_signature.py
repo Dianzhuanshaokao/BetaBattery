@@ -20,7 +20,7 @@ from cccv_simulation.round5_dev51_signature import (  # noqa: E402
 )
 
 
-DEFAULT_OUTPUT_RELATIVE = Path("CCCV/issue33_digital_twin/round5/round2_dev51_signature")
+DEFAULT_OUTPUT_RELATIVE = Path("issue-33-digital-twin/round5/round2_dev51_signature")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -43,7 +43,7 @@ def _parser() -> argparse.ArgumentParser:
         "--output-dir",
         type=Path,
         help=(
-            "output directory (default: RESULTS_ROOT/CCCV/issue33_digital_twin/"
+            "output directory (default: RESULTS_ROOT/issue-33-digital-twin/"
             "round5/round2_dev51_signature)"
         ),
     )

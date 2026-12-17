@@ -26,14 +26,14 @@ from cccv_simulation.perf_profiler import COUNT_NAMES, PHASE_NAMES, RuntimeProfi
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUTPUT_RELATIVE = Path("CCCV/issue36_perf/round1_baseline")
-DEFAULT_STAGING_RELATIVE = Path("CCCV/issue36_perf/.staging_round1_baseline")
+DEFAULT_OUTPUT_RELATIVE = Path("issue-36-perf/round1_baseline")
+DEFAULT_STAGING_RELATIVE = Path("issue-36-perf/.staging_round1_baseline")
 
-P1_02_CELL8_DIR = Path("MSCC/joule_mj1_cccv_stage_a_uniform_native/p1_02/cell_8")
+P1_02_CELL8_DIR = Path("issue-31-stage-a/p1_02/cell_8")
 RPT200_CHECKPOINT_REL = P1_02_CELL8_DIR / "rpt_200/continuation_tail/endpoint_checkpoint.json"
 RPT300_CYCLES_DIR_REL = P1_02_CELL8_DIR / "rpt_300"
 
-R4_PHYS_DIR_REL = Path("CCCV/issue33_digital_twin/round4/physical_accuracy")
+R4_PHYS_DIR_REL = Path("issue-33-digital-twin/round4/physical_accuracy")
 PRE_RPT400_CHECKPOINT_REL = R4_PHYS_DIR_REL / "pre_rpt400_state/endpoint_checkpoint.json"
 RPT400_JSON_REL = R4_PHYS_DIR_REL / "rpt400.json"
 PHYSICAL_RECORDS_REL = R4_PHYS_DIR_REL / "physical_records.jsonl"

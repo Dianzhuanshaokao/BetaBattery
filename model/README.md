@@ -4,7 +4,7 @@
 
 ## 0. 11D 模型规则
 
-- **当前唯一在用的 11D 模型**：`model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/`（条件 11D，给 CCCV 区间 `--seven-d-mode cccv_model` 默认使用；模型已通过 M1 起点容量误差 <5 mAh 门槛：`results/MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_m1/conditional_11d_r1r2/` 下 `m1_val9_anchored_q25_mmse` 9/9、`m1_dev12_q25_mmse` 24/24、`m1_p1_6_and_val6_q25_mmse` 12/12 通过）。
+- **当前唯一在用的 11D 模型**：`model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/`（条件 11D，给 CCCV 区间 `--seven-d-mode cccv_model` 默认使用；模型已通过 M1 起点容量误差 <5 mAh 门槛：`results/issue-31-stage-a/stage_a_m1/conditional_11d_r1r2/` 下 `m1_val9_anchored_q25_mmse` 9/9、`m1_dev12_q25_mmse` 24/24、`m1_p1_6_and_val6_q25_mmse` 12/12 通过）。
 - **`model/11D/` 下只放这一个 11D 参数辨识模型**（包含 `estimator.pt`、`estimator_spec.json`、`README.md` 与容量代理 `.joblib`），不再放其他 11D 模型或实验版本。
 - **开发版本**：在新分支/工作树里训练 11D 开发模型，必须先通过 M1 门槛（同芯起点 RPT 实测 0.1C Q–V 辨识后独立回放，模拟容量与实测容量之差绝对值 <5 mAh）。通过后，工作树合入 `feat/digital-twin` 时用开发版**覆盖** `model/11D/` 下的这一个模型（替换目录内容并更新本 README 的 SHA-256）。未过 M1 的版本不得进入 `model/11D/`。
 - 历史模型（`SBI_0.1C` 快照、`endpoint_sbi_multi_rpt_deepened`、`endpoint_sbi_deepened` 等）不再放在 `model/11D/`，需要时从 git 历史恢复（如 `SBI_0.1C` 权重从 `c7ace8d` 提取）。
@@ -31,7 +31,7 @@
     python scripts/joule_mj1_cccv_interval.py \
       --cell-id <id> --start-rpt <200|300|400> --end-rpt <300|400|500> \
       --seven-d-mode cccv_model --checkpoint-path <endpoint_checkpoint.json> \
-      --output-dir results/CCCV/<run_name>
+      --output-dir results/issue-33-digital-twin/<run_name>
   ```
 - **历史模型恢复**：实验性 7D-E v6/v7、Wave 3–9 的归档结果与脚本已在 2026-12-17 清理，需要时用 `git show pre-governance-20261216:<路径>` 或对应提交恢复。
 - 快照模型 `SBI_0.1C`：权重可从 `c7ace8d` 提取到独立目录后经 `--model-dir` 指定。

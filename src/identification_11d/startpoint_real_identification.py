@@ -44,7 +44,7 @@ FORWARD_LABELS = ("posterior_mean", "posterior_draw_low", "posterior_draw_high")
 SPREAD_DIMENSION = 10
 CHECKPOINTS = (100, 200, 300, 400, 500)
 OBSERVATION_NAME = "observation_qv.npy"
-OUTPUT_NAME = "real_identification"
+OUTPUT_NAME = "11d-real-identification"
 REQUIRED_ARTIFACTS = ("identification_report.json", "posterior_draws.npy", "forwards.npz",
                       "overlay.png", "manifest.json")
 DIMENSION_NAMES = ("log10_D_s_n", "log10_D_s_p", "log10_k_n", "log10_k_p", "D_e", "sigma_e",

@@ -51,12 +51,12 @@
 
 - 手工工作树放项目根 `worktrees/<任务名>/`（已 gitignore）；T3 会话的工作树放 `~/.t3/worktrees/BetaBattery/`。
 - 科学输出统一写主树的 `results/`（用 `BETABATTERY_RESULTS_DIR` 或项目路径参数指向）。
-- 新结果目录按 `results/CCCV/<issueN>_<用途>/` 命名，不再新增 wave/stage/round 顶层目录。失败或中间产物放 `failed_runs/` 或 `scratch/`。
+- 新结果目录按前缀命名：`results/issue-<N>-<用途>/`、`results/11d-*`、`results/7d-*`、`results/mscc-*`，不再新增 wave/stage/round 顶层目录。失败或中间产物放 `failed_runs/` 或 `scratch/`。
 
 ## 6. 11D 模型与 results 目录
 
 - `model/11D/` 只放一个 11D 参数辨识模型（当前为 `joule_mj1_stage_a_m1_conditional_11d_r1r2`）。开发版本必须先过 M1 门槛（起点容量误差 <5 mAh），工作树合入 `feat/digital-twin` 时覆盖该模型并更新 SHA。
-- `results/` 只放仿真信息、代表性图、REPORT.md 和 README.md，不放 `.py` 等代码文件；脚本放 `results_scripts/` 或 `scratch/`（不进 Git）。
+- `results/` 只放仿真信息、代表性图、REPORT.md 和 README.md，不放 `.py` 等代码文件；脚本放 `scratch/`（已纳入 Git 跟踪）或 `scripts/`。
 
 ## 7. 提交与合并
 

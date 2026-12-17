@@ -179,24 +179,24 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
         pool_dir = _rooted(args.pool_dir)
     elif rpt_cycle_req == 200:
         pool_dir = (
-            PROJECT_ROOT / f"results/MSCC/endpoint_shared_prior_1000_spatial_product/cell_{args.cell_id}"
+            PROJECT_ROOT / f"results/mscc-endpoint-shared-prior-1000/cell_{args.cell_id}"
         ).resolve()
     else:
         pool_dir = (
             PROJECT_ROOT
-            / f"results/MSCC/endpoint_shared_prior_1000_spatial_product/multi_rpt/rpt_{rpt_cycle_req}/cell_{args.cell_id}"
+            / f"results/mscc-endpoint-shared-prior-1000/multi_rpt/rpt_{rpt_cycle_req}/cell_{args.cell_id}"
         ).resolve()
     if args.checkpoint is not None:
         checkpoint_path = _rooted(args.checkpoint)
     elif rpt_cycle_req == 200:
         checkpoint_path = (
             PROJECT_ROOT
-            / f"results/MSCC/endpoint_shared_native/cell_{args.cell_id}/interval/endpoint_full_charge/endpoint_checkpoint.json"
+            / f"results/mscc-endpoint-shared-native/cell_{args.cell_id}/interval/endpoint_full_charge/endpoint_checkpoint.json"
         ).resolve()
     else:
         checkpoint_path = (
             PROJECT_ROOT
-            / f"results/MSCC/endpoint_shared_native/multi_rpt/rpt_{rpt_cycle_req}/cell_{args.cell_id}/interval/endpoint_full_charge/endpoint_checkpoint.json"
+            / f"results/mscc-endpoint-shared-native/multi_rpt/rpt_{rpt_cycle_req}/cell_{args.cell_id}/interval/endpoint_full_charge/endpoint_checkpoint.json"
         ).resolve()
     candidate_spec_path = (
         _rooted(args.candidate_spec)

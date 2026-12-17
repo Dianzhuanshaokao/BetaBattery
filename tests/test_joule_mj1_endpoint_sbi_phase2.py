@@ -572,7 +572,7 @@ def test_shard_merge_and_shared_mixture_config_checks(tmp_path):
 
     ckpt_file = tmp_path / "endpoint_checkpoint.json"
     ckpt_file.write_text("{}", encoding="utf-8")
-    spec_7d_path = results_root() / "7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_1_rpt_100_200_draw_0.json"
+    spec_7d_path = results_root() / "7d-interval-posterior/selection/candidate_specs/cell_1_rpt_100_200_draw_0.json"
     spec_7d = json.loads(spec_7d_path.read_text(encoding="utf-8"))
     manifest = {"num_shards": 2, "mixture_tiers": [[None, 0.2], [4.14, 0.3], [4.175, 0.5]]}
     entry = {

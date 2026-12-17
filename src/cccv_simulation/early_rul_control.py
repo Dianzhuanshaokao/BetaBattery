@@ -36,7 +36,7 @@ WITHIN_500_DOMAIN_STATUS = "within_observed_500_cycle_domain"
 CENSORED_BEYOND_500_STATUS = "censored_beyond_500_cycles_not_observed_label"
 
 # Empirically calibrated single-interval 0.1C RMSE (Ah) from pure dev57 LOO audit
-# (`results/CCCV/issue33_digital_twin/offline_audit/audit_metrics.json`).
+# (`results/issue-33-digital-twin/offline_audit/audit_metrics.json`).
 DEFAULT_INTERVAL_STD_AH_BY_K: Mapping[int, float] = MappingProxyType(
     {
         0: 0.010694,

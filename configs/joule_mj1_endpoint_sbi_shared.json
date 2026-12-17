@@ -6,8 +6,8 @@
     "prior": "configs/sbi_0p1c_prior.json",
     "training_recipe": "configs/sbi_0p1c_posterior.json",
     "fixed_physics": "configs/cell_specs/lg_mj1_spec.py",
-    "source_11d_interval_index": "results/7D/interval_campaign/formal_seed7_8_per_interval_corrected/interval_index.json",
-    "source_7d_candidate_root": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs"
+    "source_11d_interval_index": "results/7d-interval-campaign/interval_index.json",
+    "source_7d_candidate_root": "results/7d-interval-posterior/selection/candidate_specs"
   },
   "expected_initialization_semantics": "accepted_handoff_then_particle_projection",
   "scope": {
@@ -37,7 +37,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_8_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_8_rpt_100_200_draw_0.json"
     },
     {
       "cell_id": 21,
@@ -47,7 +47,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_21_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_21_rpt_100_200_draw_0.json"
     },
     {
       "cell_id": 33,
@@ -57,7 +57,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_33_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_33_rpt_100_200_draw_0.json"
     },
     {
       "cell_id": 47,
@@ -67,7 +67,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_47_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_47_rpt_100_200_draw_0.json"
     },
     {
       "cell_id": 60,
@@ -77,7 +77,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_60_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_60_rpt_100_200_draw_0.json"
     },
     {
       "cell_id": 77,
@@ -87,7 +87,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_77_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_77_rpt_100_200_draw_0.json"
     },
     {
       "cell_id": 12,
@@ -97,7 +97,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_12_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_12_rpt_100_200_draw_0.json"
     },
     {
       "cell_id": 38,
@@ -107,7 +107,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_38_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_38_rpt_100_200_draw_0.json"
     },
     {
       "cell_id": 73,
@@ -117,7 +117,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_73_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_73_rpt_100_200_draw_0.json"
     },
     {
       "cell_id": 22,
@@ -127,7 +127,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_22_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_22_rpt_100_200_draw_0.json"
     },
     {
       "cell_id": 43,
@@ -137,7 +137,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_43_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_43_rpt_100_200_draw_0.json"
     },
     {
       "cell_id": 66,
@@ -147,7 +147,7 @@
       "source_11d_role": "posterior_summary_mean_at_start_rpt",
       "source_7d_role": "posterior_validation_draw",
       "source_7d_draw_index": 0,
-      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_66_rpt_100_200_draw_0.json"
+      "source_7d_spec_path": "results/7d-interval-posterior/selection/candidate_specs/cell_66_rpt_100_200_draw_0.json"
     }
   ],
   "condition_representation": {
@@ -199,5 +199,5 @@
     "terminal_requirement": "all 12 endpoint pools terminal and source context validated before training"
   },
   "model_artifact_root": "model/11D/endpoint_sbi_shared_cross_cell_12cell",
-  "results_root": "results/CCCV/endpoint_sbi_shared_cross_cell_12cell"
+  "results_root": "results/endpoint-sbi-shared-12cell"
 }

@@ -57,7 +57,10 @@ data/**
 # Approved compact Joule Q-V observations derived from audited source members.
 !data/LG_MJ1/observations/
 !data/LG_MJ1/observations/**
-scratch/
+scratch/**/.venv*/
+scratch/**/__pycache__/
+scratch/kaiti_figs/parameter_shap_qa/
+scratch/mscc_figs/qa/
 .superpowers/
 
 # Local weights for the frozen CCCV conditional 11D package
