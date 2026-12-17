@@ -45,7 +45,7 @@ def test_cccv_checkpoint_resolver_uses_cccv_tree_and_allows_explicit_archive(tmp
     ) is None
 
     cccv_checkpoint = (
-        results / "CCCV/cell_8/rpt_400/endpoint_full_charge/endpoint_checkpoint.json"
+        results / "issue-33-digital-twin/cell_8/rpt_400/endpoint_full_charge/endpoint_checkpoint.json"
     )
     cccv_checkpoint.parent.mkdir(parents=True)
     cccv_checkpoint.write_text("{}", encoding="utf-8")

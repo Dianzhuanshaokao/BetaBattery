@@ -28,7 +28,7 @@ def resolve_cccv_checkpoint_path(
 
     candidate = (
         Path(results_dir)
-        / f"CCCV/cell_{cell_id}/rpt_{rpt_cycle}/endpoint_full_charge/endpoint_checkpoint.json"
+        / f"issue-33-digital-twin/cell_{cell_id}/rpt_{rpt_cycle}/endpoint_full_charge/endpoint_checkpoint.json"
     ).resolve()
     if candidate.is_file():
         return candidate
