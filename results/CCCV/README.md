@@ -4,12 +4,12 @@
 
 ## 目录
 
-| 目录 | 作用 | 入口 |
-| --- | --- | --- |
-| `issue33_digital_twin/` | #33 数字孪生：反事实分叉、动作条件化退化预测、早期寿命、第 2–5 轮实测精度 | [第二轮](issue33_digital_twin/round2/summary.md)、[第三轮](issue33_digital_twin/round3/summary.md)、[第四轮](issue33_digital_twin/round4/summary.md)、[第五轮](issue33_digital_twin/round5/round5_round2_controls_report.md)、[Track B](issue33_digital_twin/track_b_full_rollout/summary.md)、[Track C](issue33_digital_twin/track_c_degradation/summary.md)、[Track D](issue33_digital_twin/track_d_early_rul/summary.md)、[离线审计](issue33_digital_twin/offline_audit/summary.md) |
-| `issue36_perf/` | #36 加速仿真基准：单核 2.68×、完整 RPT400 1.63×、16 核 26.3×，结果位级一致 | [基线](issue36_perf/round1_baseline/baseline_report.md)、[消融](issue36_perf/round2_ablation/ablation_report.md)、[扩展](issue36_perf/round3_scaling/scaling_report.md) |
-| `issue37_nonlinear_degradation/` | #37 非线性衰减双支路小试（已关闭，作为 #39 历史证据） | [README](issue37_nonlinear_degradation/README.md) |
-| `issue39_heterogeneity/`、`issue39_first_round/`、`issue39_development/` | #39 非均质老化机制的机制轨迹、配对分析、首轮筛查与开发记录 | [机制报告](issue39_heterogeneity/clean7d_early_conditioning_report.md)、[首轮报告](issue39_first_round/issue39_first_round_report.md) |
+| 目录 | 作用 | Issue | 入口 |
+| --- | --- | --- | --- |
+| `issue33_digital_twin/` | 数字孪生：反事实分叉、动作条件化退化预测、早期寿命、第 2–5 轮实测精度 | #33 | [第二轮](issue33_digital_twin/round2/summary.md)、[第三轮](issue33_digital_twin/round3/summary.md)、[第四轮](issue33_digital_twin/round4/summary.md)、[第五轮](issue33_digital_twin/round5/round5_round2_controls_report.md)、[Track B](issue33_digital_twin/track_b_full_rollout/summary.md)、[Track C](issue33_digital_twin/track_c_degradation/summary.md)、[Track D](issue33_digital_twin/track_d_early_rul/summary.md)、[离线审计](issue33_digital_twin/offline_audit/summary.md) |
+| `issue36_perf/` | 加速仿真基准：单核 2.68×、完整 RPT400 1.63×、16 核 26.3×，结果位级一致 | #36 | [基线](issue36_perf/round1_baseline/baseline_report.md)、[消融](issue36_perf/round2_ablation/ablation_report.md)、[扩展](issue36_perf/round3_scaling/scaling_report.md) |
+| `issue37_nonlinear_degradation/` | 非线性衰减双支路小试（已关闭，作为 #39 历史证据） | #37 | [README](issue37_nonlinear_degradation/README.md) |
+| `issue39_heterogeneity/`、`issue39_first_round/`、`issue39_development/` | 非均质老化机制的机制轨迹、配对分析、首轮筛查与开发记录 | #39 | [机制报告](issue39_heterogeneity/clean7d_early_conditioning_report.md)、[首轮报告](issue39_first_round/issue39_first_round_report.md) |
 
 ## 结论摘要
 
