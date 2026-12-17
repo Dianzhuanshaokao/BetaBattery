@@ -52,8 +52,8 @@
 ### 5.1 位置与命名
 
 - T3 Code 使用默认全局目录 `~/.t3/worktrees/BetaBattery/`。项目根下的 `worktrees` 是指向该目录的软链接（已 gitignore），方便从项目里直接访问；工作树实际位置在 `~/.t3/worktrees/BetaBattery/feat-issue-<N>-<hash>/`。
-- 一个任务 = 一个 issue = 一个分支 = 一个工作树 = 一个会话；分支统一 `feat/issue-<N>`。T3 按首条消息自动起的分支名在会话第一步用 `git branch -m feat/issue-<N>` 改掉；历史遗留分支（如 `feat/heterogeneous-model` 对应 #39）在用户确认后改名。
-- 主检出（`/home/zxsun/BetaBattery`）保持开发分支 `feat/digital-twin`，只用于合并和主树文档/结果维护。Git 限制同一分支不能同时在两个检出里；因此 `feat/digital-twin` 只在主树检出，各 issue 分支在各自工作树里并行开发（如 `feat/issue-38` 与 #39 的 `feat/heterogeneous-model`），开发完成后一次一个合入 `feat/digital-twin`，每合一个跑测试、更新主树结果，再合下一个。
+- 一个任务 = 一个 issue = 一个分支 = 一个工作树 = 一个会话；本地开发分支统一 `feat/issue-<N>`。T3 按首条消息自动起的分支名在会话第一步用 `git branch -m feat/issue-<N>` 改掉；上游协作分支名按上游约定保留（如 #39 的上游分支 `origin/feat/Heterogeneous-model`），推送合并时按上游分支名发布。
+- 主检出（`/home/zxsun/BetaBattery`）保持开发分支 `feat/digital-twin`，只用于合并和主树文档/结果维护。Git 限制同一分支不能同时在两个检出里；因此 `feat/digital-twin` 只在主树检出，各 issue 分支在各自工作树里并行开发（如 `feat/issue-38` 与 `feat/issue-39`），开发完成后一次一个合入 `feat/digital-twin`，每合一个跑测试、更新主树结果，再合下一个。
 - 新工作树里 `data/LG_MJ1/raw`、`data/LG_MJ1/cleaned`、`data/VITO_MJ1/raw`、`data/VITO_MJ1/cleaned`、`data/VITO_MJ1/inference_MJ1_new_200.pkl` 和 `model/11D/.../estimator.pt`、`train9_q25_local_phys_mmse_cell_equal.joblib` 默认不存在（被 ignore 的大文件不进工作树）；按需在工作树内建只读软链接指向主树（见 5.3），不复制。
 
 ### 5.2 工作树本机记录（不提交）

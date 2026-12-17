@@ -6,7 +6,7 @@
 - 已收尾并合入：Stage A CCCV 引擎（Issue #31）、数字孪生 Path 1 边界（Issue #33）、单核优化与多进程基准（Issue #36，单核单圈 5.304→1.977 s，16 核 1541.6 轨/小时）。test48 已用完并封存，不再使用。
 - 活跃工作树（2 个）：
   - Issue #38：分支 `feat/issue-38`，工作树 `/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-38-1cd9999ff4dbca83`
-  - Issue #39：分支 `feat/heterogeneous-model`，工作树 `/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`
+  - Issue #39：分支 `feat/issue-39`，工作树 `/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`（上游协作分支 `origin/feat/Heterogeneous-model` 保留，待推送合并）
 
 ## Issue #38（非等温 / 可逆容量机制）
 
@@ -18,7 +18,7 @@
 
 ## 已完成的仓库治理（2026-12-16）
 
-- 分支从 35 个清理到 4 个（`feat/digital-twin`、`feat/issue-38`、`feat/heterogeneous-model`、`master`），工作树从 21 个清理到 3 个检出（主树 + #38 + #39）。
+- 分支从 35 个清理到 4 个（`feat/digital-twin`、`feat/issue-38`、`feat/issue-39`、`master`），工作树从 21 个清理到 3 个检出（主树 + #38 + #39）。
 - 已停用 V2.5/V2.4.2 工作流：`workflows/` 代码从仓库移除，`~/.t3/workflows/` 下已部署文件移到 `~/.t3/workflows-disabled/`。
 - 旧 results 目录与旧 slurm 日志已清理（归档目录已按用户要求删除）。
 - 备份：GitHub tag `pre-governance-20261216`；git bundle `/home/zxsun/backups/pre-gov-20261216/BetaBattery-allrefs-20261216.bundle`。
