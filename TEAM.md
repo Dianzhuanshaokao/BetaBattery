@@ -51,10 +51,10 @@
 
 ### 5.1 位置与命名
 
-- T3 Code 全局工作树目录已设为 `/home/zxsun/BetaBattery/worktrees`（`~/.t3/userdata/settings.json` 的 `worktreesDirectory`）。T3 新建的 issue 会话工作树实际位置为 `worktrees/BetaBattery/feat-issue-<N>-<hash>/`（已 gitignore，不提交）。
-- 一个任务 = 一个 issue = 一个分支 = 一个工作树 = 一个会话；分支统一 `feat/issue-<N>`。T3 按首条消息自动起的分支名在会话第一步用 `git branch -m feat/issue-<N>` 改掉；历史遗留分支（如 `feat/heterogeneous-model` 对应 #39）保持原样直到合入。
-- 旧位置 `~/.t3/worktrees/BetaBattery/<name>` 已用 `git worktree move` 移到项目 `worktrees/` 下；旧路径保留兼容软链接，清理时一并移除。
-- 新工作树里 `data/LG_MJ1/raw`、`data/LG_MJ1/cleaned`、`data/VITO_MJ1/raw`、`data/VITO_MJ1/cleaned`、`data/VITO_MJ1/inference_MJ1_new_200.pkl` 和 `model/11D/.../estimator.pt`、`train9_q25_local_phys_mmse_cell_equal.joblib` 默认不存在（被 ignore 的大文件不进工作树）；按需在工作树内建软链接指向主树（见 5.3），不复制。
+- T3 Code 使用默认全局目录 `~/.t3/worktrees/BetaBattery/`。项目根下的 `worktrees` 是指向该目录的软链接（已 gitignore），方便从项目里直接访问；工作树实际位置在 `~/.t3/worktrees/BetaBattery/feat-issue-<N>-<hash>/`。
+- 一个任务 = 一个 issue = 一个分支 = 一个工作树 = 一个会话；分支统一 `feat/issue-<N>`。T3 按首条消息自动起的分支名在会话第一步用 `git branch -m feat/issue-<N>` 改掉；历史遗留分支（如 `feat/heterogeneous-model` 对应 #39）在用户确认后改名。
+- 主检出（`/home/zxsun/BetaBattery`）保持开发分支 `feat/digital-twin`。同一分支不能同时在主检出和工作树里检出；并行开发只能通过不同分支 + 不同工作树进行（如 `feat/issue-38`、`feat/issue-39` 各自工作树并行），开发完成后按一次一个的顺序合入 `feat/digital-twin`。
+- 新工作树里 `data/LG_MJ1/raw`、`data/LG_MJ1/cleaned`、`data/VITO_MJ1/raw`、`data/VITO_MJ1/cleaned`、`data/VITO_MJ1/inference_MJ1_new_200.pkl` 和 `model/11D/.../estimator.pt`、`train9_q25_local_phys_mmse_cell_equal.joblib` 默认不存在（被 ignore 的大文件不进工作树）；按需在工作树内建只读软链接指向主树（见 5.3），不复制。
 
 ### 5.2 工作树本机记录（不提交）
 
@@ -67,11 +67,11 @@
 
 ### 5.3 新 issue 会话启动清单
 
-1. 在 T3 里从 `feat/digital-twin` 新建 worktree 会话；确认工作树在 `worktrees/BetaBattery/` 下。
+1. 在 T3 里从 `feat/digital-twin` 新建 worktree 会话；确认工作树在 `~/.t3/worktrees/BetaBattery/` 下（`worktrees/` 软链接可直接看到）。
 2. 分支改名：`git branch -m feat/issue-<N>`；把分支、基线 SHA、工作树路径写进 `开发分支.md`，按模板写 `TASK.md`。
-3. 建数据/模型软链接（按需；`$W` 换成实际工作树路径）：
+3. 建只读数据/模型软链接（按需；`$W` 用 `worktrees/feat-issue-<N>-<hash>`）：
    ```bash
-   W=worktrees/BetaBattery/feat-issue-<N>-<hash>
+   W=worktrees/feat-issue-<N>-<hash>
    ln -sfn /home/zxsun/BetaBattery/data/LG_MJ1/raw $W/data/LG_MJ1/raw
    ln -sfn /home/zxsun/BetaBattery/data/LG_MJ1/cleaned $W/data/LG_MJ1/cleaned
    ln -sfn /home/zxsun/BetaBattery/data/VITO_MJ1/raw $W/data/VITO_MJ1/raw
@@ -80,16 +80,20 @@
    ln -sfn /home/zxsun/BetaBattery/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator.pt $W/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator.pt
    ln -sfn /home/zxsun/BetaBattery/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/train9_q25_local_phys_mmse_cell_equal.joblib $W/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/train9_q25_local_phys_mmse_cell_equal.joblib
    ```
-4. 科学输出统一写主树 `results/`（用 `BETABATTERY_RESULTS_DIR=/home/zxsun/BetaBattery/results` 或项目路径参数指向）；新结果目录按前缀命名：`results/issue-<N>-<用途>/`、`results/11d-*`、`results/7d-*`、`results/mscc-*`，不再新增 wave/stage/round 顶层目录。工作树内 `results/` 默认不作为提交内容。
-5. 失败或中间产物放主树 `results/issue-<N>-*/` 的 `failed_runs/` 或 `scratch/`（已纳入 Git 跟踪的脚本）或工作树 `scratch/`。
+4. 开发阶段的科学输出写**本工作树自己的** `results/`（独立于主树 `results/`，该目录被 git 忽略，不提交）；新结果目录仍按前缀命名：`results/issue-<N>-<用途>/`、`results/11d-*`、`results/7d-*`、`results/mscc-*`，不再新增 wave/stage/round 顶层目录。不要把工作树 `results/` 软链接到主树，也不要在开发阶段直接写主树结果目录。
+5. 失败或中间产物放工作树 `results/` 内 `failed_runs/` 或 `scratch/`（工作树内 `scratch/` 可写本机脚本）。
 6. 阶段收尾更新主树 `Workthrough.md` 与 `Achieve.md`，并按四行模板回贴 Issue。
 
-### 5.4 工作树与分支清理
+### 5.4 合并时更新主树 results
 
-1. 确认工作树干净（`git status`）、未提交改动和 ignored `results/`、`scratch/`、`slurm_logs/` 已保存或移交主树。
-2. 确认分支已合并到 `feat/digital-twin`（`git merge-base --is-ancestor feat/issue-<N> feat/digital-twin` 或 `git cherry`）；强删 `-D`/删远端分支前需用户同意。
-3. 主树执行 `git worktree remove worktrees/BetaBattery/<name>`、`git branch -d feat/issue-<N>`；如旧路径有兼容软链接一并删除；T3 旧线程不再使用后归档。
-4. 记入 `Workthrough.md`；不改写历史 Issue，结论以评论为准。
+1. 在工作树完成开发并通过测试，确认工作树代码干净（`git status`）；本机未提交的结果在 `~/.../worktrees/BetaBattery/<worktree>/results/`。
+2. 合并代码：主树 `git merge feat/issue-<N>`（一次只合一个 issue）。`TASK.md`、`开发分支.md` 在本机被忽略，不会被 `git merge` 带入主树；如发现误被跟踪，先从该工作树 `git rm --cached` 并提交，再合并。
+3. 把该工作树的 `results/` 中与本 issue 相关的最终结果复制到主树 `results/issue-<N>-<用途>/`（合并/更新主树结果索引、代表性报告和图；不要整棵 `results/` 覆盖主树，避免覆盖其它 issue 结果）；再跑主树测试与 `git status` 检查。
+4. 清理分支与工作树：
+   - 先确认未提交改动和 ignored 结果已保存；
+   - 确认分支已合并（`git merge-base --is-ancestor feat/issue-<N> feat/digital-twin` 或 `git cherry`）；
+   - 主树 `git worktree remove <path>`、`git branch -d feat/issue-<N>`，并删除对应本地 `TASK.md`/`开发分支.md`；`--force`、`-D`、删远端分支前需用户同意。
+5. 记入 `Workthrough.md`；不改写历史 Issue，结论以评论为准。
 
 ## 6. 11D 模型与 results 目录
 
