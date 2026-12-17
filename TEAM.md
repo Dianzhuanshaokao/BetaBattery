@@ -53,7 +53,7 @@
 
 - T3 Code 使用默认全局目录 `~/.t3/worktrees/BetaBattery/`。项目根下的 `worktrees` 是指向该目录的软链接（已 gitignore），方便从项目里直接访问；工作树实际位置在 `~/.t3/worktrees/BetaBattery/feat-issue-<N>-<hash>/`。
 - 一个任务 = 一个 issue = 一个分支 = 一个工作树 = 一个会话；分支统一 `feat/issue-<N>`。T3 按首条消息自动起的分支名在会话第一步用 `git branch -m feat/issue-<N>` 改掉；历史遗留分支（如 `feat/heterogeneous-model` 对应 #39）在用户确认后改名。
-- 主检出（`/home/zxsun/BetaBattery`）保持开发分支 `feat/digital-twin`。同一分支不能同时在主检出和工作树里检出；并行开发只能通过不同分支 + 不同工作树进行（如 `feat/issue-38`、`feat/issue-39` 各自工作树并行），开发完成后按一次一个的顺序合入 `feat/digital-twin`。
+- 主检出（`/home/zxsun/BetaBattery`）保持开发分支 `feat/digital-twin`，只用于合并和主树文档/结果维护。Git 限制同一分支不能同时在两个检出里；因此 `feat/digital-twin` 只在主树检出，各 issue 分支在各自工作树里并行开发（如 `feat/issue-38` 与 #39 的 `feat/heterogeneous-model`），开发完成后一次一个合入 `feat/digital-twin`，每合一个跑测试、更新主树结果，再合下一个。
 - 新工作树里 `data/LG_MJ1/raw`、`data/LG_MJ1/cleaned`、`data/VITO_MJ1/raw`、`data/VITO_MJ1/cleaned`、`data/VITO_MJ1/inference_MJ1_new_200.pkl` 和 `model/11D/.../estimator.pt`、`train9_q25_local_phys_mmse_cell_equal.joblib` 默认不存在（被 ignore 的大文件不进工作树）；按需在工作树内建只读软链接指向主树（见 5.3），不复制。
 
 ### 5.2 工作树本机记录（不提交）
@@ -80,7 +80,7 @@
    ln -sfn /home/zxsun/BetaBattery/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator.pt $W/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator.pt
    ln -sfn /home/zxsun/BetaBattery/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/train9_q25_local_phys_mmse_cell_equal.joblib $W/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/train9_q25_local_phys_mmse_cell_equal.joblib
    ```
-4. 开发阶段的科学输出写**本工作树自己的** `results/`（独立于主树 `results/`，该目录被 git 忽略，不提交）；新结果目录仍按前缀命名：`results/issue-<N>-<用途>/`、`results/11d-*`、`results/7d-*`、`results/mscc-*`，不再新增 wave/stage/round 顶层目录。不要把工作树 `results/` 软链接到主树，也不要在开发阶段直接写主树结果目录。
+4. 开发阶段的科学输出写**本工作树自己的** `results/`（独立于主树 `results/`，该目录被 git 忽略，不提交）；新结果目录仍按前缀命名：`results/issue-<N>-<用途>/`、`results/11d-*`、`results/7d-*`、`results/mscc-*`，不再新增 wave/stage/round 顶层目录。不要把工作树 `results/` 整体软链接到主树，也不要在开发阶段直接写主树结果目录。如果某脚本需要主树已归档的大结果作为只读输入（例如 `7d-interval-posterior`），只对那个子目录在工作树里建只读软链接或用参数指向主树对应子目录，输出仍留在工作树自己的 `results/`。
 5. 失败或中间产物放工作树 `results/` 内 `failed_runs/` 或 `scratch/`（工作树内 `scratch/` 可写本机脚本）。
 6. 阶段收尾更新主树 `Workthrough.md` 与 `Achieve.md`，并按四行模板回贴 Issue。
 
