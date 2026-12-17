@@ -47,11 +47,49 @@
 - 不再强制模型席位表、计费池、配额路由、多轮 Advisor/Reviewer 流程，也不再使用已停用的 `workflows/` 和 T3 自动工作流（已移到 `~/.t3/workflows-disabled/`）。
 - 如果确实需要别人帮看代码，用同一个对话里让另一个订阅只看不改，评论用上面四行模板。
 
-## 5. 工作树与结果
+## 5. 工作树、分支与结果
 
-- 手工工作树放项目根 `worktrees/<任务名>/`（已 gitignore）；T3 会话的工作树放 `~/.t3/worktrees/BetaBattery/`。
-- 科学输出统一写主树的 `results/`（用 `BETABATTERY_RESULTS_DIR` 或项目路径参数指向）。
-- 新结果目录按前缀命名：`results/issue-<N>-<用途>/`、`results/11d-*`、`results/7d-*`、`results/mscc-*`，不再新增 wave/stage/round 顶层目录。失败或中间产物放 `failed_runs/` 或 `scratch/`。
+### 5.1 位置与命名
+
+- T3 Code 全局工作树目录已设为 `/home/zxsun/BetaBattery/worktrees`（`~/.t3/userdata/settings.json` 的 `worktreesDirectory`）。T3 新建的 issue 会话工作树实际位置为 `worktrees/BetaBattery/feat-issue-<N>-<hash>/`（已 gitignore，不提交）。
+- 一个任务 = 一个 issue = 一个分支 = 一个工作树 = 一个会话；分支统一 `feat/issue-<N>`。T3 按首条消息自动起的分支名在会话第一步用 `git branch -m feat/issue-<N>` 改掉；历史遗留分支（如 `feat/heterogeneous-model` 对应 #39）保持原样直到合入。
+- 旧位置 `~/.t3/worktrees/BetaBattery/<name>` 已用 `git worktree move` 移到项目 `worktrees/` 下；旧路径保留兼容软链接，清理时一并移除。
+- 新工作树里 `data/LG_MJ1/raw`、`data/LG_MJ1/cleaned`、`data/VITO_MJ1/raw`、`data/VITO_MJ1/cleaned`、`data/VITO_MJ1/inference_MJ1_new_200.pkl` 和 `model/11D/.../estimator.pt`、`train9_q25_local_phys_mmse_cell_equal.joblib` 默认不存在（被 ignore 的大文件不进工作树）；按需在工作树内建软链接指向主树（见 5.3），不复制。
+
+### 5.2 工作树本机记录（不提交）
+
+每个工作树根目录放两个本机记录文件，已在 `.git/info/exclude` 中忽略（`/TASK.md`、`/开发分支.md`），不提交、不合入：
+
+- `TASK.md`：Issue 号与链接、目标、当前阶段、完成标准、约束（封存数据/结果目录/边界）、当前阻塞。
+- `开发分支.md`：分支名、基线、工作树路径、当前 HEAD、未提交改动、结果目录、脚本位置、下一步、提交记录、合并与清理清单。
+
+合入前确认两文件已按需更新；它们只做本机会话记录，正式信息以 `Workthrough.md`、Issue 评论和 `results/` 为准。
+
+### 5.3 新 issue 会话启动清单
+
+1. 在 T3 里从 `feat/digital-twin` 新建 worktree 会话；确认工作树在 `worktrees/BetaBattery/` 下。
+2. 分支改名：`git branch -m feat/issue-<N>`；把分支、基线 SHA、工作树路径写进 `开发分支.md`，按模板写 `TASK.md`。
+3. 建数据/模型软链接（按需；`$W` 换成实际工作树路径）：
+   ```bash
+   W=worktrees/BetaBattery/feat-issue-<N>-<hash>
+   ln -sfn /home/zxsun/BetaBattery/data/LG_MJ1/raw $W/data/LG_MJ1/raw
+   ln -sfn /home/zxsun/BetaBattery/data/LG_MJ1/cleaned $W/data/LG_MJ1/cleaned
+   ln -sfn /home/zxsun/BetaBattery/data/VITO_MJ1/raw $W/data/VITO_MJ1/raw
+   ln -sfn /home/zxsun/BetaBattery/data/VITO_MJ1/cleaned $W/data/VITO_MJ1/cleaned
+   ln -sfn /home/zxsun/BetaBattery/data/VITO_MJ1/inference_MJ1_new_200.pkl $W/data/VITO_MJ1/inference_MJ1_new_200.pkl
+   ln -sfn /home/zxsun/BetaBattery/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator.pt $W/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator.pt
+   ln -sfn /home/zxsun/BetaBattery/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/train9_q25_local_phys_mmse_cell_equal.joblib $W/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/train9_q25_local_phys_mmse_cell_equal.joblib
+   ```
+4. 科学输出统一写主树 `results/`（用 `BETABATTERY_RESULTS_DIR=/home/zxsun/BetaBattery/results` 或项目路径参数指向）；新结果目录按前缀命名：`results/issue-<N>-<用途>/`、`results/11d-*`、`results/7d-*`、`results/mscc-*`，不再新增 wave/stage/round 顶层目录。工作树内 `results/` 默认不作为提交内容。
+5. 失败或中间产物放主树 `results/issue-<N>-*/` 的 `failed_runs/` 或 `scratch/`（已纳入 Git 跟踪的脚本）或工作树 `scratch/`。
+6. 阶段收尾更新主树 `Workthrough.md` 与 `Achieve.md`，并按四行模板回贴 Issue。
+
+### 5.4 工作树与分支清理
+
+1. 确认工作树干净（`git status`）、未提交改动和 ignored `results/`、`scratch/`、`slurm_logs/` 已保存或移交主树。
+2. 确认分支已合并到 `feat/digital-twin`（`git merge-base --is-ancestor feat/issue-<N> feat/digital-twin` 或 `git cherry`）；强删 `-D`/删远端分支前需用户同意。
+3. 主树执行 `git worktree remove worktrees/BetaBattery/<name>`、`git branch -d feat/issue-<N>`；如旧路径有兼容软链接一并删除；T3 旧线程不再使用后归档。
+4. 记入 `Workthrough.md`；不改写历史 Issue，结论以评论为准。
 
 ## 6. 11D 模型与 results 目录
 

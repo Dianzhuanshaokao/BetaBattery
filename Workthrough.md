@@ -5,8 +5,8 @@
 - 分支 `feat/digital-twin`（主树 `/home/zxsun/BetaBattery`）。
 - 已收尾并合入：Stage A CCCV 引擎（Issue #31）、数字孪生 Path 1 边界（Issue #33）、单核优化与多进程基准（Issue #36，单核单圈 5.304→1.977 s，16 核 1541.6 轨/小时）。test48 已用完并封存，不再使用。
 - 活跃工作树（2 个）：
-  - Issue #38：分支 `feat/issue-38`，工作树 `/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-38-1cd9999ff4dbca83`
-  - Issue #39：分支 `feat/heterogeneous-model`，工作树 `/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`
+  - Issue #38：分支 `feat/issue-38`，工作树 `/home/zxsun/BetaBattery/worktrees/BetaBattery/feat-issue-38-1cd9999ff4dbca83`
+  - Issue #39：分支 `feat/heterogeneous-model`，工作树 `/home/zxsun/BetaBattery/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`
 
 ## Issue #38（非等温 / 可逆容量机制）
 

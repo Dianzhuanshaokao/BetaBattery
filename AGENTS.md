@@ -49,11 +49,11 @@
 
 ## 6. 文件、分支与文档
 
-- 一个任务 = 一个 issue = 一个分支 = 一个工作树（`feat/issue-<N>`）；完成后合回 `feat/digital-twin` 并删掉分支和工作树，不要长期积累子分支。
+- 一个任务 = 一个 issue = 一个分支 = 一个工作树（`feat/issue-<N>`）；T3 工作树在项目 `worktrees/BetaBattery/` 下（已 gitignore），分支名由 T3 自动生成时在会话第一步改为 `feat/issue-<N>`；完成后合回 `feat/digital-twin` 并删掉分支、工作树和旧位置兼容软链接，不要长期积累子分支。工作树根目录的 `TASK.md`、`开发分支.md` 是本机记录（`.git/info/exclude` 忽略，不提交），流程与模板见 [TEAM.md](TEAM.md)。
 - 命名用 lower_snake_case，Joule 用 joule_mj1_ 前缀；不要时间戳 run 目录或 new/final/tmp 副本，时间记在 metadata。src 放实现、scripts 放薄 CLI、tests 放正式测试；docs仅文献，.superpowers为本机忽略区。
 - 新结果命名按前缀：有 issue 用 `results/issue-<N>-<用途>/`，模型层用 `results/11d-*` / `results/7d-*` / `results/mscc-*`，全部小写短横线；不再新增顶层 wave/stage/round 目录。结果索引入 [results/README.md](results/README.md)，失败/调试放 `failed_runs/` 或 `scratch/`。`results/` 下只放仿真结果、代表性图与 REPORT/README，不放代码文件（脚本放 `scratch/`（已纳入 Git）或 `scripts/`）。大数组/raw/日志/环境/scratch 不进 Git，不要整目录 force-add。权重放 `model/11D` 或 `model/7D`；`model/11D/` 只放当前唯一一个 11D 参数辨识模型，开发版本必须过 M1 门槛后在工作树合入时覆盖它（见 [model/README.md](model/README.md)）。
 - 阶段收尾时更新 Workthrough.md（只留当前目标、下一步、阻塞）和 Achieve.md（只留有效成果、入口、验证范围与限制）；过程细节放结果索引链接，不在文档里堆流水账。
-- 清理分支/工作树前先确认工作树干净、未归档的 results/model/slurm_logs 已保存、分支已合并（`merge-base --is-ancestor` 或 `git cherry`）；`--force`、`-D`、删远端分支需用户同意。
+- 清理分支/工作树前先确认工作树干净、未归档的 results/model/slurm_logs 已保存、分支已合并（`merge-base --is-ancestor` 或 `git cherry`）；`--force`、`-D`、删远端分支需用户同意。大文件数据与 11D 权重不进工作树，需要时在工作树内建指向主树的软链接，不复制。
 
 ## 7. 运行环境与 Slurm
 
