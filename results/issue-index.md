@@ -10,7 +10,7 @@
 | `issue-33-digital-twin/` | 数字孪生：反事实分叉、动作条件化退化预测、早期寿命、第 2–5 轮实测精度 | #33 | [第二轮](issue-33-digital-twin/round2/summary.md)、[第三轮](issue-33-digital-twin/round3/summary.md)、[第四轮](issue-33-digital-twin/round4/summary.md)、[第五轮](issue-33-digital-twin/round5/round5_round2_controls_report.md)、[Track B](issue-33-digital-twin/track_b_full_rollout/summary.md)、[Track C](issue-33-digital-twin/track_c_degradation/summary.md)、[Track D](issue-33-digital-twin/track_d_early_rul/summary.md)、[离线审计](issue-33-digital-twin/offline_audit/summary.md) |
 | `issue-36-perf/` | 加速仿真基准：单核 2.68×、完整 RPT400 1.63×、16 核 26.3×，结果位级一致 | #36 | [基线](issue-36-perf/round1_baseline/baseline_report.md)、[消融](issue-36-perf/round2_ablation/ablation_report.md)、[扩展](issue-36-perf/round3_scaling/scaling_report.md) |
 | `issue-37-nonlinear-degradation/` | 非线性衰减双支路小试（已关闭，作为 #39 历史证据） | #37 | [README](issue-37-nonlinear-degradation/README.md) |
-| `issue-39-heterogeneity/`、`issue-39-first-round/`、`issue-39-development/` | 非均质老化机制的机制轨迹、配对分析、首轮筛查与开发记录 | #39 | [机制报告](issue-39-heterogeneity/clean7d_early_conditioning_report.md)、[首轮报告](issue-39-first-round/issue39_first_round_report.md) |
+| （Issue #39 尚未关闭） | 非均质老化机制结果暂存工作树 `feat/issue-39` 的 `results/`，关闭并合并后再复制到主树 | #39 | — |
 
 ## 结论摘要
 

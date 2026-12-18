@@ -12,7 +12,7 @@
 | `issue-` | `issue-33-digital-twin/` | 数字孪生：反事实分叉、动作条件化退化预测、早期寿命、第 2–5 轮实测精度 | #33 | — |
 | `issue-` | `issue-36-perf/` | 加速仿真基准：基线 / 消融 / 16 核扩展 | #36 | — |
 | `issue-` | `issue-37-nonlinear-degradation/` | 非线性衰减双支路小试（已关闭，作为 #39 历史证据） | #37 | — |
-| `issue-` | `issue-39-heterogeneity/`、`issue-39-first-round/`、`issue-39-development/` | 非均质老化机制：机制轨迹、配对分析、首轮筛查、开发记录 | #39 | — |
+| `issue-` | — | Issue #39 尚未关闭，非均质老化机制结果暂存工作树 `feat/issue-39` 的 `results/`，关闭合并后再复制到主树 | #39 | — |
 | `11d-` | `11d-closed-loop/` | 401 条 0.1C 曲线闭环辨识（`metrics.csv`、`simulated_qv.npz`、`posterior_summary.npz`） | #5、#12 | 图 1 |
 | `11d-` | `11d-simulations/` | 50,000 条登记先验候选的 DFN 正向仿真（`dataset/` 冻结训练集，`shards/` 原始输出） | #5、#10 | — |
 | `11d-` | `11d-training/` | 200 epoch 训练产物（`estimator_spec.json`、`training_report.json` 等） | #5、#10 | — |
