@@ -31,7 +31,7 @@ Dev51 实测诊断为 15 芯 clear sustained acceleration / 10 芯证据不足 /
 - 仅既有 Dev51 数据离线核对：Cell54/55/81 表型（Cell54 knee308.5 clear；Cell55 knee427.5 clear；Cell81 no clear）与原生检查点清单：Cell54 无原生 checkpoint；Cell81 仅 legacy trapping_pool chain（protocol DHHHH 101–400）；Cell55 Stage A chain RPT100 conditioned prefix + RPT200/300/400 qualified（DHMMM，101–200 H、201–400 M），旧 model/11D/7D 来源检查发现含已保留不用的电芯数据（clean prior pools 0/12）；#37 仅 Cell55 双支路算例且无跳水复现，无其他双支路跳水或 H 双支路算例。
 - Weibull 驱动检查：现有 legacy Cell55/81 mechanical LAM 增量 cycles101–400 全非负（sum 1.861e-3/1.793e-3 mol）但历史 cycles1–100 缺口、401–500 缺失且来源不干净；Cell54 无轨迹；当前无 clean Dev51-only 驱动，未做 Weibull 拟合、未耦合 DFN、未启动 R1。已给出 D 定义/归一化约束、φ_max{5,10,20%}×m{2,3,5}×共享 D_c 候选、#38 兼容整芯留出与误报/漏报/基线方案。
 - 双支路最小设计：U0/T1/T2(r=4)/T3(λ=3)/U3(kbar=1.4k0)/U3_recal，f=0.2；空间增量 `L(T3)-L(U3)`，平均系数效应 `L(U3)-L(U0)`；核时估算最小6臂约1.0–1.25核时/100圈，三芯约6–8核时申请（未提交/待确认）；停止条件与因果时序判据见 #39 评论与工件。
-- 工件：`/home/zxsun/BetaBattery/results/issue-39-first-round/`（报告/CSV/JSON/2 PNG/来源哈希/离线脚本）；#39 首轮评论 https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7730064522 ；实际分支 `feat/heterogeneous-model`（基线3ba82f8，大写分支保留），仅文档记录提交，无正式代码/新计算/推送/合流/关单。
+- 工件：`/home/zxsun/BetaBattery/results/issue-39-first-round/`（报告/CSV/JSON/2 PNG/来源哈希/离线脚本）；#39 首轮评论 https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7730064522 ；实际开发分支 `feat/issue-39`（对应上游分支 `feat/Heterogeneous-model`，基线 `3ba82f8`），仅文档记录提交，无正式代码/新计算/推送/合流/关单。
 
 ### 第二轮可执行研究工具与合成验证（2026-12-15，无新计算）
 
