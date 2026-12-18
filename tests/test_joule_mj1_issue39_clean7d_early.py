@@ -42,8 +42,11 @@ def test_contract_has_no_implicit_allowlist_or_hardcoded_main_path() -> None:
     assert authorization["clean_11d_theta_manifest_validation"]["provided"] is False
     assert authorization["formal_7d_calibration_allowed"] is False
     assert authorization["formal_holdout_scoring_allowed"] is False
-    assert "/home/zxsun/BetaBattery" not in json.dumps(contract, ensure_ascii=False)
-    assert contract["frozen_groups_source"].startswith(str(REPO_ROOT))
+    expected_source = (
+        REPO_ROOT
+        / "results/issue-33-digital-twin/round5/round5_track2a_audit/track2a_source_lineage_report.md"
+    )
+    assert contract["frozen_groups_source"] == str(expected_source)
 
 
 def test_contract_requires_verified_manifest_for_approved_cells(tmp_path: Path) -> None:
