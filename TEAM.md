@@ -69,7 +69,7 @@
 
 1. 在 T3 里从 `feat/digital-twin` 新建 worktree 会话；确认工作树在 `~/.t3/worktrees/BetaBattery/` 下（`worktrees/` 软链接可直接看到）。
 2. 分支改名：`git branch -m feat/issue-<N>`；把分支、基线 SHA、工作树路径写进 `开发分支.md`，按模板写 `TASK.md`。
-3. 建只能读取数据/模型软链接（按需；`$W` 用 `worktrees/feat-issue-<N>-<hash>`）：
+3. 建仅用于读取的数据/模型软链接（按需；`$W` 用 `worktrees/feat-issue-<N>-<hash>`）：
    ```bash
    W=worktrees/feat-issue-<N>-<hash>
    ln -sfn /home/zxsun/BetaBattery/data/LG_MJ1/raw $W/data/LG_MJ1/raw
@@ -80,15 +80,15 @@
    ln -sfn /home/zxsun/BetaBattery/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator.pt $W/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/estimator.pt
    ln -sfn /home/zxsun/BetaBattery/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/train9_q25_local_phys_mmse_cell_equal.joblib $W/model/11D/joule_mj1_stage_a_m1_conditional_11d_r1r2/train9_q25_local_phys_mmse_cell_equal.joblib
    ```
-4. 开发阶段的科学输出写**本工作树自己的** `results/`（独立于主树 `results/`，该目录被 git 忽略，不提交）；新结果目录仍按前缀命名：`results/issue-<N>-<用途>/`、`results/11d-*`、`results/7d-*`、`results/mscc-*`，不再新增 wave/stage/round 顶层目录。不要把工作树 `results/` 整体软链接到主树，也不要在开发阶段直接写主树结果目录。如果某脚本需要主树已归档的大结果作为只能读取输入（例如 `7d-interval-posterior`），只对那个子目录在工作树里建仅用于读取的软链接或用参数指向主树对应子目录，输出仍留在工作树自己的 `results/`。
+4. 开发阶段的科学输出写**本工作树自己的** `results/`（独立于主树 `results/`，该目录被 git 忽略，不提交）；新结果目录仍按前缀命名：`results/issue-<N>-<用途>/`、`results/11d-*`、`results/7d-*`、`results/mscc-*`，不再新增 wave/stage/round 顶层目录。不要把工作树 `results/` 整体软链接到主树，也不要在开发阶段直接写主树结果目录。如果某脚本需要主树已归档的大结果作为仅用于读取的输入（例如 `7d-interval-posterior`），只对那个子目录在工作树里建仅用于读取的软链接或用参数指向主树对应子目录，输出仍留在工作树自己的 `results/`。
 5. 失败或中间产物放工作树 `results/` 内 `failed_runs/` 或 `scratch/`（工作树内 `scratch/` 可写本机脚本）。
 6. 阶段收尾更新主树 `Workthrough.md` 与 `Achieve.md`，并按四行模板回贴 Issue。
 
-### 5.4 合并时更新主树 results
+### 5.4 合并与结果复制（issue 关闭后）
 
-1. 在工作树完成开发并通过测试，确认工作树代码干净（`git status`）；本机未提交的结果在 `~/.../worktrees/BetaBattery/<worktree>/results/`。
-2. 合并代码：主树 `git merge feat/issue-<N>`（一次只合一个 issue）。`TASK.md`、`开发分支.md` 在本机被忽略，不会被 `git merge` 带入主树；如发现误被跟踪，先从该工作树 `git rm --cached` 并提交，再合并。
-3. 把该工作树的 `results/` 中与本 issue 相关的最终结果复制到主树 `results/issue-<N>-<用途>/`（合并/更新主树结果索引、代表性报告和图；不要整棵 `results/` 覆盖主树，避免覆盖其它 issue 结果）；再跑主树测试与 `git status` 检查。
+1. **等待 issue 关闭**：对应 GitHub issue 彻底关闭前，只在各自工作树分支（`feat/issue-<N>`；#39 的上游协作分支 `origin/feat/Heterogeneous-model` 保留）上提交内容和保留结果，不合并到 `feat/digital-twin`，不把工作树结果复制到主树 `results/`。
+2. 在 issue 关闭后，确认工作树代码干净（`git status`），结果在本工作树 `results/`；主树 `git merge feat/issue-<N>`（一次只合一个 issue；`TASK.md`/`开发分支.md` 不随合并进入主树）。
+3. 把该工作树 `results/` 中与本 issue 相关的最终结果复制到主树 `results/issue-<N>-<用途>/`（更新主树结果索引、报告和图；不要整棵覆盖）；跑主树测试与 `git status` 检查。
 4. 清理分支与工作树：
    - 先确认未提交改动和 ignored 结果已保存；
    - 确认分支已合并（`git merge-base --is-ancestor feat/issue-<N> feat/digital-twin` 或 `git cherry`）；
