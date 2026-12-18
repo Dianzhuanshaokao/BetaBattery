@@ -33,7 +33,7 @@ sbatch slurm/joule_mj1_7d_coupled_continue.sbatch \
 
 ## 准备核查
 
-先捕获缺脚本模块RED，随后13项定向CPU替身检查及py_compile通过，覆盖审批、固定范围/来源、逐圈状态和LAM交接、首次失败停止、原始错误保留、保存异常与共享loader记录选择兼容。未运行DFN。
+先捕获缺脚本模块RED，随后13项定向CPU替身检查及py_compile通过，覆盖批准状态、固定范围/来源、逐圈状态和LAM交接、首次失败停止、原始错误保留、保存异常与共享loader记录选择兼容。未运行DFN。
 
 [准备检查](readiness_audit.json)核验真实6项源输入SHA、38708 own manifest和父manifest的角色、original_solver/M152及候选元数据，4项安装PyBaMM源码SHA仍与38708一致；实际未批准CLI退出1，目录内容未变、没有summary。该检查不反序列化或构造候选。module avail已在编写sbatch前核实gnu9/9.3.0及Miniforge/3，bash语法通过；这些是原未批准阶段的准备证据，当前已批准运行的数值行为仍待最终状态核验。
 

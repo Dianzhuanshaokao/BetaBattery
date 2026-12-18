@@ -10,7 +10,7 @@
 - Oxford/Kokam、M50T、XJTU、Pouches 等保留历史回归数据，不作为主线默认。Oxford/Kokam 与 VITO 的历史摄取/处理源码（含早先的 `process_oxford_kokam.py` 与旧包 `src/data_ingestion/`、`calibration`/`degradation` 早期脚本，现已整理重组为 `src/data_processing/` 等四大核心域）已退役归档至 Git 历史，raw/cleaned 产物流失保护并保持可读取。
 - 各非主线数据目录的**处理脚本**同轮删除：`data/VITO_MJ1/process_vito_4tu.py`、`data/Oxford_Kokam/download_oxford_kokam.py`、`data/LG_M50T/{download,process}_lg_m50.py`、`data/Pouches/process_pouches.py`、`data/XJTU/process_xjtu.py`。raw/cleaned 数据全部保留。**保留**：`data/LG_MJ1/process_lg_mj1.py`（主线数据集清洗器，位于仓库工作区）。逐组清单见根 §6.4。
 
-## 2. 下载、校验与只读边界
+## 2. 下载、校验与数据不可修改边界
 
 1. 下载前登记官方 URL/DOI、版本、许可、文件大小与公开 checksum（如有）；无公开 checksum 时不得把本地计算值称为独立官方认证。
 2. 下载使用 .part，通过校验后原子发布；生成 SHA-256、成员 CRC/哈希和可追溯身份索引。检查失败不得假修复后进入观测。

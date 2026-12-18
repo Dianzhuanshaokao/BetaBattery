@@ -4,7 +4,7 @@
 
 ## 本次验证
 
-只能读取取SHA绑定的39640接受batch19原生状态、结束boundary/handoff和聚合20批/74步完成资格，0RPT重跑。消费门保留源batch19单批来源记录；M runner一次现有状态映射后通过初态库存对齐检查。M101六个命名事件CC1/CV1/CC2/CV2/discharge_CC/discharge_CV全部完成，6条分量容差检查通过。
+只能读取SHA绑定的39640接受batch19原生状态、结束boundary/handoff和聚合20批/74步完成资格，0RPT重跑。消费门保留源batch19单批来源记录；M runner一次现有状态映射后通过初态库存对齐检查。M101六个命名事件CC1/CV1/CC2/CV2/discharge_CC/discharge_CV全部完成，6条分量容差检查通过。
 
 - 三个CC步骤180=152+28，三个CV步骤181=152+29；5个jtot索引152:157使用1e−10，其他N−5项原坐标1e−12，CV current index180保持1e−12。
 - 原public IDAKLU36选项/rtol1e−7、原式OCP/正极候选/V_Li账/prior/隐态/网格与接受门保持。新权重可影响NLS/IC/LTE，不声称精度或数值路径等价。

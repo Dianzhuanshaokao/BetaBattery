@@ -2,8 +2,8 @@
 
 ## Issue #38 Round 2（`feat/issue-38`）
 
-- Wave 1B v7 四臂 `62545–62548` 均为 `FAILED 1:0`，完整度 `0/4`。已归档[部分诊断图](results/CCCV/issue38_round2/track_a_physics/data/issue38_track_a_figure_manifest.json)和[阶段报告草稿](scratch/issue38_round2_stage_notes.md)。A-6 的探针修复 `81a5868` 与图表提交 `6fc7d8c` 留在子分支，等待合并。Track A 已确认的规则登记 12 个作业，历史补充批准和提交数待核对。
-- 研究者决定保留独立原始孔体积差严格为零。`8c20fa7` 保留原孔体积记录并拦截重新分配湿孔目标的父状态。`5f64daa` 的代码基线沿用 321 项通过、按约定排除 4 项真实检查点用例的回归证据。Wave 1A-2 v15 父状态和 v7 四臂只作诊断。统一表示先做[方案检查](results/CCCV/issue38_round2/pore_state_representation_review.md)，验证另行安排。
+- Wave 1B v7 四臂 `62545–62548` 均为 `FAILED 1:0`，完整度 `0/4`。已归档[部分诊断图](results/issue-38-round2/track_a_physics/data/issue38_track_a_figure_manifest.json)和[阶段报告草稿](scratch/issue38_round2_stage_notes.md)。A-6 的探针修复 `81a5868` 与图表提交 `6fc7d8c` 留在子分支，等待合并。Track A 已确认的规则登记 12 个作业，历史补充批准和提交数待核对。
+- 研究者决定保留独立原始孔体积差严格为零。`8c20fa7` 保留原孔体积记录并拦截重新分配湿孔目标的父状态。`5f64daa` 的代码基线沿用 321 项通过、按约定排除 4 项真实检查点用例的回归证据。Wave 1A-2 v15 父状态和 v7 四臂只作诊断。统一表示先做[方案检查](results/issue-38-round2/pore_state_representation_review.md)，验证另行安排。
 - 工作记录 `f2302cf90fea83ef9c6a3de9bb2db4c2` 停在 `leader-slurm/2`。A-6 第 3 次订阅运行在启动前取消，第 4 次运行已完成。该次运行与 Leader 第 51–53 次运行均绑定 API 实例 `codex_2`，与 `paidRun=false` 不符。等待管理员核对路由，再对齐作业确认记录、按集成提交请 DeepSeek 做只看不改的检查，并向 Issue #38 回贴阶段报告。
 
 ## 主线

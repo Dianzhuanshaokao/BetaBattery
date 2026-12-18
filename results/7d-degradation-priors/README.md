@@ -75,7 +75,7 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 [38704独立空间平均回归](cell_1_wetted_domain/spatial_average_regression/README.md)已完成2候选/2 RPT/4 M，均通过原门，反应Li余额约1e−12 mol，源/输入/安装文件及28事件140数组核验通过。旧38703数据保留，未自动重跑其余候选；该短协议受控证据不能代替长期/7D后验。
 
-[源脉冲采样与SOC检查](cell_1_pulse_probe/README.md#源电阻样点与soc标签审计)核实官方DCIR/松弛函数共用边界索引，六份CSV时间列为拼接布局；电压回弹和论文10秒DCIR说明支持脉冲结束边界解释，但精确取样时刻/电流切换先后仍无事件日志。官方函数重放与136个R、136个SOC固定值逐元素一致；SOC属于容量累计归一化标签，不能代替准备状态重建。该证据不自动批准10秒端点R似然或新计算。
+[源脉冲采样与SOC检查](cell_1_pulse_probe/README.md#源电阻样点与soc标签检查)核实官方DCIR/松弛函数共用边界索引，六份CSV时间列为拼接布局；电压回弹和论文10秒DCIR说明支持脉冲结束边界解释，但精确取样时刻/电流切换先后仍无事件日志。官方函数重放与136个R、136个SOC固定值逐元素一致；SOC属于容量累计归一化标签，不能代替准备状态重建。该证据不自动批准10秒端点R似然或新计算。
 
 [后续观测约定检查](cell_1_pulse_probe/observation_contract_audit.json)用已接受M101–152记录无求解重组，核实未来轴为400容量/4 RPT容量/102 R，完整R源轴136含RPT100锚点34；历史文字中未来R 总数136更正为102，原summary/数值不改。论文fresh电压参考点与官方SOC消费函数不支持把老化RPT实测充入量当作已知控制设定值；是否采用条件重放须独立科学约定，不据来源追溯自动替换当前准备假设。
 
@@ -95,7 +95,7 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 [Fresh电压代理与完整名义RPT](cell_1_pulse_probe/README.md#名义rptfresh电压代理与两mode完成门)的方法/代码开发已获确认，144步两mode计划、逐批耦合、SOC响应、单批checkpoint和M完成门已有组件实现；100圈从原11D有效放电起点执行剩余74步。[独立pilot39065](cell_1_wetted_domain/nominal_rpt_pilot/README.md)已FAILED/1，73:06：0.1C两步接受，首个0.5C批次跨segment时间顺序ValueError、未记录确切活动步，M0；作业额度已关闭，未用次数不可复用。最终状态检查保留源/轨迹/状态与锚点描述性容量比较，不构成完整RPT或7D posterior通过。
 
-[38694脉冲回归最终状态](cell_1_pulse_whole_cell_handoff/README.md#终态与预算)为24h TIMEOUT，无summary/轨迹；0.1C/0.5C实际模式与停止阶段均不可定位，没有模型R结果。作业额度耗尽、不自动重提。最终状态后已集成forward原始SolverError捕获9f64827（22项组件/替身检查），未改变本次历史结论。
+[38694脉冲回归最终状态](cell_1_pulse_whole_cell_handoff/README.md#最终状态与作业额度)为24h TIMEOUT，无summary/轨迹；0.1C/0.5C实际模式与停止阶段均不可定位，没有模型R结果。作业额度耗尽、不自动重提。最终状态后已集成forward原始SolverError捕获9f64827（22项组件/替身检查），未改变本次历史结论。
 
 - [Fixed-condition cell-1 7D candidate production](joule_mj1_7d_simulation/README.md): experimental eight-case forward pilot; independent execution approved and uniquely submitted as40196; no posterior training.
 
