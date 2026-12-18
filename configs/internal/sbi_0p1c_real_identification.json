@@ -10,7 +10,7 @@
     "nominal_checkpoint_cycles": 100,
     "selection_rule": "lowest cell id owned by the requested split piece that has an encoded record at the requested checkpoint; the curve is never inspected to choose it",
     "expected_cell_id": 1,
-    "posterior_run_root": "results/11D/training",
+    "posterior_run_root": "results/11d-training",
     "num_samples": 1000,
     "seed": 20261011,
     "device": "cpu"

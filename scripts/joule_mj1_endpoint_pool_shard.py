@@ -32,7 +32,7 @@ from identification_11d.endpoint_dataset import (
     save_endpoint_sbi_dataset,
 )
 from identification_11d.endpoint_runner import run_endpoint_rpt200_0p1c_batch
-from identification_11d.sbi_0p1c_prior import sample_prior
+from identification_11d.startpoint_prior import sample_prior
 from identification_11d.endpoint_sbi import EndpointRPTCondition
 from identification_7d.fixed_parameters import build_endpoint_fixed_parameter_candidate
 from cccv_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
@@ -54,7 +54,7 @@ STAGE_A_VALIDATION_CELL_IDS = (14, 29, 79)
 STAGE_A_TEST_CELL_IDS: tuple[int, ...] = ()
 STAGE_A_TARGET_RPT_CYCLES = (200, 300, 400)
 STAGE_A_SOURCE_MANIFEST = (
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/manifest.json"
+    "issue-31-stage-a/stage_a_cccv_18cells/manifest.json"
 )
 
 
@@ -923,7 +923,7 @@ def main() -> None:
         "--output-dir",
         type=Path,
         default=default_results
-        / "CCCV/stage_a_m1/conditional_11d",
+        / "issue-31-stage-a/stage_a_m1/conditional_11d",
     )
 
     args = parser.parse_args()

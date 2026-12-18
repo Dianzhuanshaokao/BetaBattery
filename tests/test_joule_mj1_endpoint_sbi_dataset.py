@@ -173,7 +173,7 @@ def test_cli_local_candidate_generation_returns_candidates_and_no_prior_report(
 
 def test_cli_prior_candidate_generation_preserves_sampler_report(monkeypatch):
     from identification_11d import endpoint_dataset as dataset_factory
-    from identification_11d import sbi_0p1c_prior
+    from identification_11d import startpoint_prior
 
     report = {"seed": 17, "accepted": 2}
     sampled = np.full((2, 11), 0.5)
@@ -186,7 +186,7 @@ def test_cli_prior_candidate_generation_preserves_sampler_report(monkeypatch):
     def make_candidate(candidate_id, coordinates, *, prior_config):
         return SimpleNamespace(candidate_id=candidate_id)
 
-    monkeypatch.setattr(sbi_0p1c_prior, "sample_prior", sample_prior)
+    monkeypatch.setattr(startpoint_prior, "sample_prior", sample_prior)
     monkeypatch.setattr(dataset_factory, "build_endpoint_sbi_candidate", make_candidate)
     prior_config = {"prior": {"parameters": [{"low": 0.0, "high": 1.0}] * 11}}
 
@@ -817,6 +817,7 @@ def test_cli_records_zero_success_failure_before_reraising(monkeypatch, prior_co
         "argv",
         [
             "joule_mj1_endpoint_sbi_dataset.py",
+            "--checkpoint", str(tmp_path / "checkpoint.json"),
             "--output-dir", str(output_root),
             "--data-root", str(tmp_path / "data"),
             "--results-root", str(tmp_path / "results"),
@@ -853,6 +854,7 @@ def test_cli_records_pre_candidate_configuration_failure(monkeypatch, tmp_path):
         "argv",
         [
             "joule_mj1_endpoint_sbi_dataset.py",
+            "--checkpoint", str(tmp_path / "checkpoint.json"),
             "--output-dir", str(output_root),
             "--data-root", str(tmp_path / "data"),
             "--results-root", str(tmp_path / "results"),
@@ -891,6 +893,8 @@ def test_cli_dry_run_does_not_create_progress(monkeypatch, tmp_path):
         "argv",
         [
             "joule_mj1_endpoint_sbi_dataset.py",
+            "--checkpoint", str(tmp_path / "checkpoint.json"),
+            "--checkpoint", str(tmp_path / "checkpoint.json"),
             "--output-dir", str(output_root),
             "--data-root", str(tmp_path / "data"),
             "--results-root", str(tmp_path / "results"),
@@ -925,6 +929,7 @@ def test_cli_rejects_duplicate_output_before_running(monkeypatch, tmp_path, exis
         "argv",
         [
             "joule_mj1_endpoint_sbi_dataset.py",
+            "--checkpoint", str(tmp_path / "checkpoint.json"),
             "--output-dir", str(output_root),
             "--data-root", str(tmp_path / "data"),
             "--results-root", str(tmp_path / "results"),
@@ -1202,6 +1207,8 @@ def test_cli_recover_crashed_progress_uses_open_for_crash_recovery(
         "argv",
         [
             "joule_mj1_endpoint_sbi_dataset.py",
+            "--checkpoint",
+            str(tmp_path / "checkpoint.json"),
             "--output-dir",
             str(output_dir),
             "--data-root",
@@ -1279,7 +1286,7 @@ def test_multi_rpt_candidate_inputs_and_shared_task_resolution_and_provenance(
             "candidate_seed_policy": "1000 + cell_id + 100000 * (target_rpt_cycle // 100 - 2)",
             "fixed_attempts_no_retry_or_replacement": True,
         },
-        "source_contracts": {"source_11d_interval_index": "results/7D/index.json"},
+        "source_contracts": {"source_11d_interval_index": "results/7d-interval-campaign/index.json"},
         "cell_groups": {"train": [8], "validation": [], "test": []},
         "cell_endpoints": [
             {

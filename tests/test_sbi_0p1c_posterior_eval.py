@@ -8,7 +8,7 @@ import pytest
 def _isolate_model_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("BETABATTERY_MODEL_DIR", str(tmp_path / "model"))
 
-from identification_11d.sbi_0p1c_posterior_eval import (DIMENSION_NAMES, SBC_BINS, evaluate_posterior, verify_training_run)
+from identification_11d.startpoint_posterior_eval import (DIMENSION_NAMES, SBC_BINS, evaluate_posterior, verify_training_run)
 from test_sbi_0p1c_training import ROOT, digest, dataset, tiny_training_config
 
 CONFIG = ROOT / "configs/sbi_0p1c_prior.json"
@@ -16,10 +16,10 @@ CONFIG = ROOT / "configs/sbi_0p1c_prior.json"
 
 def trained_run(tmp_path, dataset, *, epochs=1):
     config = tiny_training_config(tmp_path, dataset)
-    from identification_11d.sbi_0p1c_training import train_posterior
+    from identification_11d.startpoint_training import train_posterior
 
     train_posterior(CONFIG, config, tmp_path / "out", device="cpu", epochs=epochs)
-    return tmp_path / "out/training", config
+    return tmp_path / "out/11d-training", config
 
 
 def evaluate(tmp_path, run, config, **kwargs):
@@ -74,7 +74,7 @@ def test_evaluation_uses_the_whole_holdout_when_no_cost_cap_is_given(tmp_path, d
 def test_evaluation_publishes_an_indexed_directory_and_refuses_to_overwrite(tmp_path, dataset):
     run, config = trained_run(tmp_path, dataset)
     report = evaluate(tmp_path, run, config)
-    directory = tmp_path / "evaluation/posterior_evaluation"
+    directory = tmp_path / "evaluation/11d-posterior-evaluation"
     assert report["files_sha256"] == {name: digest(directory / name) for name in report["files_sha256"]}
     assert (directory / "per_dimension.csv").read_text().splitlines()[0].startswith("dimension,")
     assert len((directory / "per_dimension.csv").read_text().splitlines()) == 12
@@ -86,7 +86,7 @@ def test_evaluation_publishes_an_indexed_directory_and_refuses_to_overwrite(tmp_
 
 
 
-DRIFTED = "src/identification_11d/sbi_0p1c_posterior.py"
+DRIFTED = "src/identification_11d/startpoint_posterior.py"
 
 
 

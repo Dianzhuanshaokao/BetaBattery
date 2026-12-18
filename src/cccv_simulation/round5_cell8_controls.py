@@ -88,7 +88,7 @@ def _load_stripping_compensation_provenance(results_root: Path) -> dict[str, Any
     """Load the registered cell-8 RPT400 sham's observed reversible stripping."""
     source_path = (
         Path(results_root).expanduser().resolve()
-        / "CCCV/issue33_digital_twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
+        / "issue-33-digital-twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
     )
     source = _read_json(source_path)
     if source.get("cell_id") != CELL8_ID:
@@ -192,7 +192,7 @@ def _require_outputs_absent(paths: Sequence[Path], *, label: str) -> None:
 
 
 def _load_smoke_helper(results_root: Path):
-    helper_path = results_root / "CCCV/issue33_digital_twin/track_b_physical_smoke/run_physical_smoke.py"
+    helper_path = (Path(__file__).resolve().parents[2] / "scratch/issue-33-digital-twin/track_b_physical_smoke/run_physical_smoke.py").resolve()
     if not helper_path.is_file():
         raise FileNotFoundError(f"cell_8 candidate builder is missing: {helper_path}")
     spec = importlib.util.spec_from_file_location("_issue33_cell8_physical_smoke_r5", helper_path)
@@ -276,7 +276,7 @@ def load_cell8_pre_rpt400_context(
     repo_root = Path(repo_root).resolve()
     data_root = Path(data_root).expanduser().resolve()
     results_root = Path(results_root).expanduser().resolve()
-    r4_dir = results_root / "CCCV/issue33_digital_twin/round4/physical_accuracy"
+    r4_dir = results_root / "issue-33-digital-twin/round4/physical_accuracy"
     pre_path = r4_dir / "pre_rpt400_state/endpoint_checkpoint.json"
     post_path = r4_dir / "rpt_treatment_rpt400/endpoint_checkpoint.json"
     rpt400_path = r4_dir / "rpt400.json"
@@ -724,7 +724,7 @@ def run_contrast1(
     )
     from cccv_simulation.endpoint_target import DEFAULT_PRIOR_CONFIG, load_observation_qv
     from cccv_simulation.spatial_average import corrected_spatial_averages
-    from cccv_simulation.wetted_domain_forward import evaluate_wetted_initial_state
+    from cccv_simulation.wetted_domain_forward import evaluate_wetted_initial_state, wetted_audit_runtime_kwargs
     from data_processing.mj1_raw_qv import load_config as load_prior_config
     from identification_11d.endpoint_sbi import (
         EndpointRPTCondition,
@@ -824,6 +824,12 @@ def run_contrast1(
                 target_forward_init.solver,
                 target_forward_init.var_pts,
                 fraction=float(pre_ckpt.boundary.accessible_fraction),
+                **wetted_audit_runtime_kwargs(
+                    target_forward_init,
+                    model=target_forward_init.model,
+                    solver=target_forward_init.solver,
+                    var_pts=target_forward_init.var_pts,
+                ),
             )
             try:
                 (
@@ -1266,7 +1272,7 @@ def preflight_contrast2_matched(
     output_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Preflight the stripping-compensated equal-time cell-8 sham without solving."""
-    round5_root = Path(results_root).expanduser().resolve() / "CCCV/issue33_digital_twin/round5"
+    round5_root = Path(results_root).expanduser().resolve() / "issue-33-digital-twin/round5"
     output_dir = Path(output_dir or round5_root / "round2_cell8_sham").expanduser().resolve()
     _require_outputs_absent([output_dir / "preflight.json"], label="preflight output")
     stripping_provenance = _load_stripping_compensation_provenance(results_root)
@@ -1655,7 +1661,7 @@ def run_contrast2_matched(
     output_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Execute the stripping-compensated sham and isolated D401 when it matches."""
-    round5_root = Path(results_root).expanduser().resolve() / "CCCV/issue33_digital_twin/round5"
+    round5_root = Path(results_root).expanduser().resolve() / "issue-33-digital-twin/round5"
     return _run_contrast2(
         repo_root=repo_root,
         data_root=data_root,
@@ -1783,7 +1789,7 @@ def publish_round2_controls_report(
 ) -> Path:
     """Render and exclusively publish the two persisted round-two control results."""
     results_root = Path(results_root).expanduser().resolve()
-    round5_root = results_root / "CCCV/issue33_digital_twin/round5"
+    round5_root = results_root / "issue-33-digital-twin/round5"
     contrast1_path = round5_root / "contrast1_11d_start_anchor/contrast1_result.json"
     contrast2_path = round5_root / "contrast2_rpt400_matched_sham/contrast2_result.json"
     contrast1 = _read_json(contrast1_path)

@@ -54,7 +54,7 @@ def sources(tmp_path):
 def test_intake_preserves_every_source_and_quality_fact_without_making_observations(sources):
     data, audit, extracted, output = sources
     manifest = register_inputs(data, audit, extracted, output)
-    rows = pd.read_csv(output / "inputs/records.csv")
+    rows = pd.read_csv(output / "11d-inputs/records.csv")
     assert len(rows) == 2
     assert set(rows.cell_id) == {1, 67}
     assert manifest["dataset_role"] == "Joule-adapted"
@@ -76,16 +76,16 @@ def test_intake_rejects_source_hash_change(sources):
     (extracted / "D/D_1.csv").write_bytes(b"changed source")
     with pytest.raises(ValueError, match="source member"):
         register_inputs(data, audit, extracted, output)
-    assert not (output / "inputs").exists()
+    assert not (output / "11d-inputs").exists()
 
 
 def test_intake_refuses_to_overwrite_existing_results(sources):
     data, audit, extracted, output = sources
     register_inputs(data, audit, extracted, output)
-    before = (output / "inputs/manifest.json").read_bytes()
+    before = (output / "11d-inputs/manifest.json").read_bytes()
     with pytest.raises(FileExistsError):
         register_inputs(data, audit, extracted, output)
-    assert (output / "inputs/manifest.json").read_bytes() == before
+    assert (output / "11d-inputs/manifest.json").read_bytes() == before
 
 
 def test_intake_rejects_duplicate_cell_rpt_identity(sources):

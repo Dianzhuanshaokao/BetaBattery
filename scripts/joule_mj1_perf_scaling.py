@@ -30,7 +30,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SPLIT_RELATIVE = Path("configs/internal/sbi_0p1c_real_split.json")
 CHECKPOINT_ROOT_RELATIVE = Path(
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/p1_02"
+    "issue-31-stage-a/p1_02"
 )
 CELL_ORDER = (8, 33, 47, 60)
 ACTION_ORDER = ("M", "D", "H", "A5")

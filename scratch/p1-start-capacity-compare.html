@@ -1,0 +1,70 @@
+<section id="p1-start-capacity">
+  <style>
+    #p1-start-capacity { color:var(--foreground); display:grid; gap:8px }
+    #p1-start-capacity h3 { margin:0; font-weight:500 }
+    #p1-start-capacity .series { display:flex; flex-wrap:wrap; gap:6px 20px }
+    #p1-start-capacity .series span { display:flex; align-items:center; gap:8px }
+    #p1-start-capacity .row { display:grid; grid-template-columns: minmax(8.5em,auto) minmax(0,1fr); gap:8px; align-items:center; min-height:28px }
+    #p1-start-capacity .row > span { font-variant-numeric:tabular-nums }
+    #p1-start-capacity .track { height:28px; position:relative; border-inline:1px solid var(--border) }
+    #p1-start-capacity .track::before { content:""; position:absolute; left:50%; top:0; bottom:0; border-left:1px dashed var(--border); pointer-events:none }
+    #p1-start-capacity .connector { position:absolute; top:50%; border-top:1px solid var(--border); pointer-events:none }
+    #p1-start-capacity .mark { position:absolute; top:50%; translate:-50% -50%; display:block }
+    #p1-start-capacity .m1 { width:11px; height:11px; border-radius:50%; background:var(--chart-1,var(--primary)) }
+    #p1-start-capacity .p0 { width:10px; height:10px; background:var(--chart-2,var(--warning)); transform:rotate(45deg) }
+    #p1-start-capacity .legend { flex:none; display:inline-block }
+    #p1-start-capacity .ticks { display:flex; justify-content:space-between; font-variant-numeric:tabular-nums }
+    #p1-start-capacity .axis-caption { grid-column:2; text-align:center }
+  </style>
+  <h3>两种起点容量测法</h3>
+  <div class="series">
+    <span><i class="legend m1" aria-hidden="true"></i>M1 满充态直接放电</span>
+    <span><i class="legend p0" aria-hidden="true"></i>第 0 圈从 RPT 尾态先充后放</span>
+  </div>
+  <div role="group" aria-label="六个开发芯。圆点为 M1，菱形为 Stage 2 第 0 圈，均减去同一芯同 RPT 的实测容量。">
+    <div class="row" aria-label="c60 · RPT200，M1 +2.964 mAh，第 0 圈 −0.852 mAh">
+      <span>c60 · RPT200</span><div class="track">
+        <i class="connector" style="left:41.478%;width:38.166%"></i>
+        <i class="mark m1" style="left:79.644%" data-tooltip="c60 · RPT200 · M1 +2.964 mAh"></i>
+        <i class="mark p0" style="left:41.478%" data-tooltip="c60 · RPT200 · 第 0 圈 −0.852 mAh"></i>
+      </div>
+    </div>
+    <div class="row" aria-label="c77 · RPT200，M1 −0.130 mAh，第 0 圈 −3.956 mAh">
+      <span>c77 · RPT200</span><div class="track">
+        <i class="connector" style="left:10.441%;width:38.264%"></i>
+        <i class="mark m1" style="left:48.705%" data-tooltip="c77 · RPT200 · M1 −0.130 mAh"></i>
+        <i class="mark p0" style="left:10.441%" data-tooltip="c77 · RPT200 · 第 0 圈 −3.956 mAh"></i>
+      </div>
+    </div>
+    <div class="row" aria-label="c33 · RPT300，M1 −0.024 mAh，第 0 圈 −2.834 mAh">
+      <span>c33 · RPT300</span><div class="track">
+        <i class="connector" style="left:21.665%;width:28.095%"></i>
+        <i class="mark m1" style="left:49.760%" data-tooltip="c33 · RPT300 · M1 −0.024 mAh"></i>
+        <i class="mark p0" style="left:21.665%" data-tooltip="c33 · RPT300 · 第 0 圈 −2.834 mAh"></i>
+      </div>
+    </div>
+    <div class="row" aria-label="c47 · RPT300，M1 +3.491 mAh，第 0 圈 +0.682 mAh">
+      <span>c47 · RPT300</span><div class="track">
+        <i class="connector" style="left:56.823%;width:28.083%"></i>
+        <i class="mark m1" style="left:84.906%" data-tooltip="c47 · RPT300 · M1 +3.491 mAh"></i>
+        <i class="mark p0" style="left:56.823%" data-tooltip="c47 · RPT300 · 第 0 圈 +0.682 mAh"></i>
+      </div>
+    </div>
+    <div class="row" aria-label="c8 · RPT400，M1 +2.902 mAh，第 0 圈 +0.474 mAh">
+      <span>c8 · RPT400</span><div class="track">
+        <i class="connector" style="left:54.738%;width:24.281%"></i>
+        <i class="mark m1" style="left:79.019%" data-tooltip="c8 · RPT400 · M1 +2.902 mAh"></i>
+        <i class="mark p0" style="left:54.738%" data-tooltip="c8 · RPT400 · 第 0 圈 +0.474 mAh"></i>
+      </div>
+    </div>
+    <div class="row" aria-label="c21 · RPT400，M1 +0.311 mAh，第 0 圈 −2.130 mAh">
+      <span>c21 · RPT400</span><div class="track">
+        <i class="connector" style="left:28.699%;width:24.410%"></i>
+        <i class="mark m1" style="left:53.109%" data-tooltip="c21 · RPT400 · M1 +0.311 mAh"></i>
+        <i class="mark p0" style="left:28.699%" data-tooltip="c21 · RPT400 · 第 0 圈 −2.130 mAh"></i>
+      </div>
+    </div>
+    <div class="row"><span></span><div class="ticks"><span>−5</span><span>0</span><span>+5</span></div><div class="axis-caption">模拟容量 − 实测容量（mAh）</div></div>
+  </div>
+</section>
+

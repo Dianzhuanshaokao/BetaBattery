@@ -8,7 +8,7 @@
   "identification": {
     "piece": "all",
     "selection_rule": "every registry row whose status is encoded_not_inferred, ordered by (cell_id, nominal_checkpoint_cycles); a curve is never inspected to include, exclude or group it",
-    "posterior_run_root": "results/11D/training",
+    "posterior_run_root": "results/11d-training",
     "num_samples": 1000,
     "seed": 20261011,
     "device": "cpu",

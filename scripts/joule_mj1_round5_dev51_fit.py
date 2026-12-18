@@ -25,7 +25,7 @@ from identification_11d.dev51_clean_pool import (  # noqa: E402
 
 
 DEFAULT_OUTPUT_RELATIVE = Path(
-    "CCCV/issue33_digital_twin/round5/round3_dev51"
+    "issue-33-digital-twin/round5/round3_dev51"
 )
 
 
@@ -49,7 +49,7 @@ def _parser() -> argparse.ArgumentParser:
         "--output-dir",
         type=Path,
         help=(
-            "output directory (default: RESULTS_ROOT/CCCV/issue33_digital_twin/"
+            "output directory (default: RESULTS_ROOT/issue-33-digital-twin/"
             "round5/round3_dev51)"
         ),
     )

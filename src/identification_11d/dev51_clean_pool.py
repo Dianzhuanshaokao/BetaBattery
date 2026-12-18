@@ -30,17 +30,17 @@ SPLIT_CONFIG_RELATIVE = Path("configs/internal/sbi_0p1c_real_split.json")
 RETENTION_RELATIVE = Path("LG_MJ1/raw/retention/Retention.csv")
 OBSERVATION_RELATIVE = Path("LG_MJ1/observations")
 STAGE_A_POOL_RELATIVE = Path(
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_m1/conditional_11d/pools"
+    "issue-31-stage-a/stage_a_m1/conditional_11d/pools"
 )
 STAGE_A_R1_POOL_RELATIVE = Path(
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_m1/conditional_11d_r1/pools"
+    "issue-31-stage-a/stage_a_m1/conditional_11d_r1/pools"
 )
 STAGE_A_R2_POOL_RELATIVE = Path(
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_m1/conditional_11d_r2/pools"
+    "issue-31-stage-a/stage_a_m1/conditional_11d_r2/pools"
 )
-ENDPOINT_PRIOR_POOL_RELATIVE = Path("MSCC/endpoint_shared_prior_1000_spatial_product")
+ENDPOINT_PRIOR_POOL_RELATIVE = Path("mscc-endpoint-shared-prior-1000")
 STAGE_A_CELL_RUN_RELATIVE = Path(
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells"
+    "issue-31-stage-a/stage_a_cccv_18cells"
 )
 SHARED_ENDPOINT_CONFIG_RELATIVE = Path("configs/joule_mj1_endpoint_sbi_shared.json")
 INTERVAL_START_RPTS = (200, 300, 400)
@@ -55,7 +55,7 @@ OUTPUT_JSON_NAMES = (
 OUTPUT_MARKDOWN_NAMES = ("summary.md", "dev51_round3_report.md")
 OUTPUT_FILE_NAMES = (*OUTPUT_JSON_NAMES, *OUTPUT_MARKDOWN_NAMES)
 TRACK2A_OUTPUT_RELATIVE = Path(
-    "CCCV/issue33_digital_twin/round5/round5_track2a_audit"
+    "issue-33-digital-twin/round5/round5_track2a_audit"
 )
 TRACK2A_REPORT_NAME = "track2a_source_lineage_report.md"
 TRACK2A_AUDIT_NAME = "track2a_source_lineage_audit.json"
@@ -1913,7 +1913,7 @@ def run_track2a_source_audit(
     data_root = Path(data_root).expanduser().resolve()
     results_root = Path(results_root).expanduser().resolve()
     project_root = Path(project_root).expanduser().resolve()
-    round5_dir = results_root / "CCCV/issue33_digital_twin/round5"
+    round5_dir = results_root / "issue-33-digital-twin/round5"
     round3_dir = round5_dir / "round3_dev51"
     audit_output_dir = (
         Path(output_dir).expanduser().resolve()
@@ -2107,7 +2107,7 @@ def run_track2a_source_audit(
         by_family=pool_by_family,
     ))
 
-    registered_11d_root = results_root / "11D/simulations/registered_recipe/simulation"
+    registered_11d_root = results_root / "11d-simulations"
     manifest_path = registered_11d_root / "manifest.json"
     run_manifest, run_manifest_resolved = _track2a_read_json(manifest_path)
     dataset_manifest_path = registered_11d_root / "dataset/manifest.json"
@@ -2141,7 +2141,7 @@ def run_track2a_source_audit(
         and submitted_run_exists
     )
     sources.append(_track2a_source_record(
-        source_id="results/11D/SBI_0.1C registered prior simulation root",
+        source_id="results/11d-simulations/registered prior simulation root",
         path=registered_11d_root,
         classification="clean_synthetic_prior_reusable" if dataset_consistent else "unverifiable_fail_closed",
         evidence=[
@@ -2161,12 +2161,12 @@ def run_track2a_source_audit(
         reusable_for_rpt100_initial_state=False,
     ))
 
-    seven_d_result_path = results_root / "7D/degradation_priors/joule_mj1_7d_simulation/40196/prior_candidates_observation_audit.json"
+    seven_d_result_path = results_root / "7d-degradation-priors/joule_mj1_7d_simulation/40196/prior_candidates_observation_audit.json"
     seven_d_result, seven_d_result_resolved = _track2a_read_json(seven_d_result_path)
     source_identity = seven_d_result.get("source_identity", {})
     seven_d_real_prefix = str(source_identity.get("source_observation_snapshot_path", ""))
     sources.append(_track2a_source_record(
-        source_id="results/7D/degradation_priors/joule_mj1_7d_simulation/40196",
+        source_id="results/7d-degradation-priors/joule_mj1_7d_simulation/40196",
         path=seven_d_result_path,
         classification="unverifiable_fail_closed",
         evidence=[

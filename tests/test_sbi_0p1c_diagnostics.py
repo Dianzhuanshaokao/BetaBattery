@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from identification_11d.sbi_0p1c_simulation import (
+from identification_11d.startpoint_simulation import (
     qv_pair_metrics, solid_inventory_limits, qv_residual_components, pareto_curve_start_indices,
 )
 from data_processing.mj1_raw_qv import encode_qv, load_config

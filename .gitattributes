@@ -1,2 +1,2 @@
 # Preserve byte-exact GDB maps output, including empty-objfile trailing spaces.
-results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/native_backtrace.log whitespace=-blank-at-eol
+results/7d-degradation-priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/native_backtrace.log whitespace=-blank-at-eol

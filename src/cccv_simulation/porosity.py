@@ -426,7 +426,7 @@ def audit_material_volume_porosity_initial_state(
     from cccv_simulation.ageing_forward import JouleMj1SevenDForward
     from cccv_simulation.spatial_average import corrected_spatial_averages
     from cccv_simulation.wetted_domain import build_joule_mj1_wetted_domain_dfn
-    from cccv_simulation.wetted_domain_forward import evaluate_wetted_initial_state
+    from cccv_simulation.wetted_domain_forward import evaluate_wetted_initial_state, wetted_audit_runtime_kwargs
 
     variants = ('native', 'material')
     initial_states = {}
@@ -467,6 +467,9 @@ def audit_material_volume_porosity_initial_state(
                 })
             result = evaluate_wetted_initial_state(
                 model, parameter_values, solver, var_pts, fraction=1,
+                **wetted_audit_runtime_kwargs(
+                    None, model=model, solver=solver, var_pts=var_pts
+                ),
             )
             initial_states[variant] = _initial_state_snapshot(result)
             if publish_progress:

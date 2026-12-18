@@ -2,7 +2,7 @@
   "schema_version": 1,
   "experiment": "SBI_0.1C",
   "scope": "sbi_0p1c_snpe_nsf_training",
-  "dataset_root": "results/11D/simulations/registered_recipe/simulation/dataset",
+  "dataset_root": "results/11d-simulations/dataset",
   "flow": {
     "method": "SNPE",
     "model": "nsf",

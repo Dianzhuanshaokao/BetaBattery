@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from data_processing.mj1_raw_qv import encode_qv, load_config
-from identification_11d.sbi_0p1c_prior import decode_parameters
+from identification_11d.startpoint_prior import decode_parameters
 
 
 CONFIG = Path(__file__).resolve().parents[1] / "configs/internal/sbi_0p1c.json"

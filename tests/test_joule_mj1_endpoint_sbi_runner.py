@@ -268,7 +268,8 @@ def fake_audit(monkeypatch):
 
     calls = []
 
-    def audit(model, parameter_values, solver, var_pts, *, fraction):
+    def audit(model, parameter_values, solver, var_pts, *, fraction, **runtime_kwargs):
+        assert runtime_kwargs.get("runtime_cache") is not None and runtime_kwargs.get("runtime_context_key")
         calls.append((model, parameter_values, solver, var_pts, fraction))
         return {
             "solid_lithium_mol": {

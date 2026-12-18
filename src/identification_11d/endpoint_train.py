@@ -71,14 +71,14 @@ from identification_11d.endpoint_training import (
     build_endpoint_training_inputs,
 )
 from data_processing.mj1_raw_qv import validate_output_root
-from identification_11d.sbi_0p1c_posterior import (
+from identification_11d.startpoint_posterior import (
     CONDITION_CHUNK,
     DEFAULT_MAX_SAMPLING_TIME,
     build_prior,
     physical_domain_mask,
 )
-from identification_11d.sbi_0p1c_prior import validate_prior
-from identification_11d.sbi_0p1c_training import train_flow
+from identification_11d.startpoint_prior import validate_prior
+from identification_11d.startpoint_training import train_flow
 
 
 ROOT = Path(__file__).resolve().parents[2]

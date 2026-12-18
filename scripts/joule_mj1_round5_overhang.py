@@ -1050,7 +1050,7 @@ def main(argv: list[str] | None = None) -> int:
     output_dir = (
         args.output_dir.expanduser().resolve()
         if args.output_dir
-        else args.results_root / "CCCV/issue33_digital_twin/round5/round3_overhang"
+        else args.results_root / "issue-33-digital-twin/round5/round3_overhang"
     )
     if output_dir.exists():
         raise FileExistsError(f"refusing to overwrite overhang output directory: {output_dir}")

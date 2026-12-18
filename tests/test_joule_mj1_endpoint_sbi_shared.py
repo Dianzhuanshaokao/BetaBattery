@@ -417,8 +417,8 @@ def test_train_shared_flow_updates_runs_real_npe_c_and_evaluator():
     )
     from identification_11d.endpoint_training import FULL_NATIVE_CONDITION_SCHEMA
     from data_processing.mj1_raw_qv import load_config
-    from identification_11d.sbi_0p1c_posterior import build_prior
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_posterior import build_prior
+    from identification_11d.startpoint_prior import sample_prior
 
     prior_config = load_config("configs/sbi_0p1c_prior.json")
     author_prior = load_config("configs/internal/sbi_0p1c.json")
@@ -507,8 +507,8 @@ def test_prepare_shared_inputs_and_serialize_pool_index_publish_roundtrip(monkey
     )
     from identification_11d.endpoint_training import FULL_NATIVE_CONDITION_SCHEMA
     from data_processing.mj1_raw_qv import load_config
-    from identification_11d.sbi_0p1c_posterior import build_prior
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_posterior import build_prior
+    from identification_11d.startpoint_prior import sample_prior
 
     config = shared.load_shared_config(
         PROJECT_ROOT / "configs/joule_mj1_endpoint_sbi_shared.json"
@@ -631,7 +631,7 @@ def test_shared_ablation_svd_projection_and_target_cell_finetune_roundtrip(monke
         PROJECTED_NATIVE_CONDITION_SCHEMA,
     )
     from data_processing.mj1_raw_qv import load_config
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from tests.test_joule_mj1_endpoint_sbi_condition import _context
 
     base_config = shared.load_shared_config(
@@ -789,7 +789,7 @@ def test_shared_whitened_regularized_ablation_and_target_adapt_variants_roundtri
 
     from identification_11d.endpoint_condition import extract_endpoint_native_condition
     from data_processing.mj1_raw_qv import load_config
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from tests.test_joule_mj1_endpoint_sbi_condition import _context
 
     base_config = shared.load_shared_config(PROJECT_ROOT / "configs/joule_mj1_endpoint_sbi_shared.json")
@@ -967,7 +967,7 @@ def test_multi_rpt_shared_config_paths_scaler_projector_and_training_roundtrip(m
         PROJECTED_NATIVE_CONDITION_SCHEMA,
     )
     from data_processing.mj1_raw_qv import load_config
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from tests.test_joule_mj1_endpoint_sbi_condition import _context
 
     assert shared.parse_cell_paths(["8=/a", "12=/b"], name="--pool") == {
@@ -1183,8 +1183,8 @@ def test_infer_endpoint_conditional_11d_enforces_phase_and_decodes(tmp_path):
         fit_endpoint_condition_scaler,
     )
     from data_processing.mj1_raw_qv import load_config as load_prior_config
-    from identification_11d.sbi_0p1c_posterior import physical_domain_mask
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_posterior import physical_domain_mask
+    from identification_11d.startpoint_prior import sample_prior
     from tests.test_joule_mj1_endpoint_sbi_condition import _context
 
     prior_cfg = load_prior_config("configs/sbi_0p1c_prior.json")
@@ -1256,7 +1256,7 @@ def test_infer_endpoint_conditional_11d_enforces_phase_and_decodes(tmp_path):
 def test_endpoint_pool_prior_mode_returns_the_fixed_registered_candidate_count():
     from data_processing.mj1_raw_qv import load_config
     from scripts import joule_mj1_endpoint_pool_shard as pool_shard
-    from identification_11d.sbi_0p1c_prior import domain_diagnostics
+    from identification_11d.startpoint_prior import domain_diagnostics
 
     prior_config = load_config("configs/sbi_0p1c_prior.json")
     mode, tiers = pool_shard._sampling_mode_and_tiers(

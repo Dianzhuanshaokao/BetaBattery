@@ -27,7 +27,7 @@ from identification_11d.endpoint_training import (
     build_endpoint_network_builder,
     build_endpoint_network_spec,
 )
-from identification_11d.sbi_0p1c_prior import domain_diagnostics
+from identification_11d.startpoint_prior import domain_diagnostics
 from cccv_simulation.dryout_bridge import DryoutBoundary
 from cccv_simulation.endpoint_state import NativeEndpointContext
 from cccv_simulation.wetted_domain import SolidLithiumInventory
@@ -322,7 +322,7 @@ def test_sample_p_phys_ocv_mixture_enforces_domain_and_tiers():
 
 def test_dual_stream_embedding_build_save_load_and_scopes(tmp_path):
     from identification_11d.endpoint_train import EndpointSbiPosterior
-    from identification_11d.sbi_0p1c_posterior import build_prior
+    from identification_11d.startpoint_posterior import build_prior
     from identification_11d.endpoint_shared import _select_trainable_parameters
 
     prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
@@ -349,7 +349,7 @@ def test_dual_stream_embedding_build_save_load_and_scopes(tmp_path):
     )
     builder = build_endpoint_network_builder(spec)
     rng = np.random.default_rng(0)
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
 
     coords, _ = sample_prior(prior_cfg, 32, seed=11)
     theta_t = torch.as_tensor(coords, dtype=torch.float32)
@@ -377,7 +377,7 @@ def test_dual_stream_embedding_build_save_load_and_scopes(tmp_path):
 
 def test_atomic_proposal_loss_recovers_unbiased_posterior_from_biased_mixture():
     from identification_11d.endpoint_shared import train_shared_flow_updates
-    from identification_11d.sbi_0p1c_posterior import build_prior
+    from identification_11d.startpoint_posterior import build_prior
 
     prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     recipe = json.loads((ROOT / "configs/sbi_0p1c_posterior.json").read_text(encoding="utf-8"))
@@ -436,7 +436,7 @@ def test_shard_merge_and_shared_mixture_config_checks(tmp_path):
     from identification_11d import endpoint_shared as shared
     from identification_11d.endpoint_dataset import build_endpoint_sbi_candidate, build_endpoint_sbi_dataset, save_endpoint_sbi_dataset
     from identification_11d.endpoint_sbi import EndpointRPTCondition
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from scripts.joule_mj1_endpoint_pool_shard import merge_endpoint_shards, _shard_slice
 
     assert [_shard_slice(10, i, 3) for i in range(3)] == [(0, 4), (4, 7), (7, 10)]
@@ -572,7 +572,7 @@ def test_shard_merge_and_shared_mixture_config_checks(tmp_path):
 
     ckpt_file = tmp_path / "endpoint_checkpoint.json"
     ckpt_file.write_text("{}", encoding="utf-8")
-    spec_7d_path = results_root() / "7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_1_rpt_100_200_draw_0.json"
+    spec_7d_path = results_root() / "7d-interval-posterior/selection/candidate_specs/cell_1_rpt_100_200_draw_0.json"
     spec_7d = json.loads(spec_7d_path.read_text(encoding="utf-8"))
     manifest = {"num_shards": 2, "mixture_tiers": [[None, 0.2], [4.14, 0.3], [4.175, 0.5]]}
     entry = {
@@ -635,8 +635,8 @@ def test_mj1_ocv_torch_and_proposal_cv_and_iw_losses(tmp_path: Path) -> None:
     )
     from identification_11d.endpoint_train import build_endpoint_estimator_spec, load_registered_training_recipe
     from identification_11d.endpoint_training import PROJECTED_NATIVE_CONDITION_SCHEMA
-    from identification_11d.sbi_0p1c_posterior import build_estimator, build_prior
-    from identification_11d.sbi_0p1c_prior import domain_diagnostics, validate_prior
+    from identification_11d.startpoint_posterior import build_estimator, build_prior
+    from identification_11d.startpoint_prior import domain_diagnostics, validate_prior
 
     prior_cfg = load_prior_config(ROOT / "configs/sbi_0p1c_prior.json")
     samples, _, _ = sample_p_phys_ocv_mixture(prior_cfg, 24, seed=42)
@@ -799,7 +799,7 @@ def test_stoich_mixture_sampling_and_combined_ratio_and_extra_pools(tmp_path):
         _p_phys_mixture_ratio_np,
         _p_phys_mixture_ratio_torch,
     )
-    from identification_11d.sbi_0p1c_prior import validate_prior
+    from identification_11d.startpoint_prior import validate_prior
 
     prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     bounds = validate_prior(prior_cfg)
@@ -931,7 +931,7 @@ def test_conditional_11d_medoid_uses_hashed_endpoint_seed_and_reports_selection(
         select_in_domain_medoid,
     )
     from identification_11d.endpoint_shared import infer_endpoint_conditional_11d
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from tests.test_joule_mj1_endpoint_sbi_condition import _context
 
     prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
@@ -1006,7 +1006,7 @@ def test_conditional_11d_medoid_uses_hashed_endpoint_seed_and_reports_selection(
 def test_snapshot_11d_medoid_selects_only_a_bounded_particle(tmp_path):
     from identification_11d.endpoint_evaluation import select_in_domain_medoid
     from identification_11d.endpoint_shared import infer_snapshot_11d_from_qv
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
 
     prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     valid_draws, _ = sample_prior(prior_cfg, 4, seed=91)
@@ -1044,7 +1044,7 @@ def test_development_selectors_match_candidate_distances_and_reject_invalid_tail
         select_density_top_half_medoid,
         select_in_domain_medoid,
     )
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
 
     prior = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     draws, _ = sample_prior(prior, 64, seed=1)
@@ -1081,7 +1081,7 @@ def test_conditional_11d_capacity_weighted_medoid_matches_selector(tmp_path):
         select_capacity_weighted_medoid,
     )
     from identification_11d.endpoint_shared import infer_endpoint_conditional_11d
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from tests.test_joule_mj1_endpoint_sbi_condition import _context
 
     prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")
@@ -1268,7 +1268,7 @@ def test_surrogate_loader_rejects_bare_dummy_missing_sidecar_sha_mismatch_and_le
         infer_endpoint_conditional_11d,
         load_validated_capacity_surrogate,
     )
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from tests.test_joule_mj1_endpoint_sbi_condition import _context
 
     # 1. Bare DummyRegressor joblib must be rejected.
@@ -1420,7 +1420,7 @@ def test_conditional_11d_qeq_local_phys_residual_inference_and_selector_identity
         compute_quasi_static_capacity_window,
         extract_context_local_summary,
     )
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from tests.test_joule_mj1_endpoint_sbi_condition import _context
 
     prior_cfg = load_config(ROOT / "configs/sbi_0p1c_prior.json")

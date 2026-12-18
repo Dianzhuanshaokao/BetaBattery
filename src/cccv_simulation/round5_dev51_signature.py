@@ -21,7 +21,7 @@ from typing import Any, Iterable, Mapping, Sequence
 import numpy as np
 
 from cccv_simulation.round5_preregistration import PREREGISTERED_CELL_IDS, QUALITY_FLAGS
-from scripts.joule_mj1_rpt_boundary_study import _shape
+from cccv_simulation.rpt_shape_metrics import shape_metrics
 
 
 SPLIT_CONFIG_RELATIVE = Path("configs/internal/sbi_0p1c_real_split.json")
@@ -210,7 +210,7 @@ def _analyze_window(
 
     q_start = values[start_rpt]
     q = np.asarray([values[cycle] for cycle in range(start_rpt + 1, start_rpt + 101)], dtype=np.float64)
-    shape = _shape(q * 1000.0)
+    shape = shape_metrics(q * 1000.0)
     cycle_index = np.arange(1.0, 101.0)
     slope, intercept = np.polyfit(cycle_index[19:], q[19:] * 1000.0, 1)
     detrended = {

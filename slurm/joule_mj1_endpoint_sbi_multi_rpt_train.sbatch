@@ -37,7 +37,7 @@ fi
 
 config_path="${1:-${code_root}/configs/joule_mj1_endpoint_sbi_multi_rpt.json}"
 model_dir="${2:-${code_root}/model/11D/endpoint_sbi_multi_rpt_deepened}"
-output_dir="${3:-${code_root}/results/CCCV/endpoint_sbi_multi_rpt}"
+output_dir="${3:-${code_root}/results/endpoint-sbi-multi-rpt}"
 
 echo "Host: $(hostname)"
 echo "Job ID: ${SLURM_JOB_ID:-none}"
@@ -48,16 +48,16 @@ echo "Output dir: ${output_dir}"
 # Step 1: Preflight check first (fails fast if any of the 36 pools or checkpoints is incomplete).
 "${python_bin}" "${code_root}/scripts/joule_mj1_endpoint_sbi_shared.py" \
     --config "${config_path}" \
-    --pool-root "${code_root}/results/MSCC/endpoint_shared_prior_1000_spatial_product" \
-    --native-root "${code_root}/results/MSCC/endpoint_shared_native" \
+    --pool-root "${code_root}/results/mscc-endpoint-shared-prior-1000" \
+    --native-root "${code_root}/results/mscc-endpoint-shared-native" \
     --data-root "${code_root}/data" \
     > /dev/null
 
 # Step 2: Train multi-RPT (200/300/400) deepened conditional 11D model on GPU.
 exec "${python_bin}" "${code_root}/scripts/joule_mj1_endpoint_sbi_shared.py" \
     --config "${config_path}" \
-    --pool-root "${code_root}/results/MSCC/endpoint_shared_prior_1000_spatial_product" \
-    --native-root "${code_root}/results/MSCC/endpoint_shared_native" \
+    --pool-root "${code_root}/results/mscc-endpoint-shared-prior-1000" \
+    --native-root "${code_root}/results/mscc-endpoint-shared-native" \
     --data-root "${code_root}/data" \
     --near-constant-std-threshold 1e-10 \
     --device cuda \

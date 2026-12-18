@@ -35,6 +35,7 @@ from cccv_simulation.wetted_domain_forward import (
     WettedDomainHandoff,
     evaluate_wetted_initial_state,
     extract_wetted_solid_lithium,
+    wetted_audit_runtime_kwargs,
 )
 
 
@@ -882,6 +883,12 @@ def _rebind_engine_handoff_to_candidate(
             candidate_forward.solver,
             candidate_forward.var_pts,
             fraction=float(handoff.target_fraction),
+            **wetted_audit_runtime_kwargs(
+                candidate_forward,
+                model=candidate_forward.model,
+                solver=candidate_forward.solver,
+                var_pts=candidate_forward.var_pts,
+            ),
         )
     target_pore = float(audit["accessible_pore_volume_m3"])
     if not math.isfinite(target_pore) or target_pore <= 0.0:
@@ -1077,6 +1084,12 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
             candidate_forward.solver,
             candidate_forward.var_pts,
             fraction=float(handoff.target_fraction),
+            **wetted_audit_runtime_kwargs(
+                candidate_forward,
+                model=source_option_model,
+                solver=candidate_forward.solver,
+                var_pts=candidate_forward.var_pts,
+            ),
         )
         candidate_solution = build_consistent_endpoint_solution(
             candidate_forward.model,
@@ -1091,6 +1104,12 @@ def _rebind_engine_handoff_to_equation_diagnostic_candidate(
             candidate_forward.solver,
             candidate_forward.var_pts,
             fraction=float(handoff.target_fraction),
+            **wetted_audit_runtime_kwargs(
+                candidate_forward,
+                model=candidate_forward.model,
+                solver=candidate_forward.solver,
+                var_pts=candidate_forward.var_pts,
+            ),
         )
     field_audit = audit_differential_physical_state_transfer(
         source_solution,
@@ -1385,6 +1404,12 @@ def prepare_post_rpt_state(
                 forward.solver,
                 forward.var_pts,
                 fraction=float(accessible_fraction),
+                **wetted_audit_runtime_kwargs(
+                    forward,
+                    model=forward.model,
+                    solver=forward.solver,
+                    var_pts=forward.var_pts,
+                ),
             )
         corrected_handoff, corrected_boundary, candidate_projection_delta, accepted_handoff = (
             rebuild_endpoint_candidate_target_state(
