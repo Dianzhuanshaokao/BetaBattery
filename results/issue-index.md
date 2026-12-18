@@ -10,7 +10,7 @@
 | `issue-33-digital-twin/` | 数字孪生：反事实分叉、动作条件化退化预测、早期寿命、第 2–5 轮实测精度 | #33 | [第二轮](issue-33-digital-twin/round2/summary.md)、[第三轮](issue-33-digital-twin/round3/summary.md)、[第四轮](issue-33-digital-twin/round4/summary.md)、[第五轮](issue-33-digital-twin/round5/round5_round2_controls_report.md)、[Track B](issue-33-digital-twin/track_b_full_rollout/summary.md)、[Track C](issue-33-digital-twin/track_c_degradation/summary.md)、[Track D](issue-33-digital-twin/track_d_early_rul/summary.md)、[离线检查](issue-33-digital-twin/offline_audit/summary.md) |
 | `issue-36-perf/` | 加速仿真基准：单核 2.68×、完整 RPT400 1.63×、16 核 26.3×，结果位级一致 | #36 | [基线](issue-36-perf/round1_baseline/baseline_report.md)、[消融](issue-36-perf/round2_ablation/ablation_report.md)、[扩展](issue-36-perf/round3_scaling/scaling_report.md) |
 | `issue-37-nonlinear-degradation/` | 非线性衰减双支路小试（已关闭，作为 #39 历史证据） | #37 | [README](issue-37-nonlinear-degradation/README.md) |
-| （Issue #39 尚未关闭） | 非均质老化机制结果暂存工作树 `feat/issue-39` 的 `results/`，关闭并合并后再复制到主树 | #39 | — |
+| `issue-39-heterogeneity/`、`issue-39-first-round/`、`issue-39-development/` | 非均质老化机制的机制轨迹、配对分析、首轮筛查与开发记录 | #39 | [机制报告](issue-39-heterogeneity/clean7d_early_conditioning_report.md)、[首轮报告](issue-39-first-round/issue39_first_round_report.md) |
 
 ## 结论摘要
 
@@ -44,7 +44,7 @@ Dev51 实测诊断为 15 芯 clear sustained acceleration / 10 芯证据不足 /
 
 ### 第四轮：历史机制层双支路实跑（2026-12-15）
 
-- 检查分层（`clean_dev51` vs `historical_mechanism`，历史层仅限批准的 #37 Cell55 Stage-A/RPT checkpoint并标来源受限）；提交 Slurm `62420`（U0/T1一致性+rest/reload，COMPLETED 00:01:48，UNLIMITED，1核；全检查通过）与 `62421`（Cell55 RPT400→M 401–458，f=.2 λ=1,3，5臂×58圈，UNLIMITED 1核，Elapsed 00:29:18；科学数据/诊断/连续快照完整，仅完成后 CLI print `a["name"]` KeyError 致 FAILED，修复 `ee560d1`，不自动重投）。结果：U0/T1/T2/U3/T3 衰减 12.31256599/12.31256108/12.31257040/12.32948011/12.32949299 mAh；L(U3)-L(U0)=+0.016914 mAh，空间增量 L(T3)-L(U3)=+1.288e-5 mAh（无加速）；local LAM B/A≈3.000，高LAM支路电流份额降（2.23e-6→1.31e-4 share dev，弱负反馈），wetting dev≤4.32e-8，析锂过电位0.31765→0.32254 V，Li/EC/pore守恒全过。工件 `results/issue-39-heterogeneity/cell55_rpt400_t3u3_401_458/`；评论 https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7736725458 ；分支 feat/heterogeneous-model，未强推/合流/关单。
+- 检查分层（`clean_dev51` vs `historical_mechanism`，历史层仅限批准的 #37 Cell55 Stage-A/RPT checkpoint并标来源受限）；提交 Slurm `62420`（U0/T1一致性+rest/reload，COMPLETED 00:01:48，UNLIMITED，1核；全检查通过）与 `62421`（Cell55 RPT400→M 401–458，f=.2 λ=1,3，5臂×58圈，UNLIMITED 1核，Elapsed 00:29:18；科学数据/诊断/连续快照完整，仅完成后 CLI print `a["name"]` KeyError 致 FAILED，修复 `ee560d1`，不自动重投）。结果：U0/T1/T2/U3/T3 衰减 12.31256599/12.31256108/12.31257040/12.32948011/12.32949299 mAh；L(U3)-L(U0)=+0.016914 mAh，空间增量 L(T3)-L(U3)=+1.288e-5 mAh（无加速）；local LAM B/A≈3.000，高LAM支路电流份额降（2.23e-6→1.31e-4 share dev，弱负反馈），wetting dev≤4.32e-8，析锂过电位0.31765→0.32254 V，Li/EC/pore守恒全过。工件 `results/issue-39-heterogeneity/cell55_rpt400_t3u3_401_458/`；评论 https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7736725458 ；分支 feat/issue-39（上游分支 feat/Heterogeneous-model），未强推/合流/关单。
 
 ### 第五轮：连续 RPT 历史配对、静置容差修复与 Weibull 机械驱动离线检查（2026-12-16）
 
