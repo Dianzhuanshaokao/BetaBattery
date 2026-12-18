@@ -150,7 +150,7 @@ def prepare_real_split(config_path, observation_root, output_root):
     """Publish frozen assignments, verified source references and a protocol audit."""
     config_path, root = Path(config_path), Path(observation_root)
     output = validate_output_root(output_root)
-    target = output / "real_split"
+    target = output / "11d-splits"
     if target.exists():
         raise FileExistsError(f"refusing to overwrite {target}")
     config = json.loads(config_path.read_text())

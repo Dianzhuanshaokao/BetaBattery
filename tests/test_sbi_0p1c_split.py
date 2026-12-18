@@ -70,7 +70,7 @@ def test_split_preserves_whole_cells_all_records_and_rejection_reasons(real_obse
     assert report["record_counts"] == {"development": 285, "validation": 60, "test": 60}
     assert report["encoded_counts"] == {"development": 284, "validation": 58, "test": 59}
     assert report["rejected_counts"] == {"development": 1, "validation": 2, "test": 1}
-    output = tmp_path / "output/real_split"
+    output = tmp_path / "output/11d-splits"
     with (output / "records.csv").open() as handle:
         rows = list(csv.DictReader(handle))
     assert len(rows) == 405
@@ -117,7 +117,7 @@ def test_old_stage_balanced_draft_is_rejected_for_incomplete_pair_coverage(real_
     path.write_text(json.dumps(config))
     with pytest.raises(ValueError, match="all nine pairs"):
         prepare_real_split(path, real_observations, tmp_path / "output")
-    assert not (tmp_path / "output/real_split").exists()
+    assert not (tmp_path / "output/11d-splits").exists()
 
 
 @pytest.mark.parametrize("problem,match", [
@@ -140,7 +140,7 @@ def test_invalid_config_is_rejected_before_publish(real_observations, tmp_path, 
     path.write_text(json.dumps(config))
     with pytest.raises(ValueError, match=match):
         prepare_real_split(path, real_observations, tmp_path / "output")
-    assert not (tmp_path / "output/real_split").exists()
+    assert not (tmp_path / "output/11d-splits").exists()
 
 
 @pytest.mark.parametrize("problem,match", [
@@ -176,19 +176,19 @@ def test_inconsistent_input_never_publishes_split(real_observations, tmp_path, p
         writer.writerows(rows)
     with pytest.raises(ValueError, match=match):
         prepare_real_split(CONFIG, real_observations, tmp_path / "output")
-    assert not (tmp_path / "output/real_split").exists()
+    assert not (tmp_path / "output/11d-splits").exists()
     assert not list((tmp_path / "output").glob(".*staging*"))
 
 
 def test_split_is_order_independent_and_existing_checkpoint_cannot_be_overwritten(real_observations, tmp_path):
     first = tmp_path / "first"
     prepare_real_split(CONFIG, real_observations, first)
-    original = (first / "real_split/records.csv").read_bytes()
+    original = (first / "11d-splits/records.csv").read_bytes()
     with pytest.raises(FileExistsError, match="refusing to overwrite"):
         prepare_real_split(CONFIG, real_observations, first)
-    assert (first / "real_split/records.csv").read_bytes() == original
+    assert (first / "11d-splits/records.csv").read_bytes() == original
     path = real_observations / "records.csv"
     lines = path.read_text().splitlines()
     path.write_text("\n".join([lines[0], *reversed(lines[1:])]) + "\n")
     prepare_real_split(CONFIG, real_observations, tmp_path / "second")
-    assert (tmp_path / "second/real_split/records.csv").read_bytes() == original
+    assert (tmp_path / "second/11d-splits/records.csv").read_bytes() == original

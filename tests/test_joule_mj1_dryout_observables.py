@@ -113,8 +113,14 @@ def _heterogeneous_solid_model(*, fraction: float = 0.9, nonuniform_weights: tup
     li_elec = f_in * AREA * pybamm.Scalar(1200.0) * (
         L_N * pybamm.Scalar(0.27) + L_S * pybamm.Scalar(0.393) + L_P * pybamm.Scalar(0.36)
     )
+    porosity = pybamm.concatenation(eps_por_n, eps_por_s, eps_por_p)
+    porosity_times_concentration = pybamm.concatenation(
+        1200.0 * eps_por_n, 1200.0 * eps_por_s, 1200.0 * eps_por_p
+    )
     model.variables = {
         ACCESSIBLE_DOMAIN_INPUT: f_in,
+        "Porosity": porosity,
+        "Porosity times concentration [mol.m-3]": porosity_times_concentration,
         "Negative electrode active material volume fraction": eps_n_var,
         "Positive electrode active material volume fraction": eps_p_var,
         "R-averaged negative particle concentration [mol.m-3]": pybamm.r_average(c_n),
@@ -284,7 +290,12 @@ def test_evaluate_wetted_initial_state_uses_exact_spatial_product(monkeypatch):
         ),
     )
 
-    audit = evaluate_wetted_initial_state(model, param, solver, var_pts, fraction=fraction)
+    from cccv_simulation.step_runtime_cache import StepRuntimeCache
+    _cache = StepRuntimeCache()
+    audit = evaluate_wetted_initial_state(
+        model, param, solver, var_pts, fraction=fraction,
+        runtime_cache=_cache, runtime_context_key="test-spatial-product",
+    )
     assert audit["solid_lithium_mol"]["negative_particles_mol"] == pytest.approx(float(neg[0]), rel=0, abs=1e-13)
     assert audit["solid_lithium_mol"]["positive_particles_mol"] == pytest.approx(float(pos[0]), rel=0, abs=1e-13)
 
@@ -323,7 +334,12 @@ def test_nonuniform_subcell_weights_used_across_all_three_extractors(monkeypatch
             **kw,
         ),
     )
-    audit = evaluate_wetted_initial_state(model, param, solver, var_pts, fraction=fraction)
+    from cccv_simulation.step_runtime_cache import StepRuntimeCache
+    _cache = StepRuntimeCache()
+    audit = evaluate_wetted_initial_state(
+        model, param, solver, var_pts, fraction=fraction,
+        runtime_cache=_cache, runtime_context_key="test-spatial-product",
+    )
     assert audit["solid_lithium_mol"]["negative_particles_mol"] == pytest.approx(float(neg[0]), rel=0, abs=1e-13)
     assert audit["solid_lithium_mol"]["positive_particles_mol"] == pytest.approx(float(pos[0]), rel=0, abs=1e-13)
 
@@ -335,7 +351,7 @@ def test_wetted_domain_forward_builds_exact_spatial_averages_without_outer_conte
     from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
 
     from data_processing.mj1_raw_qv import load_config as load_prior_config
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from identification_7d.fixed_parameters import (
         PyBaMMFunctionHypothesis,
         RPT100MechanisticInitialState,
@@ -441,7 +457,7 @@ def _mj1_test_context():
     from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
 
     from data_processing.mj1_raw_qv import load_config as load_prior_config
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from identification_7d.fixed_parameters import (
         PyBaMMFunctionHypothesis,
         RPT100MechanisticInitialState,

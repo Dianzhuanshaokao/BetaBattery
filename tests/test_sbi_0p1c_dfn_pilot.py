@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from identification_11d.sbi_0p1c_simulation import (
+from identification_11d.startpoint_simulation import (
     ForwardModelFailure, build_experiment, combine_steps, draw_candidates, protocol_spec, run_pilot,
 )
 from data_processing.mj1_raw_qv import load_config
@@ -128,7 +128,7 @@ def test_pilot_publication_failure_cleans_staging_and_allows_retry(tmp_path, mon
 
 
 def test_trace_diagnostics_use_signed_project_current_without_filtering_or_mutation():
-    from identification_11d.sbi_0p1c_simulation import trace_diagnostics
+    from identification_11d.startpoint_simulation import trace_diagnostics
 
     trace = pd.DataFrame({"phase": ["cc", "cc", "cv", "cv"],
                           "time_s": [0, 3600, 3600, 3602],
@@ -149,7 +149,7 @@ def test_trace_diagnostics_use_signed_project_current_without_filtering_or_mutat
 
 
 def test_trace_diagnostics_agree_with_known_constant_discharge_charge():
-    from identification_11d.sbi_0p1c_simulation import trace_diagnostics
+    from identification_11d.startpoint_simulation import trace_diagnostics
 
     trace = pd.DataFrame({"phase": ["cc", "cc", "cv", "cv"],
                           "time_s": [0, 3600, 3600, 7200],
@@ -167,7 +167,7 @@ def test_trace_diagnostics_agree_with_known_constant_discharge_charge():
 @pytest.fixture
 def fixed_design():
     import hashlib
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
 
     config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     coordinates = sample_prior(config, 12, seed=12, max_proposals=4096)[0][::-1].copy()
@@ -178,7 +178,7 @@ def fixed_design():
 
 
 def test_fixed_design_uses_exact_ordered_coordinates_without_prior_resampling(fixed_design, monkeypatch):
-    import identification_11d.sbi_0p1c_simulation as module
+    import identification_11d.startpoint_simulation as module
 
     config, pilot, expected = fixed_design
     monkeypatch.setattr(module, "sample_prior", lambda *a, **k: pytest.fail("fixed design was resampled"))

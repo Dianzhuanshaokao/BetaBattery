@@ -13,7 +13,7 @@ from cccv_simulation.round5_dev51_signature import (
 )
 from cccv_simulation.round5_preregistration import PREREGISTERED_CELL_IDS
 from scripts import joule_mj1_round5_dev51_signature as signature_cli
-from scripts.joule_mj1_rpt_boundary_study import _shape
+from cccv_simulation.rpt_shape_metrics import shape_metrics
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,7 +89,7 @@ def test_shape_metrics_match_frozen_rpt_boundary_shape_function(tmp_path: Path) 
     observed = next(row for row in payload["windows"] if row["cell_id"] == 8 and row["rpt_cycle"] == 200)
     q = np.asarray([_capacity_for_cycle(cycle) + 8e-6 for cycle in range(201, 301)])
     q_start = _capacity_for_cycle(200) + 8e-6
-    expected = _shape(q * 1000.0)
+    expected = shape_metrics(q * 1000.0)
 
     assert observed["j_obs_mah"] == pytest.approx((q[0] - q_start) * 1000.0, abs=1e-12)
     for key in (

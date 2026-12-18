@@ -51,8 +51,8 @@ def load_observation_qv(data_dir: Path, *, cell_id: int, rpt_cycle: int) -> np.n
 def _load_11d_sampling_coordinates(
     results_dir: Path, *, cell_id: int, rpt_cycle: int
 ) -> tuple[np.ndarray, dict[str, Any]]:
-    """Optional legacy fallback: read 11D posterior mean from ``results/11D/closed_loop/posterior_summary.npz``."""
-    summary_path = (results_dir / "11D/closed_loop/posterior_summary.npz").resolve()
+    """Optional legacy fallback: read 11D posterior mean from ``results/11d-closed-loop/posterior_summary.npz``."""
+    summary_path = (results_dir / "11d-closed-loop/posterior_summary.npz").resolve()
     if not summary_path.is_file():
         raise FileNotFoundError(
             f"legacy 11D posterior_summary.npz not found: {summary_path}; "

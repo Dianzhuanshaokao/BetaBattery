@@ -1701,13 +1701,61 @@ def _lumped_thermal_equation_audit(
     }
 
 
+def wetted_audit_runtime_kwargs(
+    forward: Any, *, model: Any, solver: Any, var_pts: Any
+) -> dict[str, Any]:
+    """Return the Issue #36 runtime cache and strict key for a wetted-domain audit.
+
+    Production forwards always carry a StepRuntimeCache. Lightweight test
+    doubles that lack one get a fresh single-use cache keyed by their model
+    identity so the uncached Simulation fallback can never run.
+    """
+    from cccv_simulation.step_runtime_cache import StepRuntimeCache
+
+    cache = getattr(forward, "step_runtime_cache", None) if forward is not None else None
+    if not isinstance(cache, StepRuntimeCache):
+        cache = StepRuntimeCache()
+    runtime_key_fn = getattr(forward, "runtime_context_key", None) if forward is not None else None
+    base_ready = forward is not None and all(
+        hasattr(forward, name)
+        for name in (
+            "_runtime_full_parameter_values",
+            "_runtime_log10_7d_parameters",
+            "parameter_values",
+            "solver",
+            "var_pts",
+        )
+    )
+    if callable(runtime_key_fn) and base_ready:
+        context_key = runtime_key_fn()
+    else:
+        context_key = StepRuntimeCache.context_key(
+            parameter_values=getattr(forward, "parameter_values", None) if forward is not None else None,
+            log10_7d_parameters=(
+                getattr(forward, "_runtime_log10_7d_parameters", None) if forward is not None else None
+            ),
+            solver=solver,
+            var_pts=var_pts,
+            physics_options={
+                "builder": "joule_mj1_wetted_domain_dfn",
+                "audit_model_object_id": id(model),
+            },
+        )
+    return {"runtime_cache": cache, "runtime_context_key": context_key}
+
+
 def evaluate_wetted_initial_state(
     model, parameter_values, solver, var_pts, *, fraction: float,
-    runtime_cache=None, runtime_context_key: str | None = None,
+    runtime_cache, runtime_context_key: str,
     source_solution=None, electrolyte_multiplier: float | None = None,
     allow_thermal_state_handoff: bool = False,
 ) -> dict:
-    """Evaluate mapped initial expressions; no ODE or algebraic solve occurs."""
+    """Evaluate mapped initial expressions; no ODE or algebraic solve occurs.
+
+    Issue #36 runtime reuse is mandatory: the Simulation used to evaluate the
+    initial state always comes from the caller's StepRuntimeCache (no
+    uncached Simulation fallback exists).
+    """
     import pybamm
 
     if type(allow_thermal_state_handoff) is not bool:
@@ -1730,29 +1778,23 @@ def evaluate_wetted_initial_state(
     inputs = {ACCESSIBLE_DOMAIN_INPUT: float(fraction)}
     thermal_layout_audit = None
     if runtime_cache is None:
+        raise TypeError("evaluate_wetted_initial_state requires the Issue #36 StepRuntimeCache")
+    if not isinstance(runtime_context_key, str) or not runtime_context_key:
+        raise ValueError("audit runtime reuse requires its strict context key")
+    entry = runtime_cache.lookup_audit(runtime_context_key)
+    if entry is None:
         with corrected_spatial_averages():
             simulation = pybamm.Simulation(
                 model, parameter_values=parameter_values, solver=solver, var_pts=var_pts
             )
             simulation.build(inputs=inputs)
         built = simulation.built_model
+        entry = runtime_cache.store_audit(
+            runtime_context_key, simulation=simulation, model=built
+        )
     else:
-        if not isinstance(runtime_context_key, str) or not runtime_context_key:
-            raise ValueError("audit runtime reuse requires its strict context key")
-        entry = runtime_cache.lookup_audit(runtime_context_key)
-        if entry is None:
-            with corrected_spatial_averages():
-                simulation = pybamm.Simulation(
-                    model, parameter_values=parameter_values, solver=solver, var_pts=var_pts
-                )
-                simulation.build(inputs=inputs)
-            built = simulation.built_model
-            entry = runtime_cache.store_audit(
-                runtime_context_key, simulation=simulation, model=built
-            )
-        else:
-            simulation = entry["simulation"]
-            built = entry["model"]
+        simulation = entry["simulation"]
+        built = entry["model"]
     if allow_thermal_state_handoff:
         mapping = _negative_jtot_state_mapping(
             built,
@@ -2542,22 +2584,27 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 liquid_lithium_before_mol=h.source_liquid_lithium_mol,
                 liquid_lithium_after_mol=h.target_liquid_lithium_mol,
             )
+        from cccv_simulation.step_runtime_cache import StepRuntimeCache
+
+        runtime_cache = getattr(self, "step_runtime_cache", None)
+        if isinstance(runtime_cache, StepRuntimeCache):
+            runtime_context_key = self.runtime_context_key()
+            audit_runtime = {"runtime_cache": runtime_cache, "runtime_context_key": runtime_context_key}
+        else:
+            audit_runtime = wetted_audit_runtime_kwargs(
+                self, model=self.model, solver=self.solver, var_pts=self.var_pts
+            )
         audit_kwargs = {
             "fraction": h.target_fraction,
             "allow_thermal_state_handoff": thermal_config is not None,
+            **audit_runtime,
+            "source_solution": source,
+            "electrolyte_multiplier": (
+                mapping.get("electrolyte_concentration_multiplier")
+                if source is not None
+                else None
+            ),
         }
-        runtime_cache = getattr(self, "step_runtime_cache", None)
-        if runtime_cache is not None:
-            audit_kwargs.update(
-                runtime_cache=runtime_cache,
-                runtime_context_key=self.runtime_context_key(),
-                source_solution=source,
-                electrolyte_multiplier=(
-                    mapping.get("electrolyte_concentration_multiplier")
-                    if source is not None
-                    else None
-                ),
-            )
         audit = evaluate_wetted_initial_state(
             self.model, self.parameter_values, self.solver, self.var_pts,
             **audit_kwargs,

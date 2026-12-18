@@ -30,7 +30,7 @@ def _sha(path: Path) -> str:
 
 def _valid_fit_selection_provenance() -> dict:
     return {
-        "source": "results/CCCV/model_registry/frozen_7dc_fit_provenance.json",
+        "source": "results/issue-33-digital-twin/round5/frozen_7dc_fit_provenance.json",
         "excluded_heldout_cell_ids": list(PREREGISTERED_CELL_IDS),
         "heldout_cells_used_for_fit": False,
         "heldout_cells_used_for_model_selection": False,
@@ -290,7 +290,7 @@ def test_60492_checkpoint_lineage_and_null_job_ids_are_explicit():
         source_job_id="60377",
         continuation_job_id="60492",
         continuation_source_checkpoint=checkpoint_path,
-        continuation_run_report_path="results/CCCV/issue33_digital_twin/round3/physics/native_forward/run_report.json",
+        continuation_run_report_path="results/issue-33-digital-twin/round3/physics/native_forward/run_report.json",
         cycle200_record=cycle,
         continuation_records=continuation,
     )
@@ -458,7 +458,7 @@ def test_generic_non_60492_run_report_attribution_passes_and_missing_path_fails(
         action="M",
         preceding_action="D",
         history_code="DHMDM",
-        run_report_path="results/CCCV/cell_13_m400/custom_run_report.json",
+        run_report_path="results/issue-33-digital-twin/cell_13_m400/custom_run_report.json",
     )
     ok = score_interval(entry, repo_root=repo_root, data_root=data_root)
     assert ok["simulated_chain_provenance"]["valid"] is True
@@ -638,8 +638,8 @@ def test_refresh_normalizes_existing_older_worktree_paths_only(tmp_path, monkeyp
     current_source.parent.mkdir(parents=True)
     current_source.write_text("fixture\n", encoding="utf-8")
 
-    main_tree_result = "/home/zxsun/BetaBattery/results/CCCV/example.json"
-    equivalent_result = repo_root / "results/CCCV/example.json"
+    main_tree_result = "/home/zxsun/BetaBattery/results/issue-33-digital-twin/example.json"
+    equivalent_result = repo_root / "results/issue-33-digital-twin/example.json"
     equivalent_result.parent.mkdir(parents=True)
     equivalent_result.write_text("fixture\n", encoding="utf-8")
     old_worktree_path = (
@@ -1426,7 +1426,7 @@ def test_render_round2_controls_report_accepts_completed_and_indeterminate(
     from scripts import joule_mj1_round5_controls as controls_cli
 
     results_root = tmp_path / "results"
-    round5 = results_root / "CCCV/issue33_digital_twin/round5"
+    round5 = results_root / "issue-33-digital-twin/round5"
     c1_path = round5 / "contrast1_11d_start_anchor/contrast1_result.json"
     c2_path = round5 / "contrast2_rpt400_matched_sham/contrast2_result.json"
     c1_path.parent.mkdir(parents=True)
@@ -1855,7 +1855,8 @@ def _install_contrast1_projection_fixture(monkeypatch, tmp_path, *, failure_at=N
         load_observation_qv=lambda *_args, **_kwargs: np.zeros((2, 2)),
     )
     fake_rpt_forward = SimpleNamespace(
-        evaluate_wetted_initial_state=lambda *args, **kwargs: evaluate(*args, **kwargs)
+        evaluate_wetted_initial_state=lambda *args, **kwargs: evaluate(*args, **kwargs),
+        wetted_audit_runtime_kwargs=lambda *_args, **_kwargs: {"runtime_cache": None, "runtime_context_key": "fixture"},
     )
     monkeypatch.setitem(sys.modules, "cccv_simulation.endpoint_initial_state", fake_endpoint_initial_state)
     monkeypatch.setitem(sys.modules, "cccv_simulation.endpoint_state", fake_endpoint_state)
@@ -2247,7 +2248,7 @@ def test_stripping_provenance_rejects_non_negative_or_non_finite_loss(tmp_path, 
 
     source_path = (
         tmp_path
-        / "CCCV/issue33_digital_twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
+        / "issue-33-digital-twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
     )
     source_path.parent.mkdir(parents=True)
     source_path.write_text(
@@ -2340,7 +2341,7 @@ def test_controls_cli_matched_flags_select_function_and_default_output(
 
     assert code == 0
     assert selected["output_dir"] == (
-        tmp_path / "results/CCCV/issue33_digital_twin/round5/round2_cell8_sham"
+        tmp_path / "results/issue-33-digital-twin/round5/round2_cell8_sham"
     )
     assert str(selected["output_dir"]) in capsys.readouterr().out
 
@@ -2350,7 +2351,7 @@ def test_stripping_provenance_loads_fixed_round1_source(tmp_path):
 
     source_path = (
         tmp_path
-        / "CCCV/issue33_digital_twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
+        / "issue-33-digital-twin/round5/contrast2_rpt400_matched_sham/contrast2_result.json"
     )
     source_path.parent.mkdir(parents=True)
     source_path.write_text(

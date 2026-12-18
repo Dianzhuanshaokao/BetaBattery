@@ -28,8 +28,8 @@ from cccv_simulation.perf_profiler import RuntimeProfiler
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR_DEFAULT = Path(os.environ.get("BETABATTERY_DATA_DIR", REPO_ROOT / "data")).expanduser().resolve()
 RESULTS_DIR_DEFAULT = Path("/home/zxsun/BetaBattery/results")
-OUTPUT_DIR_DEFAULT = RESULTS_DIR_DEFAULT / "CCCV/issue36_perf/round2_ablation"
-STAGING_DIR_DEFAULT = RESULTS_DIR_DEFAULT / "CCCV/issue36_perf/.staging_round2_ablation"
+OUTPUT_DIR_DEFAULT = RESULTS_DIR_DEFAULT / "issue-36-perf/round2_ablation"
+STAGING_DIR_DEFAULT = RESULTS_DIR_DEFAULT / "issue-36-perf/.staging_round2_ablation"
 SLURM_LOG_DIR = Path("/home/zxsun/BetaBattery/slurm_logs")
 ARM_SWITCHES = {
     "baseline": (False, False),

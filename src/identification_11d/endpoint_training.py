@@ -49,7 +49,7 @@ from identification_11d.endpoint_dataset import (
     ENDPOINT_SBI_EXPERIMENT,
     EndpointSbiDataset,
 )
-from identification_11d.sbi_0p1c_prior import domain_diagnostics, validate_prior
+from identification_11d.startpoint_prior import domain_diagnostics, validate_prior
 
 
 QV_OBSERVATION_DIM = 200
@@ -59,7 +59,7 @@ ENDPOINT_OBSERVATION_DIM = QV_OBSERVATION_DIM + CONDITION_DIM
 FULL_NATIVE_CONDITION_DIM = 188
 FULL_NATIVE_CONDITION_SCHEMA = "full_native_endpoint_v1"
 PROJECTED_NATIVE_CONDITION_SCHEMA = "projected_native_endpoint_v1"
-# ``sbi_0p1c_training.DATASET_STATUS``; repeated here so the adapter does not
+# ``startpoint_training.DATASET_STATUS``; repeated here so the adapter does not
 # import the torch/sbi training module just to reject the old manifest.
 SBI_0P1C_200D_DATASET_STATUS = "simulation_dataset_complete"
 
@@ -461,7 +461,7 @@ def build_endpoint_network_builder(spec: Mapping[str, Any]):
     """Return the existing sbi network builder configured for the endpoint width.
 
     This only constructs the estimator closure; it performs no training. The
-    builder is the same ``identification_11d.sbi_0p1c_posterior.build_network_builder``
+    builder is the same ``identification_11d.startpoint_posterior.build_network_builder``
     used by the registered SBI_0.1C recipe, with the FC embedding widened to
     ``200 + condition_dim`` by :func:`build_endpoint_network_spec`. A 188D
     full-native condition is accepted only with its named schema/axis metadata;
@@ -499,6 +499,6 @@ def build_endpoint_network_builder(spec: Mapping[str, Any]):
             "the endpoint network builder requires embedding input_dim="
             f"{expected_dim}"
         )
-    from identification_11d.sbi_0p1c_posterior import build_network_builder
+    from identification_11d.startpoint_posterior import build_network_builder
 
     return build_network_builder(spec)

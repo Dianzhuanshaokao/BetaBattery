@@ -47,7 +47,7 @@
 
 ## 产生这些编码文件的代码与运行逻辑
 
-入口是 [`scripts/sbi_0p1c.py`](../../../scripts/sbi_0p1c.py)：
+入口是 [`scripts/startpoint.py`](../../../scripts/startpoint.py)：
 
 1. `register` 调用 [`mj1_raw_qv.register_inputs`](../../../src/data_processing/mj1_raw_qv.py)。它读取 LG_MJ1 来源验证清单和 discharge source audit，核对归档分卷大小/SHA、成员 CRC/SHA、cell/RPT 唯一身份和异常备注；结果 intake manifest 与 `records.csv` 写入指定 `--output-dir/inputs`，不改写源数据。
 2. `prepare` 调用 [`mj1_raw_qv.prepare_observations`](../../../src/data_processing/mj1_raw_qv.py)。它校验 intake manifest 和记录表哈希，要求显式的 `--extracted-root`，逐条确认 source member 位于解包根下且 SHA 与登记值一致，再读取 CSV 的 Q/V 两列。

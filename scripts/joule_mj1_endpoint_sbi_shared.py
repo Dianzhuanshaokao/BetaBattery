@@ -13,8 +13,8 @@ from project_paths import PROJECT_ROOT
 
 
 DEFAULT_CONFIG = Path("configs/joule_mj1_endpoint_sbi_shared.json")
-DEFAULT_POOL_ROOT = Path("results/MSCC/endpoint_shared_prior_1000_spatial_product")
-DEFAULT_NATIVE_ROOT = Path("results/MSCC/endpoint_shared_native")
+DEFAULT_POOL_ROOT = Path("results/mscc-endpoint-shared-prior-1000")
+DEFAULT_NATIVE_ROOT = Path("results/mscc-endpoint-shared-native")
 
 
 def _rooted(path: Path) -> Path:

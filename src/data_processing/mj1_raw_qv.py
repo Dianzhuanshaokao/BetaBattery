@@ -66,7 +66,7 @@ def load_config(path: str | Path, *, prior_validator=None) -> dict[str, Any]:
         raise ValueError("unexpected independent SBI_0.1C contract")
     validator = prior_validator
     if validator is None:
-        from identification_11d.sbi_0p1c_prior import validate_prior
+        from identification_11d.startpoint_prior import validate_prior
 
         validator = validate_prior
     validator(config)
@@ -526,7 +526,7 @@ def register_inputs(data_root, audit_root, extracted_root, output_root):
     """Retain all source records and facts; do not infer phases, time or parameters."""
     data_root, audit_root = Path(data_root), Path(audit_root)
     extracted_root, output_root = Path(extracted_root), validate_output_root(output_root)
-    target = output_root / "inputs"
+    target = output_root / "11d-inputs"
     if target.exists():
         raise FileExistsError(f"refusing to overwrite {target}")
     verification_path = data_root / "manifests/joule_discharge_verification.json"

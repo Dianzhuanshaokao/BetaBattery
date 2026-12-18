@@ -19,7 +19,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
-from scripts.joule_mj1_rpt_boundary_study import _curve_error_metrics, _shape
+from cccv_simulation.rpt_shape_metrics import curve_error_metrics
 
 
 PREREGISTRATION_SHA256 = "e333299627692e38f9f92af6af4e617e6c1f8c554f09ca18f4750d1e50bfbb0c"
@@ -557,7 +557,7 @@ def score_interval(
             action=source_validation["action"],
             preceding_action=source_validation["preceding_action"],
         )
-        curve = _curve_error_metrics(observed, simulated)
+        curve = curve_error_metrics(observed, simulated)
         observed_shape = curve["observed_shape"]
         simulated_shape = curve["simulated_shape"]
         shape_error = curve["simulated_minus_observed_shape"]
@@ -911,7 +911,7 @@ def audit_round5_sources_and_states(
     data_root = Path(data_root).expanduser().resolve()
     results_root = Path(results_root).expanduser().resolve()
     lg_data_root = data_root / "LG_MJ1" if (data_root / "LG_MJ1").is_dir() else data_root
-    round5_dir = results_root / "CCCV/issue33_digital_twin/round5"
+    round5_dir = results_root / "issue-33-digital-twin/round5"
     prereg_path = round5_dir / "preregistration.md"
     coordinates_path = round5_dir / COORDINATES_FILENAME
     prereg_sha = _sha256(prereg_path)
@@ -1030,7 +1030,7 @@ def audit_round5_sources_and_states(
         "sha256": _sha256(coordinates_path),
     }
 
-    results_issue33 = results_root / "CCCV/issue33_digital_twin"
+    results_issue33 = results_root / "issue-33-digital-twin"
     checkpoint_specs = {
         "60377_rpt200_post": results_issue33 / "track_b_full_rollout/rpt_200/endpoint_checkpoint.json",
         "60492_rpt300_post": results_issue33 / "round3/physics/native_forward/rpt_300/endpoint_checkpoint.json",
@@ -1301,7 +1301,7 @@ def refresh_round5_audit_payload(*, prior_audit: Mapping[str, Any], results_root
     if audit.get("preregistration_sha256") != PREREGISTRATION_SHA256:
         raise ValueError("stored R5 audit does not point to the frozen preregistration")
     results_root = Path(results_root).expanduser().resolve()
-    results_issue33 = results_root / "CCCV/issue33_digital_twin"
+    results_issue33 = results_root / "issue-33-digital-twin"
     rpt400_path = results_issue33 / "round4/physical_accuracy/rpt400.json"
     rpt400 = _read_json(rpt400_path)
     rpt_provenance = (rpt400.get("rpt") or {}).get("continuation_state_provenance")
@@ -1533,16 +1533,16 @@ def check_60492_baseline(
     results_root = Path(results_root).expanduser().resolve()
     repo_root = Path(repo_root).resolve()
     data_root = Path(data_root).expanduser().resolve()
-    round5 = results_root / "CCCV/issue33_digital_twin/round5"
+    round5 = results_root / "issue-33-digital-twin/round5"
     if _sha256(round5 / "preregistration.md") != PREREGISTRATION_SHA256:
         raise ValueError("round-five preregistration SHA-256 differs from the frozen value")
     coordinates_path = round5 / COORDINATES_FILENAME
     coordinates = _read_json(coordinates_path)
-    score_path = results_root / "CCCV/issue33_digital_twin/round3/physics/native_forward/scoring.json"
-    run_path = results_root / "CCCV/issue33_digital_twin/round3/physics/native_forward/run_report.json"
-    cycles_path = results_root / "CCCV/issue33_digital_twin/round3/physics/native_forward/cycle_records.jsonl"
-    prior_path = results_root / "CCCV/issue33_digital_twin/track_b_full_rollout/rollout_report.json"
-    checkpoint_path = results_root / "CCCV/issue33_digital_twin/track_b_full_rollout/rpt_200/endpoint_checkpoint.json"
+    score_path = results_root / "issue-33-digital-twin/round3/physics/native_forward/scoring.json"
+    run_path = results_root / "issue-33-digital-twin/round3/physics/native_forward/run_report.json"
+    cycles_path = results_root / "issue-33-digital-twin/round3/physics/native_forward/cycle_records.jsonl"
+    prior_path = results_root / "issue-33-digital-twin/track_b_full_rollout/rollout_report.json"
+    checkpoint_path = results_root / "issue-33-digital-twin/track_b_full_rollout/rpt_200/endpoint_checkpoint.json"
     score = _read_json(score_path)
     run = _read_json(run_path)
     prior = _read_json(prior_path)
@@ -1599,7 +1599,7 @@ def check_60492_baseline(
     result = score_interval(entry, repo_root=repo_root, data_root=data_root)
     if result.get("status") != "scored":
         raise ValueError(f"60492 baseline did not score: {result.get('failure_reason')}")
-    archived = _read_json(results_root / "CCCV/issue33_digital_twin/round4/physical_accuracy/archive_recomputation.json")
+    archived = _read_json(results_root / "issue-33-digital-twin/round4/physical_accuracy/archive_recomputation.json")
     archived_60492 = archived["cell8_same_start_m_60492"]
     expected = coordinates["rpt_0p1c_net_and_cc_countercomparison"]
     diag = coordinates["1c_diagnostic"]

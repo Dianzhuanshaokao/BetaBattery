@@ -13,8 +13,8 @@ def _isolate_model_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("BETABATTERY_MODEL_DIR", str(tmp_path / "model"))
 
 from data_processing.mj1_raw_qv import load_config
-from identification_11d.sbi_0p1c_prior import sample_prior
-from identification_11d.sbi_0p1c_training import (_all_rows_loader, resolve_dataset_root, train_flow, train_posterior,
+from identification_11d.startpoint_prior import sample_prior
+from identification_11d.startpoint_training import (_all_rows_loader, resolve_dataset_root, train_flow, train_posterior,
                                            validate_training_config)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,7 +91,7 @@ def test_a_cuda_recipe_run_on_cpu_is_flagged_not_silently_accepted(tmp_path, dat
     path.write_text(json.dumps(training))
     manifest = train_posterior(ROOT / "configs/sbi_0p1c_prior.json", path, tmp_path / "out",
                                device="cpu", epochs=1)
-    report = json.loads((tmp_path / "out/training/training_report.json").read_text())
+    report = json.loads((tmp_path / "out/11d-training/training_report.json").read_text())
     assert report["config_device"] == "cuda" and report["device"] == "cpu"
     assert report["device_matches_config"] is False
     assert manifest["registered_recipe_deviations"] == ["device", "epochs"]
@@ -138,7 +138,7 @@ def test_training_rejects_an_incomplete_or_selection_blind_dataset(tmp_path, dat
 
 
 def test_dataset_root_resolves_relative_to_the_repository():
-    assert resolve_dataset_root("results/11D/x") == ROOT / "results/11D/x"
+    assert resolve_dataset_root("results/11d-simulations/x") == ROOT / "results/11d-simulations/x"
     assert resolve_dataset_root("/tmp/x") == Path("/tmp/x")
 
 
@@ -150,7 +150,7 @@ def test_validator_accepts_the_registered_contract_without_training(tmp_path, da
 def test_train_flow_builds_a_fresh_estimator_without_touching_the_dataset_on_disk(tmp_path, dataset):
     import torch
 
-    from identification_11d.sbi_0p1c_posterior import build_prior
+    from identification_11d.startpoint_posterior import build_prior
 
     config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     training = json.loads(tiny_training_config(tmp_path, dataset).read_text())
@@ -187,8 +187,8 @@ def test_the_checkpoint_carries_enough_to_rebuild_the_flow_it_snapshots(tmp_path
     import torch
 
     train_with_checkpoint_interval(tmp_path, dataset, interval=1, epochs=2)
-    checkpoint = torch.load(tmp_path / "out/training.progress/checkpoint.pt", weights_only=False)
-    spec = json.loads((tmp_path / "out/training/estimator_spec.json").read_text())
+    checkpoint = torch.load(tmp_path / "out/11d-training.progress/checkpoint.pt", weights_only=False)
+    spec = json.loads((tmp_path / "out/11d-training/estimator_spec.json").read_text())
     assert checkpoint["estimator_spec"] == spec
     assert checkpoint["seed"] == json.loads((tmp_path / "training_config.json").read_text())["training"]["seed"]
 
@@ -204,7 +204,7 @@ def train_with_checkpoint_interval(tmp_path, dataset, *, interval, epochs=3, out
 
 
 def epoch_records(output):
-    return [json.loads(line) for line in (output / "training.progress/epochs.jsonl").read_text().splitlines()]
+    return [json.loads(line) for line in (output / "11d-training.progress/epochs.jsonl").read_text().splitlines()]
 
 
 def test_every_epoch_is_logged_live_to_stdout_and_to_a_durable_curve(tmp_path, dataset, capsys):
@@ -222,7 +222,7 @@ def test_the_final_checkpoint_holds_the_weights_the_run_publishes(tmp_path, data
     import torch
 
     train_with_checkpoint_interval(tmp_path, dataset, interval=1, epochs=3)
-    checkpoint = torch.load(tmp_path / "out/training.progress/checkpoint.pt", weights_only=False)
+    checkpoint = torch.load(tmp_path / "out/11d-training.progress/checkpoint.pt", weights_only=False)
     assert checkpoint["epoch"] == 3 and checkpoint["optimizer_steps"] == 9
     assert checkpoint["resume_supported"] is False
     published = torch.load(tmp_path / "model/11D/SBI_0.1C/estimator.pt", weights_only=False)
@@ -234,7 +234,7 @@ def test_a_checkpoint_is_written_on_the_configured_interval_not_every_epoch(tmp_
     import torch
 
     train_with_checkpoint_interval(tmp_path, dataset, interval=2, epochs=5)
-    checkpoint = torch.load(tmp_path / "out/training.progress/checkpoint.pt", weights_only=False)
+    checkpoint = torch.load(tmp_path / "out/11d-training.progress/checkpoint.pt", weights_only=False)
     assert checkpoint["epoch"] == 4 and checkpoint["optimizer_steps"] == 12
     assert [record["epoch"] for record in epoch_records(tmp_path / "out")] == [1, 2, 3, 4, 5]
 
@@ -255,19 +255,19 @@ def test_a_run_that_dies_midway_leaves_its_curve_and_its_last_checkpoint(tmp_pat
     monkeypatch.setattr(sbi.inference.NPE_C, "_train_epoch", flaky)
     with pytest.raises(RuntimeError, match="simulated node death"):
         train_with_checkpoint_interval(tmp_path, dataset, interval=1, epochs=5)
-    assert not (tmp_path / "out/training").exists()
+    assert not (tmp_path / "out/11d-training").exists()
     assert [record["epoch"] for record in epoch_records(tmp_path / "out")] == [1, 2]
-    assert torch.load(tmp_path / "out/training.progress/checkpoint.pt",
+    assert torch.load(tmp_path / "out/11d-training.progress/checkpoint.pt",
                       weights_only=False)["epoch"] == 2
     assert "training.progress" in capsys.readouterr().err
 
 
 def test_training_refuses_to_reuse_a_progress_directory_from_an_earlier_attempt(tmp_path, dataset):
     """The progress directory is the audit trail of one attempt; a retry must not bury it."""
-    (tmp_path / "out/training.progress").mkdir(parents=True)
+    (tmp_path / "out/11d-training.progress").mkdir(parents=True)
     with pytest.raises(FileExistsError, match="training.progress"):
         train(tmp_path, dataset, epochs=1)
-    assert not (tmp_path / "out/training").exists()
+    assert not (tmp_path / "out/11d-training").exists()
 
 
 @pytest.mark.parametrize("value", [0, -1, 1.5, True, "10", None])
@@ -286,11 +286,11 @@ def test_the_training_worker_summarises_a_real_run_without_crashing(tmp_path, da
     """Job 37747 trained for two epochs on c3 and then died here, printing a report field
     off the manifest. Nothing exercised the worker's summary path before that."""
     import torch
-    import identification_11d.sbi_0p1c_training as train_mod
+    import identification_11d.startpoint_training as train_mod
 
     manifest, _ = train(tmp_path, dataset, epochs=2)
     spec = importlib.util.spec_from_file_location("training_worker_cli",
-                                                 ROOT / "scripts/sbi_0p1c.py")
+                                                 ROOT / "scripts/startpoint.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setenv("SLURM_JOB_ID", "synthetic")
@@ -320,7 +320,7 @@ def test_training_never_rewrites_the_source_dataset_directory(tmp_path, dataset)
 def test_the_published_config_copies_are_flushed_before_the_staging_directory_is_renamed(tmp_path, monkeypatch):
     """Closing a file is not the same as writing it: a power cut before the rename must not
     leave an empty base_config.json sitting next to a fully trained estimator."""
-    from identification_11d.sbi_0p1c_training import _copy_with_fsync
+    from identification_11d.startpoint_training import _copy_with_fsync
 
     source = tmp_path / "source.json"
     source.write_text('{"a": 1}\n')
@@ -348,7 +348,7 @@ def test_the_report_records_which_device_trained_the_flow(tmp_path, dataset):
     """The sbatch prints nvidia-smi into the job log; the artifact has to carry it too, or the
     only record of which card produced these weights is a log file outside the run."""
     train(tmp_path, dataset, epochs=1)
-    report = json.loads((tmp_path / "out/training/training_report.json").read_text())
+    report = json.loads((tmp_path / "out/11d-training/training_report.json").read_text())
     identity = report["device_identity"]
     assert identity["requested"] == "cpu" and identity["deterministic_algorithms"] is False
     assert "gpu_name" not in identity
@@ -357,7 +357,7 @@ def test_the_report_records_which_device_trained_the_flow(tmp_path, dataset):
 def test_device_identity_captures_the_gpu_when_one_is_visible(monkeypatch):
     import torch
 
-    import identification_11d.sbi_0p1c_training as training_module
+    import identification_11d.startpoint_training as training_module
 
     class Properties:
         total_memory = 12 * 1024 ** 3

@@ -18,7 +18,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from identification_11d import issue38_track_b_seed as track_b
-from identification_11d.sbi_0p1c_simulation import qv_pair_metrics, run_dfn
+from identification_11d.startpoint_simulation import qv_pair_metrics, run_dfn
 from data_processing.mj1_raw_qv import concatenate_cc_cv_discharge_steps
 from cccv_simulation import issue38_track_a as track_a
 
@@ -1120,8 +1120,8 @@ def run_anchor(*, data_root: Path, round0_root: Path, output_dir: Path) -> dict[
         "cell_8_rpt100_observation_qv.npy": observation_sha256,
         "scripts/joule_mj1_issue38_cell8_anchor.py": _sha256(Path(__file__).resolve()),
         "src/identification_11d/issue38_track_b_seed.py": _sha256(ROOT / "src/identification_11d/issue38_track_b_seed.py"),
-        "src/identification_11d/sbi_0p1c_prior.py": _sha256(ROOT / "src/identification_11d/sbi_0p1c_prior.py"),
-        "src/identification_11d/sbi_0p1c_simulation.py": _sha256(ROOT / "src/identification_11d/sbi_0p1c_simulation.py"),
+        "src/identification_11d/startpoint_prior.py": _sha256(ROOT / "src/identification_11d/startpoint_prior.py"),
+        "src/identification_11d/startpoint_simulation.py": _sha256(ROOT / "src/identification_11d/startpoint_simulation.py"),
         "src/identification_7d/fixed_parameters.py": _sha256(ROOT / "src/identification_7d/fixed_parameters.py"),
         "src/identification_7d/prior.py": _sha256(ROOT / "src/identification_7d/prior.py"),
         "src/cccv_simulation/issue38_track_a.py": _sha256(ROOT / "src/cccv_simulation/issue38_track_a.py"),

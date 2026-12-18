@@ -48,7 +48,7 @@ DEFAULT_MULTI_RPT_MODEL_DIR = (PROJECT_ROOT / "model/11D/endpoint_sbi_multi_rpt_
 DEFAULT_DEEPENED_MODEL_DIR = (PROJECT_ROOT / "model/11D/endpoint_sbi_deepened").resolve()
 DEFAULT_SNAPSHOT_11D_MODEL_DIR = (PROJECT_ROOT / "model/11D/SBI_0.1C").resolve()
 FROZEN_SHARED_MODEL_DIR = DEFAULT_MULTI_RPT_MODEL_DIR
-FROZEN_SHARED_RESULTS_DIR = (PROJECT_ROOT / "results/MSCC").resolve()
+FROZEN_SHARED_RESULTS_DIR = (PROJECT_ROOT / "results" / "mscc-endpoint-shared-prior-1000").resolve()
 
 
 class SharedEndpointInputError(ValueError):
@@ -1198,7 +1198,7 @@ def prepare_shared_inputs(
     train_cell_ids = tuple(int(value) for value in groups["train"])
     prior_config = _read_json(_resolve_project_path(config["source_contracts"]["prior"]))
     parameter_names = tuple(item["name"] for item in prior_config["prior"]["parameters"])
-    from identification_11d.sbi_0p1c_prior import domain_diagnostics
+    from identification_11d.startpoint_prior import domain_diagnostics
 
     for ep_key, pool in pools.items():
         ds_list = tuple(pool.get("datasets") or (pool["dataset"],))
@@ -1550,7 +1550,7 @@ def _build_combined_mixture_spec(
     if base_sig in drawn_by_sig and acc_by_sig.get(base_sig, 0) > 0:
         a0 = float(acc_by_sig[base_sig]) / float(drawn_by_sig[base_sig])
     elif prior_config is not None:
-        from identification_11d.sbi_0p1c_prior import domain_diagnostics, validate_prior
+        from identification_11d.startpoint_prior import domain_diagnostics, validate_prior
 
         bounds = validate_prior(prior_config)
         draws = np.random.default_rng(0).uniform(bounds[:, 0], bounds[:, 1], (200000, 11))
@@ -2210,7 +2210,7 @@ def train_shared_flow_updates(
     from sbi.inference import NPE_C
     from sbi.inference.trainers._contracts import LossArgsNPE
     from identification_11d.endpoint_training import build_endpoint_network_builder
-    from identification_11d.sbi_0p1c_training import _all_rows_loader, _noop_tracker
+    from identification_11d.startpoint_training import _all_rows_loader, _noop_tracker
 
     if device not in ("cpu", "cuda"):
         raise ValueError("device must be 'cpu' or 'cuda'")
@@ -2573,7 +2573,7 @@ def train_and_evaluate_shared(
         load_registered_training_recipe,
     )
     from data_processing.mj1_raw_qv import load_config as load_prior_config
-    from identification_11d.sbi_0p1c_posterior import build_prior
+    from identification_11d.startpoint_posterior import build_prior
     from identification_11d.endpoint_evaluation import (
         estimate_raw_prior_domain,
         raw_posterior_domain_report,
@@ -2696,7 +2696,7 @@ def train_and_evaluate_shared(
     proposal_cv_ctx = None
     if loss_mode in ("proposal_cv", "importance_weighted"):
         from configs.cell_specs import lg_mj1_spec as mj1
-        from identification_11d.sbi_0p1c_prior import validate_prior
+        from identification_11d.startpoint_prior import validate_prior
 
         mixture_spec = prepared.get("mixture_spec")
         if mixture_spec is None:
@@ -3118,7 +3118,7 @@ def finetune_endpoint_posterior_on_target_cell(
     from identification_11d.endpoint_evaluation import estimate_raw_prior_domain
     from identification_11d.endpoint_train import EndpointSbiPosterior, build_endpoint_estimator
     from data_processing.mj1_raw_qv import load_config as load_prior_config
-    from identification_11d.sbi_0p1c_posterior import build_prior
+    from identification_11d.startpoint_posterior import build_prior
 
     base_dir = Path(base_model_dir).expanduser().resolve()
     out_model_dir, out_results_dir = _guard_independent_outputs(
@@ -3601,7 +3601,7 @@ def infer_endpoint_conditional_11d(
 ) -> dict[str, Any]:
     """Infer 11D parameters conditioned on live NativeEndpointContext + 0.1C Q-V."""
     from identification_11d.endpoint_sbi import decode_endpoint_11d_candidate
-    from identification_11d.sbi_0p1c_posterior import physical_domain_mask
+    from identification_11d.startpoint_posterior import physical_domain_mask
     from identification_11d.endpoint_evaluation import (
         _CountingPosterior,
         bounded_posterior_draws,
@@ -4002,7 +4002,7 @@ def infer_snapshot_11d_from_qv(
     from data_processing.mj1_raw_qv import load_config as load_prior_config
     from identification_11d.endpoint_evaluation import select_in_domain_medoid
     from identification_11d.endpoint_sbi import decode_endpoint_11d_candidate
-    from identification_11d.sbi_0p1c_posterior import Sbi0p1cPosterior
+    from identification_11d.startpoint_posterior import Sbi0p1cPosterior
 
     if mode not in {"draw", "posterior_mean", "in_domain_medoid"}:
         raise ValueError(

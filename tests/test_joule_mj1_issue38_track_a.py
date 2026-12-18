@@ -458,7 +458,7 @@ def test_track_a_registered_p0_mode_assembles_as_an_explicit_prior_draw():
         _candidate_parameter_bundle,
         _load_runtime_configs,
     )
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from identification_7d.prior import load_li2025_7d_prior
 
     root = Path(__file__).resolve().parents[1]
@@ -485,7 +485,7 @@ def test_lumped_thermal_collector_overrides_process_and_discretise_without_missi
         _initial_placeholder_runner,
         _load_runtime_configs,
     )
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from identification_7d.prior import load_li2025_7d_prior
 
     root = Path(__file__).resolve().parents[1]

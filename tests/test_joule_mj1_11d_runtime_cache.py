@@ -16,8 +16,8 @@ from identification_11d.dfn_11d_runtime_cache import (
     runtime_context_key,
     validate_runtime_inputs,
 )
-from identification_11d.sbi_0p1c_prior import decode_parameters
-from identification_11d.sbi_0p1c_simulation import (
+from identification_11d.startpoint_prior import decode_parameters
+from identification_11d.startpoint_simulation import (
     FAST_FORWARD_OPT_IN_PRESETS,
     build_fast_opt_in_pilot,
     run_dfn,

@@ -7,7 +7,7 @@ import pybamm
 import pytest
 
 from data_processing.mj1_raw_qv import load_config
-from identification_11d.sbi_0p1c_prior import decode_parameters, domain_diagnostics, sample_prior
+from identification_11d.startpoint_prior import decode_parameters, domain_diagnostics, sample_prior
 from configs.cell_specs.lg_mj1_spec import anode_ocp_mj1, cathode_ocp_mj1
 
 

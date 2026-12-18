@@ -21,9 +21,9 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from data_processing.mj1_raw_qv import load_config, load_observation_qv
-from identification_11d.sbi_0p1c_prior import sample_prior
-from identification_11d.sbi_0p1c_prior import domain_diagnostics
-from identification_11d.sbi_0p1c_simulation import (
+from identification_11d.startpoint_prior import sample_prior
+from identification_11d.startpoint_prior import domain_diagnostics
+from identification_11d.startpoint_simulation import (
     ForwardModelFailure,
     _validate_budget,
     qv_pair_metrics,
@@ -332,8 +332,8 @@ def _source_digests() -> dict[str, str]:
     paths = (
         "src/identification_11d/issue38_track_b_seed.py",
         "scripts/joule_mj1_issue38_track_b_seed.py",
-        "src/identification_11d/sbi_0p1c_prior.py",
-        "src/identification_11d/sbi_0p1c_simulation.py",
+        "src/identification_11d/startpoint_prior.py",
+        "src/identification_11d/startpoint_simulation.py",
         "src/identification_11d/bol_initialization.py",
         "src/data_processing/mj1_raw_qv.py",
         "configs/cell_specs/lg_mj1_spec.py",
@@ -519,7 +519,7 @@ def run_track_b1_smoke(
         "sampling": {
             "candidate_count": FIXED_ATTEMPT_COUNT,
             "seed": FIXED_SEED,
-            "prior_sampler": "identification_11d.sbi_0p1c_prior.sample_prior",
+            "prior_sampler": "identification_11d.startpoint_prior.sample_prior",
             "bit_generator": "PCG64 / numpy.default_rng",
             "uses_real_cells": False,
             "replace_failed_candidates": False,
@@ -1116,8 +1116,8 @@ def _round1_exploratory_associations(theta: np.ndarray, qv: np.ndarray, capacity
 
 def _round1_load_pure_synthetic_round0(r0_root: Path, config: Mapping[str, Any]) -> tuple[np.ndarray, list[np.ndarray], list[dict[str, Any]], dict[str, str]]:
     r0_root = _reject_forbidden_lineage_path(r0_root)
-    if r0_root.name != "track_b_b1_smoke" or r0_root.parent.name != "issue38_round0":
-        raise ValueError("Round 1 accepts only the registered issue38_round0/track_b_b1_smoke source")
+    if r0_root.name != "track_b_b1_smoke" or r0_root.parent.name != "issue-38-round0":
+        raise ValueError("Round 1 accepts only the registered issue-38-round0/track_b_b1_smoke source")
     if not _validate_parent_chain(r0_root):
         raise ValueError(f"Round 0 SHA-256 chain failed: {r0_root}")
     provenance = json.loads((r0_root / "provenance.json").read_text(encoding="utf-8"))
@@ -1412,8 +1412,8 @@ def prepare_track_b1_identification(
         "configs/sbi_0p1c_prior.json": sha256_file(prior_path),
         "configs/sbi_0p1c_simulation.json": sha256_file(simulation_path),
         "src/identification_11d/issue38_track_b_seed.py": sha256_file(ROOT / "src/identification_11d/issue38_track_b_seed.py"),
-        "src/identification_11d/sbi_0p1c_prior.py": sha256_file(ROOT / "src/identification_11d/sbi_0p1c_prior.py"),
-        "src/identification_11d/sbi_0p1c_simulation.py": sha256_file(ROOT / "src/identification_11d/sbi_0p1c_simulation.py"),
+        "src/identification_11d/startpoint_prior.py": sha256_file(ROOT / "src/identification_11d/startpoint_prior.py"),
+        "src/identification_11d/startpoint_simulation.py": sha256_file(ROOT / "src/identification_11d/startpoint_simulation.py"),
         "scripts/joule_mj1_issue38_track_b_seed.py": sha256_file(ROOT / "scripts/joule_mj1_issue38_track_b_seed.py"),
         **observation_parents,
     }
@@ -1795,8 +1795,8 @@ def run_track_b1_identification_cell(
             raise ValueError(f"prepared Round 1 input hash mismatch: {relative}")
     for source_name in (
         "src/identification_11d/issue38_track_b_seed.py",
-        "src/identification_11d/sbi_0p1c_prior.py",
-        "src/identification_11d/sbi_0p1c_simulation.py",
+        "src/identification_11d/startpoint_prior.py",
+        "src/identification_11d/startpoint_simulation.py",
         "scripts/joule_mj1_issue38_track_b_seed.py",
     ):
         if sha256_file(ROOT / source_name) != manifest["parent_sha256"].get(source_name):

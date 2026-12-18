@@ -1768,7 +1768,7 @@ def _load_runtime_configs(root: Path):
 
 
 def _domain_validity(coordinates, prior_config):
-    from identification_11d.sbi_0p1c_prior import domain_diagnostics
+    from identification_11d.startpoint_prior import domain_diagnostics
 
     report = domain_diagnostics(np.asarray(coordinates, dtype=np.float64)[None, :], prior_config)
     valid = np.asarray(report["valid"], dtype=bool).reshape(-1)
@@ -2622,7 +2622,7 @@ def _solve_stoichiometry_coordinate(
 ) -> tuple[float, ...] | None:
     """Find theta-p in its registered interval at the base OCV, without clipping."""
     from scipy.optimize import brentq
-    from identification_11d.sbi_0p1c_prior import domain_diagnostics
+    from identification_11d.startpoint_prior import domain_diagnostics
 
     coords = np.asarray(base_coordinates, dtype=np.float64).copy()
     coords[9] = float(trial_theta_n)
@@ -2895,7 +2895,7 @@ def _wave1a1_candidate_budget(
     from cccv_simulation.wetted_domain_forward import (
         _THERMAL_REFERENCE_TEMPERATURE_K,
     )
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from identification_7d.prior import load_li2025_7d_prior
 
     root = Path(__file__).resolve().parents[2]
@@ -4396,7 +4396,7 @@ def _build_verified_anchor_tail(
 
 def run_flux_convergence_probe(*, output_dir: str | Path) -> dict[str, Any]:
     """Run a short physical 1C event across output-density and solver-tolerance axes."""
-    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_11d.startpoint_prior import sample_prior
     from identification_7d.prior import load_li2025_7d_prior
 
     root = Path(__file__).resolve().parents[2]

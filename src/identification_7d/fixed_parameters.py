@@ -24,10 +24,10 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_11D_CONFIG_PATH = PROJECT_ROOT / "configs" / "sbi_0p1c_prior.json"
 DEFAULT_TRANSFER_AUDIT_PATH = (
-    PROJECT_ROOT / "results" / "7D" / "degradation_priors" / "joule_mj1_7d_transfer_audit.json"
+    PROJECT_ROOT / "results" / "7d-degradation-priors" / "joule_mj1_7d_transfer_audit.json"
 )
 DEFAULT_SOURCE_AUDIT_PATH = (
-    PROJECT_ROOT / "results" / "7D" / "degradation_priors" / "li2025_7d_source_audit.json"
+    PROJECT_ROOT / "results" / "7d-degradation-priors" / "li2025_7d_source_audit.json"
 )
 
 RPT100_PARAMETER_SEMANTICS = "current_RPT_effective_parameters_not_BOL"
@@ -406,7 +406,7 @@ def load_cell_rpt_11d_draw(
 
     root = Path(project_root)
     records_file = Path(records_path or root / "data/LG_MJ1/observations/records.csv")
-    summary_file = Path(summary_path or root / "results/11D/closed_loop/posterior_summary.npz")
+    summary_file = Path(summary_path or root / "results/11d-closed-loop/posterior_summary.npz")
     records = sorted(
         (
             row for row in csv.DictReader(records_file.open(newline=""))
@@ -1082,7 +1082,7 @@ def build_endpoint_fixed_parameter_candidate(
 
 def _validate_11d_physical_draw(values: Sequence[float]) -> None:
     from data_processing.mj1_raw_qv import load_config
-    from identification_11d.sbi_0p1c_prior import domain_diagnostics
+    from identification_11d.startpoint_prior import domain_diagnostics
 
     config = load_config(DEFAULT_11D_CONFIG_PATH)
     params = config["prior"]["parameters"]

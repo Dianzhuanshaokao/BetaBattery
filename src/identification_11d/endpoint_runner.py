@@ -53,6 +53,7 @@ from cccv_simulation.wetted_domain_boundary import AccessibleDomainBoundary
 from cccv_simulation.wetted_domain_forward import (
     WettedDomainHandoff,
     evaluate_wetted_initial_state,
+    wetted_audit_runtime_kwargs,
 )
 
 
@@ -218,6 +219,12 @@ def _corrected_wetted_state(
             audit_solver,
             audit_var_pts,
             fraction=float(request.accessible_fraction),
+            **wetted_audit_runtime_kwargs(
+                request.forward,
+                model=request.forward.model,
+                solver=audit_solver,
+                var_pts=audit_var_pts,
+            ),
         )
     return rebuild_endpoint_candidate_target_state(
         checkpoint_boundary,

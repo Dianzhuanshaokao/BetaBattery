@@ -156,7 +156,7 @@ def test_saved_endpoint_algebra_shows_old_handoff_is_not_automatically_compatibl
     from pathlib import Path
     import json
     root = Path(__file__).resolve().parents[1]
-    report = root / "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39872/summary.json"
+    report = root / "results/7d-degradation-priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39872/summary.json"
     endpoints = json.loads(report.read_text())["volume_diagnostic"]["endpoint_values"]
     reference = endpoints["negative_planar_sei_initial_reference_m3"][0]
     fixed_reference = reference / endpoints["negative_a_k_over_a_typ_mean"][0]
@@ -303,7 +303,8 @@ def _call_initial_state_audit(monkeypatch, *, material_values=None, native_value
         "material": material_values or _initial_audit_fixture_values(0.2),
     }
 
-    def evaluator(model, supplied_parameters, supplied_solver, supplied_var_pts, *, fraction):
+    def evaluator(model, supplied_parameters, supplied_solver, supplied_var_pts, *, fraction, **runtime_kwargs):
+        assert isinstance(runtime_kwargs.get("runtime_cache"), object) and runtime_kwargs.get("runtime_context_key")
         evaluations.append((model, supplied_parameters, supplied_solver, supplied_var_pts, fraction))
         assert model.dead_lithium_wired is True
         return chosen["material" if model.variant else "native"]

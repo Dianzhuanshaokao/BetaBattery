@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def portable_checkout(tmp_path):
     root = tmp_path / "checkout"
-    paths = ["scripts/sbi_0p1c.py",
-             "slurm/sbi_0p1c_simulation.sbatch", "slurm/sbi_0p1c_training.sbatch",
+    paths = ["scripts/startpoint.py",
+             "slurm/startpoint_simulation.sbatch", "slurm/startpoint_training.sbatch",
              "configs/cell_specs/lg_mj1_spec.py",
              "configs/internal/sbi_0p1c.json", "configs/sbi_0p1c_prior.json",
              "configs/internal/sbi_0p1c_real_split.json",
@@ -30,8 +30,8 @@ def portable_checkout(tmp_path):
              "src/data_processing/__init__.py", "src/data_processing/mj1_raw_qv.py",
              "src/data_processing/split.py", "src/data_processing/qv_features.py"]
     paths += [f"src/identification_11d/{name}.py" for name in
-              ("bol_initialization", "sbi_0p1c_prior", "sbi_0p1c_region_exploration",
-               "sbi_0p1c_simulation", "sbi_0p1c_posterior", "sbi_0p1c_training", "sbi_0p1c_posterior_eval")]
+              ("bol_initialization", "startpoint_prior", "startpoint_region_exploration",
+               "startpoint_simulation", "startpoint_posterior", "startpoint_training", "startpoint_posterior_eval")]
     for relative in paths:
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -46,7 +46,7 @@ def cli(root, *arguments):
     env = dict(os.environ, PYTHONPATH=f"{root / 'src'}:{root}",
                BETABATTERY_DATA_DIR=str(root / "data"),
                BETABATTERY_RESULTS_DIR=str(root / "results"))
-    return subprocess.run([sys.executable, str(root / "scripts/sbi_0p1c.py"), *map(str, arguments)],
+    return subprocess.run([sys.executable, str(root / "scripts/startpoint.py"), *map(str, arguments)],
                           cwd=root, env=env, text=True, capture_output=True)
 
 
@@ -95,7 +95,7 @@ def test_cli_still_verifies_volumes_and_members_before_publishing(portable_check
     (extracted / "D/D_67.csv").write_bytes(b"changed")
     result = cli(portable_checkout, "register", *args)
     assert result.returncode != 0 and "source member changed" in result.stderr
-    assert not (output / "inputs").exists()
+    assert not (output / "11d-inputs").exists()
     assert not list(output.glob(".*staging*"))
 
 
@@ -109,7 +109,7 @@ def test_prepare_cli_rolls_back_partial_output_and_can_retry(portable_checkout, 
     member.write_bytes(b"changed")
     result = cli(portable_checkout, "prepare", *args)
     assert result.returncode != 0 and "source member changed" in result.stderr
-    assert not (output / "observations").exists()
+    assert not (output / "11d-observations").exists()
     assert not list(output.glob(".*staging*"))
     member.write_bytes(original)
     assert cli(portable_checkout, "prepare", *args).returncode == 0
@@ -125,7 +125,7 @@ def test_prior_cli_is_callable_without_data_and_never_claims_source_read_or_solv
     assert report["author_source_status"] == "registered_provenance_not_read_at_runtime"
     assert report["algebraic_initialization_solved"] is False
     assert report["simulation_started"] is False
-    output = root / "results/11D/prior"
+    output = root / "results/11d-prior"
     samples = np.load(output / "candidates_11.npy")
     assert samples.shape == (32, 11)
     result = cli(root, "prior", *args)
@@ -136,13 +136,13 @@ def test_prior_cli_is_callable_without_data_and_never_claims_source_read_or_solv
 def test_prior_cli_budget_failure_leaves_no_half_published_run(portable_checkout):
     result = cli(portable_checkout, "prior", "--count", 64, "--seed", 0, "--max-proposals", 64)
     assert result.returncode != 0 and "proposal budget exhausted" in result.stderr
-    output = portable_checkout / "results/11D"
-    assert not (output / "prior").exists()
+    output = portable_checkout / "results"
+    assert not (output / "11d-prior").exists()
     assert not list(output.glob(".*staging*"))
 
 
 def test_pilot_cli_has_no_mandatory_author_source_or_vito_weight_dependency(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("pilot_cli", ROOT / "scripts/sbi_0p1c.py")
+    spec = importlib.util.spec_from_file_location("pilot_cli", ROOT / "scripts/startpoint.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     config = json.loads((ROOT / "configs/internal/sbi_0p1c.json").read_text())
@@ -187,7 +187,7 @@ def test_real_explore_cli_uses_registered_observations_without_scratch_or_weight
     assert report["observed_curve_count"] == 2
     assert report["new_forward_count"] == 0 and report["prior_changed"] is False
     assert report["pool_count"] == 32
-    assert (output / "regions/ranked_candidates.csv").exists()
+    assert (output / "11d-regions/ranked_candidates.csv").exists()
 
 
 def test_real_split_cli_has_no_prior_raw_source_or_old_weight_dependency(portable_checkout, real_observations):
@@ -199,7 +199,7 @@ def test_real_split_cli_has_no_prior_raw_source_or_old_weight_dependency(portabl
     report = json.loads(result.stdout)
     assert report["cell_counts"] == {"development": 57, "validation": 12, "test": 12}
     assert report["encoded_counts"] == {"development": 284, "validation": 58, "test": 59}
-    target = root / "results/11D/real_split"
+    target = root / "results/11d-splits"
     assert (target / "records.csv").is_file()
     original = (target / "manifest.json").read_bytes()
     result = cli(root, "split", *arguments)
@@ -217,7 +217,7 @@ def test_simulation_prepare_cli_freezes_candidates_without_solve_or_author_cache
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
     assert report["candidate_count"] == 12 and report["simulation_started"] is False
-    run = root / "results/11D/simulation"
+    run = root / "results/11d-simulations"
     assert np.load(run / "candidates_11.npy").shape == (12, 11)
     assert not (run / "shards").exists()
     result = cli(root, "prepare-simulations", "--simulation-config", path)
@@ -242,7 +242,7 @@ def test_the_authorized_default_contract_still_publishes_nothing_without_its_dat
     assert result.returncode != 0
     assert "not authorized" not in result.stderr
     assert "missing frozen dataset manifest" in result.stderr
-    assert not (root / "results/11D/training").exists()
+    assert not (root / "results/11d-training").exists()
 
 
 def test_evaluate_posterior_cli_requires_an_explicit_trained_run(portable_checkout):
@@ -265,7 +265,7 @@ def test_training_cli_exposes_only_recorded_short_runs_for_verification(portable
 @pytest.mark.parametrize("job,partition", [("", "GPUcompute"), ("synthetic", "CPUcompute")])
 def test_training_worker_cli_requires_real_gpu_slurm_context(tmp_path, job, partition):
     env = dict(os.environ, PYTHONPATH=f"{ROOT / 'src'}:{ROOT}", SLURM_JOB_ID=job, SLURM_JOB_PARTITION=partition)
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/sbi_0p1c.py"), "train",
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/startpoint.py"), "train",
                             "--output-dir", str(tmp_path / "absent")],
                             env=env, text=True, capture_output=True)
     assert result.returncode != 0 and "requires Slurm on GPUcompute" in result.stderr
@@ -274,14 +274,14 @@ def test_training_worker_cli_requires_real_gpu_slurm_context(tmp_path, job, part
 @pytest.mark.parametrize("job,partition", [("", "CPUcompute"), ("synthetic", "GPUcompute")])
 def test_simulation_worker_cli_requires_real_cpu_slurm_context(tmp_path, job, partition):
     env = dict(os.environ, PYTHONPATH=f"{ROOT / 'src'}:{ROOT}", SLURM_JOB_ID=job, SLURM_JOB_PARTITION=partition)
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/sbi_0p1c.py"), "run-shard",
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/startpoint.py"), "run-shard",
                              "--run-root", str(tmp_path / "absent"), "--shard-id", "0"],
                             env=env, text=True, capture_output=True)
     assert result.returncode != 0 and "requires Slurm on CPUcompute" in result.stderr
 
 
 def test_simulation_worker_passes_explicit_shard_and_runtime_to_engine(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("simulation_worker_cli", ROOT / "scripts/sbi_0p1c.py")
+    spec = importlib.util.spec_from_file_location("simulation_worker_cli", ROOT / "scripts/startpoint.py")
     module = importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     monkeypatch.setenv("SLURM_JOB_ID", "synthetic")
     monkeypatch.setenv("SLURM_JOB_PARTITION", "CPUcompute")

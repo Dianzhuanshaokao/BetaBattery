@@ -22,7 +22,7 @@ from identification_11d.endpoint_training import (
     build_endpoint_training_inputs,
 )
 from data_processing.mj1_raw_qv import load_config
-from identification_11d.sbi_0p1c_prior import decode_parameters
+from identification_11d.startpoint_prior import decode_parameters
 
 
 ROOT = Path(__file__).resolve().parents[1]

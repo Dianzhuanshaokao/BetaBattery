@@ -18,8 +18,8 @@ import traceback
 import numpy as np
 
 from data_processing.mj1_raw_qv import load_config
-from identification_11d.sbi_0p1c_prior import domain_diagnostics, sample_prior
-from identification_11d.sbi_0p1c_simulation import (
+from identification_11d.startpoint_prior import domain_diagnostics, sample_prior
+from identification_11d.startpoint_simulation import (
     FAST_FORWARD_OPT_IN_PRESETS,
     ForwardModelFailure,
     run_dfn,
@@ -29,7 +29,7 @@ from identification_11d.sbi_0p1c_simulation import (
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_FILES = (
     "src/identification_11d/dfn_11d_runtime_cache.py",
-    "src/identification_11d/sbi_0p1c_simulation.py",
+    "src/identification_11d/startpoint_simulation.py",
     "scripts/joule_mj1_11d_perf_benchmark.py",
     "tests/test_joule_mj1_11d_runtime_cache.py",
 )
@@ -475,7 +475,7 @@ def benchmark(output_dir: Path, prior_config_path: Path, simulation_config_path:
     if len(candidates) != EXPECTED_CANDIDATE_COUNT:
         raise AssertionError("wrong pre-registered sample count")
     # Validate every preset against the immutable baseline contract before the first solve.
-    from identification_11d.sbi_0p1c_simulation import build_fast_opt_in_pilot
+    from identification_11d.startpoint_simulation import build_fast_opt_in_pilot
     for preset_name in ARM_PRESETS.values():
         build_fast_opt_in_pilot(pilot, preset_name)
 

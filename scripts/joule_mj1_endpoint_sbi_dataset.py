@@ -66,7 +66,7 @@ def _generate_candidates(prior_config, mean_coordinates, count, *, sampling_mode
         return True
 
     if sampling_mode == "prior":
-        from identification_11d.sbi_0p1c_prior import sample_prior
+        from identification_11d.startpoint_prior import sample_prior
 
         sampled, report = sample_prior(prior_config, count, seed=prior_seed)
         for row in sampled:
@@ -489,7 +489,7 @@ def main() -> int:
         "--interval-index",
         type=Path,
         default=PROJECT_ROOT
-        / "results/7D/interval_campaign/formal_seed7_8_per_interval_corrected/interval_index.json",
+        / "results/7d-interval-campaign/interval_index.json",
     )
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--data-root", type=Path, required=True)

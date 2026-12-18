@@ -80,12 +80,12 @@ def _parser() -> argparse.ArgumentParser:
         "--results-root",
         type=Path,
         default=Path(os.environ.get("BETABATTERY_RESULTS_DIR", ROOT / "results")),
-        help="results root containing CCCV/issue33_digital_twin (default: BETABATTERY_RESULTS_DIR or ./results)",
+        help="results root containing issue-33-digital-twin (default: BETABATTERY_RESULTS_DIR or ./results)",
     )
     run.add_argument(
         "--output-dir",
         type=Path,
-        help="output directory (default: RESULTS_ROOT/CCCV/issue33_digital_twin/round5)",
+        help="output directory (default: RESULTS_ROOT/issue-33-digital-twin/round5)",
     )
 
     refresh = subparsers.add_parser(
@@ -102,17 +102,17 @@ def _parser() -> argparse.ArgumentParser:
         "--results-root",
         type=Path,
         default=Path(os.environ.get("BETABATTERY_RESULTS_DIR", ROOT / "results")),
-        help="results root containing CCCV/issue33_digital_twin",
+        help="results root containing issue-33-digital-twin",
     )
     refresh.add_argument(
         "--prior-audit",
         type=Path,
-        help="existing round5_source_and_state_audit.json (default: RESULTS_ROOT/CCCV/issue33_digital_twin/round5/round5_source_and_state_audit.json)",
+        help="existing round5_source_and_state_audit.json (default: RESULTS_ROOT/issue-33-digital-twin/round5/round5_source_and_state_audit.json)",
     )
     refresh.add_argument(
         "--output-dir",
         type=Path,
-        help="new output directory; existing files are refused (default: RESULTS_ROOT/CCCV/issue33_digital_twin/round5/p2_verified_audit)",
+        help="new output directory; existing files are refused (default: RESULTS_ROOT/issue-33-digital-twin/round5/p2_verified_audit)",
     )
 
     cohort = subparsers.add_parser(
@@ -154,18 +154,18 @@ def main(argv: list[str] | None = None) -> int:
 
         results_root = args.results_root.expanduser().resolve()
         output_dir = args.output_dir.expanduser().resolve() if args.output_dir else (
-            results_root / "CCCV/issue33_digital_twin/round5"
+            results_root / "issue-33-digital-twin/round5"
         )
         if args.command == "refresh":
             prior_audit_path = (
                 args.prior_audit.expanduser().resolve()
                 if args.prior_audit
-                else (results_root / "CCCV/issue33_digital_twin/round5/round5_source_and_state_audit.json")
+                else (results_root / "issue-33-digital-twin/round5/round5_source_and_state_audit.json")
             )
             refresh_output_dir = (
                 args.output_dir.expanduser().resolve()
                 if args.output_dir
-                else (results_root / "CCCV/issue33_digital_twin/round5/p2_verified_audit")
+                else (results_root / "issue-33-digital-twin/round5/p2_verified_audit")
             )
             prior_audit = _read_json(prior_audit_path)
             audit = refresh_round5_audit_payload(

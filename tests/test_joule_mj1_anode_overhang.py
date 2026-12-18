@@ -230,7 +230,7 @@ def _round4_results_root() -> Path:
     if configured:
         return Path(configured).expanduser().resolve()
     local = PROJECT_ROOT / "results"
-    local_r4 = local / "CCCV/issue33_digital_twin/round4/physical_accuracy"
+    local_r4 = local / "issue-33-digital-twin/round4/physical_accuracy"
     if (
         (local_r4 / "rpt400.json").is_file()
         or (local_r4 / "pre_rpt400_state/endpoint_checkpoint.json").is_file()
@@ -267,7 +267,7 @@ def test_real_cell8_rpt400_checkpoints_use_unweighted_guard_and_weighted_invento
 
     checkpoint_path = (
         _round4_results_root()
-        / "CCCV/issue33_digital_twin/round4/physical_accuracy"
+        / "issue-33-digital-twin/round4/physical_accuracy"
         / checkpoint_relative_path
     )
     if not checkpoint_path.is_file():
@@ -290,7 +290,7 @@ def test_real_cell8_rpt400_checkpoints_use_unweighted_guard_and_weighted_invento
 def test_archived_rpt400_step_clocks_stitch_after_coincident_point_merge():
     archive = (
         _round4_results_root()
-        / "CCCV/issue33_digital_twin/round4/physical_accuracy/rpt400.json"
+        / "issue-33-digital-twin/round4/physical_accuracy/rpt400.json"
     )
     if not archive.is_file():
         pytest.skip(f"archived cell-8 RPT400 telemetry is absent: {archive}")
