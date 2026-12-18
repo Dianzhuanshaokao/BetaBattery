@@ -84,16 +84,28 @@
 5. 失败或中间产物放工作树 `results/` 内 `failed_runs/` 或 `scratch/`（工作树内 `scratch/` 可写本机脚本）。
 6. 阶段收尾更新主树 `Workthrough.md` 与 `Achieve.md`，并按四行模板回贴 Issue。
 
-### 5.4 合并与结果复制（issue 关闭后）
+### 5.4 合并、提前集成与结果复制
 
-1. **等待 issue 关闭**：对应 GitHub issue 彻底关闭前，只在各自工作树分支（`feat/issue-<N>`；#39 的上游协作分支 `origin/feat/Heterogeneous-model` 保留）上提交内容和保留结果，不合并到 `feat/digital-twin`，不把工作树结果复制到主树 `results/`。
-2. 在 issue 关闭后，确认工作树代码干净（`git status`），结果在本工作树 `results/`；主树 `git merge feat/issue-<N>`（一次只合一个 issue；`TASK.md`/`开发分支.md` 不随合并进入主树）。
-3. 把该工作树 `results/` 中与本 issue 相关的最终结果复制到主树 `results/issue-<N>-<用途>/`（更新主树结果索引、报告和图；不要整棵覆盖）；跑主树测试与 `git status` 检查。
-4. 清理分支与工作树：
-   - 先确认未提交改动和 ignored 结果已保存；
+1. **默认规则**：对应 GitHub issue 彻底关闭前，只在各自工作树分支（`feat/issue-<N>`；#39 的上游协作分支 `origin/feat/Heterogeneous-model` 保留）上提交内容和保留结果，不合并到 `feat/digital-twin`，不把工作树结果复制到主树 `results/`。
+2. **提前集成**：用户明确要求把某个 issue 的代码提前合入 `feat/digital-twin` 时，只合代码和文档；结果仍以开发分支工作树为准。若用户同时要求复制结果，主树结果索引必须标注“未验收快照”，GitHub issue 保持 OPEN；合入代码不等于关单。
+3. 在 issue 关闭后，确认工作树代码干净（`git status`），结果在本工作树 `results/`；主树 `git merge feat/issue-<N>`（一次只合一个 issue；`TASK.md`/`开发分支.md` 不随合并进入主树）。
+4. 把该工作树 `results/` 中与本 issue 相关的最终结果复制到主树 `results/issue-<N>-<用途>/`（更新主树结果索引、报告和图；不要整棵覆盖）；跑主树测试与 `git status` 检查。
+5. 清理分支与工作树：
+   - 先确认未提交改动和 ignored 结果已保存，并已做外部备份或哈希清单；
    - 确认分支已合并（`git merge-base --is-ancestor feat/issue-<N> feat/digital-twin` 或 `git cherry`）；
    - 主树 `git worktree remove <path>`、`git branch -d feat/issue-<N>`，并删除对应本地 `TASK.md`/`开发分支.md`；`--force`、`-D`、删远端分支前需用户同意。
-5. 记入 `Workthrough.md`；不改写历史 Issue，结论以评论为准。
+6. 记入 `Workthrough.md`；不改写历史 Issue，结论以评论为准。
+
+### 5.5 按 issue 验收条件推进开发（2026-12-18）
+
+每个 issue 的开工、阶段推进和关闭都按下面顺序做；旧轮次只作参考，不机械延续轮次编号：
+
+1. **先把 issue 原文拆成验收表**：目标问题、允许数据、固定对照、必须通过的检查、主要指标、停止条件、交付物。写入本工作树 `TASK.md`，并在 `Workthrough.md` 只保留当前阶段、状态、下一步和阻塞。
+2. **先做零新计算的前置检查**：数据清单和来源、已有证据能否回答、读取与守恒检查、小规模单核预检。前置检查未过，不申请大算力；新物理模型改动和 Slurm 算力先取得用户明确同意。
+3. **每个阶段写清退出条件**：失败只作诊断，不算阶段完成；修 bug 先补回归测试，并合回当前开发分支，不留悬空提交或只放在未跟踪 `scratch/` 的正式报告。
+4. **脚本和结果留在当前检出**：默认路径从当前检出根推导或显式传参，不在 worktree 中默认写主树结果；开发结果写本工作树 `results/`，清理工作树前保留备份。
+5. **运行记录先对齐**：每次 Slurm 提交记录目的、输入、作业号、结果目录和费用/确认依据；先核对已有作业和记录，再决定新提交，不覆盖失败结果。
+6. **阶段收尾只写必要内容**：更新 `Workthrough.md`、`Achieve.md` 和 issue 四行评论；未达 issue 原文条件不写“完成/可关闭”。关闭前逐条核对原文；需要缩小范围时由用户明确确认并记录。
 
 ## 6. 11D 模型与 results 目录
 

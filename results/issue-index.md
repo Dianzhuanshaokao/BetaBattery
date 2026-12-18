@@ -31,7 +31,7 @@ Dev51 实测诊断为 15 芯 clear sustained acceleration / 10 芯证据不足 /
 - 仅既有 Dev51 数据离线核对：Cell54/55/81 表型（Cell54 knee308.5 clear；Cell55 knee427.5 clear；Cell81 no clear）与原生检查点清单：Cell54 无原生 checkpoint；Cell81 仅 legacy trapping_pool chain（protocol DHHHH 101–400）；Cell55 Stage A chain RPT100 conditioned prefix + RPT200/300/400 qualified（DHMMM，101–200 H、201–400 M），旧 model/11D/7D 来源检查发现含已保留不用的电芯数据（clean prior pools 0/12）；#37 仅 Cell55 双支路算例且无跳水复现，无其他双支路跳水或 H 双支路算例。
 - Weibull 驱动检查：现有 legacy Cell55/81 mechanical LAM 增量 cycles101–400 全非负（sum 1.861e-3/1.793e-3 mol）但历史 cycles1–100 缺口、401–500 缺失且来源不干净；Cell54 无轨迹；当前无 clean Dev51-only 驱动，未做 Weibull 拟合、未耦合 DFN、未启动 R1。已给出 D 定义/归一化约束、φ_max{5,10,20%}×m{2,3,5}×共享 D_c 候选、#38 兼容整芯留出与误报/漏报/基线方案。
 - 双支路最小设计：U0/T1/T2(r=4)/T3(λ=3)/U3(kbar=1.4k0)/U3_recal，f=0.2；空间增量 `L(T3)-L(U3)`，平均系数效应 `L(U3)-L(U0)`；核时估算最小6臂约1.0–1.25核时/100圈，三芯约6–8核时申请（未提交/待确认）；停止条件与因果时序判据见 #39 评论与工件。
-- 工件：`/home/zxsun/BetaBattery/results/issue-39-first-round/`（报告/CSV/JSON/2 PNG/来源哈希/离线脚本）；#39 首轮评论 https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7730064522 ；实际开发分支 `feat/issue-39`（对应上游分支 `feat/Heterogeneous-model`，基线 `3ba82f8`），仅文档记录提交，无正式代码/新计算/推送/合流/关单。
+- 工件：`/home/zxsun/BetaBattery/results/issue-39-first-round/`（报告/CSV/JSON/2 PNG/来源哈希/离线脚本）；#39 首轮评论 https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7730064522 ；实际开发分支 `feat/issue-39`（对应上游分支 `feat/Heterogeneous-model`，基线 `3ba82f8`），已合入 `feat/digital-twin`，GitHub #39 仍开放；正式 Weibull 标定和整芯留出预测尚未完成。
 
 ### 第二轮可执行研究工具与合成验证（2026-12-15，无新计算）
 
@@ -44,7 +44,7 @@ Dev51 实测诊断为 15 芯 clear sustained acceleration / 10 芯证据不足 /
 
 ### 第四轮：历史机制层双支路实跑（2026-12-15）
 
-- 检查分层（`clean_dev51` vs `historical_mechanism`，历史层仅限批准的 #37 Cell55 Stage-A/RPT checkpoint并标来源受限）；提交 Slurm `62420`（U0/T1一致性+rest/reload，COMPLETED 00:01:48，UNLIMITED，1核；全检查通过）与 `62421`（Cell55 RPT400→M 401–458，f=.2 λ=1,3，5臂×58圈，UNLIMITED 1核，Elapsed 00:29:18；科学数据/诊断/连续快照完整，仅完成后 CLI print `a["name"]` KeyError 致 FAILED，修复 `ee560d1`，不自动重投）。结果：U0/T1/T2/U3/T3 衰减 12.31256599/12.31256108/12.31257040/12.32948011/12.32949299 mAh；L(U3)-L(U0)=+0.016914 mAh，空间增量 L(T3)-L(U3)=+1.288e-5 mAh（无加速）；local LAM B/A≈3.000，高LAM支路电流份额降（2.23e-6→1.31e-4 share dev，弱负反馈），wetting dev≤4.32e-8，析锂过电位0.31765→0.32254 V，Li/EC/pore守恒全过。工件 `results/issue-39-heterogeneity/cell55_rpt400_t3u3_401_458/`；评论 https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7736725458 ；分支 feat/issue-39（上游分支 feat/Heterogeneous-model），未强推/合流/关单。
+- 检查分层（`clean_dev51` vs `historical_mechanism`，历史层仅限批准的 #37 Cell55 Stage-A/RPT checkpoint并标来源受限）；提交 Slurm `62420`（U0/T1一致性+rest/reload，COMPLETED 00:01:48，UNLIMITED，1核；全检查通过）与 `62421`（Cell55 RPT400→M 401–458，f=.2 λ=1,3，5臂×58圈，UNLIMITED 1核，Elapsed 00:29:18；科学数据/诊断/连续快照完整，仅完成后 CLI print `a["name"]` KeyError 致 FAILED，修复 `ee560d1`，不自动重投）。结果：U0/T1/T2/U3/T3 衰减 12.31256599/12.31256108/12.31257040/12.32948011/12.32949299 mAh；L(U3)-L(U0)=+0.016914 mAh，空间增量 L(T3)-L(U3)=+1.288e-5 mAh（无加速）；local LAM B/A≈3.000，高LAM支路电流份额降（2.23e-6→1.31e-4 share dev，弱负反馈），wetting dev≤4.32e-8，析锂过电位0.31765→0.32254 V，Li/EC/pore守恒全过。工件 `results/issue-39-heterogeneity/cell55_rpt400_t3u3_401_458/`；评论 https://github.com/Dianzhuanshaokao/BetaBattery/issues/39#issuecomment-7736725458 ；分支 feat/issue-39（上游分支 feat/Heterogeneous-model），当时未合流/关单；后续代码已合入 feat/digital-twin，issue 仍开放。
 
 ### 第五轮：连续 RPT 历史配对、静置容差修复与 Weibull 机械驱动离线检查（2026-12-16）
 
@@ -52,22 +52,29 @@ Dev51 实测诊断为 15 芯 clear sustained acceleration / 10 芯证据不足 /
 - 实跑完成：Cell55 历史 RPT100（DHMMM）job 62454 02:07:21；Cell54 合成参考（DDHHH）job 62452 03:05:26；Cell81 合成参考（DHHHH）job 62453 03:04:31；均 CPUcompute 1核 UNLIMITED，5 臂×239 圈（cycles101–339，含 RPT200/300），全部 RPT 38/38 batches 完成，分支检查/Li≤1.60e-13 mol/EC≤3.47e-18 mol/pore=0 全通过。Cell54/81 为已确认先验中点合成参考、非实芯标定；Cell55 为历史来源；均 `formal_calibration_allowed=false`。
 - 配对结果（f=.2, λ=3）：平均系数效应 L(U3)-L(U0)=+0.012924/+0.012947/+0.076181 mAh；空间增量 L(T3)-L(U3)=−2.55e-6/+3.01e-6/+1.445e-4 mAh；T2−U0=+4.03e-6/−1.24e-6/+1.20e-4 mAh；T1−U0 max abs≤1.54e-5 mAh；全窗无加速膝点，高 LAM 支路份额略降（share dev 3.35e-5/3.36e-5/5.49e-4），湿边界偏差≤7.5e-7，析锂过电位正且上升；平均系数主导，空间异质性极弱/自限。
 - Weibull 离线机制驱动（`issue39_weibull_trajectory.py`、`joule_mj1_issue39_weibull_mechanism.py`、`joule_mj1_issue39_weibull_plot.py`，提交 ac576c6 及后续）：3 跑全臂机械 LAM 驱动非负、窗口内无 gap、cycles1–100 缺口单列条件化；T3/U3 总驱动比 1.0000080/1.0000102/1.0000658，T1/U0≈1；仅 offline mechanism screening，不做正式 clean 跨芯 Dc 标定/预测。
-- 工件：`results/issue-39-heterogeneity/continuous_pairing_analysis_t3u3_101_339/`（`issue39_continuous_pairing_report.md`、combined summary/CSV、9 PNG、Weibull 图）；`results/issue-39-heterogeneity/weibull_mechanism_cell*_101_339.json`；图内嵌 GitHub #39 评论（gist commit `3d9bcc73c4b4b64cc89b895c2a3b6e6f743455ee`）。未触发 λ/f 扩展、U3_recal、R1 或析锂矩封闭；未推送/合流/关单。
+- 工件：`results/issue-39-heterogeneity/continuous_pairing_analysis_t3u3_101_339/`（`issue39_continuous_pairing_report.md`、combined summary/CSV、9 PNG、Weibull 图）；`results/issue-39-heterogeneity/weibull_mechanism_cell*_101_339.json`；图内嵌 GitHub #39 评论（gist commit `3d9bcc73c4b4b64cc89b895c2a3b6e6f743455ee`）。未触发 λ/f 扩展、U3_recal、R1 或析锂矩封闭；当时未合流/关单；后续代码已合入 feat/digital-twin，issue 仍开放。
 
 ### 第六轮：Cell55 101–458 续接评估、固定 k Weibull 驱动修正与 clean 11D 轨迹建设（2026-12-16）
 
 - P0-A：预检 job 62497 证明分段重载与连续 state/metadata/容量/RPT记录 diff=0，分支隔离通过；5 臂续接 jobs 62517–62521 COMPLETED（cycles340–458 + RPT400，全检查通过）。合并101–458平均效应+0.108223 mAh、空间增量+3.017e-4 mAh（0.279%）、T2−U0+2.629e-4、T1−U0 max1.541e-5；RPT400 0.1C/0.5C空间−1.94e-4/−2.04e-4、平均−0.0991/−0.0871 mAh；post-knee428–458斜率−0.205 vs pre-knee−0.371（无加速），高LAM支路份额/单位活性负荷下降（弱负反馈）；固定 k 驱动 T3/U3=1.000000144。P1 决策：不扩展λ=10/30/100，双支路负结果收口；R1暂缓。
 - P0-B：修正 Weibull 驱动为固定共同 k 暴露 Delta_E=sum(Delta_lam_b/k_b)（mol·s；保留 raw 记录；旧 raw JSON 归档）；三跑 T3/U3/T2/U0/T1/U0 驱动近1；完成 φmax×m×固定Dc网格离线敏感性（仅机制响应）。clean检查仅#38 clean 11D theta可用、无clean 7D/holdout；新增 clean_dev51_cell_conditioned_11d_prior7d_mechanism tier并构建3份RPT100检查点（62501–62503 COMPLETED）；连续轨迹62504 Cell54完整101–500、62505/62506部分到420/242后CC2失败（保留失败、不盲重试）；驱动筛查总暴露44977/34630/16369 mol·s、无gap、cycles1–100缺口；因7D非cell-conditioned、无holdout、2/3未完整且未复现实测膝点，不做正式Dc/分类/DFN耦合，不造结论。
-- 工件：`results/issue-39-heterogeneity/cell55_rpt100_101_458_merged_analysis/`、`weibull_fixed_k_driver_audit.md`、`clean_cell_conditioned_input_audit.md`、`weibull_mechanism_fixed_k_cell*`、`clean11d_weibull_driver_screen.*`、`continuous_pairing_analysis_t3u3_101_339/weibull_offline_dc_sensitivity.*`；提交 `086ba2c`、`1ad18e1`；Issue #39 相关测试 25 passed；未强推/合流/关单。
+- 工件：`results/issue-39-heterogeneity/cell55_rpt100_101_458_merged_analysis/`、`weibull_fixed_k_driver_audit.md`、`clean_cell_conditioned_input_audit.md`、`weibull_mechanism_fixed_k_cell*`、`clean11d_weibull_driver_screen.*`、`continuous_pairing_analysis_t3u3_101_339/weibull_offline_dc_sensitivity.*`；提交 `086ba2c`、`1ad18e1`；Issue #39 相关测试 25 passed；当时未合流/关单；后续代码已合入 feat/digital-twin，issue 仍开放。
 
 ### 第七轮：clean 11D+prior7D 完整轨迹、固定 k 验证与 clean 7D 早期工具（2026-12-16）
 
 - 数值修复：`62505` Cell55 cycle421 与 `62506` Cell71 cycle243 的 CC2 失败经诊断（62538/62539）为长区间 IDA 数值刚度；chunk600 预检62542等价通过。保存失败并续接：62543 Cell55 421–500 COMPLETED；62544 Cell71 243–500 至cycle407失败（62549/62550诊断后加入仅失败chunk自适应减半下限10s），62551预检通过，62552 adaptive续接407–500 COMPLETED；62504 Cell54未重跑。三芯完整101–500各400行、无缺重、分支检查/守恒通过（末态Li残差 -6.6e-14/-1.39e-13/-1.09e-13 mol）。
 - 固定k暴露：分解残差≤1.3e-20 mol、阶段积分残差≤8.2e-20 mol、k_b正且权重和1、面积/湿润计权一次；完整101–500总暴露44977.266/43184.255/46345.551 mol·s（C54/C55/C71）；共同窗口速率与多臂比值已核验；共享阈值需要速率比≈1.386而观测1.00–1.05且无膝点C71最高，不兼容（`weibull_shared_threshold_identifiability.json`）；离线共享Dc/m/phi_max网格仅机制筛选，三芯完整容量未复现实测膝点，不做正式Dc/分类/DFN耦合。
 - Clean 7D早期工具：`issue39_clean7d_early.py` 已确认不变的规则、批准情况检查、fail-closed观测校验、bounded多起点拟合/运行额度/Jacobian SVD/多解/独立回放、纯合成回收与秩亏/泄漏/禁用数据测试；明确缺失审批与输入（`clean7d_early_approval_request.md`），不声称正式7D标定或留出增益。
-- 工件：`results/issue-39-heterogeneity/clean7d_early_conditioning_report.md`、`clean7d_early_approval_request.md`、`clean7d_early_conditioning_contract.json`、`clean7d_early_synthetic_recovery.json`、`clean_cell_conditioned_input_audit.md`、`weibull_fixed_k_driver_audit.md`、`clean11d_weibull_driver_screen.*`、`clean11d_weibull_dc_sensitivity.*`、`weibull_fixed_k_linearity_validation.json`、`weibull_shared_threshold_identifiability.json`；提交 `bb34820`、`d2aba58`；Issue #39 相关测试 26 passed；未强推/合流/关单。
+- 工件：`results/issue-39-heterogeneity/clean7d_early_conditioning_report.md`、`clean7d_early_approval_request.md`、`clean7d_early_conditioning_contract.json`、`clean7d_early_synthetic_recovery.json`、`clean_cell_conditioned_input_audit.md`、`weibull_fixed_k_driver_audit.md`、`clean11d_weibull_driver_screen.*`、`clean11d_weibull_dc_sensitivity.*`、`weibull_fixed_k_linearity_validation.json`、`weibull_shared_threshold_identifiability.json`；提交 `bb34820`、`d2aba58`；Issue #39 相关测试 26 passed；当时未合流/关单；后续代码已合入 feat/digital-twin，issue 仍开放。
 
 ## 运行约定
 
 - 新结果写入 `results/issue-<N>-<用途>/`，不再新建 wave/stage 顶层目录。
 - 旧 wave 运行脚本已随结果删除；可用 `git show pre-governance-20261216:<路径>` 查看。
+
+## Issue #39 修复与流程重排（2026-12-18）
+
+- 代码修复：`issue39_clean7d_early.py` 改为从当前检出根找检查来源，不再自动把 55/71/54 当作已批准起点；提供的 manifest 必须满足 `heldout_cells_excluded_verified=true`、`test48_read=false`、`sac_read=false`、`cell_8_read=false`、电芯在 Dev51 train_all 内且 `allowed_rpt_cycle>=100`，否则不批准任何起点；前向调用计数覆盖优化、Jacobian 差分、预测和独立回放，超出上限直接报错。11 个 `scripts/joule_mj1_issue39_*.py` 默认结果/数据路径改为从当前检出根推导。
+- 工件更新：重新生成 `clean7d_early_conditioning_contract.json`（批准电芯列表为空、`formal_7d_calibration_allowed=false`、`formal_holdout_scoring_allowed=false`）和 `clean7d_early_synthetic_recovery.json`（120/256 次前向调用，全部通过）；旧文件保留在 `results/issue-39-heterogeneity/failed_runs/superseded_*_20261218.json`。相关测试 30 passed。
+- 流程重排：按 issue 原文拆分为 M0 代码与规则检查、M1 双支路机制结论（主对照已完成，待确认是否补 `f=0.05/0.10` 和重新标定均质对照）、M2 Weibull 正式跨芯标定与整芯留出预测（当前主阻塞）、M3 关闭检查；详见工作树 `Workthrough.md`。
+
