@@ -6,7 +6,7 @@
 
 GitHub 跟踪：[清洗 milestone #1](https://github.com/Dianzhuanshaokao/BetaBattery/milestone/1)；[LLI/LAM 后续开发 #7](https://github.com/Dianzhuanshaokao/BetaBattery/issues/7)。Issue #5 保留为整个 Stage 0–F 的总任务。
 
-本里程碑交付清洗代码、schema、来源/校验清单、审计证据与稀疏 RPT 合同。原始 CSV、补充 ZIP、完整 cleaned 大文件不提交 Git；通过官方来源清单取得输入并按脚本重建。软件发布不改变数据原许可证。已有本地 cleaned 中的 29 条 DVA 标签属于人工审阅的指定批次，新重建/试算不自动获得发布授权。
+本里程碑交付清洗代码、schema、来源/校验清单、核验证据与稀疏 RPT 约定。原始 CSV、补充 ZIP、完整 cleaned 大文件不提交 Git；通过官方来源清单取得输入并按脚本重建。软件发布不改变数据原许可证。已有本地 cleaned 中的 29 条 DVA 标签属于人工审阅的指定批次，新重建/试算不自动获得发布批准。
 
 | 项目 | 当前快照 |
 |---|---:|
@@ -26,7 +26,7 @@ GitHub 跟踪：[清洗 milestone #1](https://github.com/Dianzhuanshaokao/BetaBa
 ## 验收与非目标
 
 - 来源大小/MD5/SHA-256、规范布局、可追溯测量和已有清洗回归构成本次验收。
-- 数据集/DVA 实现基于 `131cd7f`；提交后曾试验的 Step101/充电静置扩展及目标口径修复已回退，不自动恢复。
+- 数据集/DVA 实现基于 `131cd7f`；提交后曾试验的 Step101/充电静置扩展及目标定义修复已回退，不自动恢复。
 - `full_protocol_acceptance=false` 等物理覆盖限制仍如实保留，不为发布改成 true。
 - 113 个程序段的 LLI/LAM 反演与可辨识性属于后续开发，不阻断本次里程碑。
 - OCP 支路/坐标、参考多解和优化/选解指标差异仍待处理；已有 29 条标签是实验反演值，不是直接化学测量真值。
@@ -46,6 +46,6 @@ PYTHONPATH=src:. pytest tests/test_vito_*.py tests/test_mj1_dva.py \
 PYTHONPATH=src:. python scripts/data_processing/audit_vito_mj1_layout.py --data-root data/VITO_MJ1
 ```
 
-完整时序审计原由 `scripts/data_processing/audit_vito_rpt.py` 提供；重建入口原为 `scripts/data_processing/rebuild_vito_rpt.py`——两者均已退役。详细数据说明见 [data/AGENTS.md](../AGENTS.md)，历史审查结论保存在 `results/legacy/vito_mj1/` 的已提交小型报告中。
+完整时序检查原由 `scripts/data_processing/audit_vito_rpt.py` 提供；重建入口原为 `scripts/data_processing/rebuild_vito_rpt.py`——两者均已退役。详细数据说明见 [data/AGENTS.md](../AGENTS.md)，历史审查结论保存在 `results/legacy/vito_mj1/` 的已提交小型报告中。
 
-本次发布前相关回归 133 passed，当前 layout audit 为 ok=true；此前全时序审计保留 58,899,632 行的覆盖证据。本次未重新运行全部时序审计或重新反演标签。自动代码审核请求和 PR 状态以 GitHub 实际记录为准，测试通过不等于 PR 已获批准。
+本次发布前相关回归 133 passed，当前 layout audit 为 ok=true；此前全时序检查保留 58,899,632 行的覆盖证据。本次未重新运行全部时序检查或重新反演标签。自动代码审核请求和 PR 状态以 GitHub 实际记录为准，测试通过不等于 PR 已获批准。

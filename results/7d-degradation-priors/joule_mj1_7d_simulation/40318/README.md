@@ -2,18 +2,18 @@
 
 ## Result and limits
 
-COMPLETED/0:0 on CPUcompute/c9: **400 M cycles,5 RPT protocols,172 RPT batches and572 accepted artifact records**. All3,050 named phases/component-atol audits passed the original gates. This is one fixed conditional prior candidate, not a trained7D posterior or a parameter-truth verdict.
+COMPLETED/0:0 on CPUcompute/c9: **400 M cycles,5 RPT protocols,172 RPT batches and572 accepted artifact records**. All3,050 named phases/component-atol audits passed the original checks. This is one fixed conditional prior candidate, not a trained7D posterior or a parameter-truth verdict.
 
 The run starts again from the RPT100 joint11D draw942 and registered physical-coordinate anchor, reassembling phi-dependent initial inventory. It uses the corrected cutoff formatter throughout; it does not continue from40196/40305 states. RPT100 is a74-step conditional tail with an unmodeled prefix; later RPTs each use144 nominal steps. source_matched=false.
 
-There is an unresolved native IC diagnostic in stderr. The current installed extension has unchecked IDACalcIC return paths, but the specific40318 call/phase and scientific effect are not established. See the [static IC audit](native_ic_diagnostic_audit.json). Completion under existing acceptance gates does not establish native-IC-error-free execution or release training eligibility.
+There is an unresolved native IC diagnostic in stderr. The current installed extension has unchecked IDACalcIC return paths, but the specific40318 call/phase and scientific effect are not established. See the [static IC audit](native_ic_diagnostic_audit.json). Completion under existing acceptance checks does not establish native-IC-error-free execution or release training eligibility.
 
 ## Evidence and entry points
 
 | File | Purpose |
 | --- | --- |
 | [submission.json](submission.json) | Independent approval, single submission and29 source bindings |
-| [source_manifest.json](source_manifest.json) | Unmodified execution contract snapshot |
+| [source_manifest.json](source_manifest.json) | Unmodified execution settings snapshot |
 | [summary.json](summary.json) / [terminal.json](terminal.json) | Original full-scope outcome and counters |
 | [candidate_05/summary.json](candidate_05/summary.json) | Prediction, identity, trajectory and accepted-artifact catalog |
 | [prefix_audit.json](prefix_audit.json) | Frozen audit through M154 |

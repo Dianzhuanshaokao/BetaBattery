@@ -2,7 +2,7 @@
 
 ## Stage A CCCV（Issue #31，已收尾）
 
-- Wave 9 独立 test48 终验：44/44 可运行区间完成，M2 严格递减 4,400/4,400，守恒与反混并均 44/44；固定分母 48 下 M3 `<5 mAh` 为 34/48、`<10 mAh` 为 41/48，可运行区间 MAE 2.9898 mAh。T1（RPT200–400）与 T2（RPT100→200）使用不同的 11D/P1 起点与 7D-E 口径。4 条 `cell_74` 排除项保留在分母。
+- Wave 9 独立 test48 终验：44/44 可运行区间完成，M2 严格递减 4,400/4,400，守恒与反混并均 44/44；固定总数 48 下 M3 `<5 mAh` 为 34/48、`<10 mAh` 为 41/48，可运行区间 MAE 2.9898 mAh。T1（RPT200–400）与 T2（RPT100→200）使用不同的 11D/P1 起点与 7D-E 定义。4 条 `cell_74` 排除项保留在总数中。
 - 定义与旧结果见 [AGENTS.md Stage A](AGENTS.md#stage-a-cccv-闭环) 和 [CCCV 结果索引](results/issue-index.md)。test48 已用完并封存，不能再用于新模型选择。默认 7D-C、11D 条件映射及 405 端点/324 区间总盘保留。
 
 ## Issue #33 数字孪生边界
@@ -10,8 +10,8 @@
 - Track A 观测与状态接口：观测历史、信念状态、候选动作、状态转移上下文（`src/cccv_simulation/twin_observation.py`）。
 - Track B 反事实分叉与多区间前推：原生 CCCV 引擎 200/200 圈完成，两次模拟 RPT 各 38 批、144 步；父状态隔离（`track_b_physical_smoke/summary.md`、`track_b_full_rollout/summary.md`）。
 - Track C 动作条件化退化预测：170 个 RPT200–400 区间、57 芯外层五折按芯留出；Ridge+ExtraTrees 候选 MAE 在 K=0/20/50 为 7.78/4.80/3.69 mAh（`track_c_degradation/summary.md`）。
-- Track D 早期寿命：retention 观测止于 500 圈，80% SOH 达标/右删失率 0.1C 口径 1/57、98.2%，1C 口径 7/57、87.7%；不足以监督 80% EOL RUL。
-- 第二轮至第五轮：控制环境与多区间递推、真实观测绑定、RPT400/sham 对照、Dev51 边界签名等，详见 `results/issue-33-digital-twin/` 与 [CCCV 结果索引](results/issue-index.md)。关键结论：现有冻结 25°C 等温 11D+7D 模型没有复现 H/D 差异，也没有经验证的 11D 精度修复。
+- Track D 早期寿命：retention 观测止于 500 圈，80% SOH 达标/右删失率 0.1C 定义 1/57、98.2%，1C 定义 7/57、87.7%；不足以监督 80% EOL RUL。
+- 第二轮至第五轮：控制环境与多区间递推、真实观测绑定、RPT400/sham 对照、Dev51 边界签名等，详见 `results/issue-33-digital-twin/` 与 [CCCV 结果索引](results/issue-index.md)。关键结论：现有既定 25°C 等温 11D+7D 模型没有复现 H/D 差异，也没有经验证的 11D 精度修复。
 
 ## Issue #36 单核优化与多进程基准
 

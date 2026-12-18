@@ -1,6 +1,6 @@
-# cell 1 可达域七参数响应：38703已终态
+# cell 1 可达域七参数响应：38703已最终状态
 
-CPUcompute/c5，4 CPU，14分22秒，Slurm COMPLETED / 0。用户批准的固定8候选全部终态，实际执行8次RPT100放电＋15次M循环；7候选完成两圈接受门，负极LAM候选在M101锂量门拒绝后停止，未补跑M102。程序异常0次、替补0次。预算已关闭，未用的1次M额度不可复用。
+CPUcompute/c5，4 CPU，14分22秒，Slurm COMPLETED / 0。用户批准的固定8候选全部最终状态，实际执行8次RPT100放电＋15次M循环；7候选完成两圈接受门，负极LAM候选在M101锂量门拒绝后停止，未补跑M102。程序异常0次、替补0次。作业额度已关闭，未用的1次M额度不可复用。
 
 ## 原实现下的有限扰动响应
 
@@ -22,10 +22,10 @@ CPUcompute/c5，4 CPU，14分22秒，Slurm COMPLETED / 0。用户批准的固定
 
 本机PyBaMM26.4.3的平均表达式忽略粒子变量的辅助电极域，可能把⟨ε_s c_s⟩和⟨c_s·dε_s/dt⟩拆成均值乘积。制造场离线检查报告0.800，直接有限体积积分为0.864。该缺陷与[上游Issue5810](https://github.com/pybamm-team/PyBaMM/issues/5810)及[已合并修复PR5813](https://github.com/pybamm-team/PyBaMM/pull/5813)一致。当前尚未定量隔离它对本次负极LAM拒绝的全部贡献，不能把原门通过改称修正后守恒通过。
 
-已实现项目内、单进程作用域的数学修复，安装文件不变，退出或异常时恢复原backend；乘积/变量分母、辅助域、项目正负极颗粒库存与LAM表达式检查通过。基准＋负极LAM的独立回归合同`configs/joule_mj1_7d_spatial_average_regression.json`已获批准并提交38704，[独立运行记录](../spatial_average_regression/README.md)已通过基准与负极LAM两候选的原两圈门；最多2次RPT＋4次M，prior/solver/门限保持原值。
+已实现项目内、单进程作用域的数学修复，安装文件不变，退出或异常时恢复原backend；乘积/变量总数、辅助域、项目正负极颗粒库存与LAM表达式检查通过。基准＋负极LAM的独立回归约定`configs/joule_mj1_7d_spatial_average_regression.json`已获批准并提交38704，[独立运行记录](../spatial_average_regression/README.md)已通过基准与负极LAM两候选的原两圈门；最多2次RPT＋4次M，prior/solver/门限保持原值。
 
 正极LAM的容量响应与已见基准跨运行差同量级；负极开裂的短期响应也很小。源脉冲R取点时间仍未知，本批未输出R预测、likelihood或7D posterior；不能从这八次短协议响应判断全寿命可辨识性。
 
 ## 证据与保留
 
-[小型审计](response_audit.json)保留逐候选指标、拒绝、SHA核对和制造场证据；[来源清单](source_manifest.json)绑定执行时commit21a3c4c。原summary约1.1MiB、轨迹约388KiB保留本机；106个事件步骤/530个轨迹数组均已核对有限值、形状和递增时间。日志仍有Newton/linesearch与mxstep告警，留在`slurm_logs/mj1_7d_response-38703.out/.err`。原摘要与轨迹未改写。
+[小型检查](response_audit.json)保留逐候选指标、拒绝、SHA核对和制造场证据；[来源清单](source_manifest.json)绑定执行时commit21a3c4c。原summary约1.1MiB、轨迹约388KiB保留本机；106个事件步骤/530个轨迹数组均已核对有限值、形状和递增时间。日志仍有Newton/linesearch与mxstep告警，留在`slurm_logs/mj1_7d_response-38703.out/.err`。原摘要与轨迹未改写。

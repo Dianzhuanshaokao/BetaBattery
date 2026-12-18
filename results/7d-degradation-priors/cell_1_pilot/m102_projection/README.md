@@ -4,4 +4,4 @@
 
 这个分支只验证小于数值误差门的状态修正能否支持跨作业续接，并要求新M102全过程再次通过非负门。即便成功，它也不是未投影五机理模型的物理验收；外部干涸反馈与7D参数识别仍未完成。
 
-作业38621终态`FAILED`：投影量在界内，但PyBaMM在跨进程状态映射时无法处理`Negative particle crack length [m]`，M102事件0/6。失败证据见`summary.json`和`source_manifest.json`；后续修复使用独立目录，不覆盖本次输出。
+作业38621最终状态`FAILED`：投影量在界内，但PyBaMM在跨进程状态映射时无法处理`Negative particle crack length [m]`，M102事件0/6。失败证据见`summary.json`和`source_manifest.json`；后续修复使用独立目录，不覆盖本次输出。

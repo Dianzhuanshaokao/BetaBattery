@@ -9,12 +9,12 @@
 | 文件 | 用途与保留 |
 | --- | --- |
 | [run_audit.json](run_audit.json) | 六步骤、状态SHA、数组与原接受门的小型报告；纳入Git |
-| [terminal_audit.json](terminal_audit.json) | Slurm终态、预算关闭、执行/关闭后合同SHA和资格；纳入Git |
-| [source_manifest.json](source_manifest.json) / [execution_claim.json](execution_claim.json) | 原执行来源与授权快照；保留原字节，纳入Git |
+| [terminal_audit.json](terminal_audit.json) | Slurm最终状态、作业额度已关闭、执行/关闭后配置 SHA和资格；纳入Git |
+| [source_manifest.json](source_manifest.json) / [execution_claim.json](execution_claim.json) | 原执行来源与批准快照；保留原字节，纳入Git |
 | `summary.json`、`trajectories.npz`、`m101_state.pkl` | 原始科学产物与接受态；本地保留，不纳入Git |
 
-整电芯Li残差−2.439159985101469e−13 mol，体积残差−1.780506268520392e−22 m³，均在原门内。30个保存数值数组有限、6条步骤时间严格递增；终态复核仅读JSON/NPZ/文件字节SHA，未反序列化状态或追加模型求解。SciPy插值warning保留，瞬态触发输入未定位。
+整电芯Li残差−2.439159985101469e−13 mol，体积残差−1.780506268520392e−22 m³，均在原门内。30个保存数值数组有限、6条步骤时间严格递增；最终状态检查仅读JSON/NPZ/文件字节SHA，未反序列化状态或追加模型求解。SciPy插值warning保留，瞬态触发输入未定位。
 
-本次独立预算已关闭，未用额度不可复用。M102–M200/RPT200须另批新预算；现有代码不自动放行。源RPT100前缀未模拟，source_matched=false；不称144步实测重放、物理正确性或7D posterior完成。
+本次独立作业额度已关闭，未用额度不可复用。M102–M200/RPT200须另批新作业额度；现有代码不自动允许继续。源RPT100前缀未模拟，source_matched=false；不称144步实测重放、物理正确性或7D posterior完成。
 
 生成器的README曾误写legacy39640来源，现改为实际39945并修正生成逻辑；manifest/summary的来源自始为39945，科学产物未改写。

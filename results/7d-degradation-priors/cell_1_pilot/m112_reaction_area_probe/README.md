@@ -13,4 +13,4 @@
 
 面积案例的颗粒/液相库存损失与SEI、镀锂及LAM之和余额为`−1.39828e−9 mol`，未据此发出完整守恒验收。stderr保留了Newton/linesearch、mxstep及插值warning；这些内部尝试没有阻止最终命名事件完成，但本运行不能解释为无数值警告。`summary.json`、`source_manifest.json`与本索引纳入Git；`trajectories.npz`和Slurm日志在本机保留。manifest内登记的源码SHA与运行后源码核对一致。
 
-RPT100比例未从M101–M111传播到本次起点；本目录只验证一致面积钩子的数值响应与保存轨迹状态门。相对非活性LAM锂池另有审计，EC直接动力学仍未建立。本运行不构成MJ1五机理闭环或参数辨识结论；圈间账与面积反馈见[后续pilot](../../cell_1_dryout_reaction_area_feedback/README.md)。
+RPT100比例未从M101–M111传播到本次起点；本目录只验证一致面积钩子的数值响应与保存轨迹状态门。相对非活性LAM锂池另有检查，EC直接动力学仍未建立。本运行不构成MJ1五机理闭环或参数辨识结论；圈间账与面积反馈见[后续pilot](../../cell_1_dryout_reaction_area_feedback/README.md)。

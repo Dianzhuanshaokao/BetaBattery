@@ -1,4 +1,4 @@
-# Joule LG_MJ1 已审计观测输入
+# Joule LG_MJ1 已核验观测输入
 
 本目录保存从官方 Joule 源记录确定性整理而来的观测输入快照。0.1C Q–V 编码供11D SBI使用；cell 1 的逐圈容量/RPT容量/源定义脉冲电阻快照供后续7D候选使用。数据与来源报告纳入Git，是派生观测输入，不是原始数据、参数标签或推断结果。
 
@@ -13,7 +13,7 @@
 
 ## cell 1 7D 候选观测
 
-[`cell_1_ageing_observations.json`](cell_1_ageing_observations.json)为从`raw/retention`和原始relaxation/DCIR源确定性导出的只读观测快照（历史上由 `joule_mj1_7d_observation_manifest.py` / `joule_mj1_ageing_observation.py` 生成，对应脚本已归档至 Git 历史）。它保存：
+[`cell_1_ageing_observations.json`](cell_1_ageing_observations.json)为从`raw/retention`和原始relaxation/DCIR源确定性导出的只能读取观测快照（历史上由 `joule_mj1_7d_observation_manifest.py` / `joule_mj1_ageing_observation.py` 生成，对应脚本已归档至 Git 历史）。它保存：
 
 - 101–500圈400个逐圈放电容量；100、200、300、400、500圈5个RPT容量。两种容量来源与基线分开。
 - RPT100–400的2种准备倍率×17个实际SOC点的源定义`(V_pre−V_pulse)/7 A`，共`4×2×17`个电阻；RPT500因缺SOC辅助表且官方抽取未覆盖而排除。
@@ -25,7 +25,7 @@
 
 原始 Q–V CSV 不是由本项目代码合成的。它们来自 Joule 官方 v1.0.4 放电包，解包成员形如 `D/D_1.csv`；来源 DOI、包体校验、成员身份和验证结果见 [`../manifests/joule_discharge_source.json`](../manifests/joule_discharge_source.json) 与 [`../manifests/joule_discharge_verification.json`](../manifests/joule_discharge_verification.json)。公开的 Mendeley Data 第 1 版记录同一研究数据并标示 CC BY 4.0，引用时应保留该数据集署名与 DOI：[Mendeley Data 10.17632/p5vbbytz3x.1](https://data.mendeley.com/datasets/p5vbbytz3x/1)。放电包的归档版本为 [Zenodo 10.5281/zenodo.17844207 v1.0.4](https://zenodo.org/records/17844207)。
 
-`data/LG_MJ1/process_lg_mj1.py` 是历史 cleaned 数据处理器，不生成本目录中的 SBI 输入；其中的规则电流、合成时钟和 throughput 估计不属于此编码流程。当前 SBI 直接消费已审计的源成员，不读取 `cleaned/traces.csv`。
+`data/LG_MJ1/process_lg_mj1.py` 是历史 cleaned 数据处理器，不生成本目录中的 SBI 输入；其中的规则电流、合成时钟和 throughput 估计不属于此编码流程。当前 SBI 直接消费已核验的源成员，不读取 `cleaned/traces.csv`。
 
 ## 与历史 cleaned 数据的关系
 
@@ -52,12 +52,12 @@
 1. `register` 调用 [`mj1_raw_qv.register_inputs`](../../../src/data_processing/mj1_raw_qv.py)。它读取 LG_MJ1 来源验证清单和 discharge source audit，核对归档分卷大小/SHA、成员 CRC/SHA、cell/RPT 唯一身份和异常备注；结果 intake manifest 与 `records.csv` 写入指定 `--output-dir/inputs`，不改写源数据。
 2. `prepare` 调用 [`mj1_raw_qv.prepare_observations`](../../../src/data_processing/mj1_raw_qv.py)。它校验 intake manifest 和记录表哈希，要求显式的 `--extracted-root`，逐条确认 source member 位于解包根下且 SHA 与登记值一致，再读取 CSV 的 Q/V 两列。
 3. [`qv_features.encode_qv`](../../../src/data_processing/qv_features.py) 检查 Q/V 为有限、等长的一维数据，且 Q 从 0 开始并严格递增；随后在源容量范围内均匀取 100 个 Q 点，对 V 做线性插值，并输出两通道：`Q_Ah/3.5` 与 `(V_V-2.5)/1.7`。结果转为 `float32`，不裁剪、不加噪声、不重建时间或电流，也不借 retention 表修补曲线。
-4. 有效曲线写为 `cell_<id>/rpt_<cycle>/observation_qv.npy`，每条记录都写报告；起点非零、容量复位或其它不符合完整 Q–V 合同的记录只留下拒绝原因。
+4. 有效曲线写为 `cell_<id>/rpt_<cycle>/observation_qv.npy`，每条记录都写报告；起点非零、容量复位或其它不符合完整 Q–V 约定的记录只留下拒绝原因。
 
 本快照 manifest 中的配置 SHA 对应历史基础配置 [`configs/internal/sbi_0p1c.json`](../../../configs/internal/sbi_0p1c.json)；其 observation/protocol 字段与当前 CLI 默认的 [`configs/sbi_0p1c_prior.json`](../../../configs/sbi_0p1c_prior.json) 相同，编码所用点数、尺度和端点定义未变。`prepare` 默认把目录发布到 `--data-root/observations`（默认为 `data/LG_MJ1/observations`）；若目标已存在，会拒绝覆盖。`split`、`explore`、真实单曲线反演和全曲线闭环默认从该目录读取，也可以用 `--observation-root` 显式覆盖。以上准备与登记不运行 DFN、不训练 estimator、不抽 posterior。
 
 ## 维护规则
 
-- 将此目录视为只读、经审核的输入数据快照；不要手工改数组或报告。
-- 若编码合同需要变化，应先更新代码/配置并单独审核科学影响，在临时数据根生成新快照、逐项核对 source SHA、状态数、数组 contract 与 output SHA 后，再整体替换此数据集。
+- 将此目录视为只能读取、经审核的输入数据快照；不要手工改数组或报告。
+- 若编码约定需要变化，应先更新代码/配置并单独审核科学影响，在临时数据根生成新快照、逐项核对 source SHA、状态数、数组规则 与 output SHA 后，再整体替换此数据集。
 - 原始包、解包缓存、训练/模拟/后验数组和运行日志不存放于此目录。
