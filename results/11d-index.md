@@ -7,14 +7,14 @@
 | 目录 | 内容 | 对应 Issue |
 | --- | --- | --- |
 | `11d-inputs/` | 405 条源记录的身份/哈希与异常清单（4 条不完整曲线保留失败报告） | #5、#12 |
-| `11d-simulations/` | 登记配方 50,000 候选的 DFN 正向与冻结数据集（`dataset/`、`shards/`） | #5、#10 |
+| `11d-simulations/` | 登记配方 50,000 候选的 DFN 正向与固定数据集（`dataset/`、`shards/`） | #5、#10 |
 | `11d-training/` | 200 epoch 登记配方训练产物（`estimator_spec.json`、`training_report.json` 等） | #5、#10 |
 | `11d-posterior-evaluation/` | 4,975 点全量 posterior 评估（逐维描述量，`verdict_emitted=false`） | #5、#12 |
 | `11d-real-identification/` | 单条实测曲线（cell 1，RPT100）11D 反演与 DFN 正向叠加（`overlay.png`） | #10 |
 | `11d-closed-loop/` | 401 条已编码曲线闭环（1,604 次求解，1,598 成功 / 6 失败，失败保留）——图 1 数据来源 | #5、#12 |
 | `11d-closed-loop-reproduction/` | 当前源码复现 38229（与 38121 数值一致） | #12 |
 | `11d-splits/` | 57/12/12 开发/验证/测试电芯切分 | #5、#12 |
-| `11d-source-semantics/` | RPT 准备语义审计 | #5 |
+| `11d-source-semantics/` | RPT 准备语义检查 | #5 |
 | `11d-registration.json` | 登记信息 | #5 |
 
 ## 关键结论

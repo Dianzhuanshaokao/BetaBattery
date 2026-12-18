@@ -1,6 +1,6 @@
-# 39626：corrected trial 同点负极电流闭合静态审计
+# 39626：corrected trial 同点负极电流闭合静态检查
 
-2026-10-28（客户端日期）；执行版本 `0270c4c`，独立授权 `call_46212fac42fa40d5b0358f334c5926b8`。CPUcompute/c10/4CPU/1h/no-requeue；COMPLETED/0:0，9秒，36分配核秒。实际CPU时间与峰值RSS不可得，不将sacct的0解释为实际CPU为0；预算关闭，不复用。
+2026-10-28（客户端日期）；执行版本 `0270c4c`，独立批准 `call_46212fac42fa40d5b0358f334c5926b8`。CPUcompute/c10/4CPU/1h/no-requeue；COMPLETED/0:0，9秒，36分配核秒。实际CPU时间与峰值RSS不可得，不将sacct的0解释为实际CPU为0；运行额度已用完，不复用。
 
 ## 结果
 
@@ -17,7 +17,7 @@
 | [summary.json](summary.json) | 实际计数、重建与完整元数据门 |
 | [source_manifest.json](source_manifest.json) | 执行配置、23输入/22源码、scope_limits与actual_budget_counters |
 | [negative_current_trial_audit.json](negative_current_trial_audit.json) | 同点g、18项分量与Jacobian原始数值 |
-| [terminal_audit.json](terminal_audit.json) | 终态、授权、预算关闭与保留清单 |
+| [terminal_audit.json](terminal_audit.json) | 最终状态、批准记录、运行额度已用完与保留清单 |
 
 0积分/IC/代数求解/IDASolve/私有运行时激活/编译/训练；未评价RHS、质量矩阵或完整DAE F，未扰动/投影/截断/重排/续接状态。正常pp公共依赖导入不等于私有库激活。没有runtime M指纹，未声称质量矩阵相等。
 

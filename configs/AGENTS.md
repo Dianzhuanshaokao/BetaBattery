@@ -1,16 +1,16 @@
-# configs/ 配置合同目录
+# configs/ 配置规则目录
 
-本目录只放运行合同，不放结果、日志或一次性脚本。保留 11D（`SBI_0.1C`）四个标准入口、7D 先验入口、`joule_mj1_cccv_simulation.json` CCCV 仿真配置，以及多 cell / 多 RPT 端点条件 SBI 配置。配置不使用 SHA 绑定、审批字段或预算放行门；科学参数、路径和必要的物理检查保留。
+本目录只放运行规则，不放结果、日志或一次性脚本。保留 11D（`SBI_0.1C`）四个标准入口、7D 先验入口、`joule_mj1_cccv_simulation.json` CCCV 仿真配置，以及多 cell / 多 RPT 端点条件 SBI 配置。配置不使用 SHA 绑定、审批字段或运行额度检查；科学参数、路径和必要的物理检查保留。
 
 ## 1. 目录结构
 
 | 目录 | 职责 | 规则 |
 | --- | --- | --- |
-| `configs/` 顶层 | 11D、7D 先验、端点条件 SBI 与CCCV 运行合同 | 标准 CLI 使用这些路径；科学参数变更须有相应记录 |
-| `configs/internal/` | 标准入口需要的共享子合同 | 只保留先验边际、RPT 方法、11D split 与真实辨识配置 |
+| `configs/` 顶层 | 11D、7D 先验、端点条件 SBI 与CCCV 运行规则 | 标准 CLI 使用这些路径；科学参数变更须有相应记录 |
+| `configs/internal/` | 标准入口需要的共享子规则 | 只保留先验边际、RPT 方法、11D split 与真实辨识配置 |
 | `configs/template/` | 已清理（2026-11-16） | 原探针与历史回归模板及配套 `scripts/tests/slurm/src/template/` 已移除；追溯见 Git 历史 |
 
-## 2. 标准与研究合同目录
+## 2. 标准与研究规则目录
 
 ### 11D（SBI_0.1C 快照）
 
@@ -26,13 +26,13 @@
 | 文件 | 职责 |
 | --- | --- |
 | [joule_mj1_7d_prior.json](joule_mj1_7d_prior.json) | 注册的 7D 参数先验；数值定义见 [joule_mj1_7d_prior_margins.json](internal/joule_mj1_7d_prior_margins.json) |
-| [joule_mj1_cccv_simulation.json](joule_mj1_cccv_simulation.json) | CCCV 运行合同：机理初态（含 `plating_state_scale_mol_m3`）、储液池与湿润域初值/容差、IDAKLU solver与名义 RPT 来源路径 |
-| [degradation_config.json](degradation_config.json)、[rl_lifecycle_config.json](rl_lifecycle_config.json) | Stage B–F 后续控制/退化合同入口 |
+| [joule_mj1_cccv_simulation.json](joule_mj1_cccv_simulation.json) | CCCV 运行规则：机理初态（含 `plating_state_scale_mol_m3`）、储液池与湿润域初值/容差、IDAKLU solver与名义 RPT 来源路径 |
+| [degradation_config.json](degradation_config.json)、[rl_lifecycle_config.json](rl_lifecycle_config.json) | Stage B–F 后续控制/退化规则入口 |
 
 
-### 共享跨cell终点SBI合同
+### 共享跨cell终点SBI规则
 
-[joule_mj1_endpoint_sbi_shared.json](joule_mj1_endpoint_sbi_shared.json)与[joule_mj1_endpoint_sbi_multi_rpt.json](joule_mj1_endpoint_sbi_multi_rpt.json)是共享/多 RPT 终点条件模型的专用合同，引用既有11D prior、NSF/training recipe和固定MJ1物理定义，不复制权威参数值。它们定义同相位完整原生微分物理状态/固定7D/参考/边界条件、训练cell等权缩放、整cell合成分组与固定尝试/更新次数。
+[joule_mj1_endpoint_sbi_shared.json](joule_mj1_endpoint_sbi_shared.json)与[joule_mj1_endpoint_sbi_multi_rpt.json](joule_mj1_endpoint_sbi_multi_rpt.json)是共享/多 RPT 终点条件模型的专用规则，引用既有11D prior、NSF/training recipe和固定MJ1物理定义，不复制权威参数值。它们定义同相位完整原生微分物理状态/固定7D/参考/边界条件、训练cell等权缩放、整cell合成分组与固定尝试/更新次数。
 
 2000指optimizer updates而不是2000次遍历所有train rows；共享trainer须精确计数，保留原Adam/loss/batch/clip，条件变换仅fit训练cell。配置存在不代表训练/泛化完成；实际产物与验证见[成果](../Achieve.md)及 [CCCV 结果索引](../results/issue-index.md)。
 
@@ -64,11 +64,11 @@
 
 ## 5. 命名与变更规则
 
-- 有效合同命名：`<domain>_<responsibility>.json`，例如 `joule_mj1_7d_prior.json`；禁止日期/时间戳、`new`、`final`、`tmp`、`v2` 后缀。
-- 11D/7D 标准领域固定为 `sbi_0p1c` 与 `joule_mj1_7d`，使用已登记的 `simulation`、`prior`、`posterior`、`closed_loop` 合同。[joule_mj1_cccv_simulation.json](joule_mj1_cccv_simulation.json) 保存 CCCV 的 P2D 机理初态、储液池、湿润域和求解器配置。名义工步以 RPT 方法配置和运行协议为准。[Stage A 合同](../AGENTS.md#stage-a-cccv-闭环)。
-- 新增有效合同前先确认它不能归入已有四类；否则只更新对应文件。
-- active 代码只能引用顶层有效合同或 `configs/internal/` 块；不得引用 `configs/template/`。
-- 修改顶层合同的科学字段须在变更说明和结果 README 中记录，并同步 `README.md`、`Achieve.md` 与相关结果索引。
+- 有效规则命名：`<domain>_<responsibility>.json`，例如 `joule_mj1_7d_prior.json`；禁止日期/时间戳、`new`、`final`、`tmp`、`v2` 后缀。
+- 11D/7D 标准领域固定为 `sbi_0p1c` 与 `joule_mj1_7d`，使用已登记的 `simulation`、`prior`、`posterior`、`closed_loop` 规则。[joule_mj1_cccv_simulation.json](joule_mj1_cccv_simulation.json) 保存 CCCV 的 P2D 机理初态、储液池、湿润域和求解器配置。名义工步以 RPT 方法配置和运行协议为准。[Stage A 规则](../AGENTS.md#stage-a-cccv-闭环)。
+- 新增有效规则前先确认它不能归入已有四类；否则只更新对应文件。
+- active 代码只能引用顶层有效规则或 `configs/internal/` 块；不得引用 `configs/template/`。
+- 修改顶层规则的科学字段须在变更说明和结果 README 中记录，并同步 `README.md`、`Achieve.md` 与相关结果索引。
 
 ## 6. 历史
 

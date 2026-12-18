@@ -18,13 +18,13 @@ scratch/kaiti_figs/.venv_shap/bin/python scratch/kaiti_figs/shap_physical.py --d
 
 结果分别写入 `results/parameter-shap/`。两条路径的本地运行记录、Origin CSV及PNG说明均放在结果目录内。脚本拒绝覆盖既有结果。
 
-11D/7D容量相关SHAP的1×2绘图脚本为 `plot_shap_beeswarm_nature.py`，目前左图是11D容量响应、右图是7D容量损失贡献。`results/parameter-shap/` 保存PDF、PNG/TIFF、Origin输入CSV及排版审计；PDF/SVG保留可编辑文字与轴，散点层为600 dpi。
+11D/7D容量相关SHAP的1×2绘图脚本为 `plot_shap_beeswarm_nature.py`，目前左图是11D容量响应、右图是7D容量损失贡献。`results/parameter-shap/` 保存PDF、PNG/TIFF、Origin输入CSV及排版检查；PDF/SVG保留可编辑文字与轴，散点层为600 dpi。
 
 每个数据面板绘图区为15×15 cm。轴线3 pt，刻度标签20 pt加粗，坐标轴标签和面板标题22 pt；上、右边框显示但不画刻度。图中不显示a/b字母，7D散点面积22 pt²，colorbar距右面板18 mm。主字体优先Arial；当前Linux未安装Arial，实际采用Liberation Sans。详细数值和限制见 `results/parameter-shap/README.md`。
 
 ## 7D 参数恢复诊断
 
-参数恢复诊断使用冻结的 Joule M/D/H 仿真数据，计算以单核作业执行。绘图脚本读取 Origin 汇总表，输出 1×2 图。 [计算脚本](diagnose_7d_identifiability.py) · [单核作业](diagnose_7d_identifiability.sbatch) · [绘图脚本](plot_joule_mj1_7d_identifiability.py) · [结果说明](../../results/7d-parameter-identifiability/README.md)
+参数恢复诊断使用固定的 Joule M/D/H 仿真数据，计算以单核作业执行。绘图脚本读取 Origin 汇总表，输出 1×2 图。 [计算脚本](diagnose_7d_identifiability.py) · [单核作业](diagnose_7d_identifiability.sbatch) · [绘图脚本](plot_joule_mj1_7d_identifiability.py) · [结果说明](../../results/7d-parameter-identifiability/README.md)
 
 ## 7D 容量损失 SHAP
 
@@ -32,4 +32,4 @@ scratch/kaiti_figs/.venv_shap/bin/python scratch/kaiti_figs/shap_physical.py --d
 
 ## LLI / LAM_NE / LAM_PE SHAP
 
-`shap_7d_degradation_modes.py` 从同一批已保存 M/D/H 区间提取 LLI 总锂损失和 LAM 相关锂损失，按 development/test 电芯切分拟合三个 TreeSHAP 目标。[单核作业](shap_7d_degradation_modes.sbatch) 不重新运行 P2D。输出以 µmol Li 表示，来源字段、accessible-domain 限制和加和审计见[结果说明](../../results/parameter-shap/README.md)。
+`shap_7d_degradation_modes.py` 从同一批已保存 M/D/H 区间提取 LLI 总锂损失和 LAM 相关锂损失，按 development/test 电芯切分拟合三个 TreeSHAP 目标。[单核作业](shap_7d_degradation_modes.sbatch) 不重新运行 P2D。输出以 µmol Li 表示，来源字段、accessible-domain 限制和加和检查见[结果说明](../../results/parameter-shap/README.md)。
