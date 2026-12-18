@@ -75,9 +75,9 @@ def main(argv=None):
     if output.exists():
         print(json.dumps({"status": "rejected", "error": "refusing overwrite"}))
         return 3
-    root = Path("/home/zxsun/BetaBattery/results/issue-39-heterogeneity")
-    results_root = Path("/home/zxsun/BetaBattery/results")
-    data_root = Path("/home/zxsun/BetaBattery/data")
+    root = ROOT / "results/issue-39-heterogeneity"
+    results_root = ROOT / "results"
+    data_root = ROOT / "data"
     tier = "clean_dev51_cell_conditioned_11d_prior7d_mechanism"
     cases = [
         (55, "DHMMM", root / "clean_cell_conditioned_11d_cell55_rpt100/continuation_tail/endpoint_checkpoint.json",

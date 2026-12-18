@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--lineage-tier", default="historical_mechanism")
     parser.add_argument("--results-root", type=Path, default=ROOT / "results")
-    parser.add_argument("--data-root", type=Path, default=Path("/home/zxsun/BetaBattery/data"))
+    parser.add_argument("--data-root", type=Path, default=ROOT / "data")
     args = parser.parse_args(argv)
     output_dir = args.output_dir.expanduser().resolve()
     original_run_dir = args.original_run_dir.expanduser().resolve()

@@ -84,26 +84,75 @@ def build_frozen_early_contract(
     issue38_manifest_path: Path | None = None,
 ) -> dict[str, Any]:
     root = Path(project_root) if project_root is not None else PROJECT_ROOT
-    audit_path = Path(
-        "/home/zxsun/BetaBattery/results/issue-33-digital-twin/round5/"
-        "round5_track2a_audit/track2a_source_lineage_report.md"
+    audit_path = (
+        root
+        / "results/issue-33-digital-twin/round5/round5_track2a_audit/track2a_source_lineage_report.md"
     )
     manifest_requested = issue38_manifest_path is not None
     manifest_path = Path(issue38_manifest_path) if manifest_requested else None
-    manifest = (
-        json.loads(manifest_path.read_text(encoding="utf-8"))
-        if manifest_path is not None and manifest_path.is_file()
-        else {}
-    )
+    manifest: dict[str, Any] = {}
+    manifest_validation: dict[str, Any] = {
+        "provided": manifest_requested,
+        "path": str(manifest_path) if manifest_path is not None else None,
+        "present": False,
+        "verified": False,
+        "approved_cells": [],
+        "rejection_reasons": [],
+    }
+    approved_cells: list[int] = []
+    if manifest_path is not None:
+        if not manifest_path.is_file():
+            raise Clean7DEarlyError(f"clean 11D manifest not found: {manifest_path}")
+        try:
+            loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise Clean7DEarlyError(f"clean 11D manifest is unreadable: {manifest_path}") from exc
+        if not isinstance(loaded, dict):
+            raise Clean7DEarlyError("clean 11D manifest must be a JSON object")
+        manifest = loaded
+        manifest_validation["present"] = True
+        reasons: list[str] = []
+        quality = manifest.get("quality_flags") or {}
+        if quality.get("heldout_cells_excluded_verified") is not True:
+            reasons.append("heldout_cells_excluded_verified is not true")
+        if quality.get("test48_read") is not False:
+            reasons.append("test48_read is not false")
+        if quality.get("sac_read") is not False:
+            reasons.append("sac_read is not false")
+        if quality.get("cell_8_read") is not False:
+            reasons.append("cell_8_read is not false")
+        raw_cells = manifest.get("allowed_observed_cells")
+        if not isinstance(raw_cells, list) or not raw_cells:
+            reasons.append("allowed_observed_cells is missing or empty")
+            cells: list[int] = []
+        else:
+            try:
+                cells = sorted({int(v) for v in raw_cells})
+            except (TypeError, ValueError):
+                cells = []
+                reasons.append("allowed_observed_cells contains non-integers")
+        if cells:
+            if set(cells) & set(int(v) for v in PREREGISTERED_CELL_IDS):
+                reasons.append("allowed_observed_cells includes a preregistered sealed cell")
+            if set(cells) - set(FROZEN_GROUPS["train_all"]):
+                reasons.append("allowed_observed_cells is outside frozen Dev51 train_all")
+        allowed_rpt = manifest.get("allowed_rpt_cycle")
+        if not isinstance(allowed_rpt, int) or isinstance(allowed_rpt, bool) or allowed_rpt < 100:
+            reasons.append("allowed_rpt_cycle must be an integer >= 100")
+        manifest_validation["rejection_reasons"] = reasons
+        manifest_validation["present"] = True
+        if not reasons:
+            manifest_validation["verified"] = True
+            manifest_validation["approved_cells"] = cells
+            approved_cells = cells
+        else:
+            manifest_validation["approved_cells"] = []
     quality = manifest.get("quality_flags") or {}
-    approved_cells = [
-        int(v)
-        for v in (manifest.get("allowed_observed_cells") or ([55, 71, 54] if not manifest_requested else []))
-    ]
     return {
         "schema_version": 1,
         "contract_name": "issue39_clean_dev51_7d_early_conditioning",
         "frozen_groups_source": str(audit_path),
+        "frozen_groups_source_present": audit_path.is_file(),
         "frozen_groups_source_sha256": _sha256_file(audit_path) if audit_path.is_file() else None,
         "frozen_groups": {k: [int(v) for v in vals] for k, vals in FROZEN_GROUPS.items()},
         "pilot_train_is_not_holdout": True,
@@ -124,14 +173,15 @@ def build_frozen_early_contract(
         },
         "minimal_uniform_baseline_hypothesis": {
             "free_axes_default": ["sei_lithium_diffusivity", "negative_lam_rate"],
-            "frozen_axes": "remaining 5 registered 7D log10 axes held at registered prior triangular modes",
+            "frozen_axes": "remaining 5 registered 7D log10 axes held at registered prior modes",
             "parameterization_note": "this 2-axis minimal uniform baseline is an explicit hypothesis requiring approval; it is not selected using future data",
         },
         "authorization_audit": {
             "clean_11d_theta_artifacts_cells": approved_cells,
             "clean_11d_theta_manifest": (
-                str(manifest_path) if manifest_path is not None and manifest_path.is_file() else None
+                str(manifest_path) if manifest_validation["verified"] and manifest_path is not None else None
             ),
+            "clean_11d_theta_manifest_validation": manifest_validation,
             "upstream_manifest_quality_flags": quality,
             "upstream_manifest_allowed_rpt_cycle": manifest.get("allowed_rpt_cycle"),
             "authorized_clean_7d_early_training_observations": [],
@@ -312,16 +362,22 @@ def fit_early_conditioned_parameters(
         theta = np.minimum(np.maximum(theta, lower), upper)
         return theta
 
-    def residuals(free_values: np.ndarray) -> np.ndarray:
+    def counted_forward(theta: np.ndarray) -> np.ndarray:
         if eval_counter["count"] >= budget:
             raise Clean7DEarlyError("observable evaluation budget exhausted")
         eval_counter["count"] += 1
-        theta = full_theta(np.asarray(free_values, dtype=float))
         pred = np.asarray(forward_fn(theta), dtype=float).reshape(-1)
-        if pred.shape != targets.shape:
-            raise Clean7DEarlyError("forward_fn output shape differs from training targets")
+        if pred.size == 0:
+            raise Clean7DEarlyError("forward_fn returned an empty vector")
         if not np.isfinite(pred).all():
             raise Clean7DEarlyError("forward_fn returned nonfinite values")
+        return pred
+
+    def residuals(free_values: np.ndarray) -> np.ndarray:
+        theta = full_theta(np.asarray(free_values, dtype=float))
+        pred = counted_forward(theta)
+        if pred.shape != targets.shape:
+            raise Clean7DEarlyError("forward_fn output shape differs from training targets")
         return pred - targets
 
     if start_points_log10 is None:
@@ -369,8 +425,6 @@ def fit_early_conditioned_parameters(
             distinct_clusters.append(x)
     theta_best = full_theta(best.x)
     # Identifiability from local forward Jacobian at best fit (central finite difference).
-    def model_at_full(theta: np.ndarray) -> np.ndarray:
-        return np.asarray(forward_fn(theta), dtype=float).reshape(-1)
     jac = np.zeros((targets.size, len(free_indices)), dtype=float)
     h = 1e-6
     for j, index in enumerate(free_indices):
@@ -380,7 +434,7 @@ def fit_early_conditioned_parameters(
         denom = plus[index] - minus[index]
         if denom <= 0:
             raise Clean7DEarlyError("cannot form finite-difference Jacobian at bound")
-        jac[:, j] = (np.asarray(forward_fn(plus), dtype=float).reshape(-1) - np.asarray(forward_fn(minus), dtype=float).reshape(-1)) / denom
+        jac[:, j] = (counted_forward(plus) - counted_forward(minus)) / denom
     singular_values = np.linalg.svd(jac, compute_uv=False) if jac.size else np.array([])
     tol = max(jac.shape) * (singular_values[0] if singular_values.size else 1.0) * np.finfo(float).eps * 1e4
     rank = int(np.sum(singular_values > max(tol, 1e-10)))
@@ -398,10 +452,14 @@ def fit_early_conditioned_parameters(
                         "direction": [float(v) for v in vec],
                     }
                 )
-    pred = model_at_full(theta_best)
+    pred = counted_forward(theta_best.copy())
+    if pred.shape != targets.shape:
+        raise Clean7DEarlyError("forward_fn output shape differs from training targets")
     train_rmse = float(np.sqrt(np.mean((pred - targets) ** 2)))
     # Independent replay uses a fresh call of the same forward callable at the frozen best theta.
-    replay_pred = np.asarray(forward_fn(theta_best.copy()), dtype=float).reshape(-1)
+    replay_pred = counted_forward(theta_best.copy())
+    if replay_pred.shape != targets.shape:
+        raise Clean7DEarlyError("forward_fn output shape differs from training targets")
     replay_rmse = float(np.sqrt(np.mean((replay_pred - targets) ** 2)))
     return EarlyConditioningFit(
         full_theta_log10=tuple(float(v) for v in theta_best),

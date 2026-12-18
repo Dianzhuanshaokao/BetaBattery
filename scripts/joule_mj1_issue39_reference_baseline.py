@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cell-id", type=int, required=True)
     parser.add_argument("--protocol-history", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--data-root", type=Path, default=Path("/home/zxsun/BetaBattery/data"))
+    parser.add_argument("--data-root", type=Path, default=ROOT / "data")
     parser.add_argument("--repo-root", type=Path, default=ROOT)
     args = parser.parse_args(argv)
     summary = build_fresh_rpt100_baseline(

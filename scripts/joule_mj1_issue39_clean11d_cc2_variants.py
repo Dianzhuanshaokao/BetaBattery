@@ -123,7 +123,7 @@ def main(argv=None):
         cell_id, protocol, failed_cycle, protocol_code, failed_phase, run_dir, checkpoint, state = parts
         case = {"protocol_history": protocol, "failed_cycle": int(failed_cycle), "checkpoint_path": checkpoint, "state_path": state}
         runner, identity, checkpoint_obj, comps, arm, protocol_obj = _load_case(
-            case, Path("/home/zxsun/BetaBattery/results"), Path("/home/zxsun/BetaBattery/data")
+            case, ROOT / "results", ROOT / "data"
         )
         spec = _advance_to_failing_phase(runner, protocol_code, failed_phase)
         X0 = runner.X.copy(); Z0 = runner.Z.copy(); fractions = [float(v) for v in runner.current_fractions]

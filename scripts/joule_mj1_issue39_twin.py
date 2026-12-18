@@ -34,7 +34,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--u3-recal-lam-ratio", type=float, default=None)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--results-root", type=Path, default=ROOT / "results")
-    parser.add_argument("--data-root", type=Path, default=Path("/home/zxsun/BetaBattery/data"))
+    parser.add_argument("--data-root", type=Path, default=ROOT / "data")
     parser.add_argument("--resume-state", action="append", default=[])
     parser.add_argument("--save-final-only", action="store_true")
     parser.add_argument(

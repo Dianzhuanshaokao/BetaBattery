@@ -46,8 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--protocol-history", required=True)
     parser.add_argument("--source-root", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--data-root", type=Path, default=Path("/home/zxsun/BetaBattery/data"))
-    parser.add_argument("--results-root", type=Path, default=Path("/home/zxsun/BetaBattery/results"))
+    parser.add_argument("--data-root", type=Path, default=ROOT / "data")
+    parser.add_argument("--results-root", type=Path, default=ROOT / "results")
     args = parser.parse_args(argv)
     cell_id = int(args.cell_id)
     if cell_id not in ALLOWED_CELLS:

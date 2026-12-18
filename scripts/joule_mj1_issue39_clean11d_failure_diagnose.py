@@ -301,8 +301,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case", action="append", required=True,
                         help="CELL::PROTOCOL::FAILED_CYCLE::PROTOCOL_CODE::RUN_DIR::CHECKPOINT::STATE_NPZ")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--results-root", type=Path, default=Path("/home/zxsun/BetaBattery/results"))
-    parser.add_argument("--data-root", type=Path, default=Path("/home/zxsun/BetaBattery/data"))
+    parser.add_argument("--results-root", type=Path, default=ROOT / "results")
+    parser.add_argument("--data-root", type=Path, default=ROOT / "data")
     args = parser.parse_args(argv)
     output = args.output.expanduser().resolve()
     if output.exists():

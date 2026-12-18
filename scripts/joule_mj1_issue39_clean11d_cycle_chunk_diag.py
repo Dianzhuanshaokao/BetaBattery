@@ -36,7 +36,7 @@ def main(argv=None):
         print(json.dumps({"status": "rejected", "error": "refusing overwrite"})); return 3
     tier = "clean_dev51_cell_conditioned_11d_prior7d_mechanism"
     gate = validate_clean_dev51_checkpoint(
-        args.checkpoint, clean_manifest_path=None, results_root=Path("/home/zxsun/BetaBattery/results"),
+        args.checkpoint, clean_manifest_path=None, results_root=ROOT / "results",
         project_root=ROOT, lineage_tier=tier, expected_protocol_history=args.protocol_history,
     )
     identity = build_checkpoint_identity(
@@ -45,7 +45,7 @@ def main(argv=None):
         lineage_tier=tier, lineage_label=gate.get("lineage_label"),
     )
     checkpoint = load_endpoint_checkpoint(args.checkpoint)
-    comps = build_shared_components(checkpoint, protocol_history=args.protocol_history, data_root=Path("/home/zxsun/BetaBattery/data"), repo_root=ROOT)
+    comps = build_shared_components(checkpoint, protocol_history=args.protocol_history, data_root=ROOT / "data", repo_root=ROOT)
     base_lam = float(comps["candidate"].parameter_values[LAM_PARAMETER])
     config = build_pairing_config(base_lam, f=0.2, lambdas=(1.0, 3.0), t2_ratio=4.0)
     arm = next(a for a in pairing_arm_specs(config) if str(a.name) == "u0_uniform_k0")
@@ -54,7 +54,7 @@ def main(argv=None):
     for chunk_s in [float(v) for v in args.chunk_sizes.split(",") if v.strip()]:
         runner = OfficialTwinRPTExperiment.create(
             checkpoint=checkpoint, protocol_history=args.protocol_history, arm=arm, comps=comps,
-            data_root=Path("/home/zxsun/BetaBattery/data"), repo_root=ROOT, phase_chunk_duration_s=chunk_s,
+            data_root=ROOT / "data", repo_root=ROOT, phase_chunk_duration_s=chunk_s,
         )
         loaded = load_continuous_runner_state(runner, args.state, expected_checkpoint_identity=identity, expected_next_cycle=args.cycle)
         try:

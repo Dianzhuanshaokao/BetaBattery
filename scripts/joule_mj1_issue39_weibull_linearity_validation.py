@@ -96,7 +96,7 @@ def _check_report(path: Path, label: str) -> dict:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results-root", type=Path, default=Path("/home/zxsun/BetaBattery/results/issue-39-heterogeneity"))
+    parser.add_argument("--results-root", type=Path, default=ROOT / "results/issue-39-heterogeneity")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.output.exists():
@@ -126,7 +126,7 @@ def main(argv=None):
         ("cell55_historical_DHMMM", 55, "DHMMM",
          [root / "cell55_rpt100_historical_continuous_t3u3_101_339/states",
           root / "cell55_rpt100_continuation_340_458"],
-         Path("/home/zxsun/BetaBattery/results/issue-31-stage-a/stage_a_cccv_18cells/cell_55/rpt_100/continuation_tail/endpoint_checkpoint.json")),
+         ROOT / "results/issue-31-stage-a/stage_a_cccv_18cells/cell_55/rpt_100/continuation_tail/endpoint_checkpoint.json"),
     ]
     clean_runs = {
         54: [root / "clean_cell_conditioned_11d_cell54_continuous_u0_101_500"],
