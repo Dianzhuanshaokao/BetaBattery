@@ -85,16 +85,21 @@ def build_frozen_early_contract(
 ) -> dict[str, Any]:
     root = Path(project_root) if project_root is not None else PROJECT_ROOT
     audit_path = Path(
-        "/home/zxsun/BetaBattery/results/CCCV/issue33_digital_twin/round5/"
+        "/home/zxsun/BetaBattery/results/issue-33-digital-twin/round5/"
         "round5_track2a_audit/track2a_source_lineage_report.md"
     )
-    manifest_path = issue38_manifest_path or Path(
-        "/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-38-1cd9999ff4dbca83/"
-        "results/CCCV/issue38_round1/track_b_11d_id/data/prepared_manifest.json"
+    manifest_requested = issue38_manifest_path is not None
+    manifest_path = Path(issue38_manifest_path) if manifest_requested else None
+    manifest = (
+        json.loads(manifest_path.read_text(encoding="utf-8"))
+        if manifest_path is not None and manifest_path.is_file()
+        else {}
     )
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
     quality = manifest.get("quality_flags") or {}
-    approved_cells = [int(v) for v in (manifest.get("allowed_observed_cells") or ([55, 71, 54] if manifest else []))]
+    approved_cells = [
+        int(v)
+        for v in (manifest.get("allowed_observed_cells") or ([55, 71, 54] if not manifest_requested else []))
+    ]
     return {
         "schema_version": 1,
         "contract_name": "issue39_clean_dev51_7d_early_conditioning",
@@ -124,7 +129,9 @@ def build_frozen_early_contract(
         },
         "authorization_audit": {
             "clean_11d_theta_artifacts_cells": approved_cells,
-            "clean_11d_theta_manifest": str(manifest_path) if manifest_path.is_file() else None,
+            "clean_11d_theta_manifest": (
+                str(manifest_path) if manifest_path is not None and manifest_path.is_file() else None
+            ),
             "upstream_manifest_quality_flags": quality,
             "upstream_manifest_allowed_rpt_cycle": manifest.get("allowed_rpt_cycle"),
             "authorized_clean_7d_early_training_observations": [],

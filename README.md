@@ -40,7 +40,7 @@ result = branch.run_continuous_action_interval([action])
 
 ## 当前状态
 
-- Stage A（Issue #31）：Wave 9 test48 终验 44/44 完成，M3 `<5 mAh` 34/48、`<10 mAh` 41/48，MAE 2.9898 mAh；test48 已用完封存，不再用于新模型。
+- Stage A（Issue #31）：Wave 9 test48 终验 44/44 完成，M3 `<5 mAh` 34/48、`<10 mAh` 41/48，MAE 2.9898 mAh；test48 已用完且不再使用，不再用于新模型。
 - Issue #33：数字孪生 Path 1 边界（cell_8 等工程验证），早期寿命结论限于 500 圈窗口。
 - Issue #36：单核热态单圈 2.68×（5.304→1.977 s），16 核 1541.6 轨/小时。
 - 当前推进 Issue #38（非等温/可逆容量机制）、#39（非均质老化机制），见 [Workthrough.md](Workthrough.md)。

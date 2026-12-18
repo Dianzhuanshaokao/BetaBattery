@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     output_dir = (
         args.output_dir.expanduser().resolve()
         if args.output_dir is not None
-        else results_root / "CCCV" / "issue37_nonlinear_degradation" / "measured_diagnosis"
+        else results_root / "issue-37-nonlinear-degradation" / "measured_diagnosis"
     )
     try:
         payload, paths = publish_measured_diagnosis(

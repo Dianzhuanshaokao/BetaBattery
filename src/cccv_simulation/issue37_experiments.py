@@ -29,11 +29,11 @@ from configs.cell_specs.lg_mj1_spec import AREA, L_N, L_P, L_S
 
 
 DEFAULT_CHECKPOINT_RELATIVE = Path(
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/"
+    "issue-31-stage-a/stage_a_cccv_18cells/"
     "cell_55/rpt_200/continuation_tail/endpoint_checkpoint.json"
 )
 DEFAULT_ARCHIVE_CYCLE201_RELATIVE = Path(
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/"
+    "issue-31-stage-a/stage_a_cccv_18cells/"
     "cell_55/rpt_300/m_cycle_201.json"
 )
 NOMINAL_CAPACITY_AH = 3.5

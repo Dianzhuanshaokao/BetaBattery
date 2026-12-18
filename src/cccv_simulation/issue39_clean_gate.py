@@ -23,14 +23,14 @@ class CleanCheckpointRejected(ValueError):
 
 _DEFAULT_SPLIT_RELATIVE = Path("configs/internal/sbi_0p1c_real_split.json")
 _LEGACY_RELATIVE_ROOTS = (
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells",
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/p1_02",
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/p1_02_stage2",
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_m1",
+    "issue-31-stage-a/stage_a_cccv_18cells",
+    "issue-31-stage-a/p1_02",
+    "issue-31-stage-a/p1_02_stage2",
+    "issue-31-stage-a/stage_a_m1",
     "MSCC/joule_mj1_stage_a_nonlinear_m3/coupled_191d_development",
 )
 _HISTORICAL_MECHANISM_RELATIVE_ROOT = (
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/cell_55"
+    "issue-31-stage-a/stage_a_cccv_18cells/cell_55"
 )
 _VALID_LINEAGE_TIERS = (
     "clean_dev51",
@@ -114,11 +114,11 @@ def _guard_path(
             except ValueError as exc:
                 raise CleanCheckpointRejected("synthetic reference baseline must live under results_root") from exc
             if not (
-                relative.startswith("CCCV/issue39_heterogeneity/reference_baseline_cell")
+                relative.startswith("issue-39-heterogeneity/reference_baseline_cell")
             ):
                 raise CleanCheckpointRejected(
                     "synthetic_reference_mechanism tier is only authorized under "
-                    "CCCV/issue39_heterogeneity/reference_baseline_cell*"
+                    "issue-39-heterogeneity/reference_baseline_cell*"
                 )
         elif lineage_tier == "clean_dev51_cell_conditioned_11d_prior7d_mechanism":
             try:
@@ -127,10 +127,10 @@ def _guard_path(
                 raise CleanCheckpointRejected(
                     "cell-conditioned 11D/prior-7D baseline must live under results_root"
                 ) from exc
-            if not relative.startswith("CCCV/issue39_heterogeneity/clean_cell_conditioned_11d_cell"):
+            if not relative.startswith("issue-39-heterogeneity/clean_cell_conditioned_11d_cell"):
                 raise CleanCheckpointRejected(
                     "clean_dev51_cell_conditioned_11d_prior7d_mechanism tier is only authorized under "
-                    "CCCV/issue39_heterogeneity/clean_cell_conditioned_11d_cell*"
+                    "issue-39-heterogeneity/clean_cell_conditioned_11d_cell*"
                 )
         elif not allow_legacy:
             for relative in _LEGACY_RELATIVE_ROOTS:

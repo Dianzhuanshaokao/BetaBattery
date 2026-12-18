@@ -60,7 +60,7 @@ def _write_manifest(path: Path, checkpoint: Path, *, verified: bool = True) -> P
 
 def test_clean_dev51_checkpoint_passes_with_bound_manifest(tmp_path: Path) -> None:
     results = tmp_path / "results"
-    checkpoint = _write_checkpoint(results / "CCCV/issue38_clean/cell_54/rpt_200")
+    checkpoint = _write_checkpoint(results / "issue-38-clean/cell_54/rpt_200")
     manifest = _write_manifest(tmp_path / "clean_manifest.json", checkpoint)
     attestation = validate_clean_dev51_checkpoint(
         checkpoint,
@@ -80,7 +80,7 @@ def test_clean_gate_rejects_legacy_contaminated_and_invalid(tmp_path: Path) -> N
     project_root = Path(__file__).resolve().parents[1]
     results = tmp_path / "results"
     legacy = _write_checkpoint(
-        results / "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/cell_55/rpt_200",
+        results / "issue-31-stage-a/stage_a_cccv_18cells/cell_55/rpt_200",
         cell_id=55,
         protocol="DHMMM",
     )
@@ -92,7 +92,7 @@ def test_clean_gate_rejects_legacy_contaminated_and_invalid(tmp_path: Path) -> N
             results_root=results,
             project_root=project_root,
         )
-    clean = _write_checkpoint(results / "CCCV/clean/cell_54/rpt_200")
+    clean = _write_checkpoint(results / "clean/cell_54/rpt_200")
     clean_manifest = _write_manifest(tmp_path / "manifest_clean.json", clean)
     # Missing manifest fails closed.
     with pytest.raises(CleanCheckpointRejected):
@@ -115,7 +115,7 @@ def test_clean_gate_rejects_legacy_contaminated_and_invalid(tmp_path: Path) -> N
             clean, clean_manifest_path=mismatch_manifest, results_root=results, project_root=project_root
         )
     # Sealed cell path is rejected before reading.
-    sealed_path = _write_checkpoint(results / "CCCV/clean/cell_9/rpt_200", cell_id=9)
+    sealed_path = _write_checkpoint(results / "clean/cell_9/rpt_200", cell_id=9)
     sealed_manifest = _write_manifest(tmp_path / "manifest_sealed.json", sealed_path)
     with pytest.raises(CleanCheckpointRejected, match="sealed cell"):
         validate_clean_dev51_checkpoint(
@@ -125,7 +125,7 @@ def test_clean_gate_rejects_legacy_contaminated_and_invalid(tmp_path: Path) -> N
             project_root=project_root,
         )
     # Legacy trapping pool in provenance is rejected.
-    trapped = _write_checkpoint(results / "CCCV/other/cell_54/rpt_200", trapping=True)
+    trapped = _write_checkpoint(results / "other/cell_54/rpt_200", trapping=True)
     trapped_manifest = _write_manifest(tmp_path / "manifest_trapped.json", trapped)
     with pytest.raises(CleanCheckpointRejected, match="trapping_pool"):
         validate_clean_dev51_checkpoint(
@@ -135,7 +135,7 @@ def test_clean_gate_rejects_legacy_contaminated_and_invalid(tmp_path: Path) -> N
             project_root=project_root,
         )
     # Non-Dev51 (validation) cell is rejected.
-    non_dev51 = _write_checkpoint(results / "CCCV/clean/cell_12/rpt_200", cell_id=12)
+    non_dev51 = _write_checkpoint(results / "clean/cell_12/rpt_200", cell_id=12)
     non_manifest = _write_manifest(tmp_path / "manifest_non_dev51.json", non_dev51)
     with pytest.raises(CleanCheckpointRejected, match="Dev51"):
         validate_clean_dev51_checkpoint(
@@ -159,7 +159,7 @@ def test_historical_mechanism_tier_allows_only_approved_cell55_root_and_keeps_tr
     results = tmp_path / "results"
     project_root = Path(__file__).resolve().parents[1]
     checkpoint = _write_checkpoint(
-        results / "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/cell_55/rpt_400",
+        results / "issue-31-stage-a/stage_a_cccv_18cells/cell_55/rpt_400",
         cell_id=55,
         rpt_cycle=400,
         protocol="DHMMM",
@@ -179,7 +179,7 @@ def test_historical_mechanism_tier_allows_only_approved_cell55_root_and_keeps_tr
     assert attestation["formal_calibration_allowed"] is False
     # trapping_pool is still rejected in the historical tier.
     trapped = _write_checkpoint(
-        results / "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/cell_55/rpt_300",
+        results / "issue-31-stage-a/stage_a_cccv_18cells/cell_55/rpt_300",
         cell_id=55,
         rpt_cycle=300,
         protocol="DHMMM",
@@ -214,7 +214,7 @@ def test_cell_conditioned_11d_prior7d_tier_requires_explicit_hybrid_flags_and_pa
     results = tmp_path / "results"
     project_root = Path(__file__).resolve().parents[1]
     checkpoint = _write_checkpoint(
-        results / "CCCV/issue39_heterogeneity/clean_cell_conditioned_11d_cell54_rpt100/continuation_tail",
+        results / "issue-39-heterogeneity/clean_cell_conditioned_11d_cell54_rpt100/continuation_tail",
         cell_id=54,
         rpt_cycle=100,
         protocol="DDHHH",
@@ -254,7 +254,7 @@ def test_cell_conditioned_11d_prior7d_tier_requires_explicit_hybrid_flags_and_pa
             lineage_tier="clean_dev51_cell_conditioned_11d_prior7d_mechanism",
         )
     # Wrong root is rejected for this tier.
-    wrong_root = results / "CCCV/issue39_heterogeneity/reference_baseline_cell54_rpt100"
+    wrong_root = results / "issue-39-heterogeneity/reference_baseline_cell54_rpt100"
     wrong = _write_checkpoint(wrong_root, cell_id=54, rpt_cycle=100, protocol="DDHHH")
     payload = json.loads(wrong.read_text(encoding="utf-8"))
     payload["provenance"].update(

@@ -25,11 +25,11 @@ from cccv_simulation.issue37_twin import LAM_PARAMETER  # noqa: E402
 
 
 DEFAULT_CHECKPOINT_RELATIVE = Path(
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/"
+    "issue-31-stage-a/stage_a_cccv_18cells/"
     "cell_55/rpt_200/continuation_tail/endpoint_checkpoint.json"
 )
 DEFAULT_ARCHIVE_DIR_RELATIVE = Path(
-    "MSCC/joule_mj1_cccv_stage_a_uniform_native/stage_a_cccv_18cells/cell_55/rpt_300"
+    "issue-31-stage-a/stage_a_cccv_18cells/cell_55/rpt_300"
 )
 
 

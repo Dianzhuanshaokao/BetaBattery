@@ -14,16 +14,16 @@
 | `issue-` | `issue-37-nonlinear-degradation/` | 非线性衰减双支路小试（已关闭，作为 #39 历史证据） | #37 | — |
 | `issue-` | `issue-39-heterogeneity/`、`issue-39-first-round/`、`issue-39-development/` | 非均质老化机制：机制轨迹、配对分析、首轮筛查、开发记录 | #39 | — |
 | `11d-` | `11d-closed-loop/` | 401 条 0.1C 曲线闭环辨识（`metrics.csv`、`simulated_qv.npz`、`posterior_summary.npz`） | #5、#12 | 图 1 |
-| `11d-` | `11d-simulations/` | 50,000 条登记先验候选的 DFN 正向仿真（`dataset/` 冻结训练集，`shards/` 原始输出） | #5、#10 | — |
+| `11d-` | `11d-simulations/` | 50,000 条登记先验候选的 DFN 正向仿真（`dataset/` 固定训练集，`shards/` 原始输出） | #5、#10 | — |
 | `11d-` | `11d-training/` | 200 epoch 训练产物（`estimator_spec.json`、`training_report.json` 等） | #5、#10 | — |
 | `11d-` | `11d-real-identification/` | 单条实测曲线（cell 1 / RPT100）的 11D 反演叠加图 `overlay.png` | #10 | — |
-| `11d-` | `11d-inputs/`、`11d-splits/`、`11d-source-semantics/`、`11d-posterior-evaluation/`、`11d-closed-loop-reproduction/` | 输入审计、57/12/12 电芯切分、RPT 语义审计、后验评估、闭环复现记录 | #5、#12 | — |
+| `11d-` | `11d-inputs/`、`11d-splits/`、`11d-source-semantics/`、`11d-posterior-evaluation/`、`11d-closed-loop-reproduction/` | 输入检查、57/12/12 电芯切分、RPT 语义检查、后验评估、闭环复现记录 | #5、#12 | — |
 | `11d-` | `11d-index.md`、`11d-registration.json` | 11D 目录索引与登记信息 | — | — |
 | `7d-` | `7d-interval-campaign/` | 81 芯 × 4 区间（每区间 8 个候选）的 7D 区间仿真数据集：`interval_index.json`、`dataset.npz`（2,540 行）、`candidates/`（约 43G 原始轨迹，只用于追溯） | #31 | — |
 | `7d-` | `7d-interval-posterior/` | 7D 区间后验闭环：`summary.details.json`（图 2 数据来源）、`selection/`（代表候选 spec，端点 SBI 配置会读取）、`candidates/` | #29、#33 | 图 2 |
-| `7d-` | `7d-degradation-priors/` | 7D 退化参数先验与来源审计（Li2025 参数桥接、单电芯机理检查等） | #15、#27、#29 | — |
+| `7d-` | `7d-degradation-priors/` | 7D 退化参数先验与来源检查（Li2025 参数桥接、单电芯机理检查等） | #15、#27、#29 | — |
 | `7d-` | `7d-parameter-identifiability/` | 7D 参数可辨识性诊断图与数据 | #33、#13 | — |
-| `7d-` | `7d-source-audit/`、`7d-index.md` | 放电数据来源审计、7D 目录索引 | #14、#15 | — |
+| `7d-` | `7d-source-audit/`、`7d-index.md` | 放电数据来源检查、7D 目录索引 | #14、#15 | — |
 | `mscc-` | `mscc-47013-run/` | cell 1 / RPT200 连续 1000 圈 MSCC 运行结果（`inputs.json`、`preparation.json`、逐圈 JSON、`summary.json`） | #29、#30 | 图 3 |
 | `mscc-` | `mscc-endpoint-shared-prior-1000/` | 端点 SBI 的 12 芯 × 1000 候选先验池（每芯一个独立数据集） | #29、#30、#33 | — |
 | `mscc-` | `mscc-endpoint-shared-native/` | 端点 SBI 使用的 12 芯 RPT200 满充原生状态 bundle | #29、#30、#33 | — |

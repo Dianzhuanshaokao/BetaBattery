@@ -34,7 +34,7 @@ def _observed_cycle_ctx(data_root: Path) -> dict[str, Any]:
     }
     measured_fit_path = (
         Path(data_root).parent
-        / "results/CCCV/issue37_nonlinear_degradation/measured_diagnosis/dev51_measured_diagnosis.json"
+        / "results/issue-37-nonlinear-degradation/measured_diagnosis/dev51_measured_diagnosis.json"
     )
     measured_fit = None
     if measured_fit_path.is_file():

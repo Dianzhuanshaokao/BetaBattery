@@ -463,7 +463,7 @@ def test_clean_gated_runner_writes_history_and_diagnostics(tmp_path: Path) -> No
     from cccv_simulation.issue39_runner import run_issue39_pairing
 
     results = tmp_path / "results"
-    base = results / "CCCV/clean/cell_54/rpt_200"
+    base = results / "clean/cell_54/rpt_200"
     checkpoint = base / "continuation_tail" / "endpoint_checkpoint.json"
     checkpoint.parent.mkdir(parents=True)
     (checkpoint.parent / "native_state.pkl").write_bytes(b"state")

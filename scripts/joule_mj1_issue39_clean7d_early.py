@@ -99,8 +99,10 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     p_contract = sub.add_parser("audit-contract")
     p_contract.add_argument("--output", type=Path, required=True)
+    p_contract.add_argument("--issue38-manifest", type=Path, default=None)
     p_syn = sub.add_parser("synthetic-recovery")
     p_syn.add_argument("--output", type=Path, required=True)
+    p_syn.add_argument("--issue38-manifest", type=Path, default=None)
     p_mech = sub.add_parser("mechanism-identifiability")
     p_mech.add_argument("--linearity-json", type=Path, required=True)
     p_mech.add_argument("--screening-csv", type=Path, default=None)
@@ -110,12 +112,13 @@ def main(argv=None):
     p_val.add_argument("--training-cells", default="")
     p_val.add_argument("--allow-holdout", action="store_true")
     p_val.add_argument("--holdout-authorized", action="store_true")
+    p_val.add_argument("--issue38-manifest", type=Path, default=None)
     p_val.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command == "audit-contract":
         if args.output.exists():
             print(json.dumps({"status": "rejected", "error": "refusing overwrite"})); return 3
-        payload = build_frozen_early_contract()
+        payload = build_frozen_early_contract(issue38_manifest_path=args.issue38_manifest)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(json.dumps({"status": "completed", "output": str(args.output), "missing_approvals": payload["authorization_audit"]["missing_inputs_and_approvals"]}, ensure_ascii=False))
@@ -123,7 +126,7 @@ def main(argv=None):
     if args.command == "synthetic-recovery":
         if args.output.exists():
             print(json.dumps({"status": "rejected", "error": "refusing overwrite"})); return 3
-        contract = build_frozen_early_contract()
+        contract = build_frozen_early_contract(issue38_manifest_path=args.issue38_manifest)
         payload = synthetic_recovery_suite(contract)
         payload["contract_authorization_audit"] = contract["authorization_audit"]
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -141,7 +144,7 @@ def main(argv=None):
     if args.command == "validate-observations":
         if args.output.exists():
             print(json.dumps({"status": "rejected", "error": "refusing overwrite"})); return 3
-        contract = build_frozen_early_contract()
+        contract = build_frozen_early_contract(issue38_manifest_path=args.issue38_manifest)
         import json as _json
         records = _json.loads(args.input.read_text(encoding="utf-8"))
         if isinstance(records, dict):
