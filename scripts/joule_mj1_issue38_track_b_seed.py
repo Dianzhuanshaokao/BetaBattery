@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=results_root / "issue-38-round0/track_b_b1_smoke",
+        default=results_root / "CCCV/issue38_round0/track_b_b1_smoke",
     )
     parser.add_argument("--data-root", type=Path, default=data_root)
     parser.add_argument(

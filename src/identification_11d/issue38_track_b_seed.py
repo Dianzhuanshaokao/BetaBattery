@@ -1116,8 +1116,8 @@ def _round1_exploratory_associations(theta: np.ndarray, qv: np.ndarray, capacity
 
 def _round1_load_pure_synthetic_round0(r0_root: Path, config: Mapping[str, Any]) -> tuple[np.ndarray, list[np.ndarray], list[dict[str, Any]], dict[str, str]]:
     r0_root = _reject_forbidden_lineage_path(r0_root)
-    if r0_root.name != "track_b_b1_smoke" or r0_root.parent.name != "issue-38-round0":
-        raise ValueError("Round 1 accepts only the registered issue-38-round0/track_b_b1_smoke source")
+    if r0_root.name != "track_b_b1_smoke" or r0_root.parent.name != "issue38_round0":
+        raise ValueError("Round 1 accepts only the registered issue38_round0/track_b_b1_smoke source")
     if not _validate_parent_chain(r0_root):
         raise ValueError(f"Round 0 SHA-256 chain failed: {r0_root}")
     provenance = json.loads((r0_root / "provenance.json").read_text(encoding="utf-8"))
