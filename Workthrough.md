@@ -2,7 +2,7 @@
 
 ## Issue #39 第七轮（clean 11D+prior7D 轨迹修复、固定 k 验证与 clean 7D 早期工具；科学收束待审批）
 
-- 分支/工作树：`feat/heterogeneous-model`，worktree `/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`；本地提交 `bb34820`、`d2aba58`（含前序 `20b50c4` 等）；未推送/合流/关单；未改 #38 规则、未读 test48/预注册六芯、未改正式 11D/7D/MSCC。
+- 分支/工作树：`feat/issue-39`（上游协作分支 `origin/feat/Heterogeneous-model` 保留，推送合并时按上游名发布），worktree `/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-7503a4cc2ea1f5ca`；本地提交 `bb34820`、`d2aba58`（含前序 `20b50c4` 等）；未推送/合流/关单；未改 #38 规则、未读 test48/预注册六芯、未改正式 11D/7D/MSCC。
 - P0-A 固定：`62505` Cell55 cycle421 CC2 flag=-4 与 `62506` Cell71 cycle243 CC2 flag=-3 经同状态诊断 `62538`/`62539` 确认为长区间 IDA 数值刚度而非物理不可行/截止/重载错误；最小 event-phase chunk600 预检 `62542` 通过（capacity差1.29e-5/5.14e-6 mAh、X相对差~3e-10）。保存原失败/部分工件，不盲重投、不重跑62504。`62543` Cell55 chunk600续接421–500 COMPLETED；`62544` Cell71 chunk600续接243–500 至cycle406（含RPT300/400后）在cycle407 CC2 chunk1 flag=-4 失败，诊断 `62549`/`62550` 后实现仅失败chunk自适应减半 fallback（下限10s，同一状态，物理/参数/网格/事件不变），预检 `62551` 通过（capacity2935.563717 mAh），`62552` adaptive续接407–500 COMPLETED。三芯最终完整连续101–500（各400行无重复/缺失、branch audit全过、末态Li残差 -6.6e-14/-1.39e-13/-1.09e-13 mol；Q500 2899.722497/2932.098152/2909.748326 mAh）。
 - 固定k驱动与共享阈值：逐cycle/RPT机械LAM分解/阶段积分残差≤1.3e-20/8.2e-20 mol；全k_b正、权重和1；面积/湿润计权一次；D=0 at RPT100、cycles1–100缺口。完整101–500总暴露 C54/C55/C71 = 44977.266/43184.255/46345.551 mol·s；共同窗口101–242速率 111.359/109.490/115.278 mol·s/cycle；共享阈值假设需C54/C55早期速率比≈1.386（实测knee比1.3857），实际仅1.00–1.05且无膝点C71最高→不兼容，不能早期辨识阈值或早晚/无跳水分类。离线共享Dc/m/phi_max网格与三芯完整容量/阶段斜率输出，实测膝点未复现；不宣称预测/正式标定。
 - Clean 7D早期条件化：交付冻结合同/授权审计、`validate_early_observations` fail-closed授权检查、bounded prior多起点拟合+预算+Jacobian SVD/rank/多解/独立回放工具、纯合成参数回收与秩亏/泄漏/封存测试（26 Issue39 tests passed）；明确列出缺失审批与输入（RPT200/early cycles训练观测、物理自由轴与口径确认、整芯留出评分授权、clean manifest绑定、真实DFN预算），`formal_7d_calibration_allowed=false`、`formal_holdout_scoring_allowed=false`，不启动DFN耦合。
@@ -11,7 +11,7 @@
 
 ## Issue #37 非线性退化机理（阶段三已完成，科学收束并关闭 #37；待合流授权）
 
-- Worktree：`/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-degradation`（分支 `feat/issue-37-nonlinear-degradation`，基线 `c340829`）；结果统一写主树 `results/CCCV/issue37_nonlinear_degradation/`，各阶段新增独立子目录，未覆盖历史结果。
+- Worktree：`/home/zxsun/.t3/worktrees/BetaBattery/feat-issue-37-nonlinear-degradation`（分支 `feat/issue-37-nonlinear-degradation`，基线 `c340829`；上游协作分支 `origin/feat/Heterogeneous-model`）；结果统一写主树 `results/CCCV/issue37_nonlinear_degradation/`，各阶段新增独立子目录，未覆盖历史结果。
 - 最终证据（阶段一 / 二 / 三）：
   - 阶段一 Dev51 实测诊断：15 clear sustained acceleration / 10 insufficient / 26 no clear；RPT 边界 204/204 正跳，中位 +27.60 mAh；最小双支路（固定 accessible fraction）P3 弱负反馈、无膝点。
   - 阶段二官方 CCCV wetting/dryout 边界恢复（Cell55 RPT200→M 201–300）：P0 100 圈衰减 29.956086 mAh（官方归档 29.96 mAh/100 圈），P1 一致性/守恒全通（max capacity diff 6.46e-6 mAh，Li 残差 5.16e-14 mol，EC 差 4.88e-13 mol）；P3−matched uniform final −2.03e-5 mAh；P2 固定接触电阻相对匹配均匀基线额外 +0.0316 mAh/100 圈且减速；均无正反馈/拐点。
